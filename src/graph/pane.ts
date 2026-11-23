@@ -3,6 +3,7 @@ import { getString } from "../utils/locale";
 import { getPref, setPref, getNumPref } from "../utils/prefs";
 import { setTimeout, clearTimeout } from "../utils/timers";
 import { guard } from "../utils/guard";
+import { listen } from "../utils/listen";
 import { ensureAuthorships, type AuthorshipProgress } from "./authorFetch";
 import { appendAuthorMenuItems } from "../authors/authorMenu";
 import {
@@ -36,8 +37,7 @@ const MAX_HEIGHT = 900;
 interface PaneState {
   win: Window;
   /** listener we attached to the item view, so it can be removed again */
-  refreshListener?: (...args: any[]) => void;
-  refreshTarget?: any;
+  offRefresh?: () => void;
   rebuildTimer?: number;
   splitter: XULElement;
   box: XULElement;
@@ -394,13 +394,7 @@ export function hideGraphPane(win: Window, persist = true) {
   if (!state) return;
   panes.delete(win);
   if (state.rebuildTimer) clearTimeout(state.rebuildTimer);
-  try {
-    if (state.refreshListener && state.refreshTarget?.removeListener) {
-      state.refreshTarget.removeListener(state.refreshListener);
-    }
-  } catch {
-    // view already gone
-  }
+  state.offRefresh?.();
   try {
     state.view?.destroy();
   } catch {
@@ -459,22 +453,21 @@ function watchScope(win: Window) {
   const state = panes.get(win);
   if (!state) return;
   try {
-    const target = (win as any).ZoteroPane?.itemsView?.onRefresh;
-    if (!target?.addListener) return;
-    const listener = guard("graph scope", () => {
-      const current = panes.get(win);
-      if (!current) return;
-      current.generation++;
-      cancelAuthorCompletion(current);
-      if (current.rebuildTimer) clearTimeout(current.rebuildTimer);
-      current.rebuildTimer = setTimeout(() => {
-        current.rebuildTimer = undefined;
-        void rebuild(win);
-      }, 600);
-    });
-    target.addListener(listener);
-    state.refreshListener = listener;
-    state.refreshTarget = target;
+    state.offRefresh = listen(
+      (win as any).ZoteroPane?.itemsView?.onRefresh,
+      "graph scope",
+      () => {
+        const current = panes.get(win);
+        if (!current) return;
+        current.generation++;
+        cancelAuthorCompletion(current);
+        if (current.rebuildTimer) clearTimeout(current.rebuildTimer);
+        current.rebuildTimer = setTimeout(() => {
+          current.rebuildTimer = undefined;
+          void rebuild(win);
+        }, 600);
+      },
+    );
   } catch (e) {
     ztoolkit.log("[graph] scope listener unavailable", e);
   }

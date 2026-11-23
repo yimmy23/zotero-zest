@@ -2,6 +2,7 @@ import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { guard } from "../utils/guard";
+import { listen } from "../utils/listen";
 import { setTimeout, clearTimeout } from "../utils/timers";
 import { parseTagRule } from "./match";
 import { compileTagBranches, type TagBranchSelection } from "./branchFilter";
@@ -69,7 +70,7 @@ interface TreeState {
   /** bar controls that only make sense on the nested tab */
   treeOnly: HTMLElement[];
   /** listeners we added to Zotero's views, so they can be removed again */
-  viewListeners: Array<{ target: any; fn: (...args: any[]) => void }>;
+  viewListeners: Array<() => void>;
 }
 
 const states = new Map<Window, TreeState>();
@@ -408,13 +409,7 @@ export function uninstallTagTree(win: Window) {
   refreshGeneration.delete(win);
   if (state.refreshTimer) clearTimeout(state.refreshTimer);
   if (state.searchTimer) clearTimeout(state.searchTimer);
-  for (const { target, fn } of state.viewListeners) {
-    try {
-      target?.removeListener?.(fn);
-    } catch {
-      // view already gone
-    }
-  }
+  for (const off of state.viewListeners) off();
   state.viewListeners.length = 0;
   try {
     state.root.remove();
@@ -1223,10 +1218,10 @@ function watchLibrary(win: Window) {
   try {
     const zp = (win as any).ZoteroPane;
     const bind = (target: any, name: string) => {
-      if (!target?.addListener) return;
-      const fn = guard(`tag tree ${name}`, () => scheduleRefresh(win));
-      target.addListener(fn);
-      state.viewListeners.push({ target, fn });
+      const off = listen(target, `tag tree ${name}`, () =>
+        scheduleRefresh(win),
+      );
+      if (off) state.viewListeners.push(off);
     };
     bind(zp?.itemsView?.onRefresh, "onRefresh");
     bind(zp?.collectionsView?.onSelect, "onSelect");
