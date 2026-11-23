@@ -272,6 +272,12 @@ if (matrixRows.length) {
       throw new Error(
         "Native refresh dispatcher or annotation fixture missing",
       );
+    // The plain library matrix follows the selection through this event.
+    check(
+      "matrix.nativeSelectEventAvailable",
+      typeof itemsView.onSelect?.addListener === "function" &&
+        typeof itemsView.onSelect?.removeListener === "function",
+    );
     const waitFor = async (condition) => {
       for (let i = 0; i < 80; i++) {
         if (condition()) return;

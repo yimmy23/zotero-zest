@@ -59,7 +59,7 @@ interface MatrixState {
   timer: number;
   refreshTimer?: number;
   notifierID?: string;
-  viewListener?: { target: unknown; off: () => void };
+  viewListeners: Array<() => void>;
   disposed: boolean;
   loading: boolean;
   load?: EventListener;
@@ -97,8 +97,7 @@ function dispose(state: MatrixState) {
     }
     state.notifierID = undefined;
   }
-  state.viewListener?.off();
-  state.viewListener = undefined;
+  for (const off of state.viewListeners.splice(0)) off();
   if (state.load) state.win.removeEventListener("load", state.load);
   if (state.unload) state.win.removeEventListener("unload", state.unload);
   if (state.visibility)
@@ -207,6 +206,7 @@ function createState(
     dependencies: new Set(),
     feedback: 0,
     timer: 0,
+    viewListeners: [],
     disposed: false,
     loading: false,
   };
@@ -398,21 +398,27 @@ function watchItems(state: MatrixState) {
 
 function watchMatrix(state: MatrixState) {
   watchItems(state);
+  // Rendering is rare; resubscribing keeps the listeners matched to a source
+  // that openMatrix may have replaced.
+  for (const off of state.viewListeners.splice(0)) off();
   try {
+    // Read lazily: a reader source must never inspect the hidden library.
+    const view = () => (state.host as any).ZoteroPane?.itemsView;
+    // Zotero settles before these fire, and markDirty coalesces a burst into
+    // one scan; hidden matrices only become dirty.
+    const follow = (target: unknown, name: string, scope: Scope) => {
+      const off = listen(target, name, () => {
+        if (state.scope === scope) markDirty(state);
+      });
+      if (off) state.viewListeners.push(off);
+    };
+    // Search/tag/collection refreshes may leave the selected item unchanged.
     // Reader sources are fixed to their current document, not the library.
-    const target =
-      !state.source || state.source.allowViewScope
-        ? (state.host as any).ZoteroPane?.itemsView?.onRefresh
-        : undefined;
-    if (state.viewListener?.target === target) return;
-    state.viewListener?.off();
-    state.viewListener = undefined;
-    const off = listen(target, "matrix view refresh", () => {
-      // Search/tag/collection refreshes may leave the selected item unchanged.
-      // Queue one scan after Zotero settles; hidden matrices only become dirty.
-      if (state.scope === "view") markDirty(state);
-    });
-    if (off) state.viewListener = { target, off };
+    if (!state.source || state.source.allowViewScope)
+      follow(view()?.onRefresh, "matrix view refresh", "view");
+    // A source pins "selected" to its own item (sidebar pushes changes itself);
+    // only the plain library matrix reads the live selection.
+    if (!state.source) follow(view()?.onSelect, "matrix selection", "selected");
   } catch (e) {
     ztoolkit.log("[matrix] view listener unavailable", e);
   }

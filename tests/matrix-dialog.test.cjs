@@ -53,6 +53,7 @@ function setup({ rows = [row(1), row(2)], windows, manualLoads = false } = {}) {
   let navigateResult = true;
   const newHost = (viewRows = rows, selectedRows = viewRows.slice(0, 1)) => {
     const viewListeners = new Set();
+    const selectListeners = new Set();
     const host = {
       closed: false,
       viewItems: [{ rows: viewRows }],
@@ -61,12 +62,21 @@ function setup({ rows = [row(1), row(2)], windows, manualLoads = false } = {}) {
       refreshView() {
         for (const listener of [...viewListeners]) listener();
       },
+      selectListeners,
+      select(items) {
+        host.selectedItems = items;
+        for (const listener of [...selectListeners]) listener();
+      },
       ZoteroPane: {
         itemsView: {
           getSortedItems: () => host.viewItems,
           onRefresh: {
             addListener: (listener) => viewListeners.add(listener),
             removeListener: (listener) => viewListeners.delete(listener),
+          },
+          onSelect: {
+            addListener: (listener) => selectListeners.add(listener),
+            removeListener: (listener) => selectListeners.delete(listener),
           },
         },
         getSelectedItems: () => host.selectedItems,
@@ -268,6 +278,42 @@ test("each host has an independent matrix, source snapshot and search", async ()
   find(second, ".zest-matrix-refresh").click();
   await settle();
   assert.equal(rendered(second).length, 1);
+});
+
+test("the library matrix follows the selection in Selected items only, and sourced matrices stay pinned", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  app.render(app.win);
+  await settle();
+  assert.equal(app.host.selectListeners.size, 1);
+  let loads = app.loads.length;
+  app.host.select([{ rows: [row(7)] }]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads, "Current view ignores the selection");
+
+  change(app.win, ".zest-matrix-scope", "selected");
+  await settle();
+  loads = app.loads.length;
+  app.host.select([{ rows: [row(8)] }]);
+  app.host.select([{ rows: [row(9)] }]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads + 1, "a burst queues one scan");
+  assert.equal(rendered(app.win).length, 1);
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 9"));
+
+  const frame = windowFixture();
+  const mount = app.mountMatrix(frame, app.host, {
+    allowViewScope: true,
+    getItems: () => [{ rows: [row(1)] }],
+  });
+  await settle();
+  assert.equal(app.host.selectListeners.size, 1, "sources do not subscribe");
+  mount.dispose();
+  app.closeMatrix();
+  assert.equal(app.host.selectListeners.size, 0);
 });
 
 test("scope changes cancel in-flight reloads and late results cannot replace the new scope", async () => {
