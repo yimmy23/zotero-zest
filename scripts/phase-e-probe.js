@@ -259,6 +259,84 @@ if (matrixRows.length) {
         matrixDoc.querySelector(".zest-matrix-empty p")?.textContent === hint &&
         matrixDoc.querySelector(".zest-matrix-scope")?.disabled,
     );
+
+    // Use Zotero's native dispatcher, which runs after collection/search/tag
+    // refreshes. Only this iframe's in-memory source changes; library selection
+    // and stored annotations stay untouched.
+    const itemsView = win.ZoteroPane.itemsView;
+    if (
+      typeof itemsView.runListeners !== "function" ||
+      typeof itemsView.onRefresh?.addListener !== "function" ||
+      !matrixRows.length
+    )
+      throw new Error(
+        "Native refresh dispatcher or annotation fixture missing",
+      );
+    const waitFor = async (condition) => {
+      for (let i = 0; i < 80; i++) {
+        if (condition()) return;
+        await delay(25);
+      }
+      throw new Error("Matrix view refresh did not settle");
+    };
+    const idle = () =>
+      matrixDoc
+        .querySelector(".zest-matrix-list")
+        ?.getAttribute("aria-busy") === "false";
+    let sourceItems = [];
+    let sourceReads = 0;
+    controller.dispose();
+    controller = dev.matrix.mountMatrix(frame.contentWindow, win, {
+      allowViewScope: true,
+      getItems: () => {
+        sourceReads++;
+        return sourceItems;
+      },
+    });
+    await waitFor(idle);
+    const scope = matrixDoc.querySelector(".zest-matrix-scope");
+    scope.value = "view";
+    scope.dispatchEvent(new frame.contentWindow.Event("change"));
+    await waitFor(idle);
+    const selectedBefore = JSON.stringify(
+      win.ZoteroPane.getSelectedItems().map((item) => item.id),
+    );
+    const emptyReads = sourceReads;
+    sourceItems = [matrixRows[0].annotation];
+    await itemsView.runListeners("refresh");
+    await waitFor(() => sourceReads > emptyReads && idle());
+    check(
+      "matrix.nativeViewRefreshRestoresEmptyFiltersWithoutSelectionChange",
+      matrixDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
+        ["item", "type"].every(
+          (key) => !matrixDoc.querySelector(`.zest-matrix-${key}`).disabled,
+        ) &&
+        JSON.stringify(
+          win.ZoteroPane.getSelectedItems().map((item) => item.id),
+        ) === selectedBefore,
+    );
+
+    controller.setActive(false);
+    const hiddenReads = sourceReads;
+    const hiddenHTML = matrixDoc.body.innerHTML;
+    sourceItems = [];
+    await itemsView.runListeners("refresh");
+    await itemsView.runListeners("refresh");
+    await delay(50);
+    check(
+      "matrix.hiddenViewRefreshDoesNotScanOrPaint",
+      sourceReads === hiddenReads && matrixDoc.body.innerHTML === hiddenHTML,
+    );
+    controller.setActive(true);
+    await waitFor(() => sourceReads > hiddenReads && idle());
+    check(
+      "matrix.hiddenViewRefreshCoalescesAndUpdatesOnResume",
+      sourceReads === hiddenReads + 1 &&
+        matrixDoc.querySelectorAll(".zest-matrix-row").length === 0 &&
+        ["item", "type", "color", "tag"].every(
+          (key) => matrixDoc.querySelector(`.zest-matrix-${key}`).disabled,
+        ),
+    );
   } catch (error) {
     check("matrix.emptyScopeProbeCompleted", false, String(error));
   } finally {

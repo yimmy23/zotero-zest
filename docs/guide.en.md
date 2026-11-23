@@ -416,12 +416,17 @@ annotation sidebar.
    **Export CSV**.
 
 Search supports space-separated terms, `|` for alternatives, `-word` to exclude
-a term and quotes for a phrase. Use **Reset** to clear filters, and **Refresh**
-after changing the source selection or annotations.
+a term and quotes for a phrase. Use **Reset** to clear filters. In **Current
+view**, the matrix follows Zotero searches, tag filters and collection changes,
+even when the selected paper stays the same. A hidden sidebar waits until it is
+shown before reading again. Use **Refresh** to reload manually.
+With **Selected items** in the separate window, click **Refresh** after changing
+the library selection.
 
 Filters without available values are disabled. **0 / 0 annotations** means
-there are no available annotations in the source scope; add Zotero annotations
-and click **Refresh**. The reader sidebar stays on **This paper**. To compare
+there are no available annotations in the source scope. Adding or editing Zotero
+annotations updates the matrix automatically; **Refresh** retries the read.
+The reader sidebar stays on **This paper**. To compare
 papers, open the matrix from the library and choose **Current view**.
 
 Copying or exporting the matrix includes **all matching annotations**, not just

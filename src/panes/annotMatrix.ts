@@ -2,6 +2,7 @@ import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
+import { listen } from "../utils/listen";
 import { openAttachmentAt } from "../utils/items";
 import { iconLabelButton, type IconName } from "../ui/icons";
 import { matrixCSS } from "./matrixStyles";
@@ -58,10 +59,12 @@ interface MatrixState {
   timer: number;
   refreshTimer?: number;
   notifierID?: string;
+  viewListener?: { target: unknown; off: () => void };
   disposed: boolean;
   loading: boolean;
   load?: EventListener;
   unload?: EventListener;
+  visibility?: EventListener;
   refresh?: () => Promise<void>;
   repaint?: () => void;
 }
@@ -71,9 +74,8 @@ function label(id: FluentMessageId, args?: Record<string, string | number>) {
   return args ? getString(id, { args }) : getString(id);
 }
 
-function dispose(state: MatrixState) {
-  if (state.disposed) return;
-  state.disposed = true;
+/** Invalidate the in-flight scan, pending feedback and both timers. */
+function cancelPending(state: MatrixState) {
   state.generation++;
   state.feedback++;
   state.win.clearTimeout(state.timer);
@@ -81,6 +83,12 @@ function dispose(state: MatrixState) {
     state.win.clearTimeout(state.refreshTimer);
     state.refreshTimer = undefined;
   }
+}
+
+function dispose(state: MatrixState) {
+  if (state.disposed) return;
+  state.disposed = true;
+  cancelPending(state);
   if (state.notifierID !== undefined) {
     try {
       (Zotero as any).Notifier?.unregisterObserver?.(state.notifierID);
@@ -89,8 +97,15 @@ function dispose(state: MatrixState) {
     }
     state.notifierID = undefined;
   }
+  state.viewListener?.off();
+  state.viewListener = undefined;
   if (state.load) state.win.removeEventListener("load", state.load);
   if (state.unload) state.win.removeEventListener("unload", state.unload);
+  if (state.visibility)
+    state.win.document.removeEventListener(
+      "visibilitychange",
+      state.visibility,
+    );
   state.rows = [];
   if (windows.get(state.win) === state) windows.delete(state.win);
 }
@@ -156,6 +171,11 @@ export function openMatrix(parent?: Window, source?: MatrixSource) {
     // about:blank unload must not cancel the actual dialog's first load.
     state.unload = () => dispose(state);
     win.addEventListener("unload", state.unload, { once: true });
+    state.active = !win.document.hidden;
+    state.visibility = guard("matrix visibility", () =>
+      setActive(state, !win.document.hidden),
+    );
+    win.document.addEventListener("visibilitychange", state.visibility);
     render(win);
   });
   state.load = load;
@@ -213,6 +233,18 @@ function markDirty(state: MatrixState) {
   state.dirty = true;
   state.revision++;
   queueRefresh(state);
+}
+
+function setActive(state: MatrixState, active: boolean) {
+  if (state.disposed || state.active === active) return;
+  state.active = active;
+  if (!active) {
+    cancelPending(state);
+    // An interrupted scan must be retried; a settled snapshot is reusable.
+    state.dirty ||= state.loading;
+    state.loading = false;
+  } else if (state.dirty) void state.refresh?.();
+  else if (state.pendingPaint) state.repaint?.();
 }
 
 function dependencyID(value: unknown): string | undefined {
@@ -329,7 +361,7 @@ function affectsMatrix(
   return event !== "modify";
 }
 
-function watchMatrix(state: MatrixState) {
+function watchItems(state: MatrixState) {
   if (state.notifierID !== undefined) return;
   const notifier = (Zotero as any).Notifier;
   if (
@@ -364,6 +396,28 @@ function watchMatrix(state: MatrixState) {
   }
 }
 
+function watchMatrix(state: MatrixState) {
+  watchItems(state);
+  try {
+    // Reader sources are fixed to their current document, not the library.
+    const target =
+      !state.source || state.source.allowViewScope
+        ? (state.host as any).ZoteroPane?.itemsView?.onRefresh
+        : undefined;
+    if (state.viewListener?.target === target) return;
+    state.viewListener?.off();
+    state.viewListener = undefined;
+    const off = listen(target, "matrix view refresh", () => {
+      // Search/tag/collection refreshes may leave the selected item unchanged.
+      // Queue one scan after Zotero settles; hidden matrices only become dirty.
+      if (state.scope === "view") markDirty(state);
+    });
+    if (off) state.viewListener = { target, off };
+  } catch (e) {
+    ztoolkit.log("[matrix] view listener unavailable", e);
+  }
+}
+
 /** Reuse the matrix inside a dedicated iframe, never the owner's document. */
 export function mountMatrix(win: Window, host: Window, source: MatrixSource) {
   if (win === host || win.location.href !== HOST_URL || !win.document.body)
@@ -372,7 +426,6 @@ export function mountMatrix(win: Window, host: Window, source: MatrixSource) {
   state.unload = () => dispose(state);
   win.addEventListener("unload", state.unload, { once: true });
   renderState(state, win.document.body);
-  watchMatrix(state);
   return {
     refresh() {
       if (state.disposed) return;
@@ -380,21 +433,7 @@ export function mountMatrix(win: Window, host: Window, source: MatrixSource) {
       if (state.active && !state.loading) void state.refresh?.();
     },
     setActive(active: boolean) {
-      if (state.disposed || state.active === active) return;
-      state.active = active;
-      if (!active) {
-        state.generation++;
-        state.feedback++;
-        win.clearTimeout(state.timer);
-        if (state.refreshTimer !== undefined) {
-          win.clearTimeout(state.refreshTimer);
-          state.refreshTimer = undefined;
-        }
-        // An interrupted scan must be retried; a settled snapshot is reusable.
-        state.dirty ||= state.loading;
-        state.loading = false;
-      } else if (state.dirty) void state.refresh?.();
-      else if (state.pendingPaint) state.repaint?.();
+      setActive(state, active);
     },
     dispose: () => dispose(state),
   };
@@ -1034,19 +1073,14 @@ function renderState(state: MatrixState, body: HTMLElement) {
     if (state.disposed) return;
     state.dirty = true;
     if (!state.active) return;
-    if (state.refreshTimer !== undefined) {
-      win.clearTimeout(state.refreshTimer);
-      state.refreshTimer = undefined;
-    }
-    const generation = ++state.generation;
+    cancelPending(state);
+    const generation = state.generation;
     const revision = state.revision;
-    state.feedback++;
     const cancelled = () =>
       state.disposed ||
       !state.active ||
       win.closed ||
       generation !== state.generation;
-    win.clearTimeout(state.timer);
     state.loading = true;
     loadFailed = false;
     status.textContent = "";
@@ -1128,5 +1162,6 @@ function renderState(state: MatrixState, body: HTMLElement) {
     }
   });
   syncOptions();
+  watchMatrix(state);
   void reload();
 }

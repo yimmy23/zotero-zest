@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
-const { windowFixture, PANEL_URL } = require("./dialog-fixture.cjs");
+const { events, windowFixture, PANEL_URL } = require("./dialog-fixture.cjs");
 
 const settle = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
@@ -52,17 +52,29 @@ function setup({ rows = [row(1), row(2)], windows, manualLoads = false } = {}) {
   let pickerResult = "/virtual/annotations-export";
   let navigateResult = true;
   const newHost = (viewRows = rows, selectedRows = viewRows.slice(0, 1)) => {
+    const viewListeners = new Set();
     const host = {
       closed: false,
       viewItems: [{ rows: viewRows }],
       selectedItems: [{ rows: selectedRows }],
+      viewListeners,
+      refreshView() {
+        for (const listener of [...viewListeners]) listener();
+      },
       ZoteroPane: {
-        itemsView: { getSortedItems: () => host.viewItems },
+        itemsView: {
+          getSortedItems: () => host.viewItems,
+          onRefresh: {
+            addListener: (listener) => viewListeners.add(listener),
+            removeListener: (listener) => viewListeners.delete(listener),
+          },
+        },
         getSelectedItems: () => host.selectedItems,
       },
       openDialog(...args) {
         openCalls.push({ host, args });
         const win = queue.shift() || windowFixture();
+        events(win.document);
         if (!allWindows.includes(win)) allWindows.push(win);
         return win;
       },
@@ -991,6 +1003,283 @@ test("embedded scope choices are explicit and never fall through to a library so
   );
   assert.equal(app.loads[1].items, view);
   assert.equal(rendered(frame).length, 2);
+});
+
+test("library view refresh restores empty filters and removes stale choices without a selection change", async () => {
+  const app = setup({ rows: [] });
+  const frame = windowFixture();
+  const selected = app.host.selectedItems;
+  const mount = app.mountMatrix(frame, app.host, {
+    allowViewScope: true,
+    getItems: (scope) =>
+      scope === "view" ? app.host.viewItems : app.host.selectedItems,
+  });
+  await settle();
+  change(frame, ".zest-matrix-scope", "view");
+  await settle();
+  assert.equal(rendered(frame).length, 0);
+  assert.equal(find(frame, ".zest-matrix-tag").disabled, true);
+  const before = app.loads.length;
+
+  app.host.viewItems = [{ rows: [row(1), row(2)] }];
+  app.host.refreshView();
+  app.host.refreshView();
+  assert.equal(app.loads.length, before, "view events queue one refresh");
+  frame.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, before + 1);
+  assert.equal(app.host.selectedItems, selected);
+  assert.equal(rendered(frame).length, 2);
+  for (const key of ["item", "type", "color", "tag"])
+    assert.equal(find(frame, `.zest-matrix-${key}`).disabled, false, key);
+  change(frame, ".zest-matrix-tag", "Methods");
+  assert.equal(rendered(frame).length, 1);
+
+  app.host.viewItems = [{ rows: [row(2)] }];
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(find(frame, ".zest-matrix-tag").value, "");
+  assert.equal(find(frame, ".zest-matrix-tag").children.length, 2);
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 2"));
+  assert.equal(app.host.selectedItems, selected);
+
+  app.host.viewItems = [];
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(rendered(frame).length, 0);
+  assert.equal(find(frame, ".zest-matrix-tag").disabled, true);
+  mount.dispose();
+});
+
+test("hidden view refreshes do no source reads or painting and coalesce on resume", async () => {
+  const app = setup();
+  const frame = windowFixture();
+  let reads = 0;
+  const mount = app.mountMatrix(frame, app.host, {
+    allowViewScope: true,
+    getItems(scope) {
+      reads++;
+      return scope === "view" ? app.host.viewItems : app.host.selectedItems;
+    },
+  });
+  await settle();
+  change(frame, ".zest-matrix-scope", "view");
+  await settle();
+  const before = reads;
+  mount.setActive(false);
+  const writes = frame.document.writes;
+  app.host.viewItems = [{ rows: [row(99)] }];
+  app.host.refreshView();
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(reads, before);
+  assert.equal(frame.document.writes, writes);
+  mount.setActive(true);
+  await settle();
+  assert.equal(reads, before + 1);
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 99"));
+  const late = [...app.host.viewListeners][0];
+  mount.dispose();
+  assert.equal(app.host.viewListeners.size, 0);
+  assert.equal(app.observers.size, 0);
+  late();
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(reads, before + 1);
+});
+
+test("library view refresh leaves selected and reader sources unchanged", async () => {
+  const app = setup();
+  const selected = windowFixture();
+  const reader = windowFixture();
+  const selectedMount = app.mountMatrix(selected, app.host, {
+    allowViewScope: true,
+    getItems: () => app.host.selectedItems,
+  });
+  const readerMount = app.mountMatrix(reader, app.host, {
+    allowViewScope: false,
+    getItems: () => [{ rows: [row(99)] }],
+  });
+  await settle();
+  assert.equal(app.host.viewListeners.size, 1, "reader does not subscribe");
+  const loads = app.loads.length;
+  app.host.viewItems = [];
+  app.host.refreshView();
+  selected.flushTimers();
+  reader.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads);
+  assert.equal(rendered(selected).length, 1);
+  assert.ok(rendered(reader)[0].textContent.includes("Unique annotation 99"));
+  selectedMount.dispose();
+  readerMount.dispose();
+});
+
+test("standalone matrices watch view and annotation changes once and fully detach on close", async () => {
+  const app = setup({ rows: [] });
+  app.openMatrix(app.host);
+  await settle();
+  app.render(app.win);
+  await settle();
+  assert.equal(app.host.viewListeners.size, 1);
+  assert.equal(app.observers.size, 1);
+  const late = [...app.host.viewListeners][0];
+  app.host.viewItems = [{ rows: [row(1)] }];
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(rendered(app.win).length, 1);
+  app.host.viewItems = [{ rows: [row(1), row(2)] }];
+  app.notify("add", "item", [2]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(rendered(app.win).length, 2);
+
+  const loads = app.loads.length;
+  app.host.refreshView();
+  app.closeMatrix();
+  assert.equal(app.host.viewListeners.size, 0);
+  assert.equal(app.observers.size, 0);
+  late();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads, "closing cancels the queued scan");
+});
+
+test("hidden standalone matrices defer collection and coalesce view and item changes on restore", async () => {
+  const app = setup();
+  app.win.document.hidden = true;
+  app.openMatrix(app.host);
+  await settle();
+  assert.equal(app.loads.length, 0, "opening hidden does not scan");
+  assert.equal(app.win.document.listeners.get("visibilitychange").size, 1);
+  const visibility = [
+    ...app.win.document.listeners.get("visibilitychange").keys(),
+  ][0];
+  const initialWrites = app.win.document.writes;
+  app.host.viewItems = [{ rows: [row(99)] }];
+  app.host.refreshView();
+  app.notify("add", "item", [99]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, 0);
+  assert.equal(app.win.document.writes, initialWrites);
+
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, 1);
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 99"));
+  app.render(app.win);
+  await settle();
+  assert.equal(app.win.document.listeners.get("visibilitychange").size, 1);
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  const hiddenWrites = app.win.document.writes;
+  const loads = app.loads.length;
+  app.host.viewItems = [];
+  app.host.refreshView();
+  app.notify("delete", "item", [99]);
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads);
+  assert.equal(app.win.document.writes, hiddenWrites);
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, loads + 1);
+  assert.equal(rendered(app.win).length, 0);
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, loads + 1, "unchanged snapshots are reused");
+
+  app.closeMatrix();
+  assert.equal(app.win.document.listeners.get("visibilitychange").size, 0);
+  app.win.document.hidden = true;
+  visibility();
+  app.host.refreshView();
+  app.win.document.hidden = false;
+  visibility();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads + 1);
+});
+
+test("hiding standalone cancels in-flight collection and pending search until restore", async () => {
+  const app = setup({ manualLoads: true });
+  app.openMatrix(app.host);
+  const initial = app.loads[0];
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  const writes = app.win.document.writes;
+  assert.equal(initial.cancelled(), true);
+  initial.resolve([row(99)]);
+  await settle();
+  assert.equal(app.win.document.writes, writes);
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  assert.equal(app.loads.length, 2);
+  app.loads[1].resolve([row(1), row(2)]);
+  await settle();
+  assert.equal(rendered(app.win).length, 2);
+
+  const search = find(app.win, ".zest-matrix-search");
+  search.value = "Unique annotation 2";
+  search.dispatch("input");
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  const hiddenWrites = app.win.document.writes;
+  app.win.flushTimers();
+  assert.equal(app.win.document.writes, hiddenWrites);
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, 2, "pending filters repaint without scanning");
+  assert.equal(rendered(app.win).length, 1);
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 2"));
+  app.closeMatrix();
+});
+
+test("a library refresh during collection discards stale results and scans the latest view", async () => {
+  const app = setup({ manualLoads: true });
+  app.openMatrix(app.host);
+  app.host.viewItems = [{ rows: [row(99)] }];
+  app.host.refreshView();
+  app.loads[0].resolve([row(1), row(2)]);
+  await settle();
+  assert.equal(app.loads.length, 2);
+  assert.equal(app.loads[1].items, app.host.viewItems);
+  assert.equal(rendered(app.win).length, 0);
+  app.loads[1].resolve([row(99)]);
+  await settle();
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 99"));
+  app.closeMatrix();
+});
+
+test("changing a standalone source detaches view listeners and tolerates unavailable view APIs", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  assert.equal(app.host.viewListeners.size, 1);
+  app.openMatrix(app.host, { getItems: () => [{ rows: [row(99)] }] });
+  await settle();
+  assert.equal(app.host.viewListeners.size, 0);
+  assert.equal(app.observers.size, 1);
+  delete app.host.ZoteroPane.itemsView.onRefresh;
+  app.openMatrix(app.host);
+  await settle();
+  assert.equal(rendered(app.win).length, 2);
+  assert.equal(app.observers.size, 1);
+  assert.equal(app.logs.length, 0);
+  app.closeMatrix();
 });
 
 test("hiding cancels an embedded scan; inactive refresh coalesces into one resume scan", async () => {
