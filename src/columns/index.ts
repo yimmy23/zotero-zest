@@ -236,16 +236,23 @@ export function registerAllColumns() {
     "rank.autoFetch",
     // decides whether a cached record is still returned at all
     "rank.ttlDays",
-    // picks which metric the IF column reads — dataProvider, so the cached
-    // row value has to go, not just the paint
+    // Both preferences change the IF sort key as well as the visible number.
     "if.field",
+    "if.standardOnly",
     // the derived read status is computed in dataProvider
     "status.derive",
     "statusAuto.readThreshold",
     "statusAuto.minMinutes",
   ]) {
     prefObservers.push(
-      Zotero.Prefs.registerObserver(`${P}.${p}`, () => refreshAllRows(), true),
+      Zotero.Prefs.registerObserver(
+        `${P}.${p}`,
+        () =>
+          refreshAllRows(
+            p === "if.field" || p === "if.standardOnly" ? "if" : undefined,
+          ),
+        true,
+      ),
     );
   }
   for (const p of [

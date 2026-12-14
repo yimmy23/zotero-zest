@@ -99,6 +99,7 @@ pref("rank.autoFetch", false);
 pref("secret.easyscholar", "");
 // IF column
 pref("if.field", "sciif");
+pref("if.standardOnly", false);
 // percentile (IF above the JCR percentile marker) | none (number only)
 pref("if.style", "percentile");
 

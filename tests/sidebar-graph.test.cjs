@@ -255,6 +255,30 @@ test("mode changes rebuild the latest context, and obsolete promises cannot repl
   assert.deepEqual(app.logs, []);
 });
 
+test("a sidebar centre stays visible when its categories fall below the fixed minimum", async () => {
+  const app = setup();
+  const modes = app.doc.querySelector("select");
+  modes.value = "tag";
+  modes.dispatch("change");
+  const data = graph(2);
+  data.nodes[0].kind = "center";
+  data.belowThreshold = { minimum: 2, highest: 1 };
+  await app.finish(1, data);
+  assert.equal(app.views[0].data[0], data);
+  assert.equal(app.builds[1].options.minShared, 2);
+  const status = app.doc.querySelector(".zest-sidebar-graph-status");
+  assert.match(status.textContent, /graph-below-min/);
+  assert.match(status.textContent, /"kind":"graph-mode-tag"/);
+  assert.match(status.textContent, /"minimum":2/);
+  assert.match(modes.children[2].textContent, /≥2/);
+  modes.value = "related";
+  modes.dispatch("change");
+  await app.finish(2, { nodes: data.nodes, edges: [] });
+  assert.equal(status.textContent, "graph-empty");
+  assert.doesNotMatch(modes.textContent, /≥2/);
+  app.mount.dispose();
+});
+
 test("hiding destroys the graph view and a clean resume reuses data without another build", async () => {
   const app = setup();
   const data = await app.finish();
@@ -299,6 +323,77 @@ test("hidden refresh requests coalesce and hidden build completion cannot render
   assert.equal(app.views.length, 1);
   assert.equal(app.views[0].data[0].nodes[0].itemID, 3);
   assert.deepEqual(app.logs, []);
+});
+
+test("the library sidebar follows view changes with a fixed centre, coalesces and detaches in reader context", async () => {
+  const listeners = new Set();
+  const host = {
+    ZoteroPane: {
+      itemsView: {
+        onRefresh: {
+          addListener: (fn) => listeners.add(fn),
+          removeListener: (fn) => listeners.delete(fn),
+        },
+      },
+    },
+  };
+  const changes = () => {
+    for (const fn of listeners) fn();
+  };
+  const scope = {
+    host,
+    followView: true,
+    items: [{ id: 1 }, { id: 2 }],
+    itemID: 1,
+  };
+  const app = setup({ scope });
+  await app.finish();
+  const filtered = { ...scope, items: [{ id: 1 }] };
+  app.setScope(filtered);
+  changes();
+  changes();
+  app.win.flushTimers();
+  assert.equal(app.builds.length, 2);
+  assert.equal(app.builds[1].items, filtered.items);
+  assert.equal(app.builds[1].options.centerItemID, 1);
+  assert.equal(listeners.size, 1);
+  changes();
+  assert.equal(app.builds[1].options.shouldContinue(), false);
+  app.mount.setActive(false);
+  assert.equal(app.win.timers.size, 0);
+  const writes = app.doc.writes;
+  await app.finish(1);
+  changes();
+  changes();
+  app.win.flushTimers();
+  assert.equal(app.sourceReads(), 2);
+  assert.equal(app.doc.writes, writes);
+  app.setScope(scope);
+  app.mount.setActive(true);
+  assert.equal(app.builds.length, 3);
+  assert.equal(app.builds[2].items, scope.items);
+  await app.finish(2);
+  const [late] = listeners;
+  const reader = {
+    get ZoteroPane() {
+      throw new Error("reader graph should never inspect the library");
+    },
+  };
+  app.setScope({ ...filtered, host: reader, followView: false });
+  app.mount.refresh();
+  assert.equal(listeners.size, 0);
+  await app.finish(3);
+  late();
+  app.win.flushTimers();
+  assert.equal(app.builds.length, 4);
+  assert.deepEqual(app.logs, []);
+  app.setScope(scope);
+  app.mount.refresh();
+  assert.equal(listeners.size, 1);
+  changes();
+  app.mount.dispose();
+  assert.equal(listeners.size, 0);
+  assert.equal(app.win.timers.size, 0);
 });
 
 test("selecting nodes only previews them; explicit open alone opens an attachment or selects an item", async () => {

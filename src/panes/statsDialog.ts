@@ -3,7 +3,9 @@ import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
 import { getPref, setPref } from "../utils/prefs";
-import { readingStore, splitKey } from "../reading/store";
+import { readingStore, splitKey, type ItemReading } from "../reading/store";
+import { effectiveStatus } from "../reading/status";
+import { isTrackedItem } from "../utils/items";
 import {
   aggregateReadingStats,
   aggregateReadingGoals,
@@ -27,7 +29,7 @@ type StatsState = {
   active: boolean;
   dirty: boolean;
   range: StatsRange;
-  snapshot?: ReturnType<typeof collectStats>;
+  snapshot?: ReturnType<typeof standaloneSnapshot>;
   compactGoalsSnapshot?: ReadingGoalsStats;
   compactGoalSignature?: string;
   loaded: boolean;
@@ -119,8 +121,11 @@ function compactNeedsRefresh(state: StatsState) {
   );
 }
 
-export function collectStats(now = new Date()) {
-  const stats = aggregateReadingStats(readingStore.entries(), now);
+export function collectStats(
+  now = new Date(),
+  entries: Iterable<[string, ItemReading]> = readingStore.entries(),
+) {
+  const stats = aggregateReadingStats(entries, now);
   return {
     ...stats,
     topItems: stats.topItems.map((entry) => {
@@ -135,6 +140,70 @@ export function collectStats(now = new Date()) {
       return { ...entry, title };
     }),
   };
+}
+
+function resumeItem(key: string) {
+  try {
+    const [libraryID, itemKey] = splitKey(key);
+    const library = Zotero.Libraries.get(libraryID);
+    if (!library || library.archived) return;
+    const item = Zotero.Items.getByLibraryAndKey(libraryID, itemKey);
+    if (
+      !item ||
+      !item.id ||
+      item.deleted ||
+      item.libraryID !== libraryID ||
+      item.key !== itemKey ||
+      !isTrackedItem(item) ||
+      effectiveStatus(item).status !== "In Progress"
+    )
+      return;
+    const title = String(item.getField("title") || "").trim();
+    if (title) return { id: item.id, title };
+  } catch {
+    // Removed libraries and unloaded items keep their historical time only.
+  }
+}
+
+/** Gather candidates in the existing history pass, independently of lifetime rank. */
+function standaloneSnapshot() {
+  const now = new Date();
+  const until = now.getTime() / 1000;
+  const limit = 32;
+  const recent: { key: string; lastRead: number }[] = [];
+  function* entries() {
+    for (const entry of readingStore.entries()) {
+      const [key, { lastRead, total }] = entry;
+      if (
+        Number.isSafeInteger(lastRead) &&
+        lastRead > 0 &&
+        lastRead <= until &&
+        Number.isFinite(total) &&
+        total > 0 &&
+        (recent.length < limit || lastRead >= recent[limit - 1].lastRead)
+      ) {
+        const i = recent.findIndex(
+          (other) =>
+            lastRead > other.lastRead ||
+            (lastRead === other.lastRead && key < other.key),
+        );
+        recent.splice(i < 0 ? recent.length : i, 0, { key, lastRead });
+        if (recent.length > limit) recent.pop();
+      }
+      yield entry;
+    }
+  }
+  const stats = collectStats(
+    now,
+    readingStore.loaded ? entries() : readingStore.entries(),
+  );
+  const resume = [];
+  for (const { key, lastRead } of recent) {
+    const item = resumeItem(key);
+    if (item) resume.push({ key, ...item, lastRead });
+    if (resume.length === 5) break;
+  }
+  return { ...stats, resume };
 }
 
 export function closeStatsDialog() {
@@ -330,7 +399,8 @@ export function renderStats(win: Window, refreshSnapshot = true) {
     return;
   }
   const stats =
-    (!refreshSnapshot && !state.dirty && state.snapshot) || collectStats();
+    (!refreshSnapshot && !state.dirty && state.snapshot) ||
+    standaloneSnapshot();
   state.snapshot = stats;
   state.loaded = readingStore.loaded;
   state.dirty = false;
@@ -367,6 +437,8 @@ export function renderStats(win: Window, refreshSnapshot = true) {
     root.append(element(doc, "p", "zest-stats-notice", label("stats-empty")));
   }
   root.append(buildGoals(doc, stats, win, isCurrent));
+  if (stats.resume.length)
+    root.append(buildResume(win, stats.resume, isCurrent));
   const cards = element(doc, "div", "zest-stats-summary");
   const summaries: [FluentMessageId, string][] = [
     ["stats-total", formatDuration(stats.totalSeconds)],
@@ -501,6 +573,68 @@ export function renderStats(win: Window, refreshSnapshot = true) {
   );
   if (focus) doc.querySelector<HTMLElement>(`[data-focus="${focus}"]`)?.focus();
   win.scrollTo(0, scroll);
+}
+
+function buildResume(
+  win: Window,
+  entries: ReturnType<typeof standaloneSnapshot>["resume"],
+  isCurrent: () => boolean,
+) {
+  const doc = win.document;
+  const panel = section(doc, label("stats-resume"), "zest-stats-resume");
+  const list = element(doc, "ol", "zest-resume-list");
+  const status = element(doc, "p", "zest-stats-note");
+  status.setAttribute("role", "status");
+  const host = win.opener || Zotero.getMainWindow();
+  for (const entry of entries) {
+    const row = element(doc, "li");
+    const button = element(doc, "button", "zest-flat-btn zest-resume-locate");
+    button.type = "button";
+    button.dataset.focus = `resume-${entry.id}`;
+    const date = isoDay(new Date(entry.lastRead * 1000));
+    const stamp = element(
+      doc,
+      "time",
+      "",
+      label("stats-resume-last", { date }),
+    );
+    stamp.setAttribute("datetime", date);
+    button.append(
+      element(doc, "span", "zest-resume-title", entry.title),
+      stamp,
+      element(doc, "span", "zest-resume-action", label("stats-resume-locate")),
+    );
+    button.addEventListener(
+      "click",
+      guard("stats:resume", async () => {
+        if (!isCurrent() || button.disabled) return;
+        button.disabled = true;
+        status.textContent = "";
+        try {
+          const current = resumeItem(entry.key);
+          const pane = host?.ZoteroPane;
+          if (
+            !current ||
+            current.id !== entry.id ||
+            host.closed ||
+            typeof pane?.selectItem !== "function" ||
+            (await pane.selectItem(current.id)) === false
+          )
+            throw new Error("Unavailable reading target");
+          if (isCurrent()) host.focus?.();
+        } catch {
+          if (isCurrent())
+            status.textContent = label("stats-resume-unavailable");
+        } finally {
+          if (isCurrent()) button.disabled = false;
+        }
+      }),
+    );
+    row.append(button);
+    list.append(row);
+  }
+  panel.append(list, status);
+  return panel;
 }
 
 function buildCompactGoals(

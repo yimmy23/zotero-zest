@@ -43,6 +43,9 @@ interface PaneState {
   box: XULElement;
   canvas: HTMLElement;
   status: HTMLElement;
+  hint: HTMLElement;
+  lower: HTMLButtonElement;
+  lowerTo?: number;
   message: HTMLElement;
   refresh: HTMLButtonElement;
   completeAuthors: HTMLButtonElement;
@@ -56,6 +59,7 @@ interface PaneState {
   minButtons: Map<number, HTMLElement>;
   minWrap: HTMLElement;
   building: boolean;
+  settings?: ReturnType<typeof graphSettings>;
 }
 
 const panes = new Map<Window, PaneState>();
@@ -78,6 +82,28 @@ function authorRoles(): "all" | "firstlast" {
 export function graphMode(): GraphMode {
   const v = String(getPref("graph.mode") || "related");
   return (MODES as string[]).includes(v) ? (v as GraphMode) : "related";
+}
+
+function graphSettings() {
+  return {
+    mode: graphMode(),
+    maxNodes: Math.max(30, Math.min(1200, getNumPref("graph.maxNodes", 250))),
+    authorRoles: authorRoles(),
+    minShared: minShared(),
+  };
+}
+
+function sameGraphSettings(
+  prior: PaneState["settings"],
+  settings: ReturnType<typeof graphSettings>,
+) {
+  return (
+    prior?.mode === settings.mode &&
+    prior.maxNodes === settings.maxNodes &&
+    (settings.mode !== "author" ||
+      prior.authorRoles === settings.authorRoles) &&
+    (settings.mode === "related" || prior.minShared === settings.minShared)
+  );
 }
 
 /**
@@ -168,14 +194,11 @@ export function showGraphPane(win: Window) {
     const b = doc.createElement("button");
     b.type = "button";
     b.className = "zest-graph-mode";
-    b.textContent = getString(`graph-mode-${mode}`);
-    b.title = getString(`graph-mode-${mode}-tip`);
     b.addEventListener(
       "click",
       guard("graph mode", () => {
         setPref("graph.mode", mode);
-        syncModeButtons(win);
-        void rebuild(win);
+        refreshGraphPanes();
       }),
     );
     modeWrap.appendChild(b);
@@ -217,8 +240,7 @@ export function showGraphPane(win: Window) {
       "click",
       guard("graph roles", () => {
         setPref("graph.authorRoles", role);
-        syncModeButtons(win);
-        void rebuild(win);
+        refreshGraphPanes();
       }),
     );
     rolesWrap.appendChild(b);
@@ -243,8 +265,7 @@ export function showGraphPane(win: Window) {
       "click",
       guard("graph min shared", () => {
         setPref("graph.minShared", n);
-        syncModeButtons(win);
-        void rebuild(win);
+        refreshGraphPanes();
       }),
     );
     minWrap.appendChild(b);
@@ -324,6 +345,20 @@ export function showGraphPane(win: Window) {
   const footer = doc.createElement("div");
   footer.className = "zest-graph-footer";
   footer.appendChild(status);
+  const lower = doc.createElement("button");
+  lower.type = "button";
+  lower.className = "zest-graph-btn zest-graph-lower";
+  lower.hidden = true;
+  lower.addEventListener(
+    "click",
+    guard("graph lower minimum", () => {
+      if (panes.get(win) !== state || !state.lowerTo || lower.hidden) return;
+      modeButtons.get(graphMode())?.focus();
+      setPref("graph.minShared", state.lowerTo);
+      refreshGraphPanes();
+    }),
+  );
+  footer.appendChild(lower);
   const hint = doc.createElement("span");
   hint.className = "zest-graph-help";
   hint.id = `${config.addonRef}-graph-help`;
@@ -343,6 +378,8 @@ export function showGraphPane(win: Window) {
     box,
     canvas,
     status,
+    hint,
+    lower,
     message,
     refresh,
     completeAuthors,
@@ -357,7 +394,6 @@ export function showGraphPane(win: Window) {
     building: false,
   };
   panes.set(win, state);
-  syncModeButtons(win);
   watchScope(win);
 
   try {
@@ -393,7 +429,7 @@ export function hideGraphPane(win: Window, persist = true) {
   const state = panes.get(win);
   if (!state) return;
   panes.delete(win);
-  if (state.rebuildTimer) clearTimeout(state.rebuildTimer);
+  if (state.rebuildTimer !== undefined) clearTimeout(state.rebuildTimer);
   state.offRefresh?.();
   try {
     state.view?.destroy();
@@ -420,23 +456,29 @@ export function restoreGraphPane(win: Window) {
   if (getPref("graph.visible")) showGraphPane(win);
 }
 
-function syncModeButtons(win: Window) {
-  const state = panes.get(win);
-  if (!state) return;
-  const active = graphMode();
+function syncModeButtons(
+  state: PaneState,
+  settings: ReturnType<typeof graphSettings>,
+) {
+  const { mode: active, minShared: min, authorRoles: roles } = settings;
   state.completeAuthors.hidden = active !== "author";
   for (const [mode, btn] of state.modeButtons) {
+    const threshold = mode === active && mode !== "related" ? ` ≥${min}` : "";
+    btn.textContent = getString(`graph-mode-${mode}`) + threshold;
+    btn.title =
+      getString(`graph-mode-${mode}-tip`) +
+      (threshold
+        ? ` · ${getString("graph-min-tip", { args: { count: min } })}`
+        : "");
     btn.classList.toggle("active", mode === active);
     btn.setAttribute("aria-pressed", String(mode === active));
   }
   state.rolesWrap.style.display = active === "author" ? "" : "none";
-  const roles = authorRoles();
   for (const [role, btn] of state.roleButtons) {
     btn.classList.toggle("active", role === roles);
     btn.setAttribute("aria-pressed", String(role === roles));
   }
   state.minWrap.style.display = active === "related" ? "none" : "";
-  const min = minShared();
   for (const [n, btn] of state.minButtons) {
     btn.classList.toggle("active", n === min);
     btn.setAttribute("aria-pressed", String(n === min));
@@ -458,14 +500,20 @@ function watchScope(win: Window) {
       "graph scope",
       () => {
         const current = panes.get(win);
-        if (!current) return;
+        if (current !== state) return;
         current.generation++;
+        current.lower.hidden = true;
+        current.lowerTo = undefined;
         cancelAuthorCompletion(current);
-        if (current.rebuildTimer) clearTimeout(current.rebuildTimer);
-        current.rebuildTimer = setTimeout(() => {
+        if (current.rebuildTimer !== undefined)
+          clearTimeout(current.rebuildTimer);
+        const timer = setTimeout(() => {
+          if (panes.get(win) !== state || current.rebuildTimer !== timer)
+            return;
           current.rebuildTimer = undefined;
           void rebuild(win);
         }, 600);
+        current.rebuildTimer = timer;
       },
     );
   } catch (e) {
@@ -473,9 +521,19 @@ function watchScope(win: Window) {
   }
 }
 
-async function rebuild(win: Window, preserveFetch = false) {
+async function rebuild(
+  win: Window,
+  preserveFetch = false,
+  settings = graphSettings(),
+) {
   const state = panes.get(win);
   if (!state) return;
+  // An immediate action already reads the latest view. Retire a pending
+  // scope timer so it cannot start a second build or interrupt a later fetch.
+  if (state.rebuildTimer !== undefined) {
+    clearTimeout(state.rebuildTimer);
+    state.rebuildTimer = undefined;
+  }
   if (!preserveFetch) cancelAuthorCompletion(state);
   const generation = ++state.generation;
   const valid = () =>
@@ -484,7 +542,12 @@ async function rebuild(win: Window, preserveFetch = false) {
     panes.get(win) === state &&
     state.generation === generation;
   if (!valid()) return;
+  if (!sameGraphSettings(state.settings, settings))
+    syncModeButtons(state, settings);
+  state.settings = settings;
   state.building = true;
+  state.lower.hidden = true;
+  state.lowerTo = undefined;
   state.completeAuthors.disabled = true;
   state.refresh.disabled = true;
   state.canvas.setAttribute("aria-busy", "true");
@@ -493,16 +556,11 @@ async function rebuild(win: Window, preserveFetch = false) {
   try {
     const items = scopeItems(win);
     const centerItemID = selectedItemID(win);
-    const maxNodes = Math.max(
-      30,
-      Math.min(1200, getNumPref("graph.maxNodes", 250)),
-    );
-    const mode = graphMode();
-    const data = await buildGraph(items, mode, {
-      maxNodes,
+    const data = await buildGraph(items, settings.mode, {
+      maxNodes: settings.maxNodes,
       centerItemID,
-      authorRoles: authorRoles(),
-      minShared: minShared(),
+      authorRoles: settings.authorRoles,
+      minShared: settings.minShared,
       shouldContinue: valid,
     });
     // closed while building — or closed AND reopened, which makes a fresh
@@ -510,8 +568,21 @@ async function rebuild(win: Window, preserveFetch = false) {
     if (!valid()) return;
     if (!state.view) throw new Error("Graph view unavailable");
     state.view.setData(data);
+    state.hint.hidden = !data.edges.length;
     state.status.textContent = statusText(data);
     state.status.title = state.status.textContent;
+    if (data.belowThreshold) {
+      const { highest, minimum } = data.belowThreshold;
+      // Offer a supported setting only if it will actually reveal a link.
+      for (const n of MIN_SHARED_STEPS)
+        if (n < minimum && n <= highest) state.lowerTo = n;
+      if (state.lowerTo) {
+        state.lower.textContent = getString("graph-lower-min", {
+          args: { count: state.lowerTo },
+        });
+        state.lower.hidden = false;
+      }
+    }
     if (data.nodes.length) state.message.hidden = true;
     else
       showMessage(
@@ -608,6 +679,15 @@ function showMessage(state: PaneState, text: string, hint?: string) {
 }
 
 function statusText(data: ZGraphData): string {
+  if (data.belowThreshold)
+    return getString("graph-below-min", {
+      args: {
+        ...data.belowThreshold,
+        kind: getString(`graph-mode-${data.mode}`),
+      },
+    });
+  if (data.nodes.length && !data.edges.length && !data.truncated)
+    return getString("graph-empty");
   const items = data.nodes.filter(
     (n) => n.kind === "item" || n.kind === "center",
   ).length;
@@ -720,11 +800,13 @@ function showNodeMenu(win: Window, node: ZNode, x: number, y: number) {
   }
 }
 
-/** re-run the build for every open pane (e.g. after a mode pref change) */
+/** The button and its exact-name preference observer can fire in either
+ * order. Compare against each pane's last requested build, even if pending. */
 export function refreshGraphPanes() {
-  for (const win of panes.keys()) {
-    syncModeButtons(win);
-    void rebuild(win);
+  const settings = graphSettings();
+  for (const [win, state] of panes) {
+    if (!sameGraphSettings(state.settings, settings))
+      void rebuild(win, false, settings);
   }
 }
 

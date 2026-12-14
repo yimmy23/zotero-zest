@@ -195,7 +195,7 @@ test("same-size graph resize does not rewrite SVG attributes, while an actual re
   view.destroy();
 });
 
-test("rapid graph mode switches discard an old build and display only the latest requested mode", async () => {
+function graphWindow() {
   const { doc, win } = dom();
   const host = doc.createXULElement("vbox");
   host.id = "zotero-items-pane-container";
@@ -203,6 +203,11 @@ test("rapid graph mode switches discard an old build and display only the latest
   itemsPane.id = "zotero-items-pane";
   host.appendChild(itemsPane);
   doc.documentElement.appendChild(host);
+  return { doc, win };
+}
+
+test("rapid graph mode switches discard an old build and display only the latest requested mode", async () => {
+  const { doc, win } = graphWindow();
   class Item {
     isRegularItem() {
       return true;
@@ -670,14 +675,9 @@ test("destroy cancels a pending real-force animation and prevents later DOM writ
   assert.equal(surface.container.children.length, 0);
 });
 
-function authorsPaneFixture(automatic = true, transport) {
-  const { doc, win } = dom();
-  const host = doc.createXULElement("vbox");
-  host.id = "zotero-items-pane-container";
-  const itemsPane = doc.createXULElement("vbox");
-  itemsPane.id = "zotero-items-pane";
-  host.appendChild(itemsPane);
-  doc.documentElement.appendChild(host);
+function authorsPaneFixture(automatic = true, transport, buildGraph) {
+  const { doc, win } = graphWindow();
+  let observer;
   class Item {
     constructor(index) {
       this.id = index + 1;
@@ -754,7 +754,10 @@ function authorsPaneFixture(automatic = true, transport) {
       "src/utils/prefs.ts": {
         getPref: (key) => prefs.get(key),
         getNumPref: (_key, fallback) => fallback,
-        setPref: (key, value) => prefs.set(key, value),
+        setPref(key, value) {
+          prefs.set(key, value);
+          observer?.(key);
+        },
       },
       "src/utils/timers.ts": {
         setTimeout: (fn) => {
@@ -766,7 +769,9 @@ function authorsPaneFixture(automatic = true, transport) {
       "src/utils/guard.ts": { guard: (_area, fn) => fn },
       "src/authors/authorMenu.ts": { appendAuthorMenuItems() {} },
       "src/graph/build.ts": {
-        buildGraph: async (_items, mode) => ({ mode, nodes: [], edges: [] }),
+        buildGraph:
+          buildGraph ??
+          (async (_items, mode) => ({ mode, nodes: [], edges: [] })),
       },
       "src/graph/view.ts": {
         GraphView: class {
@@ -805,6 +810,11 @@ function authorsPaneFixture(automatic = true, transport) {
     requests,
     response,
     displayed,
+    box,
+    findClass,
+    set observer(fn) {
+      observer = fn;
+    },
     authorButton: () => findClass(box(), "zest-graph-authors"),
     status: () => findClass(box(), "zest-graph-status"),
     modes: () => findClass(box(), "zest-graph-modes"),
@@ -820,6 +830,115 @@ function authorsPaneFixture(automatic = true, transport) {
     },
   };
 }
+
+test("the graph explains a strict threshold and offers the highest useful lower setting", async () => {
+  const builds = [];
+  let highest = 4;
+  const f = authorsPaneFixture(false, undefined, async (_items, mode, opts) => {
+    builds.push(opts.minShared);
+    const minimum = opts.minShared;
+    return {
+      mode,
+      nodes: [{ kind: "center", itemID: 1 }],
+      edges: highest >= minimum ? [{ source: "a", target: "b" }] : [],
+      belowThreshold:
+        highest && highest < minimum ? { minimum, highest } : undefined,
+    };
+  });
+  f.prefs.set("graph.minShared", 5);
+  f.pane.showGraphPane(f.win);
+  await new Promise(setImmediate);
+  const active = f.modes().children[1];
+  assert.match(active.textContent, /≥5/);
+  assert.match(f.status().textContent, /graph-below-min/);
+  assert.match(f.status().textContent, /"highest":4/);
+  assert.equal(f.findClass(f.box(), "zest-graph-message").hidden, true);
+  const lower = f.findClass(f.box(), "zest-graph-lower");
+  assert.equal(lower.hidden, false);
+  assert.match(lower.textContent, /"count":3/);
+  lower.dispatch("click");
+  await new Promise(setImmediate);
+  assert.deepEqual(builds, [5, 3]);
+  assert.equal(f.prefs.get("graph.minShared"), 3);
+  assert.equal(f.doc.activeElement, active);
+  assert.equal(lower.hidden, true);
+  assert.match(f.status().textContent, /graph-status/);
+  highest = 2;
+  f.refresh().dispatch("click");
+  await new Promise(setImmediate);
+  assert.match(lower.textContent, /"count":2/);
+  assert.equal(lower.hidden, false);
+  highest = 1;
+  f.scope();
+  lower.dispatch("click");
+  assert.equal(f.prefs.get("graph.minShared"), 3);
+  f.timers();
+  await new Promise(setImmediate);
+  assert.match(f.status().textContent, /graph-below-min/);
+  assert.equal(lower.hidden, true);
+  highest = 0;
+  f.refresh().dispatch("click");
+  await new Promise(setImmediate);
+  assert.equal(f.status().textContent, "graph-empty");
+  assert.equal(lower.hidden, true);
+  f.modes().children[0].dispatch("click");
+  assert.doesNotMatch(f.modes().textContent, /≥/);
+  f.pane.hideGraphPane(f.win);
+});
+
+test("graph preference observers and controls share one build per window", async () => {
+  const builds = [];
+  const f = authorsPaneFixture(false, undefined, async (items, mode, opts) => {
+    builds.push([items.length, mode, opts.minShared, opts.authorRoles]);
+    return { mode, nodes: [], edges: [] };
+  });
+  const other = graphWindow().win;
+  other.ZoteroPane = {
+    itemsView: { getSortedItems: () => f.items.slice(0, 5) },
+  };
+  f.pane.showGraphPane(f.win);
+  f.pane.showGraphPane(other);
+  await new Promise(setImmediate);
+  builds.length = 0;
+  f.observer = (key) => {
+    if (key === "graph.mode") f.pane.refreshGraphPanes();
+  };
+  f.scope();
+  f.modes().children[2].dispatch("click");
+  f.timers();
+  await new Promise(setImmediate);
+  assert.deepEqual(
+    builds.map(([n, mode]) => [n, mode]),
+    [
+      [65, "tag"],
+      [5, "tag"],
+    ],
+  );
+  builds.length = 0;
+  f.findClass(f.box(), "zest-graph-min").children[2].dispatch("click");
+  // A delayed observer must not start a second scan either.
+  f.pane.refreshGraphPanes();
+  await new Promise(setImmediate);
+  assert.deepEqual(
+    builds.map(([n, , min]) => [n, min]),
+    [
+      [65, 5],
+      [5, 5],
+    ],
+  );
+  f.modes().children[1].dispatch("click");
+  builds.length = 0;
+  f.findClass(f.box(), "zest-graph-roles").children[1].dispatch("click");
+  await new Promise(setImmediate);
+  assert.deepEqual(
+    builds.map(([n, , , role]) => [n, role]),
+    [
+      [65, "all"],
+      [5, "all"],
+    ],
+  );
+  f.pane.uninstallGraphPanes();
+});
 
 test("restoring, opening, scope refresh and mode switches never fetch graph authors with either auto-fetch preference", async () => {
   for (const automatic of [true, false]) {

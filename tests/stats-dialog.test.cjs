@@ -49,6 +49,7 @@ function record(seconds = 600, day = "2026-09-07") {
 
 function setup({
   entries = [["1/READ0001", record()]],
+  papers,
   windows,
   loaded = true,
   dateClass = FixedDate,
@@ -81,6 +82,7 @@ function setup({
   };
   const store = {
     loaded,
+    getForItem: (item) => records.get(`${item.libraryID}/${item.key}`),
     entries: () => {
       reads++;
       return records.entries();
@@ -96,6 +98,7 @@ function setup({
     clearAll: unexpected,
   };
   const host = {
+    ZoteroPane: { selectItem: unexpected },
     open: () => {
       throw new Error("Zotero chrome windows must use openDialog");
     },
@@ -114,9 +117,11 @@ function setup({
       Zotero: {
         getMainWindow: () => host,
         logError: (error) => logs.push(error),
+        Libraries: { get: (id) => (id === 1 ? { archived: false } : false) },
         Items: {
           getByLibraryAndKey(libraryID, key) {
             lookups.push([libraryID, key]);
+            if (papers) return papers.get(`${libraryID}/${key}`) || false;
             return { getField: () => `Title ${key}` };
           },
         },
@@ -125,6 +130,7 @@ function setup({
     mocks: {
       "src/reading/store.ts": {
         readingStore: store,
+        pagesSeen: (rec) => rec.page.size,
         splitKey: (key) => [Number(key.split("/")[0]), key.split("/")[1]],
       },
       "src/utils/locale.ts": {
@@ -140,6 +146,7 @@ function setup({
       },
       "src/utils/prefs.ts": {
         getPref: (key) => prefs.get(key),
+        getNumPref: (key, fallback) => prefs.get(key) ?? fallback,
         setPref: (key, value) => {
           assert.ok(
             allowedPrefs.has(key),
@@ -200,6 +207,145 @@ function setup({
     },
   };
 }
+
+function recentPaper(id, status = "") {
+  return {
+    id,
+    libraryID: 1,
+    key: "R" + String(id).padStart(7, "0"),
+    isRegularItem: () => true,
+    getField(field) {
+      if (field === "extra") return status ? "Read_Status: " + status : "";
+      if (field === "title") return "Paper " + id;
+      return "";
+    },
+  };
+}
+
+test("continue reading shows the five most recent eligible papers independently of lifetime rank", () => {
+  const papers = new Map(),
+    entries = [];
+  for (let id = 1; id <= 2000; id++) {
+    const item = recentPaper(
+      id,
+      id === 1 ? "Read" : id === 2 ? "Not Reading" : "",
+    );
+    const key = "1/" + item.key;
+    papers.set(key, item);
+    entries.unshift([
+      key,
+      { ...record(60 + id), lastRead: NOW / 1000 - id * 60 },
+    ]);
+  }
+  const app = setup({ entries, papers });
+  app.prefs.set("status.derive", true);
+  app.openStatsDialog(app.host);
+  const doc = app.win.document;
+  assert.deepEqual(
+    doc.querySelectorAll(".zest-resume-title").map((node) => node.textContent),
+    ["Paper 3", "Paper 4", "Paper 5", "Paper 6", "Paper 7"],
+  );
+  assert.equal(doc.querySelectorAll(".zest-stats-top tbody tr").length, 12);
+  assert.match(doc.querySelector(".zest-stats-top").textContent, /Paper 2000/);
+  assert.equal(app.reads(), 1);
+  const lookups = app.lookups.length;
+  assert.ok(lookups <= 12 + 32);
+  doc.querySelector('[data-range="7"]').click();
+  assert.equal(app.reads(), 1);
+  assert.equal(app.lookups.length, lookups);
+  app.assertUnchanged();
+});
+
+test("continue reading shows real dates, rechecks status and locates only in the owning library window", async () => {
+  const item = recentPaper(1, "In Progress");
+  const key = "1/" + item.key;
+  const papers = new Map([[key, item]]);
+  const app = setup({
+    entries: [[key, { ...record(10), lastRead: NOW / 1000 }]],
+    papers,
+  });
+  // Manual status wins even with derivation disabled and a short reading time.
+  const selected = [];
+  app.win.opener = { ZoteroPane: { selectItem: (id) => selected.push(id) } };
+  app.openStatsDialog(app.host);
+  const doc = app.win.document;
+  const locate = doc.querySelector(".zest-stats-resume button");
+  assert.equal(locate.type, "button");
+  assert.equal(
+    locate.querySelector("time").getAttribute("datetime"),
+    "2026-09-07",
+  );
+  assert.match(locate.textContent, /stats-resume-locate/);
+  locate.click();
+  await Promise.resolve();
+  assert.deepEqual(selected, [1]);
+  doc.querySelector('[data-range="30"]').click();
+  locate.click();
+  assert.deepEqual(selected, [1], "detached controls cannot navigate");
+  papers.set(key, recentPaper(1, "Read"));
+  doc.querySelector(".zest-stats-resume button").click();
+  await Promise.resolve();
+  assert.deepEqual(
+    selected,
+    [1],
+    "recently finished document must not be reopened",
+  );
+  assert.match(
+    doc.querySelector(".zest-stats-resume").textContent,
+    /stats-resume-unavailable/,
+  );
+  doc.querySelector(".zest-stats-refresh").click();
+  assert.equal(doc.querySelector(".zest-stats-resume"), null);
+  app.assertUnchanged();
+});
+
+test("continue reading excludes unavailable, finished, missing-time and future records but preserves history", () => {
+  const entries = [],
+    papers = new Map();
+  const now = NOW / 1000;
+  function add(item, values) {
+    const key = item.libraryID + "/" + item.key;
+    papers.set(key, item);
+    entries.push([key, { ...record(), lastRead: now, ...values }]);
+  }
+  add(recentPaper(1), { pages: 1 }); // Read by the automatic threshold.
+  add(recentPaper(2, "In Progress"), { lastRead: 0 });
+  add(recentPaper(3, "In Progress"), { lastRead: now + 60 });
+  add(recentPaper(4, "In Progress"), { total: 0 });
+  add({ ...recentPaper(5), deleted: true });
+  add({ ...recentPaper(6), libraryID: 2 }); // Library no longer available.
+  add(recentPaper(7, "To Read"));
+  add(recentPaper(8, "In Progress"), { pages: 1 }); // Manual override.
+  const app = setup({ entries, papers });
+  app.prefs.set("status.derive", true);
+  app.openStatsDialog(app.host);
+  const doc = app.win.document;
+  assert.equal(doc.querySelectorAll(".zest-resume-title").length, 1);
+  assert.equal(doc.querySelector(".zest-resume-title").textContent, "Paper 8");
+  assert.equal(doc.querySelectorAll(".zest-stats-top tbody tr").length, 7);
+  app.assertUnchanged();
+  const sidebar = setup({ entries, papers });
+  sidebar.mountStats(sidebar.win);
+  assert.equal(sidebar.win.document.querySelector(".zest-stats-resume"), null);
+  assert.equal(sidebar.lookups.length, 0);
+  sidebar.assertUnchanged();
+});
+
+test("continue reading bounds metadata lookups when every recent paper is finished", () => {
+  const papers = new Map();
+  const entries = Array.from({ length: 2000 }, (_, i) => {
+    const item = recentPaper(i + 1, "Read");
+    const key = "1/" + item.key;
+    papers.set(key, item);
+    return [key, { ...record(), lastRead: NOW / 1000 - i }];
+  });
+  const app = setup({ entries, papers });
+  app.openStatsDialog(app.host);
+  assert.equal(app.win.document.querySelector(".zest-stats-resume"), null);
+  assert.ok(app.lookups.length <= 12 + 32);
+  assert.equal(app.reads(), 1);
+  app.assertUnchanged();
+});
 
 test("only the twelve highest-time titles are resolved in a large reading index", () => {
   const entries = Array.from({ length: 2000 }, (_, index) => [

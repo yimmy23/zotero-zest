@@ -89,9 +89,12 @@ function emptyJournalCell(
   // reader after a switch that cannot fill this cell
   const id = journalKeyOf(item);
   if (!id.key && !id.issn) return cell;
-  const description = getPref("rank.autoFetch")
-    ? getString("rank-empty-tip")
-    : getString("rank-offline-tip");
+  const description =
+    cell.classList.contains("zest-if") && getPref("if.standardOnly")
+      ? getString("if-standard-missing")
+      : getPref("rank.autoFetch")
+        ? getString("rank-empty-tip")
+        : getString("rank-offline-tip");
   cell.setAttribute("aria-label", description);
   if (!cell.classList.contains("zest-if")) cell.title = description;
   return cell;
@@ -177,6 +180,38 @@ function invert(key: string): string {
   return out;
 }
 
+function columnMetric(record: ReturnType<typeof getJournalRecord>) {
+  return resolveImpactFactor(
+    record,
+    String(getPref("if.field") || "sciif"),
+    !!getPref("if.standardOnly"),
+  );
+}
+
+function metricLabel(field: string) {
+  switch (field.toLowerCase()) {
+    case "sciif":
+      return;
+    case "sciif5":
+      return {
+        short: getString("if-marker-five-year"),
+        name: getString("if-name-five-year"),
+      };
+    case "oa2yr":
+      return {
+        short: getString("if-marker-oa"),
+        name: getString("if-name-oa"),
+      };
+    default: {
+      // Keep a custom field recognisable even when its full name is long.
+      const letters = Array.from(field);
+      return {
+        short: letters.length > 4 ? letters.slice(0, 3).join("") + "…" : field,
+      };
+    }
+  }
+}
+
 export function impactFactorColumn(): ColumnSpec {
   return {
     key: "if",
@@ -186,8 +221,7 @@ export function impactFactorColumn(): ColumnSpec {
     dataProvider: (item) => {
       if (!item.isRegularItem()) return "";
       const rec = requestJournalRecord(item);
-      const field = String(getPref("if.field") || "sciif");
-      const metric = resolveImpactFactor(rec, field);
+      const metric = columnMetric(rec);
       // keepZero: OpenAlex legitimately reports 0.00 for tiny venues
       return metric ? numKey(Math.round(metric.value * 1000), 8, true) : "";
     },
@@ -196,8 +230,7 @@ export function impactFactorColumn(): ColumnSpec {
       const item = rowItem(doc, index);
       if (!data) return emptyJournalCell(cell, item);
       const rec = item ? getJournalRecord(item) : undefined;
-      const field = String(getPref("if.field") || "sciif");
-      const metric = resolveImpactFactor(rec, field);
+      const metric = columnMetric(rec);
       if (!metric) return emptyJournalCell(cell, item);
       const n = metric.value;
       // The number remains legible even with legacy if.info=false. Graphs
@@ -212,6 +245,17 @@ export function impactFactorColumn(): ColumnSpec {
           },
         }),
       ];
+      const label = metricLabel(metric.field);
+      if (label) {
+        const kind = doc.createElement("span");
+        kind.className = "zest-if-kind";
+        kind.textContent = label.short;
+        kind.setAttribute("aria-hidden", "true");
+        cell.classList.add("zest-if-alternative");
+        cell.appendChild(kind);
+        // The accessible description also includes the complete source field.
+        if (label.name) tooltip.unshift(label.name);
+      }
       const jcr = metric.jcr;
       if (jcr) {
         if (jcr.provider === "showjcr" && jcr.percentileMethod === "rank")

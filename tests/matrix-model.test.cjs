@@ -176,3 +176,142 @@ test("textless marks remain visible in Markdown without inventing annotation tex
   assert.ok(markdown.includes("annotation=ANN00001"));
   assert.ok(!markdown.includes("> "));
 });
+
+test("async export preserves exact escaping, line endings, labels and empty output", async () => {
+  const app = exportHarness(
+    () => 0,
+    () => assert.fail("an idle clock must not yield"),
+  );
+  const sample = row({
+    itemTitle: "Title",
+    itemIdentity: "1/ONE",
+    key: "MARK",
+    page: "",
+    text: 'A, "B"\r\n<x>',
+    comment: "@check",
+    tags: [],
+    attachmentTitle: "PDF",
+    sourceURL: "javascript:alert(1)",
+  });
+  const header =
+    "item,page,text,comment,color,tags,type,attachment,sourceURL,itemIdentity,key";
+  const csv =
+    header +
+    '\n"Title","","A, ""B""\r\n<x>","\'@check","#ffd400","","highlight","PDF","javascript:alert(1)","1/ONE","MARK"';
+  const md =
+    '## Title\n\n- PDF · highlight\n\n> A, "B"  \n> &lt;x&gt;  \n\n批注:\n\n> @check  \n';
+  const labels = { comment: "批注" };
+  for (const [kind, expected, empty] of [
+    ["csv", csv, header],
+    ["md", md, ""],
+  ]) {
+    assert.equal(
+      await app.formatExport([sample], kind, labels, () => false),
+      expected,
+    );
+    assert.equal(await app.formatExport([], kind, labels, () => false), empty);
+  }
+});
+
+function exportHarness(now, onYield) {
+  return createHarness({
+    globals: {
+      Date: { now },
+      Zotero: {
+        Promise: {
+          async delay(ms) {
+            assert.equal(ms, 0);
+            onYield();
+          },
+        },
+      },
+    },
+  }).load("src/annots/matrixModel.ts");
+}
+
+test("async export yields inside a long paper and groups interleaved libraries across pages", async () => {
+  const labels = { comment: "批注", source: "定位", tags: "标签", page: "页" };
+  for (const kind of ["md", "csv"]) {
+    let clock = 0;
+    const pauses = [];
+    const app = exportHarness(
+      () => clock,
+      () => pauses.push(clock),
+    );
+    const rows = Array.from({ length: 501 }, (_, i) => ({
+      ...row({ key: String(i), tags: ["A|B", "<tag>"] }),
+      get text() {
+        // Charge the virtual clock for formatting, not merely for grouping.
+        clock++;
+        return "Paragraph " + i;
+      },
+    }));
+    rows.splice(
+      25,
+      0,
+      row({ itemIdentity: "2/STUDY001", text: "Other library" }),
+    );
+    const output = await app.formatExport(rows, kind, labels, () => false);
+    assert.ok(
+      pauses.some((time) => time > 0 && time < 501),
+      kind,
+    );
+    if (kind === "md") {
+      assert.equal(output, model.toMarkdown(rows, labels));
+      assert.equal((output.match(/^## Study A$/gm) || []).length, 2);
+      assert.ok(
+        output.indexOf("Paragraph 500") < output.indexOf("Other library"),
+      );
+    } else {
+      assert.equal(output, model.toCSV(rows));
+      assert.ok(
+        output.indexOf("Paragraph 500") > output.indexOf("Other library"),
+      );
+    }
+  }
+});
+
+test("cancelled exports stop before reading, after a yield and before returning a short final slice", async () => {
+  for (const kind of ["md", "csv"]) {
+    let clock = 0,
+      yields = 0,
+      cancelled = true;
+    const app = exportHarness(
+      () => clock,
+      () => {
+        yields++;
+        cancelled = true;
+      },
+    );
+    const format = (rows) => app.formatExport(rows, kind, {}, () => cancelled);
+    const unreadable = new Proxy(
+      {},
+      {
+        get() {
+          assert.fail("read after cancellation");
+        },
+      },
+    );
+    assert.equal(await format([unreadable]), undefined);
+    cancelled = false;
+    const slow = {
+      ...row(),
+      get itemIdentity() {
+        clock += 9;
+        return "1/FIRST";
+      },
+    };
+    assert.equal(await format([slow, unreadable]), undefined);
+    assert.equal(yields, 1);
+    cancelled = false;
+    const last = {
+      ...row(),
+      get text() {
+        cancelled = true;
+        return "Last mark";
+      },
+    };
+    assert.equal(await format([last]), undefined);
+    assert.equal(yields, 1);
+  }
+});

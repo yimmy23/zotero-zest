@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHarness } = require("./helpers.cjs");
+const { windowFixture } = require("./dialog-fixture.cjs");
 
 function unrelatedImports(file, keep = []) {
   const source = fs.readFileSync(
@@ -18,6 +19,7 @@ function unrelatedImports(file, keep = []) {
 }
 
 function fixture() {
+  const prefs = { "rank.autoFetch": false };
   // Use the service's real pure identity helper; no cache or transport runs.
   const identity = createHarness({
     mocks: unrelatedImports("src/rank/index.ts", ["./normalize"]),
@@ -39,6 +41,18 @@ function fixture() {
   const h = createHarness({
     mocks: {
       ...unrelatedImports("src/modules/menus.ts", ["../utils/guard"]),
+      "../graph/pane": {
+        onGraphVisibilityChange() {},
+        isGraphVisible: () => false,
+      },
+      "../tags/nestedTree": { isTreeShown: () => false },
+      "../views/viewGroups": {},
+      "../utils/prefs": {
+        getPref: (key) => prefs[key],
+        setPref: (key, value) => {
+          prefs[key] = value;
+        },
+      },
       "../utils/locale": { getLocaleID: (id) => id, getString: (id) => id },
       "../reading/status": { READ_STATUSES: [] },
       "../rank": {
@@ -79,12 +93,65 @@ function fixture() {
     Item,
     batches,
     refreshed,
+    prefs,
+    toolbar(items) {
+      const win = windowFixture();
+      win.ZoteroPane = { getSelectedItems: () => items };
+      const doc = win.document;
+      doc.createXULElement = doc.createElement;
+      const toolbar = doc.createElement("toolbar");
+      toolbar.insertBefore = toolbar.appendChild;
+      doc.body.append(toolbar);
+      doc.getElementById = (id) =>
+        id === "zotero-items-toolbar" ? toolbar : null;
+      h.load("src/ui/toolbarMenu.ts").installToolbarMenu(win);
+      const popup = toolbar.querySelector("menupopup");
+      return () => {
+        popup.dispatch("popupshowing");
+        return {
+          refresh: popup.querySelector('[label="rank-menu-refresh"]'),
+          automatic: popup.querySelector('[label="menu-rank-fetch"]'),
+        };
+      };
+    },
     async invoke(items) {
       command.onCommand({}, { items });
       await Promise.all(batches.map((batch) => batch.finished));
     },
   };
 }
+
+test("Z toolbar keeps per-window journal refresh independent from automatic online lookups", async () => {
+  const f = fixture();
+  const a = new f.Item("Journal Alpha");
+  const b = new f.Item("Journal Beta");
+  const selection = [];
+  const openA = f.toolbar(selection);
+  const openB = f.toolbar([b]);
+  assert.equal(openA().refresh?.getAttribute("disabled"), "true");
+  selection.push(a, new f.Item("Journal Alpha"));
+  const { refresh, automatic } = openA();
+  const other = openB();
+  assert.equal(refresh.getAttribute("type"), null);
+  assert.equal(refresh.getAttribute("disabled"), null);
+  assert.equal(automatic.getAttribute("type"), "checkbox");
+  assert.equal(automatic.getAttribute("checked"), null);
+  assert.equal(f.batches.length, 0);
+  assert.equal(f.refreshed.length, 0);
+  refresh.dispatch("command");
+  await f.batches[0].finished;
+  assert.deepEqual(f.refreshed, [a]);
+  assert.equal(f.prefs["rank.autoFetch"], false);
+  automatic.dispatch("command");
+  assert.equal(f.prefs["rank.autoFetch"], true);
+  other.refresh.dispatch("command");
+  await f.batches[1].finished;
+  assert.deepEqual(f.refreshed, [a, b]);
+  assert.equal(openB().automatic.getAttribute("checked"), "true");
+  selection.length = 0;
+  refresh.dispatch("command");
+  assert.equal(f.batches.length, 2, "recheck the selection at command time");
+});
 
 test("rank refresh menu deduplicates normalized titles and the full ISSN set, skipping empty identities", async () => {
   const f = fixture();

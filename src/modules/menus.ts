@@ -74,7 +74,19 @@ async function setRatingForAll(items: Zotero.Item[], n: number) {
   );
 }
 
-async function refreshJournalsFor(items: Zotero.Item[]) {
+/** Never borrow another library window's selection for the toolbar command. */
+export function selectedRegularItems(win: Window): Zotero.Item[] {
+  if (win.closed || !addon.data.alive) return [];
+  try {
+    const items = (win as any).ZoteroPane?.getSelectedItems?.();
+    return Array.isArray(items) ? regularItems({ items }) : [];
+  } catch (error) {
+    ztoolkit.log("[menus] journal selection unavailable", error);
+    return [];
+  }
+}
+
+export async function refreshJournalsFor(items: Zotero.Item[]) {
   if (!items.length) return;
   // Share the service's complete request identity, including conflicting IDs.
   const byJournal = new Map<string, Zotero.Item>();

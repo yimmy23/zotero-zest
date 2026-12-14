@@ -263,16 +263,37 @@ function isOurSortField(view: any): boolean {
   return false;
 }
 
-/** Recompute + repaint every visible row of every main window's item tree (debounced). */
-export function refreshAllRows() {
+// A second, unrelated invalidation must not cancel a pending sort.
+const pendingSortColumns = new Set<string>();
+
+/** Recompute all rows. Only re-sort windows using an affected column. */
+export function refreshAllRows(resortColumn?: string) {
+  if (resortColumn) pendingSortColumns.add(resortColumn);
   clearTimeout(fullRefreshTimer);
   fullRefreshTimer = setTimeout(() => {
+    const sortKeys = new Set<string>();
+    for (const column of pendingSortColumns) {
+      const key = registered.get(column);
+      if (key) sortKeys.add(key);
+    }
+    pendingSortColumns.clear();
     for (const win of Zotero.getMainWindows()) {
       try {
         const view = (win as any).ZoteroPane?.itemsView;
         if (!view) continue;
         view.invalidateRowCache(true);
         view.tree?.invalidate?.();
+        // Paint first so a missing or failed sort still shows current data.
+        if (
+          sortKeys.size &&
+          ownsColumns() &&
+          typeof view.sort === "function" &&
+          sortKeys.has(view.getSortField?.())
+        ) {
+          void Promise.resolve(view.sort()).catch((error) =>
+            ztoolkit.log("[columns] preference sort failed", error),
+          );
+        }
       } catch (e) {
         ztoolkit.log("[columns] refreshAllRows failed", e);
       }

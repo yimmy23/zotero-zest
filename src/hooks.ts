@@ -440,7 +440,12 @@ async function onStartup() {
           true,
         ),
       ),
-      ...["graph.mode", "graph.maxNodes"].map((p) =>
+      ...[
+        "graph.mode",
+        "graph.maxNodes",
+        "graph.authorRoles",
+        "graph.minShared",
+      ].map((p) =>
         Zotero.Prefs.registerObserver(
           `${P}.${p}`,
           () => refreshGraphPanes(),

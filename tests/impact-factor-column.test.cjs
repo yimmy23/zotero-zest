@@ -45,7 +45,10 @@ function columnHarness({
       "src/utils/timers.ts": {},
       "src/utils/locale.ts": {
         getString: (id, { args } = {}) =>
-          args ? `${id} ${JSON.stringify(args)}` : id,
+          args
+            ? `${id} ${JSON.stringify(args)}`
+            : { "if-marker-five-year": "5Y", "if-marker-oa": "OA 2y" }[id] ||
+              id,
       },
       "src/rank/index.ts": {
         requestJournalRecord: () => record,
@@ -82,6 +85,133 @@ function columnHarness({
     },
   };
 }
+
+test("alternative IF values have a visible metric label from the resolved field", () => {
+  for (const [field, marker] of [
+    ["sciif5", "5Y"],
+    ["OA2yr", "OA 2y"],
+    ["JournalScore", "Jou…"],
+  ]) {
+    const h = columnHarness({
+      record: {
+        key: "journal:example",
+        values: [{ field, value: "0.00", source: "dataset" }],
+      },
+      realResolver: true,
+      prefs: { "if.field": field === "JournalScore" ? field : "sciif" },
+    });
+    const cell = h.render();
+    assert.equal(cell.querySelector(".zest-if-kind")?.textContent, marker);
+    assert.equal(cell.querySelector(".cell-text").textContent, "0.0");
+    assert.ok(cell.getAttribute("aria-label").includes(field));
+    assert.equal(cell.querySelector(".zest-if-percentile"), null);
+    assert.equal(h.column.dataProvider(h.item), "00000000");
+  }
+  assert.equal(columnHarness().render().querySelector(".zest-if-kind"), null);
+});
+
+test("standard-only IF leaves alternatives unsorted and empty, preserves zero JIF and restores the preferred metric", () => {
+  const prefs = { "if.field": "oa2yr", "if.standardOnly": true };
+  const record = {
+    key: "journal:example",
+    values: [
+      { field: "sciif5", value: "8.6", source: "dataset" },
+      { field: "oa2yr", value: "6.1", source: "openalex" },
+    ],
+  };
+  const h = columnHarness({ record, realResolver: true, prefs });
+  assert.equal(h.column.dataProvider(h.item), "");
+  const missing = h.render();
+  assert.equal(missing.textContent, "");
+  assert.match(missing.getAttribute("aria-label"), /if-standard-missing/);
+  record.values.push({ field: "SCIIF", value: "0", source: "dataset" });
+  assert.equal(h.column.dataProvider(h.item), "00000000");
+  assert.equal(h.render().textContent, "0.0");
+  prefs["if.standardOnly"] = false;
+  assert.equal(h.column.dataProvider(h.item), "00006100");
+  assert.equal(h.render().querySelector(".zest-if-kind").textContent, "OA 2y");
+});
+
+test("IF preferences invalidate rows and re-sort only windows sorted on the IF column", async () => {
+  const observers = new Map();
+  const timers = new Set();
+  const makeView = (field) => ({
+    getSortField: () => field,
+    invalidateRowCache(all) {
+      if (all) this.invalidated = true;
+    },
+    tree: {
+      invalidate() {
+        this.painted = true;
+      },
+    },
+    async sort() {
+      this.sorts = (this.sorts || 0) + 1;
+      if (this.sorts === 1) throw new Error("sort unavailable");
+    },
+  });
+  const sorted = makeView("plugin-if");
+  const other = makeView("title");
+  const h = createHarness({
+    globals: {
+      Zotero: {
+        Prefs: {
+          get: () => true,
+          registerObserver: (key, fn) => observers.set(key, fn),
+        },
+        Notifier: { registerObserver() {} },
+        ItemTreeManager: {
+          registerColumn: ({ dataKey }) => "plugin-" + dataKey,
+        },
+        getMainWindows: () =>
+          [sorted, other].map((itemsView) => ({ ZoteroPane: { itemsView } })),
+      },
+    },
+    mocks: {
+      "src/utils/locale.ts": { getString: (id) => id },
+      "src/utils/timers.ts": {
+        setTimeout: (fn) => {
+          timers.add(fn);
+          return fn;
+        },
+        clearTimeout: (fn) => timers.delete(fn),
+      },
+      "src/reading/store.ts": { readingStore: { onChange: () => () => {} } },
+      "src/rank/index.ts": { startRankService() {} },
+      "src/rank/sources/localDataset.ts": { loadDatasets: async () => {} },
+      "src/annots/density.ts": { startAnnotationWatch() {} },
+      "src/panes/infoSection.ts": { refreshInfoSections() {} },
+      "src/columns/titleDecor.ts": {},
+    },
+  });
+  h.load("src/columns/index.ts").registerAllColumns();
+  const flush = async () => {
+    for (const fn of timers) fn();
+    timers.clear();
+    await Promise.resolve();
+  };
+  await Promise.resolve();
+  timers.clear();
+  const changed = (key) => observers.get("extensions.zotero.zest." + key)();
+  changed("if.standardOnly");
+  changed("rank.ttlDays");
+  await flush();
+  assert.equal(sorted.invalidated, true);
+  assert.equal(other.invalidated, true);
+  assert.equal(sorted.sorts, 1);
+  assert.equal(
+    sorted.tree.painted,
+    true,
+    "a failed sort leaves the new values visible",
+  );
+  changed("if.field");
+  await flush();
+  assert.equal(sorted.sorts, 2);
+  changed("if.style");
+  await flush();
+  assert.equal(sorted.sorts, 2);
+  assert.equal(other.sorts, undefined);
+});
 
 test("IF number, sort key and tooltip share the resolved field rather than the preferred missing field", () => {
   const h = columnHarness({

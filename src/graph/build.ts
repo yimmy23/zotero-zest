@@ -54,6 +54,8 @@ export interface ZGraphData {
   edges: ZEdge[];
   mode: GraphMode;
   truncated?: boolean;
+  /** An explicit filter excluded every category, before the node budget. */
+  belowThreshold?: { minimum: number; highest: number };
   /** items that had no link in this mode and were left out (issue #2: they
    *  used to be laid out as a ring of dots around the edge of the pane) */
   isolated?: number;
@@ -350,16 +352,18 @@ function* buildBipartiteGraph(
     if (node) node.weight = members.size;
   }
 
-  // categories shared by too few items only add noise — the threshold is
-  // the user's (default 2), unless it would drop every category and leave
-  // a graph with no bipartite structure at all
+  // A user-selected minimum is strict. Only callers without a threshold
+  // retain the historical sparse-graph fallback.
   const minShared = Math.max(2, opts.minShared || 2);
   let keptCatIds = new Set<string>();
+  let highest = 0;
   for (const node of catNodes.values()) {
+    highest = Math.max(highest, node.weight);
     if (node.weight >= minShared) keptCatIds.add(node.id);
     yield;
   }
-  if (keptCatIds.size === 0) keptCatIds = new Set(catNodes.keys());
+  if (!keptCatIds.size && opts.minShared === undefined)
+    keptCatIds = new Set(catNodes.keys());
   const edges: ZEdge[] = [];
   for (const edge of rawEdges) {
     if (keptCatIds.has(edge.catId))
@@ -371,7 +375,10 @@ function* buildBipartiteGraph(
     if (keptCatIds.has(node.id)) itemNodes.push(node);
     yield;
   }
-  return yield* finalizeGraph(itemNodes, edges, mode, opts);
+  const result = yield* finalizeGraph(itemNodes, edges, mode, opts);
+  if (highest && !keptCatIds.size)
+    result.belowThreshold = { minimum: minShared, highest };
+  return result;
 }
 
 function categoriesFor(

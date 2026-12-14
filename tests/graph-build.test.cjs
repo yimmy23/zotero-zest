@@ -98,6 +98,55 @@ test("category budgets admit papers with their category instead of discarding ev
   );
 });
 
+test("explicit shared-item thresholds apply before trimming and never silently relax", async () => {
+  const { items, buildGraph } = fixture();
+  const papers = items.map((item) => ({
+    ...item,
+    getTags: () => [{ tag: "Common", type: 0 }],
+    getCreators: () => [{ lastName: "Smith", firstName: "Alice" }],
+    getCollections: () => [1],
+  }));
+  for (const mode of ["tag", "collection", "author"]) {
+    for (const count of [4, 5, 6]) {
+      const data = await buildGraph(papers.slice(0, count), mode, {
+        maxNodes: 50,
+        minShared: 5,
+        centerItemID: 1,
+      });
+      assert.equal(data.edges.length, count >= 5 ? count : 0, mode);
+      if (count < 5) {
+        assert.equal(data.nodes.length, 1);
+        assert.equal(data.nodes[0].kind, "center");
+        assert.equal(data.belowThreshold?.minimum, 5);
+        assert.equal(data.belowThreshold?.highest, 4);
+      } else assert.equal(data.belowThreshold, undefined);
+    }
+    const trimmed = await buildGraph(papers, mode, {
+      maxNodes: 3,
+      minShared: 5,
+    });
+    assert.equal(trimmed.truncated, true);
+    assert.equal(trimmed.edges.length, 2);
+    assert.equal(trimmed.belowThreshold, undefined);
+  }
+  const mixed = await buildGraph(items, "collection", {
+    maxNodes: 20,
+    minShared: 3,
+  });
+  assert.equal(mixed.edges.length, 6);
+  assert.equal(mixed.belowThreshold, undefined);
+  const empty = await buildGraph(items, "tag", { maxNodes: 20, minShared: 2 });
+  assert.equal(empty.edges.length, 0);
+  assert.equal(empty.belowThreshold, undefined);
+  const one = papers.slice(0, 1);
+  const strict = await buildGraph(one, "tag", { maxNodes: 20, minShared: 2 });
+  assert.equal(strict.nodes.length, 0);
+  assert.equal(strict.belowThreshold?.highest, 1);
+  const implicit = await buildGraph(one, "tag", { maxNodes: 20 });
+  assert.equal(implicit.edges.length, 1);
+  assert.equal(implicit.belowThreshold, undefined);
+});
+
 test("502 papers in 251 components retain edges under sidebar and pane budgets in every bipartite mode", async () => {
   const { items, buildGraph } = fixture();
   const papers = Array.from({ length: 502 }, (_, index) => ({

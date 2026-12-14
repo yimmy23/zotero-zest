@@ -10,6 +10,7 @@ import { bindSidebarTheme } from "../ui/dialogTheme";
 
 type Kind = "stats" | "matrix" | "graph";
 interface Controller {
+  followsView?(): boolean;
   refresh(): void;
   setActive(active: boolean): void;
   dispose(): void;
@@ -238,7 +239,12 @@ function graphSource(state: State) {
   }
   if (current && !items.some((item) => item.id === current.id))
     items.push(current);
-  return { items, itemID: current?.id, host: state.win };
+  return {
+    items,
+    itemID: current?.id,
+    host: state.win,
+    followView: state.tabType !== "reader",
+  };
 }
 function stopLoadTimers(state: State) {
   if (state.timeout !== undefined) state.win.clearTimeout(state.timeout);
@@ -522,7 +528,12 @@ export function registerSidebarSections() {
           state.shell!.dataset.loadState = "loading";
           state.status!.hidden = false;
           state.status!.textContent = getString("sidebar-loading");
-        } else if (changed && kind !== "stats" && state.controller) {
+        } else if (
+          changed &&
+          kind !== "stats" &&
+          state.controller &&
+          !state.controller.followsView?.()
+        ) {
           state.controller.setActive(false);
           state.controller.refresh();
         }

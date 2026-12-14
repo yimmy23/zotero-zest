@@ -209,6 +209,13 @@ export function registerStyles(win: Window) {
       flex: 0 1 auto; max-width: 100%; font-variant-numeric: tabular-nums; text-align: center;
     }
     .virtualized-table .cell.zest-if.zest-if-with-percentile > .cell-text { line-height: 1; }
+    .virtualized-table .cell.zest-if.zest-if-alternative {
+      flex-direction: row; align-items: center; gap: .25em;
+    }
+    .virtualized-table .cell.zest-if .zest-if-kind {
+      order: -1; flex: 0 0 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis;
+      color: inherit; font-size: .8em; font-weight: 600; white-space: nowrap; pointer-events: none;
+    }
     .virtualized-table .cell.zest-if .zest-if-percentile {
       position: relative; flex: 0 0 9px; width: calc(100% - 12px); max-width: 56px; min-width: 0;
       pointer-events: none;
