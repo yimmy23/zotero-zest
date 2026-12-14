@@ -157,9 +157,13 @@ export function matchingJCRMetadata(
 export function resolveImpactFactor(
   record: JournalRecord | undefined,
   preferredField: string,
+  standardOnly = false,
 ): ResolvedImpactFactor | undefined {
   if (!record) return undefined;
-  for (const field of [preferredField, "sciif", "sciif5", "oa2yr"]) {
+  const fields = standardOnly
+    ? ["sciif"]
+    : [preferredField, "sciif", "sciif5", "oa2yr"];
+  for (const field of fields) {
     const entry = valueOf(record, field);
     if (!entry) continue;
     const value = parseRankNumber(entry.value);

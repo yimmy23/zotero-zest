@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
-const { windowFixture, PANEL_URL } = require("./dialog-fixture.cjs");
+const { events, windowFixture, PANEL_URL } = require("./dialog-fixture.cjs");
 
 const settle = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
@@ -52,17 +52,39 @@ function setup({ rows = [row(1), row(2)], windows, manualLoads = false } = {}) {
   let pickerResult = "/virtual/annotations-export";
   let navigateResult = true;
   const newHost = (viewRows = rows, selectedRows = viewRows.slice(0, 1)) => {
+    const viewListeners = new Set();
+    const selectListeners = new Set();
     const host = {
       closed: false,
       viewItems: [{ rows: viewRows }],
       selectedItems: [{ rows: selectedRows }],
+      viewListeners,
+      refreshView() {
+        for (const listener of [...viewListeners]) listener();
+      },
+      selectListeners,
+      select(items) {
+        host.selectedItems = items;
+        for (const listener of [...selectListeners]) listener();
+      },
       ZoteroPane: {
-        itemsView: { getSortedItems: () => host.viewItems },
+        itemsView: {
+          getSortedItems: () => host.viewItems,
+          onRefresh: {
+            addListener: (listener) => viewListeners.add(listener),
+            removeListener: (listener) => viewListeners.delete(listener),
+          },
+          onSelect: {
+            addListener: (listener) => selectListeners.add(listener),
+            removeListener: (listener) => selectListeners.delete(listener),
+          },
+        },
         getSelectedItems: () => host.selectedItems,
       },
       openDialog(...args) {
         openCalls.push({ host, args });
         const win = queue.shift() || windowFixture();
+        events(win.document);
         if (!allWindows.includes(win)) allWindows.push(win);
         return win;
       },
@@ -258,6 +280,104 @@ test("each host has an independent matrix, source snapshot and search", async ()
   assert.equal(rendered(second).length, 1);
 });
 
+test("the library matrix follows the selection in Selected items only, and sourced matrices stay pinned", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  app.render(app.win);
+  await settle();
+  assert.equal(app.host.selectListeners.size, 1);
+  let loads = app.loads.length;
+  app.host.select([{ rows: [row(7)] }]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads, "Current view ignores the selection");
+
+  change(app.win, ".zest-matrix-scope", "selected");
+  await settle();
+  loads = app.loads.length;
+  app.host.select([{ rows: [row(8)] }]);
+  app.host.select([{ rows: [row(9)] }]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads + 1, "a burst queues one scan");
+  assert.equal(rendered(app.win).length, 1);
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 9"));
+
+  const frame = windowFixture();
+  const mount = app.mountMatrix(frame, app.host, {
+    allowViewScope: true,
+    getItems: () => [{ rows: [row(1)] }],
+  });
+  await settle();
+  assert.equal(app.host.selectListeners.size, 1, "sources do not subscribe");
+  mount.dispose();
+  app.closeMatrix();
+  assert.equal(app.host.selectListeners.size, 0);
+});
+
+test("retrying a failed read restores the applied tag without broadening the export", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  change(app.win, ".zest-matrix-tag", "Methods");
+  const view = app.host.ZoteroPane.itemsView;
+  const read = view.getSortedItems;
+  view.getSortedItems = () => {
+    throw Error("temporary");
+  };
+  find(app.win, ".zest-matrix-refresh").click();
+  await settle();
+  assert.equal(find(app.win, ".zest-matrix-tag").value, "Methods");
+  assert.equal(find(app.win, ".zest-matrix-tag").disabled, true);
+  assert.equal(find(app.win, ".zest-matrix-copy-md").disabled, true);
+  assert.equal(rendered(app.win).length, 0);
+  view.getSortedItems = read;
+  find(app.win, ".zest-matrix-retry").click();
+  await settle();
+  assert.equal(find(app.win, ".zest-matrix-tag").disabled, false);
+  assert.equal(rendered(app.win).length, 1);
+  find(app.win, ".zest-matrix-copy-md").click();
+  assert.match(app.copies[0], /Unique annotation 1/);
+  assert.doesNotMatch(app.copies[0], /Unique annotation 2/);
+  app.closeMatrix();
+});
+
+test("a pending selection change immediately blocks all output and navigation from the old snapshot", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  change(app.win, ".zest-matrix-scope", "selected");
+  await settle();
+  const actions = ["copy-md", "export-md", "export-csv"].map((k) =>
+    find(app.win, ".zest-matrix-" + k),
+  );
+  const copy = find(app.win, ".zest-matrix-copy");
+  const open = find(app.win, ".zest-matrix-open");
+  find(app.win, ".zest-matrix-export").open = true;
+  app.host.select([{ rows: [row(9)] }]);
+  for (const button of actions) {
+    assert.equal(button.disabled, true);
+    button.dispatch("click");
+  }
+  copy.click();
+  open.click();
+  assert.equal(rendered(app.win).length, 0);
+  assert.equal(app.copies.length, 0);
+  assert.equal(app.pickers.length, 0);
+  assert.equal(app.navigations.length, 0);
+  app.win.flushTimers();
+  await settle();
+  actions[0].click();
+  assert.match(app.copies[0], /Unique annotation 9/);
+  app.host.select([]);
+  app.win.flushTimers();
+  await settle();
+  assert.ok(actions.every((b) => b.disabled));
+  assert.equal(rendered(app.win).length, 0);
+  app.closeMatrix();
+});
+
 test("scope changes cancel in-flight reloads and late results cannot replace the new scope", async () => {
   const app = setup({ manualLoads: true });
   app.openMatrix(app.host);
@@ -294,6 +414,40 @@ test("closing during reload cancels the source and prevents DOM writes after res
   pending.resolve([row(5)]);
   await settle();
   assert.equal(app.win.document.writes, writes);
+});
+
+test("a passive refresh keeps the expanded and focused annotation on page two", async () => {
+  const rows = Array.from({ length: 101 }, (_, i) =>
+    row(i + 1, { text: "x".repeat(800) }),
+  );
+  const app = setup({ rows });
+  app.openMatrix(app.host);
+  await settle();
+  find(app.win, ".zest-matrix-next").click();
+  const expand = find(app.win, ".zest-matrix-expand");
+  expand.focus();
+  expand.click();
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(rendered(app.win).length, 1);
+  assert.match(rendered(app.win)[0].textContent, /Paper 101/);
+  const restored = find(app.win, ".zest-matrix-expand");
+  assert.equal(restored.getAttribute("aria-expanded"), "true");
+  assert.equal(app.win.document.activeElement, restored);
+  app.host.viewItems = [{ rows: rows.slice(0, 100) }];
+  const search = find(app.win, ".zest-matrix-search");
+  search.focus();
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.win.document.activeElement, search);
+  assert.equal(rendered(app.win).length, 100);
+  assert.match(
+    find(app.win, ".zest-matrix-status").textContent,
+    /matrix-position/,
+  );
+  app.closeMatrix();
 });
 
 test("100-row pages expose all 2500 marks without recollecting or truncating", async () => {
@@ -342,6 +496,261 @@ test("debounced search preserves input identity, caret, focus and uses no new co
   assert.equal(app.win.document.activeElement, search);
   assert.equal(search.selectionStart, 7);
   assert.equal(app.loads.length, 1);
+});
+
+test("exporting before debounce synchronizes the displayed count and all-page hint, even from zero matches", async () => {
+  const app = setup({
+    rows: Array.from({ length: 101 }, (_, i) => row(i + 1)),
+  });
+  app.openMatrix(app.host);
+  await settle();
+  const search = find(app.win, ".zest-matrix-search");
+  const menu = find(app.win, ".zest-matrix-export");
+  const summary = find(app.win, "summary");
+  const copy = find(app.win, ".zest-matrix-copy-md");
+  const hint = find(app.win, ".zest-matrix-export-hint");
+  assert.match(summary.textContent, /"count":101/);
+  assert.match(hint.textContent, /"count":101/);
+  search.value = "absent";
+  search.dispatch("input");
+  app.win.flushTimers();
+  assert.equal(copy.disabled, true);
+  search.value = "Methods";
+  search.dispatch("input");
+  assert.match(
+    find(app.win, ".zest-matrix-count").textContent,
+    /matrix-filtering/,
+  );
+  menu.open = true;
+  menu.dispatch("toggle");
+  assert.equal(copy.disabled, false);
+  assert.match(hint.textContent, /"count":51/);
+  search.value = "";
+  search.dispatch("input");
+  assert.match(hint.textContent, /"count":101/);
+  copy.click();
+  assert.equal((app.copies[0].match(/Unique annotation/g) || []).length, 101);
+  assert.match(find(app.win, ".zest-matrix-count").textContent, /"shown":101/);
+  app.picker(false);
+  const save = find(app.win, ".zest-matrix-export-csv");
+  save.focus();
+  save.click();
+  await settle();
+  assert.equal(app.win.document.activeElement, summary);
+  app.closeMatrix();
+});
+
+test("IME composition waits for committed search text even with the export menu open", async () => {
+  const app = setup({ rows: [row(1, { text: "研究设计" }), row(2)] });
+  app.openMatrix(app.host);
+  await settle();
+  const search = find(app.win, ".zest-matrix-search");
+  find(app.win, ".zest-matrix-export").open = true;
+  search.value = "yanjiu";
+  search.dispatch("input", { isComposing: true });
+  app.win.flushTimers();
+  assert.equal(rendered(app.win).length, 2);
+  search.value = "研究";
+  search.dispatch("compositionend");
+  app.win.flushTimers();
+  assert.equal(rendered(app.win).length, 1);
+  find(app.win, ".zest-matrix-copy-md").click();
+  assert.match(app.copies[0], /研究设计/);
+  app.closeMatrix();
+});
+
+for (const latest of ["copy row", "hide window"]) {
+  test("pending clipboard export yields to " + latest, async () => {
+    const app = setup({
+      rows: Array.from({ length: 3100 }, (_, i) => row(i + 1)),
+    });
+    let resume;
+    app.zotero.Promise = {
+      delay: () =>
+        new Promise((resolve) => {
+          resume = resolve;
+        }),
+    };
+    app.openMatrix(app.host);
+    await settle();
+    const get = (name) => find(app.win, ".zest-matrix-" + name);
+    get("copy-md").click();
+    await settle();
+    if (latest === "copy row") get("copy").click();
+    else {
+      app.win.document.hidden = true;
+      app.win.document.dispatch("visibilitychange");
+    }
+    const writes = app.win.document.writes;
+    resume();
+    await settle();
+    if (latest === "copy row") {
+      assert.equal(app.copies.length, 1);
+      assert.equal(get("status").textContent, "matrix-copied");
+    } else {
+      assert.equal(app.copies.length, 0);
+      assert.equal(app.win.document.writes, writes);
+      app.win.document.hidden = false;
+      app.win.document.dispatch("visibilitychange");
+      assert.doesNotMatch(get("status").textContent, /matrix-exporting/);
+    }
+    assert.equal(get("cancel-export").hidden, true);
+    assert.equal(get("copy-md").disabled, false);
+    app.closeMatrix();
+  });
+}
+
+test("large clipboard and file exports can be cancelled before committing bytes", async () => {
+  const app = setup({
+    rows: Array.from({ length: 3100 }, (_, i) => row(i + 1)),
+  });
+  let resume;
+  app.zotero.Promise = {
+    delay: () =>
+      new Promise((resolve) => {
+        resume = resolve;
+      }),
+  };
+  app.openMatrix(app.host);
+  await settle();
+  const cancel = find(app.win, ".zest-matrix-cancel-export");
+  for (const action of ["copy-md", "export-md", "export-csv"]) {
+    find(app.win, ".zest-matrix-" + action).click();
+    await settle();
+    assert.equal(cancel.hidden, false);
+    cancel.click();
+    resume();
+    await settle();
+    assert.equal(cancel.hidden, true);
+    assert.equal(app.copies.length, 0);
+    assert.equal(app.writes.length, 0);
+    assert.equal(find(app.win, ".zest-matrix-copy-md").disabled, false);
+  }
+  app.closeMatrix();
+});
+
+test("same items reordered keep picks, a vanished pick cannot turn into an export of everything", async () => {
+  const app = setup();
+  app.host.viewItems = [
+    { id: 1, rows: [row(1)] },
+    { id: 2, rows: [row(2)] },
+  ];
+  app.openMatrix(app.host);
+  await settle();
+  const control = (name) => find(app.win, ".zest-matrix-" + name);
+  control("copy-md").click();
+  control("pick").click();
+  const box = control("pick-row");
+  box.checked = true;
+  box.dispatch("change");
+  const oldFeedback = control("status").textContent;
+  app.host.viewItems = [
+    { id: 2, rows: [row(2)] },
+    { id: 1, rows: [row(1)] },
+  ];
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(control("pick").getAttribute("aria-pressed"), "true");
+  control("copy-md").click();
+  assert.equal((app.copies[1].match(/Unique annotation/g) || []).length, 1);
+  assert.match(app.copies[1], /Unique annotation 1\b/);
+  app.host.viewItems[1].rows = [];
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(control("copy-md").disabled, true);
+  assert.match(control("status").textContent, /matrix-pick-lost/);
+  assert.equal(oldFeedback, "");
+  app.closeMatrix();
+});
+
+test("interleaved picks use the same paper order in the preview, CSV and Markdown after refresh", async () => {
+  const app = setup({
+    rows: [
+      row(1),
+      row(2),
+      row(3, { itemIdentity: "1/ITEM1", itemTitle: "Paper 1" }),
+    ],
+  });
+  app.openMatrix(app.host);
+  await settle();
+  const get = (name) => find(app.win, ".zest-matrix-" + name);
+  get("pick").click();
+  for (const box of app.win.document.querySelectorAll(
+    ".zest-matrix-pick-row",
+  )) {
+    box.checked = true;
+    box.dispatch("change");
+  }
+  for (const refresh of [false, true]) {
+    if (refresh) {
+      get("refresh").click();
+      await settle();
+    }
+    const menu = get("export");
+    menu.open = true;
+    menu.dispatch("toggle");
+    assert.deepEqual(
+      [...get("pick-preview").children].map(
+        (li) => li.textContent.split(" · ")[0],
+      ),
+      ["Paper 1", "Paper 1", "Paper 2"],
+    );
+    get("copy-md").click();
+    get("export-csv").click();
+    await settle();
+    for (const text of [app.copies.at(-1), app.writes.at(-1).text]) {
+      assert.deepEqual(text.match(/Unique annotation \d/g), [
+        "Unique annotation 1",
+        "Unique annotation 3",
+        "Unique annotation 2",
+      ]);
+    }
+  }
+  app.closeMatrix();
+});
+
+test("picking across pages previews hidden choices, exports only those rows and resets on scope change", async () => {
+  const app = setup({
+    rows: Array.from({ length: 101 }, (_, i) => row(i + 1)),
+  });
+  app.openMatrix(app.host);
+  await settle();
+  const toggle = find(app.win, ".zest-matrix-pick");
+  toggle.click();
+  const pick = () => {
+    const box = find(app.win, ".zest-matrix-pick-row");
+    box.checked = true;
+    box.dispatch("change");
+  };
+  pick();
+  find(app.win, ".zest-matrix-next").click();
+  pick();
+  const search = find(app.win, ".zest-matrix-search");
+  search.value = '"annotation 101"';
+  search.dispatch("input");
+  app.win.flushTimers();
+  const menu = find(app.win, ".zest-matrix-export");
+  menu.open = true;
+  menu.dispatch("toggle");
+  assert.match(
+    find(app.win, ".zest-matrix-export-hint").textContent,
+    /"hidden":1/,
+  );
+  assert.match(
+    find(app.win, ".zest-matrix-pick-preview").textContent,
+    /Paper 101/,
+  );
+  find(app.win, ".zest-matrix-copy-md").click();
+  assert.equal((app.copies[0].match(/Unique annotation/g) || []).length, 2);
+  assert.match(app.copies[0], /Unique annotation 1\b/);
+  assert.match(app.copies[0], /Unique annotation 101/);
+  change(app.win, ".zest-matrix-scope", "selected");
+  await settle();
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  assert.equal(find(app.win, ".zest-matrix-copy-md").disabled, true);
+  app.closeMatrix();
 });
 
 test("export uses the latest typed query before debounce and writes actual filtered CSV", async () => {
@@ -499,6 +908,54 @@ test("keyboard shortcuts target only local search and export menu; advanced filt
   toggle.click();
   assert.equal(filters.hidden, false);
   assert.equal(toggle.getAttribute("aria-expanded"), "true");
+});
+
+test("session presets apply to the current scope without dropping a missing tag or reusing a query", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  const get = (key) => find(app.win, ".zest-matrix-" + key);
+  get("filter-toggle").click();
+  change(app.win, ".zest-matrix-tag", "Methods");
+  get("search").value = "annotation 1";
+  get("search").dispatch("input");
+  get("preset-save").click();
+  get("preset-name").value = "First review";
+  get("preset-confirm").click();
+  get("reset").click();
+  app.host.selectedItems = [{ rows: [row(2)] }];
+  change(app.win, ".zest-matrix-scope", "selected");
+  await settle();
+  get("preset-apply").click();
+  assert.equal(get("scope").value, "selected");
+  assert.equal(get("search").value, "");
+  assert.equal(get("tag").value, "Methods");
+  assert.equal(rendered(app.win).length, 0);
+  assert.equal(get("copy-md").disabled, true);
+  get("reset").click();
+  assert.equal(rendered(app.win).length, 1);
+  app.closeMatrix();
+});
+
+test("folded filters are individually removable and a new scope announces dropped choices", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  change(app.win, ".zest-matrix-type", "highlight");
+  change(app.win, ".zest-matrix-tag", "Methods");
+  const chip = find(app.win, ".zest-matrix-remove-filter");
+  assert.match(chip.getAttribute("aria-label"), /matrix-type-highlight/);
+  chip.click();
+  assert.equal(find(app.win, ".zest-matrix-type").value, "");
+  assert.equal(find(app.win, ".zest-matrix-tag").value, "Methods");
+  assert.equal(rendered(app.win).length, 1);
+  app.host.selectedItems = [{ rows: [row(2)] }];
+  change(app.win, ".zest-matrix-scope", "selected");
+  await settle();
+  assert.equal(find(app.win, ".zest-matrix-tag").value, "");
+  assert.match(find(app.win, ".zest-matrix-status").textContent, /Methods/);
+  assert.equal(find(app.win, ".zest-matrix-applied").hidden, true);
+  app.closeMatrix();
 });
 
 test("folded matrix filters count comments-only and clear the count on reset", async () => {
@@ -993,6 +1450,288 @@ test("embedded scope choices are explicit and never fall through to a library so
   assert.equal(rendered(frame).length, 2);
 });
 
+test("library view refresh restores empty filters and removes stale choices without a selection change", async () => {
+  const app = setup({ rows: [] });
+  const frame = windowFixture();
+  const selected = app.host.selectedItems;
+  const mount = app.mountMatrix(frame, app.host, {
+    allowViewScope: true,
+    getItems: (scope) =>
+      scope === "view" ? app.host.viewItems : app.host.selectedItems,
+  });
+  await settle();
+  change(frame, ".zest-matrix-scope", "view");
+  await settle();
+  assert.equal(rendered(frame).length, 0);
+  assert.equal(find(frame, ".zest-matrix-tag").disabled, true);
+  const before = app.loads.length;
+
+  app.host.viewItems = [{ rows: [row(1), row(2)] }];
+  app.host.refreshView();
+  app.host.refreshView();
+  assert.equal(app.loads.length, before, "view events queue one refresh");
+  frame.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, before + 1);
+  assert.equal(app.host.selectedItems, selected);
+  assert.equal(rendered(frame).length, 2);
+  for (const key of ["item", "type", "color", "tag"])
+    assert.equal(find(frame, `.zest-matrix-${key}`).disabled, false, key);
+  change(frame, ".zest-matrix-tag", "Methods");
+  assert.equal(rendered(frame).length, 1);
+
+  app.host.viewItems = [{ rows: [row(2)] }];
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(find(frame, ".zest-matrix-tag").value, "");
+  assert.equal(find(frame, ".zest-matrix-tag").children.length, 2);
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 2"));
+  assert.equal(app.host.selectedItems, selected);
+
+  app.host.viewItems = [];
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(rendered(frame).length, 0);
+  assert.equal(find(frame, ".zest-matrix-tag").disabled, true);
+  mount.dispose();
+});
+
+test("hidden view refreshes do no source reads or painting and coalesce on resume", async () => {
+  const app = setup();
+  const frame = windowFixture();
+  let reads = 0;
+  const mount = app.mountMatrix(frame, app.host, {
+    allowViewScope: true,
+    getItems(scope) {
+      reads++;
+      return scope === "view" ? app.host.viewItems : app.host.selectedItems;
+    },
+  });
+  await settle();
+  change(frame, ".zest-matrix-scope", "view");
+  await settle();
+  const before = reads;
+  mount.setActive(false);
+  const writes = frame.document.writes;
+  app.host.viewItems = [{ rows: [row(99)] }];
+  app.host.refreshView();
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(reads, before);
+  assert.equal(frame.document.writes, writes);
+  mount.setActive(true);
+  await settle();
+  assert.equal(reads, before + 1);
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 99"));
+  const late = [...app.host.viewListeners][0];
+  mount.dispose();
+  assert.equal(app.host.viewListeners.size, 0);
+  assert.equal(app.observers.size, 0);
+  late();
+  app.host.refreshView();
+  frame.flushTimers();
+  await settle();
+  assert.equal(reads, before + 1);
+});
+
+test("library view refresh leaves selected and reader sources unchanged", async () => {
+  const app = setup();
+  const selected = windowFixture();
+  const reader = windowFixture();
+  const selectedMount = app.mountMatrix(selected, app.host, {
+    allowViewScope: true,
+    getItems: () => app.host.selectedItems,
+  });
+  const readerMount = app.mountMatrix(reader, app.host, {
+    allowViewScope: false,
+    getItems: () => [{ rows: [row(99)] }],
+  });
+  await settle();
+  assert.equal(app.host.viewListeners.size, 1, "reader does not subscribe");
+  const loads = app.loads.length;
+  app.host.viewItems = [];
+  app.host.refreshView();
+  selected.flushTimers();
+  reader.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads);
+  assert.equal(rendered(selected).length, 1);
+  assert.ok(rendered(reader)[0].textContent.includes("Unique annotation 99"));
+  selectedMount.dispose();
+  readerMount.dispose();
+});
+
+test("standalone matrices watch view and annotation changes once and fully detach on close", async () => {
+  const app = setup({ rows: [] });
+  app.openMatrix(app.host);
+  await settle();
+  app.render(app.win);
+  await settle();
+  assert.equal(app.host.viewListeners.size, 1);
+  assert.equal(app.observers.size, 1);
+  const late = [...app.host.viewListeners][0];
+  app.host.viewItems = [{ rows: [row(1)] }];
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(rendered(app.win).length, 1);
+  app.host.viewItems = [{ rows: [row(1), row(2)] }];
+  app.notify("add", "item", [2]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(rendered(app.win).length, 2);
+
+  const loads = app.loads.length;
+  app.host.refreshView();
+  app.closeMatrix();
+  assert.equal(app.host.viewListeners.size, 0);
+  assert.equal(app.observers.size, 0);
+  late();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads, "closing cancels the queued scan");
+});
+
+test("hidden standalone matrices defer collection and coalesce view and item changes on restore", async () => {
+  const app = setup();
+  app.win.document.hidden = true;
+  app.openMatrix(app.host);
+  await settle();
+  assert.equal(app.loads.length, 0, "opening hidden does not scan");
+  assert.equal(app.win.document.listeners.get("visibilitychange").size, 1);
+  const visibility = [
+    ...app.win.document.listeners.get("visibilitychange").keys(),
+  ][0];
+  const initialWrites = app.win.document.writes;
+  app.host.viewItems = [{ rows: [row(99)] }];
+  app.host.refreshView();
+  app.notify("add", "item", [99]);
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, 0);
+  assert.equal(app.win.document.writes, initialWrites);
+
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, 1);
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 99"));
+  app.render(app.win);
+  await settle();
+  assert.equal(app.win.document.listeners.get("visibilitychange").size, 1);
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  const hiddenWrites = app.win.document.writes;
+  const loads = app.loads.length;
+  app.host.viewItems = [];
+  app.host.refreshView();
+  app.notify("delete", "item", [99]);
+  app.host.refreshView();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads);
+  assert.equal(app.win.document.writes, hiddenWrites);
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, loads + 1);
+  assert.equal(rendered(app.win).length, 0);
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, loads + 1, "unchanged snapshots are reused");
+
+  app.closeMatrix();
+  assert.equal(app.win.document.listeners.get("visibilitychange").size, 0);
+  app.win.document.hidden = true;
+  visibility();
+  app.host.refreshView();
+  app.win.document.hidden = false;
+  visibility();
+  app.win.flushTimers();
+  await settle();
+  assert.equal(app.loads.length, loads + 1);
+});
+
+test("hiding standalone cancels in-flight collection and pending search until restore", async () => {
+  const app = setup({ manualLoads: true });
+  app.openMatrix(app.host);
+  const initial = app.loads[0];
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  const writes = app.win.document.writes;
+  assert.equal(initial.cancelled(), true);
+  initial.resolve([row(99)]);
+  await settle();
+  assert.equal(app.win.document.writes, writes);
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  assert.equal(app.loads.length, 2);
+  app.loads[1].resolve([row(1), row(2)]);
+  await settle();
+  assert.equal(rendered(app.win).length, 2);
+
+  const search = find(app.win, ".zest-matrix-search");
+  search.value = "Unique annotation 2";
+  search.dispatch("input");
+  app.win.document.hidden = true;
+  app.win.document.dispatch("visibilitychange");
+  const hiddenWrites = app.win.document.writes;
+  app.win.flushTimers();
+  assert.equal(app.win.document.writes, hiddenWrites);
+  app.win.document.hidden = false;
+  app.win.document.dispatch("visibilitychange");
+  await settle();
+  assert.equal(app.loads.length, 2, "pending filters repaint without scanning");
+  assert.equal(rendered(app.win).length, 1);
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 2"));
+  app.closeMatrix();
+});
+
+test("a library refresh during collection discards stale results and scans the latest view", async () => {
+  const app = setup({ manualLoads: true });
+  app.openMatrix(app.host);
+  app.host.viewItems = [{ rows: [row(99)] }];
+  app.host.refreshView();
+  assert.equal(
+    app.loads[0].cancelled(),
+    true,
+    "obsolete walk stops at its next checkpoint",
+  );
+  app.loads[0].resolve([row(1), row(2)]);
+  await settle();
+  assert.equal(app.loads.length, 2);
+  assert.equal(app.loads[1].items, app.host.viewItems);
+  assert.equal(rendered(app.win).length, 0);
+  app.loads[1].resolve([row(99)]);
+  await settle();
+  assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 99"));
+  app.closeMatrix();
+});
+
+test("changing a standalone source detaches view listeners and tolerates unavailable view APIs", async () => {
+  const app = setup();
+  app.openMatrix(app.host);
+  await settle();
+  assert.equal(app.host.viewListeners.size, 1);
+  app.openMatrix(app.host, { getItems: () => [{ rows: [row(99)] }] });
+  await settle();
+  assert.equal(app.host.viewListeners.size, 0);
+  assert.equal(app.observers.size, 1);
+  delete app.host.ZoteroPane.itemsView.onRefresh;
+  app.openMatrix(app.host);
+  await settle();
+  assert.equal(rendered(app.win).length, 2);
+  assert.equal(app.observers.size, 1);
+  assert.equal(app.logs.length, 0);
+  app.closeMatrix();
+});
+
 test("hiding cancels an embedded scan; inactive refresh coalesces into one resume scan", async () => {
   const app = setup({ manualLoads: true });
   const frame = windowFixture();
@@ -1458,6 +2197,34 @@ test("empty annotation scopes disable unavailable filters and refresh restores c
   disabled(true);
   assert.equal(find(app.win, ".zest-matrix-tag").value, "");
   assert.equal(rendered(app.win).length, 0);
+});
+
+test("large paper and tag menus defer options while closed and still support direct filters", async () => {
+  const app = setup({
+    rows: Array.from({ length: 1200 }, (_, i) =>
+      row(i + 1, { tags: ["Tag " + (i + 1)] }),
+    ),
+  });
+  app.openMatrix(app.host);
+  await settle();
+  const item = find(app.win, ".zest-matrix-item");
+  const tag = find(app.win, ".zest-matrix-tag");
+  assert.ok(item.children.length < 10 && tag.children.length < 10);
+  find(app.win, ".zest-matrix-tag-chip").click();
+  assert.equal(rendered(app.win).length, 1);
+  assert.equal(tag.value, "Tag 1");
+  find(app.win, ".zest-matrix-filter-toggle").click();
+  const search = find(app.win, ".zest-matrix-find-item");
+  search.value = "Paper 1200";
+  search.dispatch("input");
+  assert.equal(item.children.length, 2);
+  change(app.win, ".zest-matrix-item", "1/ITEM1200");
+  assert.equal(rendered(app.win).length, 0);
+  find(app.win, ".zest-matrix-reset").click();
+  assert.equal(search.value, "");
+  assert.equal(rendered(app.win).length, 100);
+  assert.equal(app.loads.length, 1);
+  app.closeMatrix();
 });
 
 test("a single available tag remains selectable when other annotations are untagged", async () => {

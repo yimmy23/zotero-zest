@@ -1,5 +1,5 @@
 import type { CardAnnotation } from "../panes/annotSection";
-import { csvCell } from "../utils/csv";
+import { csvRow } from "../utils/csv";
 
 /** A read-only snapshot: filtering never looks up Zotero items again. */
 export interface MatrixRow extends CardAnnotation {
@@ -135,12 +135,11 @@ export function filterRows(rows: MatrixRow[], filters: Filters): MatrixRow[] {
   return result;
 }
 
-export function toCSV(rows: MatrixRow[]): string {
+function* csvLines(rows: MatrixRow[]) {
   // Keep the original six columns first for existing spreadsheet workflows.
-  const head =
-    "item,page,text,comment,color,tags,type,attachment,sourceURL,itemIdentity,key";
-  const lines = rows.map((row) =>
-    [
+  yield "item,page,text,comment,color,tags,type,attachment,sourceURL,itemIdentity,key";
+  for (const row of rows) {
+    yield csvRow([
       row.itemTitle,
       row.page,
       row.text,
@@ -152,11 +151,12 @@ export function toCSV(rows: MatrixRow[]): string {
       row.sourceURL,
       row.itemIdentity,
       row.key,
-    ]
-      .map(csvCell)
-      .join(","),
-  );
-  return [head, ...lines].join("\n");
+    ]);
+  }
+}
+
+export function toCSV(rows: MatrixRow[]): string {
+  return Array.from(csvLines(rows)).join("\n");
 }
 
 export interface MarkdownLabels {
@@ -194,20 +194,24 @@ function safeSourceURL(url: string): string {
     : "";
 }
 
-export function toMarkdown(
+/** Null marks a grouping checkpoint. Each output block ends with a newline. */
+function* markdownBlocks(
   rows: MatrixRow[],
-  labels: MarkdownLabels = {},
-): string {
+  labels: MarkdownLabels,
+): Generator<string | null> {
   const groups = new Map<string, MatrixRow[]>();
   for (const row of rows) {
     const key = row.itemIdentity;
     const group = groups.get(key);
     if (group) group.push(row);
     else groups.set(key, [row]);
+    yield null;
   }
-  const out: string[] = [];
+  const linkLabel = inlineText(labels.source || "↗");
+  const commentLabel = inlineText(labels.comment || "↳");
+  const tagsLabel = inlineText(labels.tags || "#");
   for (const group of groups.values()) {
-    out.push(`## ${inlineText(group[0].itemTitle)}`, "");
+    yield `## ${inlineText(group[0].itemTitle)}\n`;
     for (const row of group) {
       const source = [
         row.attachmentTitle,
@@ -218,24 +222,48 @@ export function toMarkdown(
         .map(inlineText)
         .join(" · ");
       const url = safeSourceURL(row.sourceURL);
-      const linkLabel = inlineText(labels.source || "↗");
-      out.push(`- ${source}${url ? ` · [${linkLabel}](${url})` : ""}`, "");
+      const out = [`- ${source}${url ? ` · [${linkLabel}](${url})` : ""}`, ""];
       if (row.text) out.push(quote(row.text), "");
       if (row.comment) {
-        out.push(
-          `${inlineText(labels.comment || "↳")}:`,
-          "",
-          quote(row.comment),
-          "",
-        );
+        out.push(`${commentLabel}:`, "", quote(row.comment), "");
       }
       if (row.tags.length) {
-        out.push(
-          `${inlineText(labels.tags || "#")}: ${row.tags.map(inlineText).join(" · ")}`,
-          "",
-        );
+        out.push(`${tagsLabel}: ${row.tags.map(inlineText).join(" · ")}`, "");
       }
+      yield out.join("\n");
     }
   }
+}
+
+export function toMarkdown(
+  rows: MatrixRow[],
+  labels: MarkdownLabels = {},
+): string {
+  const out: string[] = [];
+  for (const block of markdownBlocks(rows, labels)) {
+    if (block !== null) out.push(block);
+  }
   return out.join("\n");
+}
+
+/** Finish the whole snapshot before the caller writes a file or clipboard. */
+export async function formatExport(
+  rows: MatrixRow[],
+  kind: "md" | "csv",
+  labels: MarkdownLabels,
+  cancelled: () => boolean,
+): Promise<string | undefined> {
+  if (cancelled()) return undefined;
+  const blocks = kind === "md" ? markdownBlocks(rows, labels) : csvLines(rows);
+  const out: string[] = [];
+  const sliceMs = 8;
+  let deadline = Date.now() + sliceMs;
+  for (const block of blocks) {
+    if (block !== null) out.push(block);
+    if (Date.now() < deadline) continue;
+    await Zotero.Promise.delay(0);
+    if (cancelled()) return undefined;
+    deadline = Date.now() + sliceMs;
+  }
+  return cancelled() ? undefined : out.join("\n");
 }

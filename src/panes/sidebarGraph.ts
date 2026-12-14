@@ -1,6 +1,7 @@
 import { getString } from "../utils/locale";
 import { getNumPref } from "../utils/prefs";
 import { guard } from "../utils/guard";
+import { listen } from "../utils/listen";
 import { bestAttachment, openAttachmentAt } from "../utils/items";
 import { iconButton } from "../ui/icons";
 import {
@@ -11,10 +12,17 @@ import {
 } from "../graph/build";
 import { GraphView } from "../graph/view";
 
+const MIN_SHARED = 2;
+
 /** A container-owned local graph. No bottom-pane state or network subscriptions. */
 export function mountSidebarGraph(
   body: HTMLElement,
-  source: () => { items: Zotero.Item[]; itemID?: number; host: Window },
+  source: () => {
+    items: Zotero.Item[];
+    itemID?: number;
+    host: Window;
+    followView?: boolean;
+  },
 ) {
   const doc = body.ownerDocument;
   if (!doc) throw new Error("Graph container has no document");
@@ -26,6 +34,9 @@ export function mountSidebarGraph(
   let data: ZGraphData | undefined;
   let view: GraphView | undefined;
   let selected: ZNode | undefined;
+  let watched: unknown;
+  let offRefresh: (() => void) | undefined;
+  let timer: number | undefined;
   const root = doc.createElement("div");
   root.className = "zest-sidebar-graph";
   const style = doc.createElement("style");
@@ -49,10 +60,12 @@ export function mountSidebarGraph(
   const modes = doc.createElement("select");
   modes.className = "zest-sidebar-graph-mode";
   modes.setAttribute("aria-label", getString("graph-filter-modes"));
+  const modeOptions = new Map<GraphMode, HTMLElement>();
   for (const value of ["related", "author", "tag", "collection"] as const) {
     const option = doc.createElement("option");
     option.value = value;
     option.textContent = getString(`graph-mode-${value}`);
+    modeOptions.set(value, option);
     modes.append(option);
   }
   const refresh = iconButton(
@@ -87,7 +100,7 @@ export function mountSidebarGraph(
   body.append(root);
 
   function openNode(node?: ZNode) {
-    if (!active || disposed || !node?.itemID) return;
+    if (!active || disposed || dirty || !node?.itemID) return;
     const item = Zotero.Items.get(node.itemID) as Zotero.Item | false;
     if (!item) return;
     const attachment = bestAttachment(item);
@@ -118,9 +131,50 @@ export function mountSidebarGraph(
     }
     view.setData(data);
   }
+  function cancelRefresh() {
+    if (timer !== undefined) doc?.defaultView?.clearTimeout(timer);
+    timer = undefined;
+  }
+  function watchScope(host: Window, followView = false) {
+    // Reader graphs are pinned to the paper. Never inspect a background
+    // library to decide whether that paper is current.
+    let target: unknown;
+    try {
+      if (followView) target = (host as any).ZoteroPane?.itemsView?.onRefresh;
+    } catch (e) {
+      ztoolkit.log("[sidebar graph] view unavailable", e);
+    }
+    if (target === watched) return;
+    offRefresh?.();
+    offRefresh = undefined;
+    watched = target;
+    const win = doc?.defaultView;
+    if (!target || !win) return;
+    try {
+      const off = listen(target, "sidebar graph scope", () => {
+        if (disposed || offRefresh !== off) return;
+        dirty = true;
+        if (!active) return;
+        generation++;
+        open.hidden = true;
+        cancelRefresh();
+        const scheduled = win.setTimeout(() => {
+          if (timer !== scheduled || disposed || !active) return;
+          timer = undefined;
+          void rebuild();
+        }, 300);
+        timer = scheduled;
+      });
+      offRefresh = off;
+    } catch (e) {
+      watched = undefined;
+      ztoolkit.log("[sidebar graph] scope listener unavailable", e);
+    }
+  }
   async function rebuild() {
     dirty = true;
     if (!active || disposed) return;
+    cancelRefresh();
     const current = ++generation;
     dirty = false;
     view?.destroy();
@@ -134,6 +188,7 @@ export function mountSidebarGraph(
     detail.textContent = getString("sidebar-graph-select");
     try {
       const scope = source();
+      watchScope(scope.host, scope.followView);
       const result = await buildGraph(scope.items, mode, {
         maxNodes: Math.max(
           30,
@@ -141,7 +196,7 @@ export function mountSidebarGraph(
         ),
         centerItemID: scope.itemID,
         authorRoles: "firstlast",
-        minShared: 2,
+        minShared: MIN_SHARED,
         shouldContinue: () =>
           !disposed &&
           active &&
@@ -153,18 +208,31 @@ export function mountSidebarGraph(
       if (disposed || !active || current !== generation) return;
       data = result;
       showData();
-      status.textContent = data.nodes.length
-        ? getString(
-            data.truncated ? "graph-status-truncated" : "graph-status",
-            {
-              args: {
-                items: data.nodes.filter((n) => n.itemID).length,
-                nodes: data.nodes.length,
-                edges: data.edges.length,
-              },
+      if (data.belowThreshold)
+        status.textContent = getString("graph-below-min", {
+          args: {
+            ...data.belowThreshold,
+            kind: getString(`graph-mode-${mode}`),
+          },
+        });
+      else if (
+        !data.nodes.length ||
+        (!data.truncated &&
+          data.nodes.length === 1 &&
+          data.nodes[0].kind === "center")
+      )
+        status.textContent = getString("graph-empty");
+      else
+        status.textContent = getString(
+          data.truncated ? "graph-status-truncated" : "graph-status",
+          {
+            args: {
+              items: data.nodes.filter((n) => n.itemID).length,
+              nodes: data.nodes.length,
+              edges: data.edges.length,
             },
-          )
-        : getString("graph-empty");
+          },
+        );
     } catch (e) {
       ztoolkit.log("[sidebar graph] build failed", e);
       if (!disposed && active && current === generation)
@@ -181,6 +249,10 @@ export function mountSidebarGraph(
     guard("sidebar graph mode", () => {
       if (!active || disposed) return;
       mode = modes.value as GraphMode;
+      for (const [value, option] of modeOptions)
+        option.textContent =
+          getString(`graph-mode-${value}`) +
+          (value === mode && mode !== "related" ? ` ≥${MIN_SHARED}` : "");
       void rebuild();
     }),
   );
@@ -207,6 +279,7 @@ export function mountSidebarGraph(
       if (disposed || active === value) return;
       active = value;
       if (!active) {
+        cancelRefresh();
         if (canvas.getAttribute("aria-busy") === "true") dirty = true;
         generation++;
         view?.destroy();
@@ -217,6 +290,10 @@ export function mountSidebarGraph(
     dispose() {
       disposed = true;
       generation++;
+      cancelRefresh();
+      offRefresh?.();
+      offRefresh = undefined;
+      watched = undefined;
       view?.destroy();
       view = undefined;
       data = undefined;

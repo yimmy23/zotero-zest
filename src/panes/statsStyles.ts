@@ -52,6 +52,17 @@ export function statsCSS() {
     .zest-stats-notice { border-left:3px solid var(--zest-accent); background:var(--zest-fill); padding:10px 14px; font-size:.82rem; border-radius:0 7px 7px 0; }
     .zest-stats-panel { min-width:0; padding:24px; margin-top:18px; border:1px solid color-mix(in srgb,var(--zest-line) 65%,var(--zest-surface)); border-radius:16px; background:var(--zest-surface); box-shadow:var(--zest-shadow); }
     .zest-stats-charts { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr); gap:18px; }
+    .zest-resume-list { list-style:none; padding:0; margin:0; }
+    .zest-resume-list li + li { border-top:1px solid var(--zest-line); }
+    .zest-resume-locate { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px 16px; padding:10px 8px; text-align:start; border:0; }
+    .zest-resume-title { overflow-wrap:anywhere; }
+    .zest-resume-locate time { font-size:.75rem; color:var(--zest-muted); font-variant-numeric:tabular-nums; }
+    .zest-resume-action { color:var(--zest-accent); }
+    .zest-stats-resume .zest-stats-note:empty { display:none; }
+    @media(max-width:700px) {
+      .zest-resume-locate { display:flex; flex-wrap:wrap; justify-content:space-between; }
+      .zest-resume-title { flex-basis:100%; }
+    }
     .zest-trend-header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
     .zest-trend-header h2 { margin:0; }
     .zest-stats-ranges { display:inline-flex; gap:2px; padding:3px; background:var(--zest-fill); border-radius:9px; }

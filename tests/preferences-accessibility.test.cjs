@@ -163,6 +163,28 @@ test("IF preferences offer percentile or number-only without obsolete heat contr
   }
 });
 
+test("the IF column has an opt-in standard JIF filter with bilingual labels", () => {
+  assert.match(
+    fs.readFileSync(path.join(root, "addon/prefs.js"), "utf8"),
+    /pref\("if\.standardOnly", false\);/,
+  );
+  for (const locale of ["en-US", "zh-CN"]) {
+    const { doc } = preferencesDocument(locale);
+    const control = doc.querySelector('checkbox[preference="if.standardOnly"]');
+    assert.ok(control);
+    assert.equal(
+      control.closest("groupbox"),
+      doc.getElementById("zest-pref-if-field").closest("groupbox"),
+    );
+    const id = control.getAttribute("data-l10n-id");
+    const fluent = fs.readFileSync(
+      path.join(root, "addon/locale", locale, "preferences.ftl"),
+      "utf8",
+    );
+    assert.match(fluent, new RegExp(`^${id} =\\n[ \\t]+\\.label = .*JIF`, "m"));
+  }
+});
+
 test("five named task groups retain every section once and activate keyboard-focusable destinations", () => {
   const { buildPrefNavigation } = navigationModule();
   for (const locale of ["en-US", "zh-CN"]) {

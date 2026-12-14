@@ -6,6 +6,11 @@
  * its own probe items, restores every preference it touches, and never talks to
  * the network.
  */
+if (
+  !String(PathUtils.profileDir).endsWith("/.scaffold/dev-profile") ||
+  !String(Zotero.DataDirectory.dir).endsWith("/.scaffold/dev-data")
+)
+  throw Error("Isolated development profile and data directory required");
 const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
 const doc = win.document;
@@ -214,36 +219,77 @@ if (matrixRows.length) {
   );
 }
 
+// Predictable last pages without writing a document or a single annotation.
+function matrixFixture(count) {
+  const id = 800000;
+  return {
+    id,
+    key: "ZESTTEST",
+    libraryID: Zotero.Libraries.userLibraryID,
+    isRegularItem: () => false,
+    isAttachment: () => true,
+    getField: () => "Phase E",
+    getAnnotations() {
+      return Array.from({ length: count }, (_, i) => ({
+        id: id + 1 + i,
+        parentItemID: id,
+        key: "Z" + String(i).padStart(7, "0"),
+        libraryID: this.libraryID,
+        isAnnotation: () => true,
+        annotationType: "highlight",
+        annotationText: "Mark " + (i + 1),
+        getTags: () => [],
+      }));
+    },
+  };
+}
+const matrixIdle = (d) =>
+  d?.querySelector(".zest-matrix-list")?.getAttribute("aria-busy") === "false";
+const matrixOutputs = (d, disabled) =>
+  ["copy-md", "export-md", "export-csv"].every(
+    (key) => d.querySelector(`.zest-matrix-${key}`)?.disabled === disabled,
+  );
+const matrixTotal = (d, count) => {
+  const summary = d.querySelector(".zest-matrix-export summary");
+  const hint = d.querySelector(".zest-matrix-export-hint");
+  const hasCount = (text) => text?.replace(/\D/g, "") === String(count);
+  return (
+    hasCount(summary?.textContent) &&
+    hasCount(summary.getAttribute("aria-label") || summary.textContent) &&
+    hasCount(hint?.textContent) &&
+    summary.getAttribute("aria-describedby") === hint.id
+  );
+};
+async function waitForMatrix(condition, step = "refresh") {
+  for (let i = 0; i < 120; i++) {
+    if (condition()) return;
+    await delay(25);
+  }
+  throw new Error(`Matrix ${step} did not settle`);
+}
+
 /* ---------- matrix: empty scopes do not advertise unusable choices ---------- */
 {
   const frame = doc.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
-  frame.style.cssText = "position:fixed;left:-10000px;width:360px;height:600px";
+  frame.style.cssText =
+    "position:fixed;left:-10000px;width:360px;height:600px;border:0;padding:0;max-width:none";
   frame.src = "chrome://zest/content/panel.xhtml";
   doc.documentElement.append(frame);
   let controller;
   try {
-    for (let i = 0; i < 80; i++) {
-      if (
+    await waitForMatrix(
+      () =>
         frame.contentWindow?.location.href === frame.src &&
-        frame.contentDocument?.readyState === "complete"
-      )
-        break;
-      await delay(25);
-    }
+        frame.contentDocument?.readyState === "complete",
+      "frame load",
+    );
     controller = dev.matrix.mountMatrix(frame.contentWindow, win, {
       allowViewScope: false,
       getItems: () => [],
     });
     const matrixDoc = frame.contentDocument;
-    for (
-      let i = 0;
-      i < 80 &&
-      matrixDoc
-        .querySelector(".zest-matrix-list")
-        ?.getAttribute("aria-busy") !== "false";
-      i++
-    )
-      await delay(25);
+    const idle = () => matrixIdle(matrixDoc);
+    await waitForMatrix(idle);
     check(
       "matrix.emptyScopeDisablesUnavailableFilters",
       ["item", "type", "color", "tag", "sort"].every(
@@ -259,11 +305,292 @@ if (matrixRows.length) {
         matrixDoc.querySelector(".zest-matrix-empty p")?.textContent === hint &&
         matrixDoc.querySelector(".zest-matrix-scope")?.disabled,
     );
+
+    // Use Zotero's native dispatcher, which runs after collection/search/tag
+    // refreshes. Only this iframe's in-memory source changes; library selection
+    // and stored annotations stay untouched.
+    const itemsView = win.ZoteroPane.itemsView;
+    if (
+      typeof itemsView.runListeners !== "function" ||
+      typeof itemsView.onRefresh?.addListener !== "function" ||
+      !matrixRows.length
+    )
+      throw new Error(
+        "Native refresh dispatcher or annotation fixture missing",
+      );
+    let sourceItems = [];
+    let sourceReads = 0;
+    controller.dispose();
+    controller = dev.matrix.mountMatrix(frame.contentWindow, win, {
+      allowViewScope: true,
+      getItems: () => {
+        sourceReads++;
+        return sourceItems;
+      },
+    });
+    await waitForMatrix(idle);
+    const scope = matrixDoc.querySelector(".zest-matrix-scope");
+    scope.value = "view";
+    scope.dispatchEvent(new frame.contentWindow.Event("change"));
+    await waitForMatrix(idle);
+    const selectedBefore = JSON.stringify(
+      win.ZoteroPane.getSelectedItems().map((item) => item.id),
+    );
+    const emptyReads = sourceReads;
+    sourceItems = [matrixRows[0].annotation];
+    await itemsView.runListeners("refresh");
+    await waitForMatrix(() => sourceReads > emptyReads && idle());
+    check(
+      "matrix.nativeViewRefreshRestoresEmptyFiltersWithoutSelectionChange",
+      matrixDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
+        ["item", "type"].every(
+          (key) => !matrixDoc.querySelector(`.zest-matrix-${key}`).disabled,
+        ) &&
+        JSON.stringify(
+          win.ZoteroPane.getSelectedItems().map((item) => item.id),
+        ) === selectedBefore,
+    );
+
+    controller.setActive(false);
+    const hiddenReads = sourceReads;
+    const hiddenHTML = matrixDoc.body.innerHTML;
+    sourceItems = [];
+    await itemsView.runListeners("refresh");
+    await itemsView.runListeners("refresh");
+    await delay(50);
+    check(
+      "matrix.hiddenViewRefreshDoesNotScanOrPaint",
+      sourceReads === hiddenReads && matrixDoc.body.innerHTML === hiddenHTML,
+    );
+    controller.setActive(true);
+    await waitForMatrix(() => sourceReads > hiddenReads && idle());
+    check(
+      "matrix.hiddenViewRefreshCoalescesAndUpdatesOnResume",
+      sourceReads === hiddenReads + 1 &&
+        matrixDoc.querySelectorAll(".zest-matrix-row").length === 0 &&
+        ["item", "type", "color", "tag"].every(
+          (key) => matrixDoc.querySelector(`.zest-matrix-${key}`).disabled,
+        ),
+    );
+    check("matrix.emptyScopeDisablesOutput", matrixOutputs(matrixDoc, true));
+    sourceItems = [matrixFixture(26)];
+    controller.refresh();
+    await waitForMatrix(idle);
+    const find = (key) => matrixDoc.querySelector(".zest-matrix-" + key);
+    find("next").click();
+    find("export summary").click();
+    check(
+      "matrix.sidebarFinalPageExportsAllMatches",
+      matrixDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
+        find("text")?.textContent === "Mark 26" &&
+        matrixTotal(matrixDoc, 26) &&
+        matrixOutputs(matrixDoc, false),
+    );
+    for (const width of [320, 360, 380, 700, 701, 1100]) {
+      frame.style.width = width + "px";
+      await waitForMatrix(
+        () => frame.contentWindow.innerWidth === width,
+        "width",
+      );
+      check(
+        `matrix.exportVisibleAt${width}`,
+        [
+          "export summary",
+          "export-hint",
+          "copy-md",
+          "export-md",
+          "export-csv",
+        ].every((key) => {
+          const node = find(key);
+          const rect = node.getBoundingClientRect();
+          return (
+            rect.height > 0 &&
+            rect.width > 0 &&
+            rect.left >= -1 &&
+            rect.right <= width + 1 &&
+            node.scrollWidth <= node.clientWidth + 1
+          );
+        }),
+      );
+    }
+    const search = find("search");
+    const input = (value) => {
+      search.value = value;
+      search.dispatchEvent(
+        new frame.contentWindow.Event("input", { bubbles: true }),
+      );
+    };
+    input("absent");
+    check(
+      "matrix.openMenuDisablesNoMatchesImmediately",
+      matrixOutputs(matrixDoc, true) &&
+        matrixTotal(matrixDoc, 0) &&
+        !find("row"),
+    );
+    input("");
+    check(
+      "matrix.openMenuRestoresCountWithoutWaitingForDebounce",
+      matrixTotal(matrixDoc, 26) && matrixOutputs(matrixDoc, false),
+    );
+    find("copy-md").focus();
+    find("copy-md").dispatchEvent(
+      new frame.contentWindow.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+      }),
+    );
+    check(
+      "matrix.escapeRestoresSummaryFocus",
+      !find("export").open &&
+        matrixDoc.activeElement === find("export summary"),
+    );
   } catch (error) {
     check("matrix.emptyScopeProbeCompleted", false, String(error));
   } finally {
     controller?.dispose();
     frame.remove();
+  }
+}
+
+/* ---------- matrix: real selection events and two independent dialogs ---------- */
+{
+  const pane = win.ZoteroPane;
+  const view = pane.itemsView;
+  const selectedIDs = () => pane.getSelectedItems().map((item) => item.id);
+  const savedSelection = selectedIDs();
+  const dialogs = [];
+  // Private host identities prevent reusing (or closing) a pre-existing dialog.
+  // Both windows use the real library pane, without replacing any host methods.
+  async function openProbeMatrix(source) {
+    let dialog;
+    dev.matrix.openMatrix(
+      {
+        ZoteroPane: pane,
+        openDialog(...args) {
+          dialog = win.openDialog(...args);
+          dialogs.push(dialog);
+          return dialog;
+        },
+      },
+      source,
+    );
+    await waitForMatrix(() => matrixIdle(dialog?.document), "dialog open");
+    return dialog;
+  }
+  let touchedSelection = false;
+  try {
+    const pinned = await openProbeMatrix({
+      getItems: () => [matrixFixture(101)],
+    });
+    const pinnedDoc = pinned.document;
+    pinnedDoc.querySelector(".zest-matrix-next").click();
+    pinnedDoc.querySelector(".zest-matrix-export summary").click();
+    const last = pinnedDoc.querySelector(".zest-matrix-text");
+    check(
+      "matrix.dialogFinalPageExportsAllMatches",
+      pinnedDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
+        last?.textContent === "Mark 101" &&
+        matrixTotal(pinnedDoc, 101) &&
+        matrixOutputs(pinnedDoc, false),
+    );
+    const canSelect =
+      typeof view.onSelect?.addListener === "function" &&
+      typeof view.onSelect?.removeListener === "function" &&
+      typeof view.selectItems === "function" &&
+      typeof view.selection?.clearSelection === "function";
+    check("matrix.nativeSelectEventAvailable", canSelect);
+    if (!canSelect) throw Error("Native selection API unavailable");
+
+    // Only select rows already in the view; never expand a parent or reset
+    // a collection/search to find a hidden attachment. One marked item suffices.
+    const marked = new Set(matrixRows.map((row) => row.itemID));
+    const papers = matrixItems.filter(
+      (item) => item.isRegularItem?.() || item.isAttachment?.(),
+    );
+    const a =
+      papers.find((item) => marked.has(item.id)) ||
+      papers.find((item) => item.id === matrixRows[0]?.attachment.id);
+    if (!a) throw Error("No visible annotated item");
+    const b =
+      papers.find((item) => item.id !== a.id && marked.has(item.id)) ||
+      papers.find((item) => item.id !== a.id);
+    touchedSelection = true;
+    await view.selectItems([a.id], true, true);
+    const live = await openProbeMatrix();
+    const d = live.document;
+    const scope = d.querySelector(".zest-matrix-scope");
+    scope.value = "selected";
+    scope.dispatchEvent(new live.Event("change", { bubbles: true }));
+    await waitForMatrix(() => matrixIdle(d), "first selection");
+    const matches = (item) => {
+      const rows = item ? dev.matrix.collectMatrix([item]) : [];
+      return (
+        d.querySelectorAll(".zest-matrix-row").length ===
+          Math.min(100, rows.length) &&
+        matrixOutputs(d, !rows.length) &&
+        (rows.length
+          ? matrixTotal(d, rows.length) &&
+            (!rows[0].itemTitle ||
+              d.querySelector(".zest-matrix-item-title")?.textContent ===
+                rows[0].itemTitle)
+          : matrixTotal(d, 0) && !!d.querySelector(".zest-matrix-empty p"))
+      );
+    };
+    check("matrix.selectedItemReady", matches(a) && matrixOutputs(d, false));
+    d.querySelector(".zest-matrix-export summary").click();
+    async function select(item, step) {
+      let notified = false;
+      let blocked = false;
+      // Registered after the matrix: inspect inside the native dispatch,
+      // before its zero-delay refresh can complete. Never invoke output itself.
+      const inspect = () => {
+        const ids = selectedIDs();
+        if (item ? ids.length !== 1 || ids[0] !== item.id : ids.length) return;
+        if (notified) return;
+        notified = true;
+        blocked =
+          matrixOutputs(d, true) &&
+          d.querySelector(".zest-matrix-list")?.getAttribute("aria-busy") ===
+            "true" &&
+          !d.querySelector(".zest-matrix-row");
+      };
+      view.onSelect.addListener(inspect);
+      try {
+        if (item) await view.selectItems([item.id], true, true);
+        else view.selection.clearSelection();
+        await waitForMatrix(() => notified && matrixIdle(d), step);
+        check(`matrix.${step}BlocksOldOutputOnSelect`, blocked);
+        check(`matrix.${step}SettlesOnNewScope`, matches(item));
+      } finally {
+        view.onSelect.removeListener(inspect);
+      }
+    }
+    if (b) await select(b, "changedSelection");
+    else
+      out.notes.push("matrix: only one selectable item, testing A → empty → A");
+    await select(null, "clearedSelection");
+    await select(a, "restoredSelection");
+    check(
+      "matrix.pinnedDialogUnaffectedByLibrarySelection",
+      last?.isConnected &&
+        matrixTotal(pinnedDoc, 101) &&
+        pinnedDoc.querySelector(".zest-matrix-export").open,
+    );
+  } catch (error) {
+    check("matrix.selectionProbeCompleted", false, String(error));
+  } finally {
+    for (const dialog of dialogs.reverse())
+      if (dialog && !dialog.closed) dialog.close();
+    if (touchedSelection) {
+      if (savedSelection.length)
+        await view.selectItems(savedSelection, true, true);
+      else view.selection.clearSelection();
+      check(
+        "matrix.selectionRestored",
+        selectedIDs().length === savedSelection.length &&
+          selectedIDs().every((id) => savedSelection.includes(id)),
+      );
+    }
   }
 }
 

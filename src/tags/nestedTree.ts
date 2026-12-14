@@ -2,6 +2,7 @@ import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { guard } from "../utils/guard";
+import { listen } from "../utils/listen";
 import { setTimeout, clearTimeout } from "../utils/timers";
 import { parseTagRule } from "./match";
 import { compileTagBranches, type TagBranchSelection } from "./branchFilter";
@@ -62,6 +63,13 @@ interface TreeState {
   failed: boolean;
   refreshTimer?: number;
   searchTimer?: number;
+  /** Rebuilt with the visible rows so keyboard navigation never scans the DOM. */
+  rows: HTMLElement[];
+  rowByPath: Map<
+    string,
+    { row: HTMLElement; index: number; parent?: HTMLElement }
+  >;
+  tabStop?: HTMLElement;
   /** display path of the row that owns the tab stop (roving tabindex) */
   focusPath?: string;
   /** the two tab buttons, keyed by mode */
@@ -69,7 +77,7 @@ interface TreeState {
   /** bar controls that only make sense on the nested tab */
   treeOnly: HTMLElement[];
   /** listeners we added to Zotero's views, so they can be removed again */
-  viewListeners: Array<{ target: any; fn: (...args: any[]) => void }>;
+  viewListeners: Array<() => void>;
 }
 
 const states = new Map<Window, TreeState>();
@@ -305,19 +313,19 @@ export function installTagTree(win: Window) {
   searchBar.appendChild(resetSearch);
   treeOnly.push(searchBar);
   const updateSearch = () => {
-    const state = states.get(win);
-    if (!state) return;
+    if (states.get(win) !== state) return;
     if (state.searchTimer) clearTimeout(state.searchTimer);
     state.searchTimer = undefined;
     state.query = search.value.trim().toLowerCase();
     resetSearch.hidden = !search.value;
-    if (treeActive()) render(state);
+    if (!treeActive()) return;
+    render(state);
+    return state.tabStop;
   };
   search.addEventListener(
     "input",
     guard("tag search", () => {
-      const state = states.get(win);
-      if (!state) return;
+      if (states.get(win) !== state) return;
       if (state.searchTimer) clearTimeout(state.searchTimer);
       resetSearch.hidden = !search.value;
       state.searchTimer = setTimeout(updateSearch, 150);
@@ -332,10 +340,7 @@ export function installTagTree(win: Window) {
         updateSearch();
       } else if (ev.key === "ArrowDown") {
         ev.preventDefault();
-        updateSearch();
-        body
-          .querySelector<HTMLElement>('.zest-tagtree-row[tabindex="0"]')
-          ?.focus();
+        updateSearch()?.focus();
       }
     }),
   );
@@ -379,6 +384,8 @@ export function installTagTree(win: Window) {
     selection: new Map(),
     collapsed: new Map(),
     nodes: [],
+    rows: [],
+    rowByPath: new Map(),
     query: "",
     inView: new Set(),
     libraryID: 1,
@@ -408,14 +415,11 @@ export function uninstallTagTree(win: Window) {
   refreshGeneration.delete(win);
   if (state.refreshTimer) clearTimeout(state.refreshTimer);
   if (state.searchTimer) clearTimeout(state.searchTimer);
-  for (const { target, fn } of state.viewListeners) {
-    try {
-      target?.removeListener?.(fn);
-    } catch {
-      // view already gone
-    }
-  }
+  for (const off of state.viewListeners) off();
   state.viewListeners.length = 0;
+  state.rows.length = 0;
+  state.rowByPath.clear();
+  state.tabStop = undefined;
   try {
     state.root.remove();
   } catch {
@@ -752,6 +756,14 @@ async function runTagTreeRefresh(win: Window) {
   }
 }
 
+function setTabStop(state: TreeState, row: HTMLElement) {
+  if (state.tabStop === row) return;
+  if (state.tabStop) state.tabStop.tabIndex = -1;
+  row.tabIndex = 0;
+  state.tabStop = row;
+  state.focusPath = row.getAttribute("data-tag") || undefined;
+}
+
 function render(state: TreeState) {
   const doc = state.win.document;
   const body = state.body;
@@ -784,8 +796,11 @@ function render(state: TreeState) {
     return matching.get(node)!;
   };
 
-  const rows: HTMLElement[] = [];
-  const addNode = (node: TagNode, depth: number) => {
+  const { rows, rowByPath } = state;
+  rows.length = 0;
+  rowByPath.clear();
+  state.tabStop = undefined;
+  const addNode = (node: TagNode, depth: number, parent?: HTMLElement) => {
     if (!matches(node)) return;
     const { names: realNames, inView } = state.branches.get(node.name)!;
     const selected = state.selection.has(node.name);
@@ -810,7 +825,7 @@ function render(state: TreeState) {
     }
     row.tabIndex = -1;
     row.addEventListener("focus", () => {
-      state.focusPath = node.name;
+      if (rowByPath.get(node.name)?.row === row) setTabStop(state, row);
     });
 
     const twisty = doc.createElement("span");
@@ -888,8 +903,9 @@ function render(state: TreeState) {
         });
       }),
     );
+    rowByPath.set(node.name, { row, index: rows.length, parent });
     rows.push(row);
-    if (!collapsed) for (const c of node.children) addNode(c, depth + 1);
+    if (!collapsed) for (const c of node.children) addNode(c, depth + 1, row);
   };
 
   if (!state.failed) for (const n of state.nodes) addNode(n, 0);
@@ -902,15 +918,14 @@ function render(state: TreeState) {
   // the remembered row keeps the tab stop across re-renders; if it is gone
   // (collapsed away, filtered out) the first row takes it
   let focusPath = state.focusPath;
-  let tabStop = rows.find((r) => r.getAttribute("data-tag") === focusPath);
+  let tabStop = rowByPath.get(focusPath ?? "")?.row;
   while (!tabStop && focusPath?.includes(linkSymbol())) {
     focusPath = focusPath.slice(0, focusPath.lastIndexOf(linkSymbol()));
-    tabStop = rows.find((r) => r.getAttribute("data-tag") === focusPath);
+    tabStop = rowByPath.get(focusPath)?.row;
   }
   tabStop ??= rows[0];
   if (tabStop) {
-    tabStop.tabIndex = 0;
-    state.focusPath = tabStop.getAttribute("data-tag") || undefined;
+    setTabStop(state, tabStop);
     if (hadFocus) tabStop.focus({ preventScroll: true });
   }
 
@@ -1010,11 +1025,7 @@ function syncControls(state: TreeState) {
 }
 
 function focusTreePath(state: TreeState, path: string) {
-  // No selector interpolation: imported labels may contain quotes/newlines.
-  const row = [
-    ...state.body.querySelectorAll<HTMLElement>(".zest-tagtree-row"),
-  ].find((r) => r.getAttribute("data-tag") === path);
-  row?.focus();
+  state.rowByPath.get(path)?.row.focus();
 }
 
 /**
@@ -1031,18 +1042,24 @@ function installTreeKeys(win: Window, body: HTMLElement) {
     "keydown",
     guard("tag keys", (ev: KeyboardEvent) => {
       const state = states.get(win);
-      if (!state || state.loading || ev.altKey || ev.ctrlKey || ev.metaKey)
+      if (
+        state?.body !== body ||
+        state.loading ||
+        ev.altKey ||
+        ev.ctrlKey ||
+        ev.metaKey
+      )
         return;
-      const rows = [...body.querySelectorAll<HTMLElement>(".zest-tagtree-row")];
+      const { rows, rowByPath } = state;
       if (!rows.length) return;
-      const active = win.document.activeElement as HTMLElement | null;
-      const index = active ? rows.indexOf(active) : -1;
-      const current = index >= 0 ? rows[index] : rows[0];
+      const active = rowByPath.get(
+        win.document.activeElement?.getAttribute("data-tag") ?? "",
+      );
+      const index = active?.index ?? -1;
+      const current = active?.row ?? rows[0];
       const focusRow = (row: HTMLElement | undefined) => {
         if (!row) return;
-        for (const r of rows) r.tabIndex = -1;
-        row.tabIndex = 0;
-        state.focusPath = row.getAttribute("data-tag") || undefined;
+        setTabStop(state, row);
         row.focus();
       };
       const path = current.getAttribute("data-tag") || "";
@@ -1067,7 +1084,6 @@ function installTreeKeys(win: Window, body: HTMLElement) {
         case "ArrowLeft": {
           ev.preventDefault();
           const expanded = current.getAttribute("aria-expanded");
-          const level = Number(current.getAttribute("aria-level"));
           if (ev.key === "ArrowRight") {
             if (expanded === "false") {
               state.collapsed.set(path, false);
@@ -1078,13 +1094,7 @@ function installTreeKeys(win: Window, body: HTMLElement) {
             state.collapsed.set(path, true);
             render(state);
             focusTreePath(state, path);
-          } else {
-            for (let i = index - 1; i >= 0; i--)
-              if (Number(rows[i].getAttribute("aria-level")) < level) {
-                focusRow(rows[i]);
-                break;
-              }
-          }
+          } else focusRow(active?.parent);
           return;
         }
         case "Enter":
@@ -1223,10 +1233,10 @@ function watchLibrary(win: Window) {
   try {
     const zp = (win as any).ZoteroPane;
     const bind = (target: any, name: string) => {
-      if (!target?.addListener) return;
-      const fn = guard(`tag tree ${name}`, () => scheduleRefresh(win));
-      target.addListener(fn);
-      state.viewListeners.push({ target, fn });
+      const off = listen(target, `tag tree ${name}`, () =>
+        scheduleRefresh(win),
+      );
+      if (off) state.viewListeners.push(off);
     };
     bind(zp?.itemsView?.onRefresh, "onRefresh");
     bind(zp?.collectionsView?.onSelect, "onSelect");

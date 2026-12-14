@@ -8,7 +8,11 @@ import {
 } from "../graph/pane";
 import { openStatsDialog } from "../panes/statsDialog";
 import { openMatrix } from "../panes/annotMatrix";
-import { openZestPreferences } from "../modules/menus";
+import {
+  openZestPreferences,
+  refreshJournalsFor,
+  selectedRegularItems,
+} from "../modules/menus";
 import { applyRecommendedLayout } from "../views/viewGroups";
 import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
 import { getPref, setPref } from "../utils/prefs";
@@ -103,22 +107,33 @@ export function installToolbarMenu(win: Window) {
       addItem(doc, popup, getString("menu-layout", "label"), () =>
         applyRecommendedLayout(win),
       );
-      // the journal columns are empty until Zest may go online, and Settings
-      // is the one place a user who just noticed the empty column will not
-      // look — so the switch lives next to the layout that shows them
-      addItem(
-        doc,
-        popup,
-        getString("menu-rank-fetch", "label"),
-        () => setPref("rank.autoFetch", !getPref("rank.autoFetch")),
-        { checked: !!getPref("rank.autoFetch") },
-      );
       addItem(
         doc,
         popup,
         getString("menu-tagtree", "label"),
         () => toggleTagTree(win),
         { checked: isTreeShown() },
+      );
+      popup.appendChild(doc.createXULElement("menuseparator"));
+      // A one-off refresh must not opt the user into future lookups.
+      const refresh = addItem(
+        doc,
+        popup,
+        getString("rank-menu-refresh", "label"),
+        () => {
+          void refreshJournalsFor(selectedRegularItems(win)).catch((error) =>
+            ztoolkit.log("[toolbar] journal refresh failed", error),
+          );
+        },
+      );
+      if (!selectedRegularItems(win).length)
+        refresh.setAttribute("disabled", "true");
+      addItem(
+        doc,
+        popup,
+        getString("menu-rank-fetch", "label"),
+        () => setPref("rank.autoFetch", !getPref("rank.autoFetch")),
+        { checked: !!getPref("rank.autoFetch") },
       );
       addItem(doc, popup, getString("menu-settings", "label"), () =>
         openZestPreferences(),

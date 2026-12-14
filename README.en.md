@@ -28,8 +28,8 @@ layout. Menus and appearance may differ in the current version.
 | Status, ratings and remarks | Manage reading status, stars and a one-line note from the list or Zest panel                                                |
 | Literature details          | View authors, affiliations, journal data, citation keys, abstracts and outbound links                                       |
 | Journal data                | Uses local datasets, easyScholar and OpenAlex; prefers XinRui with historical CAS as a fallback in the default ranking slot |
-| Citations and annotations   | Update citation counts manually; filter, locate, copy and export annotations                                                |
-| Reading statistics          | Follow goals, trends, a yearly heat map and reading milestones                                                              |
+| Citations and annotations   | Refresh citation counts, save filters for the session and export annotations across pages to Markdown or CSV                |
+| Reading statistics          | Resume recent reads and follow goals, trends, a yearly heat map and reading milestones                                      |
 | Library relations           | Explore local items through related-item links, authors, tags or collections                                                |
 | Tags and layouts            | Nested tags, saved column views and configurable author columns                                                             |
 | Vertical tabs               | A fixed Library entry, document groups and saved sets of tabs                                                               |

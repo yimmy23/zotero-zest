@@ -39,15 +39,16 @@ the previous column layout; it is not a general settings reset.
 
 The **Z** menu provides these shortcuts:
 
-| Menu entry                                          | Action                                               |
-| --------------------------------------------------- | ---------------------------------------------------- |
-| Library relations                                   | Show or hide the graph below the item list           |
-| Reading statistics…                                 | Open reading goals, charts and milestones            |
-| Annotation matrix…                                  | Compare annotations across papers                    |
-| Apply the Zest column layout                        | Apply the recommended item-list layout               |
-| Look journal data up online (ranks / impact factor) | Toggle automatic journal lookups for displayed items |
-| Nested tag tree                                     | Toggle the nested tag selector                       |
-| Zest Settings…                                      | Open Zest preferences                                |
+| Menu entry                                               | Action                                         |
+| -------------------------------------------------------- | ---------------------------------------------- |
+| Library relations                                        | Show or hide the graph below the item list     |
+| Reading statistics…                                      | Check reading goals and find unfinished papers |
+| Annotation matrix…                                       | Compare annotations across papers              |
+| Apply the Zest column layout                             | Apply the recommended item-list layout         |
+| Nested tag tree                                          | Toggle the nested tag selector                 |
+| Refresh journal data for selected items only…            | Run a one-time lookup using enabled sources    |
+| Automatically look up journal data online while browsing | Toggle automatic lookups, off by default       |
+| Zest Settings…                                           | Open Zest preferences                          |
 
 **Tools → Zest** also provides the main tools, vertical tabs and reading-data
 import/export. Settings are grouped under **Reading**, **Bibliographic details**,
@@ -121,6 +122,15 @@ statistics window. Statistics use local reading records. Use **Refresh** for
 a new snapshot, and **View daily data** for exact chart values. Importing or
 clearing reading records also changes the calculated statistics.
 
+### Continue reading
+
+Open **Z → Reading statistics…** and choose **Show in Library** under
+**Continue reading**. Open the attachment from the selected item.
+Zest checks the 32 most recent papers with locally recorded reading time and
+lists up to five available papers marked **In Progress**, most recent first.
+Manual status takes priority. The section stays hidden if no papers qualify.
+After changing a status, use **Refresh** to update the list.
+
 <a id="journals"></a>
 
 ## 3. Configure journal data and citation counts
@@ -132,17 +142,21 @@ clearing reading records also changes the calculated statistics.
 2. Choose your sources. Local journal datasets take priority, followed by
    easyScholar and then OpenAlex for available fields.
 3. For easyScholar, enter your key, click **Save**, then **Test**.
-4. Select papers in the library, right-click and choose
-   **Zest → Refresh journal data for the selected items**.
+4. Select papers in the current library window and choose
+   **Z → Refresh journal data for selected items only…**. The same command is
+   available under **Zest** in the right-click menu. The toolbar command is
+   disabled if you select only attachments or notes.
 5. Hover over a badge to check its field and source. Select the item to inspect
    JCR metrics in the Zest side pane.
 
-Automatic lookups are **off by default**. Enable
-**Z → Look journal data up online (ranks / impact factor)**, or the equivalent
-setting, if you want displayed items to trigger lookups. Cached results and
-imported local datasets remain usable with automatic lookups off. The default
-ranking cache duration is 30 days. For local-only refreshes, disable both online
-sources before refreshing selected items.
+A one-time refresh can contact enabled online sources. It leaves the automatic
+lookup setting unchanged. For local-only refreshes, disable easyScholar and
+OpenAlex before refreshing selected items.
+
+Automatic lookups are **off by default**. Enable **Automatically look up journal data
+online while browsing** in the **Z** menu or **Zest Settings → Journal Ranking**.
+Turn it off to stop automatic lookups. Cached results and imported local
+datasets remain available. The default ranking cache duration is 30 days.
 
 The services provide different data:
 
@@ -154,8 +168,8 @@ The services provide different data:
 
 **OpenAlex's two-year mean citedness is not a Journal Impact Factor.** Enabling
 OpenAlex does not supply XinRui, CAS or JCR data. Those fields need a suitable
-local dataset or easyScholar response. The **IF column can fall back to this
-OpenAlex metric**, so inspect JCR details in the Zest side pane before interpreting a number as IF.
+local dataset or easyScholar response. Select an item to check the field and
+source in the Zest side pane.
 Check the data source and its reporting year when using metrics; a cache refresh
 does not guarantee a newer annual ranking exists.
 
@@ -190,6 +204,16 @@ legibility; an explicit custom text colour allows the configured opacity up to 1
 
 ### Read IF and category percentiles
 
+The **IF** column first tries the configured **IF field**, then standard JIF,
+five-year impact factor (`5Y`) and OpenAlex two-year mean citedness (`OA 2y`,
+field `oa2yr`), in that order. Standard JIF has no extra label. Other custom
+metrics show the field name or an abbreviation.
+
+By default, sorting can mix these metrics. To compare standard JIF values
+only, enable **Show only standard JIF in the IF column** under
+**Zest Settings → Journal Ranking**. This ignores the custom field, leaves
+missing values blank and excludes other metrics from the numerical sort.
+
 Choose **Show as → IF above JCR percentile** in settings. The IF number is
 centred above a marker whose position shows the JIF percentile for the same
 metric year and subject category; farther right means a higher percentile.
@@ -215,7 +239,7 @@ The data source and calculation method are explained in
 **Zest Settings → Local Journal Datasets**. The IF column does not add a hover
 popup.
 
-Without valid percentile data, only the number appears. Q1–Q4, XinRui and CAS
+Without valid percentile data, the graphic stays hidden. Q1–Q4, XinRui and CAS
 zones cannot determine an exact JIF percentile. Five-year IF and OpenAlex metrics
 do not inherit standard JIF percentiles. easyScholar remains available for IF
 and JCR quartiles; the public API documentation and responses checked so far do
@@ -409,25 +433,75 @@ annotation sidebar.
 1. Open **Z → Annotation matrix…**.
 2. Choose **Current view** or **Selected items** in **Scope**. The embedded
    item-pane matrix starts with **This paper**.
-3. Search annotation text, comments, paper titles or tags. Open **Filters** for
-   paper, type, colour, tag, **With comments**, and sorting controls.
-4. Use **Open source** on a result to return to the attachment.
-5. Open **Export** and choose **Copy as Markdown**, **Export Markdown** or
-   **Export CSV**.
+3. Search or open **Filters**. Click a paper title or tag in a result to
+   filter by it.
+4. Browse the results by page. Use **Open source** to return to the attachment.
+   An individual **Copy** button copies the full annotation text and comment
+   even when the preview is collapsed.
 
-Search supports space-separated terms, `|` for alternatives, `-word` to exclude
-a term and quotes for a phrase. Use **Reset** to clear filters, and **Refresh**
-after changing the source selection or annotations.
+**Current view** follows Zotero searches, tag filters and collection changes,
+even when the selected paper stays the same. **Selected items** follows the
+library selection. In the library sidebar you can switch to **Current view**.
+The reader sidebar stays on **This paper**. A hidden sidebar waits until it
+is shown before reading again.
 
-Filters without available values are disabled. **0 / 0 annotations** means
-there are no available annotations in the source scope; add Zotero annotations
-and click **Refresh**. The reader sidebar stays on **This paper**. To compare
-papers, open the matrix from the library and choose **Current view**.
+Adding or editing annotations updates the matrix automatically. Use **Refresh**
+to reload manually. Within the same scope, the matrix tries to keep your
+place and expanded text. If the annotation disappears, Zest looks for a
+nearby result. Switching the scope control or changing the matrix filters
+or sort order takes you back to the first page.
 
-Copying or exporting the matrix includes **all matching annotations**, not just
-the visible result page, with source links. Individual **Copy** buttons include
-the full annotation text and comment even when the preview is collapsed.
-Image and ink annotations may have no text; use **Open source** to inspect them.
+### Filter annotations and save filters
+
+Press **Ctrl/⌘ + F** in the matrix to search annotation text, comments, paper
+and attachment titles, and tags. Use spaces between terms, `|` for alternatives,
+`-word` to exclude a term and quotes for a phrase.
+
+- Open **Filters** to choose a paper, type, colour, tag, **With comments**
+  and sort order. Filters with no options are disabled. A list with more than
+  200 papers or tags lets you narrow it by title or tag name.
+- Close the panel and click **×** on a filter to remove it, or **N more** to
+  see the rest. **Reset** clears the matrix search and filters and restores
+  the default sort order. Your scope stays the same.
+- Choose **Save current filters…**, enter a name and click **Save**. Choose
+  the name later to **Apply**, **Rename…** or **Delete…** it. Saved filters
+  last only for this matrix session. A sidebar and its pop-out window have
+  separate lists.
+- A preset saves only tag, type, colour, the comment filter and sort order.
+  Applying it keeps your current scope, paper filter and search terms. If
+  the tag is missing in this set of papers, the matrix shows zero matches.
+  Remove the tag filter to broaden your search.
+
+**No annotations in this scope** means there are no available annotations.
+For **No matching annotations**, change your search or reset the filters.
+When you switch scope, the matrix lists unavailable filters it removed.
+If you see **Annotations temporarily unavailable**, click **Retry**. Your
+filters are retained. Export is disabled while loading or after a read error.
+
+### Copy or export across pages
+
+- **Export N** includes all matching annotations across all pages by default.
+- For a subset, click **Select**, tick annotations across pages, then open
+  **Export selected (N)**. Check the titles, available page numbers and
+  source link status. If you select three annotations and a matrix filter
+  hides one, all three are still included. The menu shows how many are hidden.
+  Export stays disabled until you select at least one annotation.
+  The preview, Markdown and CSV group selections by paper in the order you
+  first selected each paper. Within a paper, selections keep their click order.
+- **End selection** or a change of scope clears your choices. Reordering the
+  same papers in the library keeps your selection. If you delete a selected
+  annotation, the next refresh removes it and shows a notice.
+
+Choose **Copy as Markdown**, **Export Markdown** or **Export CSV** in the
+export menu. Press **Esc** to close the menu. Paste Markdown into Obsidian
+or another editor to keep available Zotero source links. Image and ink
+annotations may have no text. Use **Open source** to see them, as exports
+omit image files.
+
+The export uses the annotations included when you click the command. Cancel
+the save dialog to skip writing the file. For **3000 or more** annotations,
+Zest prepares the output in batches. During preparation, **Cancel export**
+stops the operation before it writes to the file or clipboard.
 
 <a id="tags-views"></a>
 
@@ -450,6 +524,12 @@ The tree uses the same matching rule as **#Tags**. The **Nested** and **All**
 tabs let you switch views. Turn off **Nested tag tree** to restore Zotero's
 selector. For advanced rules, expand **Match rule syntax and examples** in
 settings.
+
+Press **Tab** to enter the tree or **↓** from the search box. Use **↑ / ↓**
+to move between rows and **Home / End** for the first or last visible tag.
+**→** expands a branch or moves to its first child. **←** collapses a branch
+or moves to its parent. **Enter / Space** toggles selection and **Tab** leaves
+the tree. Press **Esc** in the search box to clear it.
 
 The branch context menu offers copying, colour/emoji rules, renaming and
 deleting tags. Renaming and deleting affect actual Zotero tags and show a
@@ -480,9 +560,24 @@ between collections.
    **Ctrl/⌘ + scroll** to zoom.
 
 The graph connects items already in the current library view. **Item links**
-uses Zotero's **Related** field. The compact sidebar graph can also focus on
-the selected paper and its local related items. These are local relationship
-views, not a search for outside papers or a citation network fetched from the web.
+uses Zotero's **Related** field, independently of the shared-item threshold.
+For **Authors**, **Tags** or **Collections**, choose a minimum of **2** (default),
+**3** or **5** papers sharing each author, tag or collection. Zest checks the
+full scope before keeping the most connected portion of a large graph.
+The default limit is **250 nodes**.
+
+For example, if you choose **Tags ≥5** and the most common tag appears on
+four papers, the graph explains the gap and keeps your threshold. Click
+**Lower to ≥3 items** to include tags shared by three or more papers.
+If there are no connections, try a different relationship or a wider scope.
+
+The compact graph follows library filters in the library sidebar. In the
+reader, it uses the current paper and its local related items. The sidebar
+threshold is fixed at **2**. The central paper can remain visible without
+any qualifying connections. Select a paper node and click **Open paper**.
+Use the graph below the library list to adjust the threshold or get more
+space. Both graphs use local relationships and do not search for papers
+outside the library.
 
 ### Author identities and manual completion
 
@@ -586,10 +681,10 @@ After the first layout application, Zest respects columns you have turned off.
 
 Check the item's publication title, ISSN and DOI, your enabled sources, and
 the easyScholar key if that source is needed. Select the paper and run
-**Refresh journal data for the selected items**. An enabled source cannot
-return a field it does not carry. The IF column can fall back to OpenAlex's
-two-year mean citedness; that value is not JCR IF. Select the item to check that
-fallback's field and source in the Zest side pane.
+**Refresh journal data for selected items only…**. An enabled source cannot
+return a field it does not carry. The `OA 2y` label identifies OpenAlex's
+two-year mean citedness. With **Show only standard JIF in the IF column**
+enabled, the cell stays blank if only OpenAlex data is available.
 
 Journal matching tolerates case, spacing and punctuation differences. A small
 set of verified aliases covers CII, JCEH and the New England Journal of Medicine,

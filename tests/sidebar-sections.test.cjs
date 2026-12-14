@@ -991,6 +991,20 @@ test("source uses the pane item rather than library selection and forbids hidden
   assert.throws(() => library.getItems("view"), /view unavailable/);
 });
 
+test("changing only the current item leaves a view-scoped matrix running", () => {
+  const app = setup();
+  const state = app.begin(app.panel("matrix"));
+  state.win.framesCreated[0].finishLoad();
+  const mounted = app.mounted[0];
+  mounted.followsView = () => true;
+  mounted.actions.length = 0;
+  state.props.item = item(22);
+  state.definition.onItemChange(state.props);
+  assert.deepEqual(mounted.actions, ["active:true"]);
+  assert.equal(mounted.source.getItems("selected")[0], state.props.item);
+  assert.equal(mounted.snapshots.length, 1);
+});
+
 test("current-item changes cancel before refreshing and resume against only the new source", () => {
   const app = setup();
   const state = app.begin(app.panel("matrix"));

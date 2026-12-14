@@ -129,6 +129,7 @@ function fixture() {
   function window() {
     const win = windowFixture(),
       doc = win.document;
+    doc.rowTabIndexWrites = 0;
     const create = doc.createElement;
     const enhance = (node) => {
       node.classList.remove = (name) => {
@@ -154,6 +155,8 @@ function fixture() {
       Object.defineProperty(node, "tabIndex", {
         get: () => Number(node.getAttribute("tabindex") ?? -1),
         set: (value) => {
+          if (node.classList.contains("zest-tagtree-row"))
+            doc.rowTabIndexWrites++;
           node.setAttribute("tabindex", String(value));
         },
       });
@@ -583,6 +586,94 @@ test("arrows traverse children and parents, and search Escape clears without los
   assert.equal(search.value, "");
   assert.equal(w.document.activeElement, search);
   assert.ok(f.row(w, "Method"));
+});
+
+test("50 ArrowDown moves through 1000 visible tags write at most two tab indices per move", async () => {
+  const f = fixture();
+  f.scope(Array.from({ length: 1000 }, (_, i) => `#Tag${i}`));
+  const w = f.window();
+  await f.api.refreshTagTree(w);
+  const doc = w.document;
+  const body = doc.querySelector(".zest-tagtree-body");
+  const rows = body.querySelectorAll(".zest-tagtree-row");
+  assert.equal(rows.length, 1000);
+  rows[0].focus();
+  doc.rowTabIndexWrites = 0;
+  let maxWrites = 0;
+  for (let i = 1; i <= 50; i++) {
+    const before = doc.rowTabIndexWrites;
+    body.dispatch("keydown", { key: "ArrowDown" });
+    maxWrites = Math.max(maxWrites, doc.rowTabIndexWrites - before);
+    assert.equal(doc.activeElement, rows[i]);
+    assert.equal(rows[i].tabIndex, 0);
+    assert.equal(rows[i - 1].tabIndex, -1);
+  }
+  assert.ok(doc.rowTabIndexWrites <= 100, `${doc.rowTabIndexWrites} writes`);
+  assert.ok(maxWrites <= 2);
+  assert.equal(rows.filter((row) => row.tabIndex === 0).length, 1);
+});
+
+test("the only tab stop follows direct focus and navigation after collapse, sort and search", async () => {
+  const f = fixture(),
+    w = f.window();
+  await f.api.refreshTagTree(w);
+  const doc = w.document;
+  const body = doc.querySelector(".zest-tagtree-body");
+  const checkFocus = (path) => {
+    const row = f.row(w, path);
+    assert.ok(row);
+    assert.equal(doc.activeElement, row);
+    const stops = body.querySelectorAll('.zest-tagtree-row[tabindex="0"]');
+    assert.equal(stops.length, 1);
+    assert.equal(stops[0].getAttribute("data-tag"), path);
+  };
+  f.row(w, "Topic").focus();
+  checkFocus("Topic");
+  body.dispatch("keydown", { key: "Home" });
+  checkFocus("Method");
+  body.dispatch("keydown", { key: "ArrowRight" });
+  body.dispatch("keydown", { key: "End" });
+  body.dispatch("keydown", { key: "ArrowUp" });
+  checkFocus("Method/B");
+  body.dispatch("keydown", { key: "ArrowLeft" });
+  checkFocus("Method");
+  body.dispatch("keydown", { key: "ArrowLeft" });
+  body.dispatch("keydown", { key: "ArrowDown" });
+  checkFocus("Topic");
+  f.prefs["nestedTags.sort"] = "za";
+  await f.api.refreshTagTree(w);
+  body.dispatch("keydown", { key: "ArrowDown" });
+  checkFocus("Method");
+
+  const search = doc.querySelector(".zest-tagtree-search");
+  search.focus();
+  search.value = "Method/B";
+  search.dispatch("input");
+  search.dispatch("keydown", { key: "ArrowDown" });
+  checkFocus("Method");
+  body.dispatch("keydown", { key: "End" });
+  checkFocus("Method/B");
+  body.dispatch("keydown", { key: " " });
+  checkFocus("Method/B");
+  assert.equal(f.row(w, "Method/B").getAttribute("aria-selected"), "true");
+});
+
+test("keyboard events retained by a removed tree cannot move focus in a replacement tree", async () => {
+  const f = fixture(),
+    w = f.window();
+  await f.api.refreshTagTree(w);
+  const oldBody = w.document.querySelector(".zest-tagtree-body");
+  const oldSearch = w.document.querySelector(".zest-tagtree-search");
+  f.api.uninstallTagTree(w);
+  f.api.installTagTree(w);
+  await f.api.refreshTagTree(w);
+  const search = w.document.querySelector(".zest-tagtree-search");
+  search.focus();
+  const writes = w.document.writes;
+  oldBody.dispatch("keydown", { key: "End" });
+  oldSearch.dispatch("keydown", { key: "ArrowDown" });
+  assert.equal(w.document.writes, writes);
+  assert.equal(w.document.activeElement, search);
 });
 
 test("Zest colour-only rules paint dots and sort/collapse tooltips reflect current state", async () => {

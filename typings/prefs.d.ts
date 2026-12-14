@@ -72,6 +72,7 @@ declare namespace _ZoteroTypes {
       "rank.autoFetch": boolean;
       "secret.easyscholar": string;
       "if.field": string;
+      "if.standardOnly": boolean;
       "if.style": string;
       "collectionCounts.enable": boolean;
       "collectionCounts.mode": number;
