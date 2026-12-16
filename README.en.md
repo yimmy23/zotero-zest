@@ -4,7 +4,7 @@
 
 Reading records, literature details and organisation tools for Zotero.
 
-Zest is an open-source plugin for **Zotero 10**. It brings reading time,
+Zest is an open-source plugin for **Zotero 10 and 11**. It brings reading time,
 status, ratings and journal data into the item list, gathers literature details,
 citation keys and abstracts in the sidebar, and adds annotation matrices,
 library relationship graphs and reading statistics.
@@ -40,7 +40,8 @@ panel are on by default.
 
 ## Requirements
 
-- **Zotero 10.x**; Zotero 7 and 8 are not supported.
+- **Zotero 10.x or 11.x**.
+- Install Refs 1.4.0 or later to see local Zest journal metrics on reference cards.
 - Core reading and organisation features work locally.
 - Online data and translation need access to their services. Some sources also
   require an API key.

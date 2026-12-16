@@ -9,7 +9,12 @@ import {
 import { effectiveStatus } from "./reading/status";
 import { getRating } from "./columns/rating";
 import { citationOf } from "./cite/index";
-import { getJournalRecord, displayValues } from "./rank/index";
+import { journalBadges } from "./columns/pubTags";
+import {
+  journalForCitation,
+  getJournalRecord,
+  displayValues,
+} from "./rank/index";
 import { displayFields } from "./rank/rank";
 import { rankFieldsForDisplay } from "./rank/display";
 import { numberOf, valueOf } from "./rank/types";
@@ -238,6 +243,14 @@ export const api = {
     }, null),
 
   /* ---- journal ---- */
+
+  /** Local-only styled journal tags for library items and external citations. */
+  journalBadges: (item: ItemLike, name = "", issn = "") =>
+    safe(() => {
+      const it = resolve(item);
+      const record = it ? getJournalRecord(it) : undefined;
+      return journalBadges(record ?? journalForCitation(name, issn));
+    }, []),
 
   /**
    * Configured journal ranks after Map rewrites. Shipped default field lists

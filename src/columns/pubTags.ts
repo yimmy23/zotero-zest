@@ -64,6 +64,31 @@ function shownValues(rec: ReturnType<typeof getJournalRecord>) {
   return fallback.slice(0, 2);
 }
 
+export function journalBadges(rec: ReturnType<typeof getJournalRecord>) {
+  return rec ? describeBadges(shownValues(rec)) : [];
+}
+
+function describeBadges(shown: ReturnType<typeof shownValues>) {
+  const alpha = badgeOpacity();
+  const textPref = String(getPref("rank.textColor") || "auto");
+  return shown.map((v) => {
+    const display = rankValueDisplay(v, v.sourceField, v.customized);
+    const title = getString("rank-badge-tip", {
+      args: { field: v.field, value: display.description, source: v.source },
+    });
+    const rgb = hexToRgb(v.rank ? colorForRank(v.rank) : defaultRankColor());
+    return {
+      text: display.text,
+      title,
+      rgb,
+      alpha,
+      textPref,
+      field: v.sourceField,
+      customized: v.customized,
+    };
+  });
+}
+
 function badgeOpacity(): number {
   const v = Number(getPref("rank.opacity"));
   return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.15;
@@ -138,22 +163,13 @@ export function publicationTagsColumn(): ColumnSpec {
       if (!shown.length) return emptyJournalCell(cell, item);
       const wrap = doc.createElement("span");
       wrap.className = "zest-badges";
-      const alpha = badgeOpacity();
-      const textPref = String(getPref("rank.textColor") || "auto");
-      for (const v of shown) {
-        const display = rankValueDisplay(v, v.sourceField, v.customized);
+      for (const { text, title, rgb, alpha, textPref } of describeBadges(
+        shown,
+      )) {
         const badge = doc.createElement("span");
         badge.className = "zest-badge zest-rank-badge";
-        badge.textContent = display.text;
-        badge.title = getString("rank-badge-tip", {
-          args: {
-            field: v.field,
-            value: display.description,
-            source: v.source,
-          },
-        });
-        const color = v.rank ? colorForRank(v.rank) : defaultRankColor();
-        const rgb = hexToRgb(color);
+        badge.textContent = text;
+        badge.title = title;
         if (rgb) {
           if (textPref === "auto") {
             setSemanticBadge(badge, rgb, alpha);

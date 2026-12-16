@@ -2,7 +2,7 @@
 
 [简体中文](guide.zh-CN.md) · **English** · [Back to README](../README.en.md)
 
-This guide uses the English interface labels in Zest for Zotero 10.
+This guide uses the English interface labels in Zest for Zotero 10 and 11.
 Install the plugin using the [README instructions](../README.en.md#install).
 
 ## Contents

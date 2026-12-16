@@ -159,17 +159,20 @@ export function journalKeyOf(item: Zotero.Item): {
   doi: string;
 } {
   let name = "";
-  let issn = "";
   let issns: string[] = [];
   let doi = "";
   try {
     name = rankableVenueOf(item);
     issns = allISSNs((item.getField("ISSN") as string) || "");
-    issn = issns[0] || "";
     doi = String(item.getField("DOI") || "").trim();
   } catch {
     // unloaded item
   }
+  return journalIdentity(name, issns, doi);
+}
+
+function journalIdentity(name: string, issns: string[], doi: string) {
+  const issn = issns[0] || "";
   let queryName = journalLookupName(name);
   const rawCatalog = journalCatalogIdentity(name);
   const catalog = journalCatalogIdentity(queryName);
@@ -351,6 +354,13 @@ function withLocalDataset(
     values,
     jcr: matchingJCRMetadata(localJIF ? local.jcr : cached?.jcr, values),
   };
+}
+
+/** Look up a citation without creating a library item or queuing requests. */
+export function journalForCitation(name: string, issn: string) {
+  const identity = journalIdentity(name.trim(), allISSNs(issn), "");
+  if (!identity.key) return undefined;
+  return withLocalDataset(identity, cachedRecord(identity)?.data);
 }
 
 /** Synchronous local index/cache read — safe in dataProvider/renderCell. */
