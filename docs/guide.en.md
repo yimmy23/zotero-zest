@@ -84,6 +84,7 @@ and **Clear status**.
 - **Also write it into Extra** is a separate setting, enabled by default.
   Starting to read an item marked New or To Read changes it to In Progress.
   Crossing the configured completion threshold can mark it Read.
+  Automatic updates leave custom status labels unchanged.
 - The default completion threshold is **90% of pages seen and at least
   5 minutes read**. Applying these writes to items with no status is separately
   controlled by **Also apply to items that have no status yet**, which is off
@@ -125,7 +126,8 @@ clearing reading records also changes the calculated statistics.
 ### Continue reading
 
 Open **Z → Reading statistics…** and choose **Show in Library** under
-**Continue reading**. Open the attachment from the selected item.
+**Continue reading**. Each library window has its own statistics dialog.
+The item is selected in the window that opened it. Open the attachment there.
 Zest checks the 32 most recent papers with locally recorded reading time and
 lists up to five available papers marked **In Progress**, most recent first.
 Manual status takes priority. The section stays hidden if no papers qualify.
@@ -488,9 +490,12 @@ filters are retained. Export is disabled while loading or after a read error.
   Export stays disabled until you select at least one annotation.
   The preview, Markdown and CSV group selections by paper in the order you
   first selected each paper. Within a paper, selections keep their click order.
-- **End selection** or a change of scope clears your choices. Reordering the
-  same papers in the library keeps your selection. If you delete a selected
-  annotation, the next refresh removes it and shows a notice.
+- **End selection** or manually switching the scope clears your choices.
+  Library refreshes keep selections still in scope. If all selected annotations
+  leave the scope, export stays disabled until you select again or end selection.
+- If some annotations fail to load, you can still browse the ones that loaded.
+  Choose **Retry** to restore selections still in scope and enable bulk copying
+  and export once the scan is complete.
 
 Choose **Copy as Markdown**, **Export Markdown** or **Export CSV** in the
 export menu. Press **Esc** to close the menu. Paste Markdown into Obsidian

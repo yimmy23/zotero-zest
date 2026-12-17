@@ -74,6 +74,7 @@ import * as migrate from "../reading/migrate";
 import * as exportImport from "../reading/exportImport";
 import * as extra from "../utils/extra";
 import * as status from "../reading/status";
+import * as statusAuto from "../reading/statusAuto";
 import * as statusMenu from "../reading/statusMenu";
 import * as pubTags from "../columns/pubTags";
 import * as impactFactor from "../rank/impactFactor";
@@ -199,6 +200,7 @@ export function registerDevEval() {
             exportImport,
             extra,
             status,
+            statusAuto,
             statusMenu,
             pubTags,
             impactFactor,

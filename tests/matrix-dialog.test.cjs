@@ -36,7 +36,12 @@ function row(index, values = {}) {
   return value;
 }
 
-function setup({ rows = [row(1), row(2)], windows, manualLoads = false } = {}) {
+function setup({
+  rows = [row(1), row(2)],
+  windows,
+  manualLoads = false,
+  realSource = false,
+} = {}) {
   const allWindows = windows || [windowFixture()];
   const queue = [...allWindows];
   const loads = [];
@@ -98,18 +103,20 @@ function setup({ rows = [row(1), row(2)], windows, manualLoads = false } = {}) {
         getString: (id, options) =>
           id + (options?.args ? ` ${JSON.stringify(options.args)}` : ""),
       },
-      "src/annots/matrixSource.ts": {
-        collectMatrix: (items) => items.flatMap((item) => item.rows),
-        collectMatrixAsync: (items, cancelled) => {
-          const load = { items, cancelled };
-          loads.push(load);
-          if (manualLoads)
-            return new Promise((resolve, reject) =>
-              Object.assign(load, { resolve, reject }),
-            );
-          return Promise.resolve(items.flatMap((item) => item.rows));
+      ...(!realSource && {
+        "src/annots/matrixSource.ts": {
+          collectMatrix: (items) => items.flatMap((item) => item.rows),
+          collectMatrixAsync: (items, cancelled) => {
+            const load = { items, cancelled };
+            loads.push(load);
+            if (manualLoads)
+              return new Promise((resolve, reject) =>
+                Object.assign(load, { resolve, reject }),
+              );
+            return Promise.resolve(items.flatMap((item) => item.rows));
+          },
         },
-      },
+      }),
       "src/utils/items.ts": {
         async openAttachmentAt(attachment, location) {
           navigations.push({ attachment, location });
@@ -626,6 +633,114 @@ test("large clipboard and file exports can be cancelled before committing bytes"
     assert.equal(app.writes.length, 0);
     assert.equal(find(app.win, ".zest-matrix-copy-md").disabled, false);
   }
+  app.closeMatrix();
+});
+
+test("passive view membership changes never expand a one-mark export", async () => {
+  const app = setup();
+  const { host, win } = app;
+  const get = (name) => find(win, ".zest-matrix-" + name);
+  host.viewItems = [{ id: 1, rows: [row(1), row(2), row(3)] }];
+  app.openMatrix(host);
+  await settle();
+  get("pick").click();
+  const box = get("pick-row");
+  box.checked = true;
+  box.dispatch("change");
+  for (const rows of [[], [row(4)]]) {
+    host.viewItems.push({ id: host.viewItems.length + 1, rows });
+    host.refreshView();
+    win.flushTimers();
+    await settle();
+    get("copy-md").click();
+    await settle();
+    assert.deepEqual(app.copies.at(-1).match(/Unique annotation \d+/g), [
+      "Unique annotation 1",
+    ]);
+    assert.equal(get("pick").getAttribute("aria-pressed"), "true");
+  }
+  host.viewItems.shift();
+  host.refreshView();
+  win.flushTimers();
+  await settle();
+  assert.equal(get("copy-md").disabled, true);
+  assert.match(get("status").textContent, /matrix-pick-lost/);
+  app.closeMatrix();
+});
+
+test("an unreadable attachment keeps sibling rows and picks across retries without offering incomplete exports", async () => {
+  const app = setup({ realSource: true });
+  const { win, host, items } = app;
+  const get = (name) => find(win, ".zest-matrix-" + name);
+  const parent = {
+    id: 1,
+    key: "PAPER001",
+    libraryID: 1,
+    isRegularItem: () => true,
+    getAttachments: () => [2, 3, 4],
+    getField: () => "Paper",
+  };
+  items.set(1, parent);
+  const unreadable = new Set();
+  for (const id of parent.getAttachments()) {
+    items.set(id, {
+      id,
+      key: "FILE000" + id,
+      libraryID: 1,
+      parentItemID: 1,
+      isAttachment: () => true,
+      isFileAttachment: () => id !== 4,
+      getField: () => "File",
+      getAnnotations() {
+        if (id === 4 || unreadable.has(id)) throw Error("Cannot read");
+        return [
+          {
+            id: id + 10,
+            libraryID: 1,
+            key: "MARK000" + id,
+            parentItemID: id,
+            isAnnotation: () => true,
+            annotationText: "Mark " + id,
+            getTags: () => [],
+          },
+        ];
+      },
+    });
+  }
+  host.viewItems = [parent];
+  app.openMatrix(host);
+  await settle();
+  get("pick").click();
+  const box = get("pick-row");
+  box.checked = true;
+  box.dispatch("change");
+  unreadable.add(2);
+  get("refresh").click();
+  await settle();
+  assert.equal(rendered(win).length, 1);
+  assert.match(get("count").textContent, /matrix-partial/);
+  assert.doesNotMatch(
+    get("status").textContent,
+    /matrix-pick-lost|matrix-position-moved/,
+  );
+  assert.match(get("count").textContent, /matrix-partial-picked.*"count":1/);
+  for (const name of ["copy-md", "export-md", "export-csv"])
+    assert.equal(get(name).disabled, true);
+  unreadable.add(3);
+  get("retry").click();
+  await settle();
+  assert.equal(rendered(win).length, 0);
+  assert.match(get("count").textContent, /matrix-partial/);
+  assert.doesNotMatch(get("empty").textContent, /matrix-empty/);
+  unreadable.clear();
+  get("retry").click();
+  await settle();
+  assert.equal(rendered(win).length, 2);
+  assert.equal(get("pick-row").checked, true);
+  assert.equal(get("copy-md").disabled, false);
+  get("copy-md").click();
+  await settle();
+  assert.deepEqual(app.copies[0].match(/Mark \d/g), ["Mark 2"]);
   app.closeMatrix();
 });
 

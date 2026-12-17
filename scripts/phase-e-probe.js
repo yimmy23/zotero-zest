@@ -220,11 +220,10 @@ if (matrixRows.length) {
 }
 
 // Predictable last pages without writing a document or a single annotation.
-function matrixFixture(count) {
-  const id = 800000;
+function matrixFixture(count, id = 800000) {
   return {
     id,
-    key: "ZESTTEST",
+    key: "A" + id,
     libraryID: Zotero.Libraries.userLibraryID,
     isRegularItem: () => false,
     isAttachment: () => true,
@@ -233,7 +232,7 @@ function matrixFixture(count) {
       return Array.from({ length: count }, (_, i) => ({
         id: id + 1 + i,
         parentItemID: id,
-        key: "Z" + String(i).padStart(7, "0"),
+        key: "Z" + String(id + i).padStart(7, "0"),
         libraryID: this.libraryID,
         isAnnotation: () => true,
         annotationType: "highlight",
@@ -373,10 +372,46 @@ async function waitForMatrix(condition, step = "refresh") {
         ),
     );
     check("matrix.emptyScopeDisablesOutput", matrixOutputs(matrixDoc, true));
+    const find = (key) => matrixDoc.querySelector(".zest-matrix-" + key);
+    const first = matrixFixture(2);
+    sourceItems = [first, matrixFixture(1, 810000)];
+    controller.refresh();
+    await waitForMatrix(idle);
+    find("pick").click();
+    find("pick-row").click();
+    const picked = () =>
+      find("pick").getAttribute("aria-pressed") === "true" &&
+      find("pick-row")?.checked &&
+      find("export summary").textContent.replace(/\D/g, "") === "1" &&
+      matrixOutputs(matrixDoc, false);
+    const reads = sourceReads;
+    sourceItems.push(matrixFixture(0, 820000));
+    await itemsView.runListeners("refresh");
+    await waitForMatrix(() => sourceReads > reads && idle());
+    check(
+      "matrix.passiveAdditionKeepsOneOfThree",
+      picked() && matrixDoc.querySelectorAll(".zest-matrix-row").length === 3,
+    );
+    const original = first.getAnnotations;
+    first.getAnnotations = () => {
+      throw new Error("Unreadable file fixture");
+    };
+    find("refresh").click();
+    await waitForMatrix(idle);
+    check(
+      "matrix.incompleteScanPreservesReadableSibling",
+      matrixOutputs(matrixDoc, true) &&
+        !!find("retry") &&
+        matrixDoc.querySelectorAll(".zest-matrix-row").length === 1,
+    );
+    first.getAnnotations = original;
+    find("retry").click();
+    await waitForMatrix(idle);
+    check("matrix.retryRestoresExactPick", picked() && !find("retry"));
+    find("pick").click();
     sourceItems = [matrixFixture(26)];
     controller.refresh();
     await waitForMatrix(idle);
-    const find = (key) => matrixDoc.querySelector(".zest-matrix-" + key);
     find("next").click();
     find("export summary").click();
     check(
@@ -3235,6 +3270,71 @@ check(
     "3",
   ) === "User note\r\nCitation Key: demo\n\nOther: preserve\r\nrate: 3",
 );
+// Check a real Extra field and two independent native chrome dialogs.
+{
+  const item = await mk({
+    title: "Zest reading status probe",
+    extra: "Read_Status: Review later\nRemark: keep",
+  });
+  const windows = [];
+  const located = [];
+  const owner = (name) => ({
+    openDialog(...args) {
+      const dialog = win.openDialog(...args);
+      windows.push(dialog);
+      return dialog;
+    },
+    ZoteroPane: { selectItem: (id) => located.push([name, id]) },
+  });
+  try {
+    const before = item.getField("extra");
+    setPref("statusAuto.enable", true);
+    setPref("statusAuto.readThreshold", 90);
+    setPref("statusAuto.minMinutes", 5);
+    dev.statusAuto.seedAutoStatus(item);
+    await dev.statusAuto.onReadingStarted(item);
+    dev.readingStore.addSample(item.libraryID, item.key, "TESTFILE", 0, 315, 1);
+    await dev.statusAuto.onReadingProgress(item);
+    check(
+      "status.thresholdPreservesCustomExtra",
+      dev.status.readThresholdMet(dev.readingStore.getForItem(item)) &&
+        item.getField("extra") === before,
+    );
+    await dev.status.setReadStatus(item, "In Progress");
+    const a = owner("A"),
+      b = owner("B");
+    dev.stats.openStatsDialog(a);
+    dev.stats.openStatsDialog(b);
+    const locate = (w) =>
+      w?.document.querySelector(`[data-focus="resume-${item.id}"]`);
+    await waitForMatrix(
+      () => windows.length === 2 && windows.every(locate),
+      "statistics windows",
+    );
+    locate(windows[1]).click();
+    await delay(50);
+    check(
+      "stats.resumeUsesRequestingWindow",
+      located.length === 1 &&
+        located[0][0] === "B" &&
+        located[0][1] === item.id,
+    );
+    windows[0].close();
+    await delay(50);
+    dev.stats.openStatsDialog(b);
+    check(
+      "stats.closingOneKeepsOther",
+      windows.length === 2 && !!locate(windows[1]),
+    );
+  } catch (error) {
+    check("statusAndStats.completed", false, String(error));
+  } finally {
+    for (const dialog of windows) if (!dialog.closed) dialog.close();
+    dev.statusAuto.forgetAutoStatus(item);
+    await dev.readingStore.clearItem(item.libraryID, item.key);
+    await item.eraseTx();
+  }
+}
 if (nativeShowAllBefore === undefined || nativeShowAllBefore === null)
   Zotero.Prefs.clear(NATIVE_SHOW_ALL, true);
 else Zotero.Prefs.set(NATIVE_SHOW_ALL, nativeShowAllBefore, true);

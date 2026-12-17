@@ -32,7 +32,7 @@ export function matrixCSS(): string {
     .zest-matrix-pick[aria-pressed=true] { color:var(--zest-accent); border-color:currentColor; }
     .zest-matrix-meta label { display:flex; gap:4px; align-items:center; }
     .zest-matrix-pick-preview { margin:0; padding-inline-start:2em; font-size:.76rem; max-height:20vh; overflow:auto; overflow-wrap:anywhere; }
-    .zest-matrix-retry { margin-top:12px; }
+    .zest-matrix-empty .zest-matrix-retry { margin-top:12px; }
     .zest-matrix:has(.zest-matrix-filters:not([hidden])) { overflow:auto; }
     .zest-matrix-search-help { grid-column:1/-1; color:var(--zest-muted); font-size:.74rem; margin:0; }
     .zest-matrix-results-bar { margin:12px 0; font-size:.8rem; color:var(--zest-muted); }

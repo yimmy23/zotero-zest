@@ -45,12 +45,15 @@ export function createPicking(doc: Document, changed: () => void) {
     get active() {
       return active;
     },
+    get count() {
+      return keys.size;
+    },
     get rows() {
       return rows;
     },
     setActive,
     /** Reconcile removed marks without broadening a selection to all results. */
-    reconcile(snapshot: MatrixRow[]) {
+    reconcile(snapshot: MatrixRow[], complete: boolean) {
       const size = keys.size;
       if (size) {
         const available = new Map<string, MatrixRow>();
@@ -62,7 +65,8 @@ export function createPicking(doc: Document, changed: () => void) {
         for (const key of keys) {
           const row = available.get(key);
           if (row) next.push(row);
-          else keys.delete(key);
+          // Only a complete scan can confirm removal. Never retain stale rows.
+          else if (complete) keys.delete(key);
         }
         rows = groupPicks(next);
       }

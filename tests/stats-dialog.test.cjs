@@ -256,6 +256,44 @@ test("continue reading shows the five most recent eligible papers independently 
   app.assertUnchanged();
 });
 
+test("two libraries keep independent statistics windows and resume in the requesting library", async () => {
+  const paper = recentPaper(1, "In Progress");
+  const key = "1/" + paper.key;
+  const first = windowFixture(),
+    second = windowFixture();
+  const app = setup({
+    entries: [[key, { ...record(60), lastRead: NOW / 1000 }]],
+    papers: new Map([[key, paper]]),
+    windows: [first, second],
+  });
+  const calls = [];
+  const host = (label) => ({
+    ZoteroPane: { selectItem: (id) => calls.push([label, id]) },
+    openDialog: app.host.openDialog,
+  });
+  const left = host("A"),
+    right = host("B");
+  first.opener = left;
+  second.opener = right;
+  app.openStatsDialog(left);
+  app.openStatsDialog(right);
+  assert.equal(app.opens(), 2);
+  assert.ok(app.openCalls.every((call) => call[1] === ""));
+  // Chrome windows can lose their opener. Never fall back to another library.
+  second.opener = null;
+  app.openStatsDialog(right);
+  second.document.querySelector(".zest-resume-locate").click();
+  await Promise.resolve();
+  assert.deepEqual(calls, [["B", 1]]);
+  first.close();
+  app.openStatsDialog(right);
+  assert.equal(app.opens(), 2);
+  assert.equal(second.focusCount, 2);
+  app.closeStatsDialog();
+  assert.equal(second.closed, true);
+  app.assertUnchanged();
+});
+
 test("continue reading shows real dates, rechecks status and locates only in the owning library window", async () => {
   const item = recentPaper(1, "In Progress");
   const key = "1/" + item.key;
@@ -266,7 +304,8 @@ test("continue reading shows real dates, rechecks status and locates only in the
   });
   // Manual status wins even with derivation disabled and a short reading time.
   const selected = [];
-  app.win.opener = { ZoteroPane: { selectItem: (id) => selected.push(id) } };
+  app.host.ZoteroPane.selectItem = (id) => selected.push(id);
+  app.win.opener = app.host;
   app.openStatsDialog(app.host);
   const doc = app.win.document;
   const locate = doc.querySelector(".zest-stats-resume button");
@@ -847,6 +886,26 @@ test("closing a still-loading window prevents even a captured late load callback
   assert.equal(win.listeners.get("load").size, 0);
   lateLoad();
   assert.equal(app.reads(), 0);
+  app.assertUnchanged();
+});
+
+test("closing the owner cancels its pending stats dialog without closing the other one", () => {
+  const pending = windowFixture({ readyState: "loading", body: false });
+  const ready = windowFixture();
+  const app = setup({ windows: [pending, ready] });
+  const host = windowFixture();
+  host.openDialog = app.host.openDialog;
+  app.openStatsDialog(host);
+  const late = [...pending.listeners.get("load").keys()][0];
+  app.openStatsDialog(app.host);
+  host.dispatch("unload");
+  late();
+  assert.equal(pending.closed, true);
+  assert.equal(pending.listeners.get("load").size, 0);
+  assert.equal(ready.closed, false);
+  assert.equal(app.reads(), 1);
+  app.closeStatsDialog();
+  assert.equal(ready.closed, true);
   app.assertUnchanged();
 });
 

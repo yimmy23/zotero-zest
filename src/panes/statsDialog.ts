@@ -23,7 +23,7 @@ import { statsCSS } from "./statsStyles";
 
 // A snapshot on open / explicit refresh: no tracker subscription or hidden
 // window work. All statistics and achievements are derived, never persisted.
-let openWindow: Window | null = null;
+const dialogs = new Map<Window, { host: Window; close: () => void }>();
 type StatsState = {
   embedded: boolean;
   active: boolean;
@@ -39,7 +39,6 @@ type StatsState = {
   style?: HTMLElement;
 };
 const states = new WeakMap<Window, StatsState>();
-const pendingLoads = new WeakMap<Window, EventListener>();
 const panelURL = `chrome://${config.addonRef}/content/panel.xhtml`;
 
 function createState(win: Window, embedded = false): StatsState {
@@ -207,26 +206,14 @@ function standaloneSnapshot() {
 }
 
 export function closeStatsDialog() {
-  const current = openWindow;
-  openWindow = null;
-  if (current) {
-    const pending = pendingLoads.get(current);
-    if (pending) current.removeEventListener("load", pending);
-    pendingLoads.delete(current);
-    const state = states.get(current);
-    if (state) disposeState(current, state);
-  }
-  // Also close a window that has not loaded its marker yet.
-  try {
-    current?.close();
-  } catch {
-    /* Already closing. */
-  }
+  // Include dialogs still loading their chrome host.
+  for (const dialog of dialogs.values()) dialog.close();
   for (const win of (Services.wm as any).getEnumerator("") as any) {
     try {
       // Main item panes may now contain statistics too. Only a marked,
       // standalone chrome host belongs to the statistics window lifecycle.
       if (
+        !win?.closed &&
         win?.location?.href === panelURL &&
         win?.document?.querySelector?.(".zest-stats-standalone")
       ) {
@@ -242,47 +229,54 @@ export function closeStatsDialog() {
 
 export function openStatsDialog(parent?: Window) {
   const url = panelURL;
-  if (openWindow && !openWindow.closed) {
+  const host = (parent || Zotero.getMainWindow()) as Window | null;
+  if (!host?.openDialog || host.closed) return;
+  for (const [dialog, entry] of dialogs) {
+    if (dialog.closed) {
+      entry.close();
+      continue;
+    }
+    if (entry.host !== host) continue;
     if (
-      openWindow.document.readyState === "complete" &&
-      openWindow.location.href === url
+      dialog.document.readyState === "complete" &&
+      dialog.location.href === url
     )
-      renderStats(openWindow);
-    openWindow.focus();
+      renderStats(dialog);
+    dialog.focus();
     return;
   }
-  const host = parent || Zotero.getMainWindow();
-  if (!host?.openDialog) return;
+  // A shared window name can make Gecko reuse a different library's dialog.
   const win = host.openDialog(
     url,
-    "zest-stats",
+    "",
     "chrome,centerscreen,resizable,width=1060,height=800",
   ) as Window | null;
   if (!win) return;
-  openWindow = win;
-  const render = guard("stats:load", () => {
-    if (openWindow !== win || win.closed || win.location.href !== url) return;
+  const dispose = () => {
+    if (!dialogs.delete(win)) return;
+    host.removeEventListener?.("unload", close);
     win.removeEventListener("load", render);
-    pendingLoads.delete(win);
+    win.removeEventListener("unload", dispose);
+    const state = states.get(win);
+    if (state) disposeState(win, state);
+  };
+  const close = guard("stats:close", () => {
+    dispose();
+    if (!win.closed) win.close();
+  });
+  const render = guard("stats:load", () => {
+    if (!dialogs.has(win) || win.closed || win.location.href !== url) return;
+    win.removeEventListener("load", render);
     // The initial about:blank document unloads before the actual host loads.
     // Bind teardown only after that transition has completed.
-    win.addEventListener(
-      "unload",
-      () => {
-        const state = states.get(win);
-        if (state) disposeState(win, state);
-        if (openWindow === win) openWindow = null;
-      },
-      { once: true },
-    );
+    win.addEventListener("unload", dispose, { once: true });
     renderStats(win);
   });
+  dialogs.set(win, { host, close });
+  host.addEventListener?.("unload", close, { once: true });
   if (win.document.readyState === "complete" && win.location.href === url)
     render();
-  else {
-    pendingLoads.set(win, render);
-    win.addEventListener("load", render);
-  }
+  else win.addEventListener("load", render);
 }
 
 function label(
@@ -585,7 +579,7 @@ function buildResume(
   const list = element(doc, "ol", "zest-resume-list");
   const status = element(doc, "p", "zest-stats-note");
   status.setAttribute("role", "status");
-  const host = win.opener || Zotero.getMainWindow();
+  const host = dialogs.get(win)?.host || win.opener || Zotero.getMainWindow();
   for (const entry of entries) {
     const row = element(doc, "li");
     const button = element(doc, "button", "zest-flat-btn zest-resume-locate");

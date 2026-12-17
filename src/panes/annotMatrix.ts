@@ -736,6 +736,10 @@ function renderState(state: MatrixState, body: HTMLElement) {
   const resultsBar = el("div", "zest-matrix-results-bar");
   const count = el("span", "zest-matrix-count");
   count.setAttribute("role", "status");
+  const retry = button("sidebar-retry", "zest-matrix-retry", () => {
+    void reload();
+    search.focus();
+  });
   const commentsLabel = el("label", "zest-matrix-comments-label");
   const comments = el("input", "zest-matrix-comments");
   comments.type = "checkbox";
@@ -835,6 +839,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   let progressText: string | undefined;
   let cancelRequested = false;
   let loadFailed = false;
+  let incomplete = false;
   const pageSize = state.embedded ? EMBEDDED_PAGE_SIZE : STANDALONE_PAGE_SIZE;
   let anchor:
     | {
@@ -931,20 +936,28 @@ function renderState(state: MatrixState, body: HTMLElement) {
   }
   function syncSummary() {
     const length = matchesForExport().length;
-    exportSummary.textContent = !current()
-      ? label("matrix-export")
-      : label(picking.active ? "matrix-pick-export" : "matrix-export-count", {
-          count: length,
-        });
-    if (!current() || !picking.active) {
+    if (incomplete && current()) {
+      count.textContent = picking.count
+        ? label("matrix-partial-picked", { count: picking.count })
+        : label("matrix-partial", { shown: visible.length });
+    }
+    exportSummary.textContent =
+      !current() || incomplete
+        ? label("matrix-export")
+        : label(picking.active ? "matrix-pick-export" : "matrix-export-count", {
+            count: length,
+          });
+    if (!current() || incomplete || !picking.active) {
       picking.preview.hidden = true;
       picking.preview.textContent = "";
     }
     exportHint.textContent = !current()
       ? label(loadFailed ? "matrix-unavailable" : "matrix-loading")
-      : picking.active
-        ? picking.summarize(visible, exports.open)
-        : label("matrix-export-hint", { count: length });
+      : incomplete
+        ? label("matrix-partial-hint")
+        : picking.active
+          ? picking.summarize(visible, exports.open)
+          : label("matrix-export-hint", { count: length });
     syncActions();
   }
   function syncActions() {
@@ -958,7 +971,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     csv.disabled =
       md.disabled =
       copyMD.disabled =
-        !current() || exporting || !matchesForExport().length;
+        !current() || incomplete || exporting || !matchesForExport().length;
     picking.toggle.disabled =
       !current() || exporting || (!picking.active && !visible.length);
   }
@@ -1097,7 +1110,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
       const previous = state.filters[key];
       if (previous && !choices.has(previous)) {
         const name = choiceLabel(key);
-        if (state.scopeChanged) {
+        if (state.scopeChanged && !incomplete) {
           removed.push(name);
           state.filters[key] = "";
         } else {
@@ -1131,7 +1144,10 @@ function renderState(state: MatrixState, body: HTMLElement) {
       ? Math.floor((index < 0 ? anchor.index : index) / pageSize)
       : 0;
     paint();
-    if (restore && !loadFailed) restorePosition(index);
+    // A temporarily unreadable anchor may return on retry. Only a complete
+    // scan can tell us to fall back to a neighbour and announce the move.
+    if (restore && !loadFailed && (!incomplete || index >= 0))
+      restorePosition(index);
   }
   function paint() {
     if (state.disposed || !state.active) return;
@@ -1154,12 +1170,14 @@ function renderState(state: MatrixState, body: HTMLElement) {
     syncApplied();
     count.textContent = busy
       ? label("matrix-loading")
-      : loadFailed
+      : loadFailed || incomplete
         ? ""
         : label("matrix-count", {
             shown: visible.length,
             total: state.rows.length,
           });
+    if (incomplete && !busy) resultsBar.append(retry);
+    else retry.remove();
     syncSummary();
     refresh.disabled = busy;
     presets.hidden = busy || loadFailed;
@@ -1183,7 +1201,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
           label(
             busy
               ? "matrix-loading"
-              : loadFailed
+              : loadFailed || incomplete
                 ? "matrix-unavailable"
                 : state.rows.length
                   ? "matrix-empty-filter"
@@ -1191,13 +1209,9 @@ function renderState(state: MatrixState, body: HTMLElement) {
           ),
         ),
       );
-      if (loadFailed && !busy)
-        empty.append(
-          button("sidebar-retry", "zest-matrix-retry", () => {
-            void reload();
-            search.focus();
-          }),
-        );
+      if (loadFailed && !busy) empty.append(retry);
+      else if (incomplete && !busy)
+        empty.append(el("p", "", label("matrix-partial-hint")));
       else if (!busy)
         empty.append(
           el(
@@ -1229,6 +1243,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     next.disabled = state.page + 1 >= pages;
   }
   function turnPage(delta: number) {
+    anchor = undefined;
     state.page += delta;
     paint();
     list.scrollTop = 0;
@@ -1385,7 +1400,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   // The filtered array is replaced, never mutated. Hold on to the array
   // confirmed by this click even if a file picker outlives the current view.
   async function output(action: "copy" | "csv" | "md") {
-    if (!current() || exporting) return;
+    if (!current() || incomplete || exporting) return;
     if (state.pendingPaint) updateResults();
     const snapshot = matchesForExport();
     if (!snapshot.length) return;
@@ -1479,6 +1494,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
       generation !== state.generation;
     state.loading = true;
     loadFailed = false;
+    incomplete = false;
     rememberPosition();
     status.textContent = "";
     paint();
@@ -1502,9 +1518,13 @@ function renderState(state: MatrixState, body: HTMLElement) {
       // includes attachments with no annotations in the current snapshot.
       const dependencies = sourceDependencyIDs(items);
       for (const id of dependencies) state.dependencies.add(id);
+      let partial = false;
       const rows = await collectMatrixAsync(
         items,
         () => cancelled() || revision !== state.revision,
+        () => {
+          partial = true;
+        },
       );
       if (cancelled()) return;
       if (state.revision !== revision) {
@@ -1516,6 +1536,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
         return;
       }
       state.rows = rows;
+      incomplete = partial;
       if (
         state.scopeChanged &&
         previousScope === state.scope &&
@@ -1525,17 +1546,19 @@ function renderState(state: MatrixState, body: HTMLElement) {
       ) {
         state.scopeChanged = false;
       }
+      // A passive library refresh can change membership without the user
+      // leaving pick mode. Only a deliberate range switch clears all picks.
+      if (previousScope !== state.scope && picking.active) {
+        exports.open = false;
+        picking.setActive(false);
+      }
       previousScope = state.scope;
       previousItems = sources;
       if (state.scopeChanged && state.scope === "selected") anchor = undefined;
       // Add row-level IDs without walking source attachments a second time.
       for (const id of sourceDependencyIDs([], rows)) dependencies.add(id);
       state.dependencies = dependencies;
-      if (state.scopeChanged && picking.active) {
-        exports.open = false;
-        picking.setActive(false);
-      }
-      const lost = picking.reconcile(rows);
+      const lost = picking.reconcile(rows, !incomplete);
       if (lost) status.textContent = label("matrix-pick-lost", { count: lost });
       syncOptions();
       state.scopeChanged = false;

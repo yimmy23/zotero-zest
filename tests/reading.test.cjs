@@ -118,13 +118,16 @@ function database(seed = []) {
   return db;
 }
 
-function setup(db = database(), zotero = {}) {
+function setup(db = database(), zotero = {}, prefs = {}) {
   const timers = new Map();
   let timerID = 0;
   const h = createHarness({
     mocks: {
       "src/core/db.ts": { zestDB: db },
-      "src/utils/prefs.ts": { getNumPref: (_key, fallback) => fallback },
+      "src/utils/prefs.ts": {
+        getPref: (key) => prefs[key],
+        getNumPref: (key, fallback) => prefs[key] ?? fallback,
+      },
       "src/utils/locale.ts": { getString: (key) => key },
       "src/utils/timers.ts": {
         setInterval: (fn) => {
@@ -139,6 +142,61 @@ function setup(db = database(), zotero = {}) {
   const { readingStore } = h.load("src/reading/store.ts");
   return { h, db, store: readingStore, timers };
 }
+
+test("crossing the reading threshold only advances supported statuses and opted-in blanks", async () => {
+  for (const [initial, markEmpty, expected] of [
+    ["待复核", false, "待复核"],
+    ["Custom", true, "Custom"],
+    ["Not Reading", true, "Not Reading"],
+    ["Read", false, "Read"],
+    ["", false, ""],
+    ["", true, "Read"],
+    ["To Read", false, "Read"],
+    ["New", false, "Read"],
+    ["In Progress", false, "Read"],
+  ]) {
+    const { h, store } = setup(
+      undefined,
+      {},
+      {
+        "statusAuto.enable": true,
+        "statusAuto.markEmpty": markEmpty,
+      },
+    );
+    const auto = h.load("src/reading/statusAuto.ts");
+    const { getReadStatus } = h.load("src/reading/status.ts");
+    const before =
+      (initial
+        ? "Read_Status: " + initial + "\nRead_Status_Date: original\n"
+        : "") + "Remark: keep";
+    let extra = before;
+    let saves = 0;
+    const item = {
+      libraryID: 1,
+      key: ITEM,
+      isRegularItem: () => true,
+      isEditable: () => true,
+      getField: () => extra,
+      setField: (_field, value) => {
+        extra = value;
+      },
+      saveTx: async () => saves++,
+    };
+    const rec = { pages: 10, total: 0, page: new Map() };
+    store.getForItem = () => rec;
+    auto.seedAutoStatus(item);
+    await auto.onReadingStarted(item);
+    rec.total = 315;
+    for (let i = 0; i < 9; i++) rec.page.set(i, 35);
+    await auto.onReadingProgress(item);
+    assert.equal(getReadStatus(item), expected, initial);
+    assert.match(extra, /Remark: keep/);
+    if (initial === expected) {
+      assert.equal(saves, 0);
+      assert.equal(extra, before);
+    }
+  }
+});
 
 const sample = (store, seconds, itemKey = ITEM, now = NOW) =>
   store.addSample(1, itemKey, ATT, 0, seconds, 10, now);

@@ -86,7 +86,10 @@ function sourceURL(
 }
 
 /** Shared traversal; null yields are work checkpoints, not annotation rows. */
-function* scan(items: Zotero.Item[]): Generator<MatrixRow | null> {
+function* scan(
+  items: Zotero.Item[],
+  incomplete?: () => void,
+): Generator<MatrixRow | null> {
   const cachedItems = new Map<number, Zotero.Item | undefined>();
   const titles = new Map<string, string>();
   const scopes = new Map<string, AttachmentScope>();
@@ -120,7 +123,13 @@ function* scan(items: Zotero.Item[]): Generator<MatrixRow | null> {
     attachment: Zotero.Item | undefined,
     annotation?: Zotero.Item,
   ) => {
-    if (!attachment || attachment.deleted || !attachment.isAttachment()) return;
+    if (!attachment) {
+      incomplete?.();
+      return;
+    }
+    if (attachment.deleted || !attachment.isAttachment()) return;
+    // Linked URLs cannot have annotations. Zotero throws if asked for them.
+    if (attachment.isFileAttachment?.() === false) return;
     const key = identity(attachment);
     let scope = scopes.get(key);
     if (!scope) {
@@ -145,7 +154,7 @@ function* scan(items: Zotero.Item[]): Generator<MatrixRow | null> {
           try {
             addAttachment(getItem(id));
           } catch {
-            // A broken attachment does not hide its siblings.
+            incomplete?.();
           }
           yield null;
         }
@@ -155,7 +164,7 @@ function* scan(items: Zotero.Item[]): Generator<MatrixRow | null> {
         addAttachment(getItem(item.parentItemID as number), item);
       }
     } catch {
-      // A stale tree row must not discard the remaining selection.
+      incomplete?.();
     }
   }
 
@@ -170,12 +179,16 @@ function* scan(items: Zotero.Item[]): Generator<MatrixRow | null> {
       owner = parent?.isRegularItem() ? parent : attachment;
       if (scope.all) {
         const values = attachment.getAnnotations();
-        annotations = Array.isArray(values) ? values : [];
+        if (!Array.isArray(values)) {
+          incomplete?.();
+          continue;
+        }
+        annotations = values;
       } else {
         annotations = scope.annotations.values();
       }
     } catch {
-      // Linked URLs and unloaded child lists do not have readable annotations.
+      incomplete?.();
       continue;
     }
     for (const annotation of annotations) {
@@ -236,7 +249,7 @@ function* scan(items: Zotero.Item[]): Generator<MatrixRow | null> {
             .toLowerCase(),
         };
       } catch {
-        // Only this broken annotation is skipped.
+        incomplete?.();
       }
     }
     yield null;
@@ -254,6 +267,7 @@ export function collectMatrix(items: Zotero.Item[]): MatrixRow[] {
 export async function collectMatrixAsync(
   items: Zotero.Item[],
   cancelled: () => boolean,
+  incomplete?: () => void,
 ): Promise<MatrixRow[]> {
   if (cancelled()) return [];
   const rows: MatrixRow[] = [];
@@ -261,7 +275,7 @@ export async function collectMatrixAsync(
   const clockCheckInterval = 64;
   let work = 0;
   let deadline = Date.now() + sliceMs;
-  for (const row of scan(items)) {
+  for (const row of scan(items, incomplete)) {
     if (cancelled()) return [];
     if (row) rows.push(row);
     // Keep cancellation responsive on every checkpoint, but avoid paying for

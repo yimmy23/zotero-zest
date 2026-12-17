@@ -231,6 +231,37 @@ test("images and ink without text survive, and only strict hex colours reach the
   assert.ok(rows.every((r) => r.color === ""));
 });
 
+test("incomplete scans distinguish missing children and unreadable lists from linked URLs and empty files", async () => {
+  const s = setup();
+  let partial;
+  async function read() {
+    partial = false;
+    return s.collectMatrixAsync(
+      [s.parent],
+      () => false,
+      () => {
+        partial = true;
+      },
+    );
+  }
+  s.epub.isFileAttachment = () => false;
+  s.epub.getAnnotations = () => {
+    throw Error("a linked URL cannot have annotations");
+  };
+  assert.equal((await read()).length, 2);
+  assert.equal(partial, false);
+  s.epub.isFileAttachment = () => true;
+  s.epub.getAnnotations = () => null;
+  assert.equal((await read()).length, 2);
+  assert.equal(partial, true);
+  s.epub.getAnnotations = () => [];
+  assert.equal((await read()).length, 2);
+  assert.equal(partial, false);
+  s.parent.attachments.push(999);
+  assert.equal((await read()).length, 2);
+  assert.equal(partial, true);
+});
+
 test("bad optional fields and broken sibling objects are isolated", () => {
   const s = setup();
   s.a.getTags = () => {

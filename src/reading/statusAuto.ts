@@ -63,9 +63,14 @@ export async function onReadingProgress(item: Zotero.Item) {
     if (!readThresholdMet(readingStore.getForItem(item))) return;
     autoReadDone.add(key);
     const cur = getReadStatus(item);
-    if (cur === "Read" || cur === "Not Reading") return;
-    if (!cur && !getPref("statusAuto.markEmpty")) return;
-    await setReadStatus(item, "Read");
+    // Custom Reading List labels are user data, even at the threshold.
+    if (
+      cur === "New" ||
+      cur === "To Read" ||
+      cur === "In Progress" ||
+      (!cur && getPref("statusAuto.markEmpty"))
+    )
+      await setReadStatus(item, "Read");
   } catch (e) {
     ztoolkit.log("[statusAuto] progress failed", e);
   }
