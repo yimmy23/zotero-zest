@@ -2809,7 +2809,23 @@ check(
     "graph.statusHasOwnRow",
     !!pane?.querySelector(".zest-graph-footer .zest-graph-status"),
   );
+  check(
+    "graph.savedLinksNeedNoFallback",
+    pane?.querySelector(".zest-graph-try-mixed")?.hidden === true,
+  );
+  const scopeButtons = pane?.querySelectorAll(".zest-graph-range button");
+  check(
+    "graph.scopeIsLocalAndAccessible",
+    scopeButtons?.length === 2 &&
+      scopeButtons[1].getAttribute("aria-pressed") === "true",
+  );
   const modes = pane?.querySelector(".zest-graph-modes");
+  check(
+    "graph.combinedIsOptIn",
+    modes?.children.length === 5 &&
+      modes.children[0].getAttribute("aria-pressed") === "true" &&
+      modes.children[4].getAttribute("aria-pressed") === "false",
+  );
   const fitButton = pane?.querySelector(".zest-graph-fit");
   check("graph.fitViewControl", !!fitButton?.textContent && !!fitButton?.title);
   fitButton?.click();
@@ -2844,6 +2860,30 @@ check(
     !!initial &&
       doc.activeElement !== initial &&
       nodes.includes(doc.activeElement),
+  );
+  const selected = doc.activeElement;
+  selected?.dispatchEvent(
+    new win.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  const back = pane?.querySelector(".zest-graph-back");
+  check(
+    "graph.keyboardPinsNeighborhood",
+    selected?.getAttribute("aria-pressed") === "true" && back?.hidden === false,
+  );
+  selected?.dispatchEvent(
+    new win.KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  check(
+    "graph.escapeRestoresOverview",
+    selected?.getAttribute("aria-pressed") === "false" && back?.hidden === true,
   );
   if (!wasVisible) dev.graphPane.hideGraphPane(win);
 }

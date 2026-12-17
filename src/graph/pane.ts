@@ -12,7 +12,13 @@ import {
   type ZGraphData,
   type ZNode,
 } from "./build";
+import { displayGroups, type Community } from "./communities";
 import { GraphView } from "./view";
+import {
+  createInspector,
+  communityDescription,
+  communityHint,
+} from "./inspector";
 import { icon, iconButton } from "../ui/icons";
 
 /**
@@ -30,7 +36,7 @@ import { icon, iconButton } from "../ui/icons";
  * collection lurch, which is exactly the complaint about the original.
  */
 
-const MODES: GraphMode[] = ["related", "author", "tag", "collection"];
+const MODES: GraphMode[] = ["related", "author", "tag", "collection", "mixed"];
 const MIN_HEIGHT = 160;
 const MAX_HEIGHT = 900;
 
@@ -45,6 +51,8 @@ interface PaneState {
   status: HTMLElement;
   hint: HTMLElement;
   lower: HTMLButtonElement;
+  tryMixed: HTMLButtonElement;
+  back: HTMLButtonElement;
   lowerTo?: number;
   message: HTMLElement;
   refresh: HTMLButtonElement;
@@ -59,6 +67,18 @@ interface PaneState {
   minButtons: Map<number, HTMLElement>;
   minWrap: HTMLElement;
   building: boolean;
+  summary: HTMLElement;
+  options: HTMLDetailsElement;
+  scopeButtons: Map<boolean, HTMLButtonElement>;
+  density: HTMLButtonElement;
+  details: HTMLButtonElement;
+  inspector: ReturnType<typeof createInspector>;
+  data?: ZGraphData;
+  focusID?: number;
+  compact: boolean;
+  simplifyLinks: boolean;
+  selected?: ZNode;
+  activeGroup?: Community;
   settings?: ReturnType<typeof graphSettings>;
 }
 
@@ -100,7 +120,7 @@ function sameGraphSettings(
   return (
     prior?.mode === settings.mode &&
     prior.maxNodes === settings.maxNodes &&
-    (settings.mode !== "author" ||
+    ((settings.mode !== "author" && settings.mode !== "mixed") ||
       prior.authorRoles === settings.authorRoles) &&
     (settings.mode === "related" || prior.minShared === settings.minShared)
   );
@@ -185,26 +205,58 @@ export function showGraphPane(win: Window) {
   title.appendChild(titleText);
   header.appendChild(title);
 
+  const scopeButtons = new Map<boolean, HTMLButtonElement>();
+  const range = doc.createElement("div");
+  range.className = "zest-graph-range";
+  range.setAttribute("role", "group");
+  range.setAttribute("aria-label", getString("graph-title"));
+  for (const focus of [true, false]) {
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.className = "zest-graph-mode";
+    btn.textContent = getString(focus ? "graph-focus" : "graph-overview");
+    btn.title = getString(focus ? "graph-focus-tip" : "graph-overview-tip");
+    btn.setAttribute("aria-pressed", String(!focus));
+    btn.addEventListener(
+      "click",
+      guard("graph scope", () => {
+        state.options.open = false;
+        state.focusID = focus
+          ? (state.selected?.itemID ??
+            selectedItemID(win) ??
+            state.data?.nodes.find((n) => n.itemID)?.itemID ??
+            scopeItems(win)[0]?.id)
+          : undefined;
+        void rebuild(win);
+      }),
+    );
+    scopeButtons.set(focus, btn);
+    range.appendChild(btn);
+  }
+  header.appendChild(range);
   const modeButtons = new Map<GraphMode, HTMLElement>();
   const modeWrap = doc.createElement("div");
   modeWrap.className = "zest-graph-modes";
   modeWrap.setAttribute("role", "group");
   modeWrap.setAttribute("aria-label", getString("graph-filter-modes"));
+  const selectMode = (mode: GraphMode) => {
+    if (panes.get(win) !== state) return;
+    state.options.open = false;
+    setPref("graph.mode", mode);
+    refreshGraphPanes();
+  };
   for (const mode of MODES) {
     const b = doc.createElement("button");
     b.type = "button";
     b.className = "zest-graph-mode";
     b.addEventListener(
       "click",
-      guard("graph mode", () => {
-        setPref("graph.mode", mode);
-        refreshGraphPanes();
-      }),
+      guard("graph mode", () => selectMode(mode)),
     );
     modeWrap.appendChild(b);
     modeButtons.set(mode, b);
   }
-  header.appendChild(modeWrap);
+
   const options = doc.createElement("details");
   options.className = "zest-graph-options";
   const summary = doc.createElement("summary");
@@ -214,6 +266,11 @@ export function showGraphPane(win: Window) {
   optionsBody.className = "zest-graph-options-body";
   options.appendChild(summary);
   options.appendChild(optionsBody);
+  optionsBody.appendChild(modeWrap);
+  options.addEventListener("focusout", (event: FocusEvent) => {
+    if (event.relatedTarget && !options.contains(event.relatedTarget as Node))
+      options.open = false;
+  });
   options.addEventListener("keydown", (event: KeyboardEvent) => {
     if (event.key === "Escape" && options.open) {
       options.open = false;
@@ -273,6 +330,31 @@ export function showGraphPane(win: Window) {
   }
   optionsBody.appendChild(minWrap);
 
+  const appearance = doc.createElement("div");
+  appearance.className = "zest-graph-modes zest-graph-appearance";
+  appearance.setAttribute("role", "group");
+  appearance.setAttribute("aria-label", getString("graph-appearance"));
+  const appearances = new Map<string, HTMLElement>();
+  for (const kind of ["auto", "light", "dark"] as const) {
+    const b = doc.createElement("button");
+    b.type = "button";
+    b.className = "zest-graph-mode";
+    b.textContent = getString(`graph-${kind}`);
+    b.setAttribute("aria-pressed", String(kind === "auto"));
+    b.addEventListener(
+      "click",
+      guard("graph appearance", () => {
+        for (const [name, button] of appearances)
+          button.setAttribute("aria-pressed", String(name === kind));
+        state.box.setAttribute("data-scheme", kind);
+        state.canvas.setAttribute("data-scheme", kind === "auto" ? "" : kind);
+        state.view?.applyTheme();
+      }),
+    );
+    appearances.set(kind, b);
+    appearance.appendChild(b);
+  }
+  optionsBody.appendChild(appearance);
   const status = doc.createElement("span");
   status.className = "zest-graph-status";
   status.setAttribute("role", "status");
@@ -320,6 +402,15 @@ export function showGraphPane(win: Window) {
   );
   actions.appendChild(fit);
 
+  const details = iconButton(
+    doc,
+    "list",
+    getString("graph-details"),
+    "zest-graph-btn zest-graph-details",
+  );
+  details.type = "button";
+  details.setAttribute("aria-expanded", "false");
+  header.appendChild(details);
   const close = iconButton(
     doc,
     "close",
@@ -344,7 +435,44 @@ export function showGraphPane(win: Window) {
 
   const footer = doc.createElement("div");
   footer.className = "zest-graph-footer";
+  const back = doc.createElement("button");
+  back.type = "button";
+  back.className = "zest-graph-text-action zest-graph-back";
+  back.hidden = true;
+  back.title = getString("graph-leave-local");
+  back.addEventListener(
+    "click",
+    guard("graph back", () => {
+      if (state.view?.back())
+        (canvas.querySelector("svg") as unknown as HTMLElement)?.focus?.({
+          preventScroll: true,
+        });
+    }),
+  );
+  footer.appendChild(back);
   footer.appendChild(status);
+  const density = doc.createElement("button");
+  density.className = "zest-graph-text-action zest-graph-density";
+  density.type = "button";
+  density.hidden = true;
+  density.title = getString("graph-compact-tip");
+  density.addEventListener(
+    "click",
+    guard("graph density", () => {
+      const data = state.data;
+      if (!data || state.building) return;
+      if (data.mode === "mixed" && !data.focus) {
+        state.simplifyLinks = !state.simplifyLinks;
+        refreshStatus(state, data);
+        state.view?.setCompact(state.simplifyLinks);
+        if (!state.inspector.panel.hidden) inspect(state, state.selected);
+      } else {
+        state.compact = !state.compact;
+        void rebuild(win);
+      }
+    }),
+  );
+  footer.appendChild(density);
   const lower = doc.createElement("button");
   lower.type = "button";
   lower.className = "zest-graph-btn zest-graph-lower";
@@ -359,6 +487,22 @@ export function showGraphPane(win: Window) {
     }),
   );
   footer.appendChild(lower);
+  const tryMixed = doc.createElement("button");
+  tryMixed.type = "button";
+  tryMixed.className = "zest-graph-text-action zest-graph-try-mixed";
+  tryMixed.hidden = true;
+  tryMixed.textContent = getString("graph-try-mixed");
+  tryMixed.title = getString("graph-mode-mixed-tip");
+  tryMixed.addEventListener(
+    "click",
+    guard("graph try combined", () => {
+      if (tryMixed.hidden || state.building || state.data?.mode !== "related")
+        return;
+      selectMode("mixed");
+      summary.focus();
+    }),
+  );
+  footer.appendChild(tryMixed);
   const hint = doc.createElement("span");
   hint.className = "zest-graph-help";
   hint.id = `${config.addonRef}-graph-help`;
@@ -366,8 +510,44 @@ export function showGraphPane(win: Window) {
   canvas.setAttribute("aria-describedby", hint.id);
   footer.appendChild(hint);
 
+  const stage = doc.createElement("div");
+  stage.className = "zest-graph-stage";
+  const inspector = createInspector(doc, {
+    highlight: (node, edge) => state.view?.select(node, edge),
+    focus: (n) => {
+      state.focusID = n.itemID;
+      void rebuild(win);
+    },
+    open: (n) => openNode(win, n),
+    close: () => {
+      closeInspector(state);
+      details.focus();
+    },
+  });
+  inspector.panel.id = config.addonRef + "-graph-inspector";
+  details.setAttribute("aria-controls", inspector.panel.id);
+  details.addEventListener(
+    "click",
+    guard("graph details", () => {
+      state.options.open = false;
+      if (!inspector.panel.hidden) closeInspector(state);
+      else inspect(state, state.selected);
+    }),
+  );
+  stage.appendChild(canvas);
+  stage.appendChild(inspector.panel);
+  stage.addEventListener("pointerdown", () => {
+    options.open = false;
+  });
+  stage.addEventListener("keydown", (ev: KeyboardEvent) => {
+    if (ev.key === "Escape" && !inspector.panel.hidden) {
+      ev.stopPropagation();
+      closeInspector(state);
+      details.focus();
+    }
+  });
   box.appendChild(header as unknown as Node);
-  box.appendChild(canvas as unknown as Node);
+  box.appendChild(stage as unknown as Node);
   box.appendChild(footer as unknown as Node);
   container.appendChild(splitter as unknown as Node);
   container.appendChild(box as unknown as Node);
@@ -380,6 +560,8 @@ export function showGraphPane(win: Window) {
     status,
     hint,
     lower,
+    tryMixed,
+    back,
     message,
     refresh,
     completeAuthors,
@@ -392,13 +574,74 @@ export function showGraphPane(win: Window) {
     minButtons,
     minWrap,
     building: false,
+    summary,
+    options,
+    scopeButtons,
+    details,
+    density,
+    inspector,
+    compact: false,
+    simplifyLinks: true,
   };
   panes.set(win, state);
   watchScope(win);
 
   try {
     state.view = new GraphView(canvas, {
-      onSelect: (node, x, y) => selectNode(win, node, x, y),
+      communityHint,
+      onHighlight: (node, group, count, pair) => {
+        if (state.building || !state.data || panes.get(win) !== state) return;
+        state.selected = node;
+        state.activeGroup = group;
+        back.hidden = !node && !group;
+        back.textContent = getString(node ? "graph-back" : "graph-return-all");
+        if (!node) closeInspector(state);
+        refreshStatus(state, state.data);
+        if (node || group) {
+          state.status.textContent = pair
+            ? [(pair.source as ZNode).label, (pair.target as ZNode).label].join(
+                " · ",
+              )
+            : node
+              ? getString("graph-nearby", {
+                  args: { label: node.label, count },
+                })
+              : communityDescription(group!);
+          state.status.title = state.status.textContent;
+        }
+      },
+      onSelect: (node, x, y) => {
+        if (state.building || panes.get(win) !== state) return;
+        state.selected = node;
+        if (
+          state.data?.mode === "mixed" &&
+          state.data.focus &&
+          node.kind === "item"
+        ) {
+          const center = state.data.nodes.find((n) => n.kind === "center");
+          const link = state.data.edges.find(
+            (e) => e.source === node || e.target === node,
+          );
+          if (center && link) {
+            state.details.setAttribute("aria-expanded", "true");
+            state.inspector.render(
+              state.data,
+              state.simplifyLinks,
+              center,
+              node,
+              link,
+            );
+          }
+        } else if (!node.itemID || !state.inspector.panel.hidden)
+          inspect(state, node);
+        selectNode(win, node, x, y);
+      },
+      onRelationship: (a, b, edge) => {
+        if (state.building || !state.data || panes.get(win) !== state) return;
+        state.selected = a;
+        state.details.setAttribute("aria-expanded", "true");
+        state.inspector.render(state.data, state.simplifyLinks, a, b, edge);
+      },
       onOpen: (node) => openNode(win, node),
       onContext: (node, x, y) => showNodeMenu(win, node, x, y),
     });
@@ -462,8 +705,16 @@ function syncModeButtons(
 ) {
   const { mode: active, minShared: min, authorRoles: roles } = settings;
   state.completeAuthors.hidden = active !== "author";
+  state.summary.textContent =
+    getString(`graph-mode-${active}`) +
+    (active !== "related" && active !== "mixed" ? " ≥" + min : "");
+  state.summary.title =
+    getString("graph-options") + " · " + getString(`graph-mode-${active}-tip`);
   for (const [mode, btn] of state.modeButtons) {
-    const threshold = mode === active && mode !== "related" ? ` ≥${min}` : "";
+    const threshold =
+      mode === active && mode !== "related" && mode !== "mixed"
+        ? ` ≥${min}`
+        : "";
     btn.textContent = getString(`graph-mode-${mode}`) + threshold;
     btn.title =
       getString(`graph-mode-${mode}-tip`) +
@@ -473,12 +724,14 @@ function syncModeButtons(
     btn.classList.toggle("active", mode === active);
     btn.setAttribute("aria-pressed", String(mode === active));
   }
-  state.rolesWrap.style.display = active === "author" ? "" : "none";
+  state.rolesWrap.style.display =
+    active === "author" || active === "mixed" ? "" : "none";
   for (const [role, btn] of state.roleButtons) {
     btn.classList.toggle("active", role === roles);
     btn.setAttribute("aria-pressed", String(role === roles));
   }
-  state.minWrap.style.display = active === "related" ? "none" : "";
+  state.minWrap.style.display =
+    active === "related" || active === "mixed" ? "none" : "";
   for (const [n, btn] of state.minButtons) {
     btn.classList.toggle("active", n === min);
     btn.setAttribute("aria-pressed", String(n === min));
@@ -503,6 +756,7 @@ function watchScope(win: Window) {
         if (current !== state) return;
         current.generation++;
         current.lower.hidden = true;
+        current.tryMixed.hidden = true;
         current.lowerTo = undefined;
         cancelAuthorCompletion(current);
         if (current.rebuildTimer !== undefined)
@@ -546,7 +800,15 @@ async function rebuild(
     syncModeButtons(state, settings);
   state.settings = settings;
   state.building = true;
+  state.density.disabled = true;
+  state.details.disabled = true;
+  state.selected = undefined;
+  state.activeGroup = undefined;
+  state.back.hidden = true;
+  state.data = undefined;
+  state.inspector.panel.replaceChildren();
   state.lower.hidden = true;
+  state.tryMixed.hidden = true;
   state.lowerTo = undefined;
   state.completeAuthors.disabled = true;
   state.refresh.disabled = true;
@@ -555,22 +817,38 @@ async function rebuild(
   showMessage(state, getString("graph-building"));
   try {
     const items = scopeItems(win);
-    const centerItemID = selectedItemID(win);
+    if (
+      state.focusID !== undefined &&
+      !items.some((it) => it.id === state.focusID)
+    )
+      state.focusID = undefined;
+    const centerItemID = state.focusID ?? selectedItemID(win);
+    for (const [f, btn] of state.scopeButtons)
+      btn.setAttribute(
+        "aria-pressed",
+        String(f === (state.focusID !== undefined)),
+      );
     const data = await buildGraph(items, settings.mode, {
       maxNodes: settings.maxNodes,
       centerItemID,
       authorRoles: settings.authorRoles,
-      minShared: settings.minShared,
+      minShared: settings.mode === "mixed" ? 2 : settings.minShared,
+      focus: state.focusID !== undefined,
+      compact: state.compact,
       shouldContinue: valid,
     });
     // closed while building — or closed AND reopened, which makes a fresh
     // PaneState under the same window key; only our own state may proceed
     if (!valid()) return;
     if (!state.view) throw new Error("Graph view unavailable");
-    state.view.setData(data);
-    state.hint.hidden = !data.edges.length;
-    state.status.textContent = statusText(data);
-    state.status.title = state.status.textContent;
+    state.data = data;
+    state.view.setData(data, state.simplifyLinks);
+    state.details.disabled = false;
+    state.density.disabled = false;
+    state.tryMixed.hidden =
+      data.mode !== "related" || data.edges.length > 0 || items.length < 2;
+    refreshStatus(state, data);
+    if (!state.inspector.panel.hidden) inspect(state);
     if (data.belowThreshold) {
       const { highest, minimum } = data.belowThreshold;
       // Offer a supported setting only if it will actually reveal a link.
@@ -593,6 +871,8 @@ async function rebuild(
   } catch (e) {
     ztoolkit.log("[graph] build failed", e);
     if (valid()) {
+      closeInspector(state);
+      state.view?.setData(null);
       state.status.textContent = getString("graph-failed");
       showMessage(state, getString("graph-failed"));
     }
@@ -678,7 +958,61 @@ function showMessage(state: PaneState, text: string, hint?: string) {
   state.message.hidden = false;
 }
 
-function statusText(data: ZGraphData): string {
+function closeInspector(state: PaneState) {
+  state.inspector.panel.hidden = true;
+  state.inspector.panel.replaceChildren();
+  state.details.setAttribute("aria-expanded", "false");
+}
+function inspect(state: PaneState, subject?: ZNode) {
+  if (!state.data) return;
+  state.inspector.render(
+    state.data,
+    state.simplifyLinks,
+    subject ??
+      (state.activeGroup
+        ? undefined
+        : (state.data.nodes.find((n) => n.kind === "center") ??
+          state.data.nodes.find((n) => n.itemID))),
+    undefined,
+    undefined,
+    state.activeGroup,
+  );
+  state.details.setAttribute("aria-expanded", "true");
+}
+function refreshStatus(state: PaneState, data: ZGraphData) {
+  const mixed = data.mode === "mixed";
+  const compact = mixed && !data.focus ? state.simplifyLinks : state.compact;
+  const count = data.nodes.filter((n) => n.itemID).length;
+  const omit = mixed && compact ? data.edges.filter((e) => e.extra).length : 0;
+  state.density.hidden =
+    mixed && !data.focus
+      ? !data.edges.some((e) => e.extra)
+      : data.mode === "related" ||
+        (!compact && count <= (data.focus ? 9 : 12)) ||
+        (mixed &&
+          data.focus === true &&
+          !data.truncated &&
+          data.edges.every((e) => e.evidence?.manual));
+  state.density.textContent = getString(
+    compact ? "graph-expand" : "graph-compact",
+  );
+  state.density.setAttribute("aria-pressed", String(compact));
+  state.hint.hidden = !data.edges.length;
+  state.hint.textContent = getString(mixed ? "graph-key" : "graph-canvas-help");
+  state.hint.title = getString(mixed ? "graph-legend" : "graph-canvas-help");
+  const base = statusText(data, omit);
+  const info =
+    base +
+    (data.isolated
+      ? " · " +
+        getString("graph-status-isolated", { args: { count: data.isolated } })
+      : "") +
+    (data.limited ? " · " + getString("graph-limited") : "");
+  state.status.textContent = displayGroups(data) ? base : info;
+  state.status.title =
+    info + (mixed ? "\n" + getString("graph-mixed-info") : "");
+}
+function statusText(data: ZGraphData, omit = 0): string {
   if (data.belowThreshold)
     return getString("graph-below-min", {
       args: {
@@ -691,15 +1025,22 @@ function statusText(data: ZGraphData): string {
   const items = data.nodes.filter(
     (n) => n.kind === "item" || n.kind === "center",
   ).length;
-  const base = getString(
-    data.truncated ? "graph-status-truncated" : "graph-status",
-    {
-      args: { items, nodes: data.nodes.length, edges: data.edges.length },
-    },
-  );
-  return data.isolated
-    ? `${base} · ${getString("graph-status-isolated", { args: { count: data.isolated } })}`
-    : base;
+  const grouped = displayGroups(data);
+  return grouped
+    ? getString("graph-community-status", {
+        args: {
+          items,
+          groups: grouped.length,
+          edges: data.edges.length - omit,
+        },
+      }) + (data.truncated ? " · " + getString("graph-community-partial") : "")
+    : getString(data.truncated ? "graph-status-truncated" : "graph-status", {
+        args: {
+          items,
+          nodes: data.nodes.length,
+          edges: data.edges.length - omit,
+        },
+      });
 }
 
 /** the rows the item tree currently shows (regular items only) */
@@ -785,6 +1126,9 @@ function showNodeMenu(win: Window, node: ZNode, x: number, y: number) {
     add(getString("graph-menu-show"), () => selectNode(win, node));
     add(getString("graph-menu-open"), () => openNode(win, node));
     add(getString("graph-menu-center"), () => {
+      const state = panes.get(win);
+      if (!state) return;
+      state.focusID = node.itemID;
       selectNode(win, node);
       void rebuild(win);
     });

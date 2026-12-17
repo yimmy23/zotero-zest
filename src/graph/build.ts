@@ -10,6 +10,12 @@
  * reads the locally cached OpenAlex authorships — still no network.)
  */
 
+import { communities, type Community } from "./communities";
+import {
+  selectRelations,
+  type RelationOptions,
+  type GraphGroup,
+} from "./relations";
 import { authorResolverSteps, firstLastIndices } from "./authorIdentity";
 import { runSliced, sortSteps, WorkCancelled, type WorkOptions } from "./work";
 export { buildAuthorResolver } from "./authorIdentity";
@@ -41,19 +47,31 @@ export interface ZNode {
   fy?: number | null;
 }
 
+export interface RelationEvidence {
+  manual: boolean;
+  tags: string[];
+  authors: string[];
+  collections: string[];
+}
 export interface ZEdge {
+  evidence?: RelationEvidence;
+  /** Inferred edge which is redundant for connectivity. */
+  extra?: boolean;
   source: string | ZNode;
   target: string | ZNode;
   weight: number;
 }
 
-export type GraphMode = "related" | "author" | "tag" | "collection";
+export type GraphMode = "mixed" | "related" | "author" | "tag" | "collection";
 
 export interface ZGraphData {
+  communities?: Community[];
   nodes: ZNode[];
   edges: ZEdge[];
   mode: GraphMode;
   truncated?: boolean;
+  focus?: boolean;
+  limited?: boolean;
   /** An explicit filter excluded every category, before the node budget. */
   belowThreshold?: { minimum: number; highest: number };
   /** items that had no link in this mode and were left out (issue #2: they
@@ -75,27 +93,38 @@ interface Category {
 export async function buildGraph(
   items: Zotero.Item[],
   mode: GraphMode,
-  opts: WorkOptions & {
-    maxNodes: number;
-    centerItemID?: number;
-    /** author mode: every author, or first + last by position, not correspondence */
-    authorRoles?: "all" | "firstlast";
-    /** bipartite modes: category must be shared by at least this many items */
-    minShared?: number;
-  },
+  opts: WorkOptions &
+    RelationOptions & {
+      /** author mode: every author, or first + last by position, not correspondence */
+      authorRoles?: "all" | "firstlast";
+      /** bipartite modes: category must be shared by at least this many items */
+      minShared?: number;
+    },
 ): Promise<ZGraphData> {
   const empty: ZGraphData = { nodes: [], edges: [], mode, truncated: false };
   try {
     return await runSliced(build(), opts);
     function* build(): Generator<void, ZGraphData> {
-      const regular: Zotero.Item[] = [];
+      const unique = new Map<string, Zotero.Item>();
       for (const item of items) {
-        if (isRegularItemSafe(item)) regular.push(item);
+        if (isRegularItemSafe(item)) {
+          const id = itemNodeId(item);
+          if (id && !unique.has(id)) unique.set(id, item);
+        }
         yield;
+      }
+      const entries = yield* sortSteps([...unique], ([a], [b]) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      );
+      const regular: Zotero.Item[] = [];
+      for (const [, item] of entries) {
+        yield;
+        regular.push(item);
       }
       switch (mode) {
         case "related":
           return yield* buildRelatedGraph(regular, opts);
+        case "mixed":
         case "author":
         case "tag":
         case "collection":
@@ -243,7 +272,7 @@ function makeItemNode(item: Zotero.Item, id: string): ZNode {
 
 function* buildRelatedGraph(
   items: Zotero.Item[],
-  opts: { maxNodes: number; centerItemID?: number },
+  opts: RelationOptions,
 ): Generator<void, ZGraphData> {
   const nodes: ZNode[] = [];
   const nodeIds = new Set<string>();
@@ -255,6 +284,40 @@ function* buildRelatedGraph(
     nodes.push(makeItemNode(item, id));
   }
 
+  const edges = yield* relatedEdges(items, nodeIds);
+  const center =
+    opts.focus && opts.centerItemID !== undefined
+      ? nodes.find((n) => n.itemID === opts.centerItemID)
+      : undefined;
+  if (center) {
+    const visible = new Set([center.id]);
+    for (const e of edges) {
+      yield;
+      if (e.source === center.id || e.target === center.id) {
+        visible.add(e.source as string);
+        visible.add(e.target as string);
+      }
+    }
+    const neighbors = nodes.filter((n) => visible.has(n.id));
+    const links = edges.filter(
+      (e) => visible.has(e.source as string) && visible.has(e.target as string),
+    );
+    yield* applyDegreeWeights(neighbors, links);
+    const result = yield* finalizeGraph(neighbors, links, "related", opts);
+    result.focus = true;
+    return result;
+  }
+  yield* applyDegreeWeights(nodes, edges);
+  const result = yield* finalizeGraph(nodes, edges, "related", opts);
+  if (result.nodes.length >= 20)
+    result.communities = yield* communities(result);
+  return result;
+}
+
+function* relatedEdges(
+  items: Zotero.Item[],
+  nodeIds: Set<string>,
+): Generator<void, ZEdge[]> {
   // relations are stored on both endpoints in Zotero; collapse both
   // directions into a single weight-1 edge.
   const edgeKeys = new Set<string>();
@@ -283,101 +346,87 @@ function* buildRelatedGraph(
     }
   }
 
-  // isolated items (degree 0) end up with weight 0, which naturally sorts
-  // to the back of truncateToBudget — i.e. dropped first, kept otherwise.
-  yield* applyDegreeWeights(nodes, edges);
-  return yield* finalizeGraph(nodes, edges, "related", opts);
+  return yield* sortSteps(edges, (a, b) => {
+    const x = String(a.source) + "\0" + a.target,
+      y = String(b.source) + "\0" + b.target;
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
 }
-
-// ----------------------------------------------------------- mode: bipartite
 
 function* buildBipartiteGraph(
   items: Zotero.Item[],
-  mode: CategoryMode,
-  opts: {
-    maxNodes: number;
-    centerItemID?: number;
+  mode: CategoryMode | "mixed",
+  opts: RelationOptions & {
     authorRoles?: "all" | "firstlast";
     minShared?: number;
   },
 ): Generator<void, ZGraphData> {
-  const itemNodes: ZNode[] = [];
-  const itemIds = new Set<string>();
-  const catNodes = new Map<string, ZNode>();
-  const catMembers = new Map<string, Set<string>>();
-  const rawEdges: Array<{ itemId: string; catId: string }> = [];
-  // author mode resolves identities over the whole scope first (clustering
-  // needs to see every name variant, not one item at a time)
-  const resolver = mode === "author" ? yield* authorResolverSteps(items) : null;
-
+  const nodes: ZNode[] = [],
+    groups = new Map<string, GraphGroup>();
+  const mixed = mode === "mixed";
+  const resolver =
+    mode === "author" || mixed ? yield* authorResolverSteps(items) : null;
+  const kinds: CategoryMode[] = mixed
+    ? ["author", "tag", "collection"]
+    : [mode];
   for (const item of items) {
     yield;
     const id = itemNodeId(item);
-    if (!id || itemIds.has(id)) continue;
-    itemIds.add(id);
-    itemNodes.push(makeItemNode(item, id));
-
-    const cats = resolver
-      ? resolver.categoriesFor(
-          item,
-          opts.authorRoles === "firstlast" ? firstLastIndices(item) : undefined,
-        )
-      : categoriesFor(item, mode as Exclude<CategoryMode, "author">);
-    for (const cat of cats) {
-      yield;
-      if (!catNodes.has(cat.id)) {
-        catNodes.set(cat.id, {
-          id: cat.id,
-          label: cat.label,
-          kind: mode,
-          weight: 0,
-          hint: cat.hint,
-          author: cat.authorRef,
-        });
+    if (!id) continue;
+    nodes.push(makeItemNode(item, id));
+    for (const kind of kinds) {
+      const categories =
+        kind === "author"
+          ? resolver!.categoriesFor(
+              item,
+              opts.authorRoles === "firstlast"
+                ? firstLastIndices(item)
+                : undefined,
+            )
+          : categoriesFor(item, kind);
+      for (const c of categories) {
+        yield;
+        let group = groups.get(c.id);
+        if (!group) {
+          group = {
+            node: {
+              id: c.id,
+              label: c.label,
+              kind,
+              weight: 0,
+              hint: c.hint,
+              author: c.authorRef,
+            },
+            members: new Set(),
+          };
+          groups.set(c.id, group);
+        }
+        group.members.add(id);
       }
-      let members = catMembers.get(cat.id);
-      if (!members) {
-        members = new Set();
-        catMembers.set(cat.id, members);
-      }
-      if (members.has(id)) continue;
-      members.add(id);
-      rawEdges.push({ itemId: id, catId: cat.id });
     }
   }
-
-  for (const [catId, members] of catMembers) {
-    yield;
-    const node = catNodes.get(catId);
-    if (node) node.weight = members.size;
-  }
-
-  // A user-selected minimum is strict. Only callers without a threshold
-  // retain the historical sparse-graph fallback.
-  const minShared = Math.max(2, opts.minShared || 2);
-  let keptCatIds = new Set<string>();
+  const minimum = Math.max(2, opts.minShared || 2);
   let highest = 0;
-  for (const node of catNodes.values()) {
-    highest = Math.max(highest, node.weight);
-    if (node.weight >= minShared) keptCatIds.add(node.id);
+  const accepted: GraphGroup[] = [];
+  for (const group of groups.values()) {
     yield;
+    highest = Math.max(highest, group.members.size);
+    if (group.members.size >= minimum) accepted.push(group);
   }
-  if (!keptCatIds.size && opts.minShared === undefined)
-    keptCatIds = new Set(catNodes.keys());
-  const edges: ZEdge[] = [];
-  for (const edge of rawEdges) {
-    if (keptCatIds.has(edge.catId))
-      edges.push({ source: edge.itemId, target: edge.catId, weight: 1 });
-    yield;
+  if (!accepted.length && !mixed && opts.minShared === undefined) {
+    for (const group of groups.values()) {
+      yield;
+      accepted.push(group);
+    }
   }
-  yield* applyDegreeWeights(itemNodes, edges);
-  for (const node of catNodes.values()) {
-    if (keptCatIds.has(node.id)) itemNodes.push(node);
-    yield;
-  }
-  const result = yield* finalizeGraph(itemNodes, edges, mode, opts);
-  if (highest && !keptCatIds.size)
-    result.belowThreshold = { minimum: minShared, highest };
+  const manual = mixed
+    ? yield* relatedEdges(items, new Set(nodes.map((n) => n.id)))
+    : [];
+  const result = yield* selectRelations(nodes, accepted, manual, mode, opts);
+  if (mixed && !result.focus && result.nodes.length >= 20)
+    result.communities = yield* communities(result, accepted);
+  if (!mixed && highest && !accepted.length)
+    result.belowThreshold = { minimum, highest };
   return result;
 }
 

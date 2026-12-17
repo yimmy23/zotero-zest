@@ -30,7 +30,7 @@ layout. Menus and appearance may differ in the current version.
 | Journal data                | Uses local datasets, easyScholar and OpenAlex; prefers XinRui with historical CAS as a fallback in the default ranking slot |
 | Citations and annotations   | Refresh citation counts, save filters for the session and export annotations across pages to Markdown or CSV                |
 | Reading statistics          | Resume recent reads and follow goals, trends, a yearly heat map and reading milestones                                      |
-| Library relations           | Explore local items through related-item links, authors, tags or collections                                                |
+| Library relations           | Explore groups or focus on one paper and inspect the reasons for each match                                                 |
 | Tags and layouts            | Nested tags, saved column views and configurable author columns                                                             |
 | Vertical tabs               | A fixed Library entry, document groups and saved sets of tabs                                                               |
 

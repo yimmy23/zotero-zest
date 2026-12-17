@@ -165,7 +165,7 @@ test("graph toolbar keeps one native select with scoped controls and a non-overl
   assert.equal(modes.getAttribute("aria-label"), "graph-filter-modes");
   assert.deepEqual(
     modes.children.map((option) => [option.value, option.textContent]),
-    ["related", "author", "tag", "collection"].map((mode) => [
+    ["related", "author", "tag", "collection", "mixed"].map((mode) => [
       mode,
       `graph-mode-${mode}`,
     ]),

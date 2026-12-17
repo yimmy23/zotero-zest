@@ -39,6 +39,12 @@ class Element {
     node.parentElement = this;
     return node;
   }
+  insertBefore(node, ref) {
+    node.remove();
+    node.parentElement = this;
+    this.children.splice(this.children.indexOf(ref), 0, node);
+    return node;
+  }
   remove() {
     const siblings = this.parentElement?.children;
     if (siblings) siblings.splice(siblings.indexOf(this), 1);
@@ -263,7 +269,10 @@ test("rapid graph mode switches discard an old build and display only the latest
   assert.equal(builds.length, 1);
   const box = doc.getElementById("zest-graph-pane");
   const header = box.children[0];
-  const modes = header.children.find(
+  const options = header.children.find(
+    (n) => n.className === "zest-graph-options",
+  );
+  const modes = options.children[1].children.find(
     (node) => node.getAttribute("aria-label") === "graph-filter-modes",
   );
   modes.children[1].dispatch("click");
@@ -280,7 +289,7 @@ test("rapid graph mode switches discard an old build and display only the latest
   builds[2].resolve({ mode: "tag", nodes: [], edges: [] });
   await new Promise(setImmediate);
   assert.deepEqual(displayed, ["tag"]);
-  const canvas = box.children[1];
+  const canvas = box.children[1].children[0];
   assert.equal(canvas.getAttribute("aria-busy"), "false");
   assert.equal(
     canvas.children[0].hidden,
@@ -291,7 +300,12 @@ test("rapid graph mode switches discard an old build and display only the latest
 });
 
 /** The force implementation is real; only the detached DOM and RAF are controlled. */
-async function simulatedView(width = 960, height = 460, fontSize = 13) {
+async function simulatedView(
+  width = 960,
+  height = 460,
+  fontSize = 13,
+  handlers = {},
+) {
   const surface = dom();
   const { doc } = surface;
   surface.win.getComputedStyle = () => ({
@@ -308,7 +322,7 @@ async function simulatedView(width = 960, height = 460, fontSize = 13) {
     },
   });
   const { GraphView } = h.load("src/graph/view.ts");
-  const view = new GraphView(container, {});
+  const view = new GraphView(container, handlers);
   const svg = container.children[0];
   svg.bounds = container.bounds;
   const root = svg.children[0];
@@ -1030,4 +1044,492 @@ test("a throttled graph identity batch stops after one request and displays its 
   assert.match(f.status().textContent, /^graph-authors-stopped/);
   assert.equal(f.authorButton().disabled, false);
   f.pane.hideGraphPane(f.win);
+});
+
+test("switching inferred links changes neither the camera nor positions and compact mode defers extra SVG paths", async () => {
+  const surface = await simulatedView();
+  try {
+    const data = graphFixture(10, true);
+    data.mode = "mixed";
+    data.edges.push({
+      source: "2",
+      target: "3",
+      weight: 1,
+      extra: true,
+      evidence: { tags: ["x"], manual: false, authors: [], collections: [] },
+    });
+    surface.view.setData(data);
+    surface.settle();
+    const camera = surface.camera(),
+      positions = modelState(data),
+      layer = surface.root.children[0];
+    assert.equal(layer.children.length, 9);
+    for (const compact of [false, true, false]) {
+      surface.view.setCompact(compact);
+      assert.equal(
+        layer.children.filter((el) => el.style.display !== "none").length,
+        compact ? 9 : 10,
+      );
+      assert.equal(layer.children.length, 10);
+      assert.deepEqual(surface.camera(), camera);
+      assert.deepEqual(modelState(data), positions);
+    }
+  } finally {
+    surface.view.destroy();
+  }
+});
+test("a focused centre is scoped to the pane and goes away when its paper leaves the view", async () => {
+  const builds = [];
+  const f = authorsPaneFixture(false, undefined, async (rows, mode, opts) => {
+    builds.push({ mode, focus: opts.focus, center: opts.centerItemID });
+    return {
+      mode,
+      nodes: rows.map((p) => ({ itemID: p.id, id: String(p.id) })),
+      edges: [],
+    };
+  });
+  f.pane.showGraphPane(f.win);
+  await new Promise(setImmediate);
+  const range = f.findClass(f.box(), "zest-graph-range");
+  range.children[0].dispatch("click");
+  await new Promise(setImmediate);
+  assert.equal(builds.at(-1).focus, true);
+  const selected = builds.at(-1).center;
+  assert.ok(f.items.some((p) => p.id === selected));
+  f.items.splice(0, f.items.length);
+  f.scope();
+  f.timers();
+  await new Promise(setImmediate);
+  assert.equal(builds.at(-1).focus, false);
+  assert.equal(range.children[1].getAttribute("aria-pressed"), "true");
+  f.pane.hideGraphPane(f.win);
+});
+
+test("a near miss on a curved link opens its evidence, but a pan, cancellation and hidden link do not", async () => {
+  const picked = [];
+  const surface = await simulatedView(960, 460, 13, {
+    onRelationship: (a, b) => picked.push([a.id, b.id]),
+  });
+  try {
+    const graph = graphFixture(2, true);
+    graph.mode = "mixed";
+    const edge = graph.edges[0];
+    edge.evidence = {
+      tags: ["tag"],
+      manual: false,
+      authors: [],
+      collections: [],
+    };
+    edge.extra = true;
+    surface.view.setData(graph, false);
+    surface.settle();
+    const { svg } = surface;
+    const { x, y, scale } = surface.camera();
+    const [a, b] = graph.nodes;
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      len = Math.hypot(dx, dy);
+    const offset = (Math.min(18, len * 0.14) * scale) / 2 + 4;
+    const pos = {
+      clientX: x + ((a.x + b.x) * scale) / 2 + (dy / len) * offset,
+      clientY: y + ((a.y + b.y) * scale) / 2 - (dx / len) * offset,
+      button: 0,
+    };
+    const down = () => svg.dispatch("pointerdown", pos);
+    const up = () => svg.dispatch("pointerup", { type: "pointerup", ...pos });
+    down();
+    up();
+    assert.deepEqual(picked, [["0", "1"]]);
+    down();
+    svg.dispatch("pointercancel", { type: "pointercancel", ...pos });
+    surface.view.setCompact(true);
+    down();
+    up();
+    surface.view.setCompact(false);
+    down();
+    svg.dispatch("pointermove", {
+      clientX: pos.clientX + 20,
+      clientY: pos.clientY,
+    });
+    up();
+    assert.equal(picked.length, 1);
+  } finally {
+    surface.view.destroy();
+  }
+});
+
+test("wide dense overviews use spare width and keep pointer, captions and dots aligned", async () => {
+  const s = await simulatedView(900, 340);
+  const data = graphFixture(250, true);
+  try {
+    s.view.setData(data);
+    s.settle();
+    const { scale, x, y } = s.camera();
+    const xs = s.nodes.children.map(
+      (el) => x + Number(el.getAttribute("cx")) * scale,
+    );
+    assert.ok(Math.max(...xs) - Math.min(...xs) > 610);
+    const before = modelState(data);
+    s.view.fitView();
+    assert.deepEqual(before, modelState(data));
+    const c = s.nodes.children[0];
+    c.dispatch("pointerdown", { clientX: x, clientY: y });
+    c.dispatch("pointermove", { clientX: 150, clientY: 180 });
+    s.flushFrame();
+    assert.ok(Math.abs(x + Number(c.getAttribute("cx")) * scale - 150) < 0.1);
+    assert.ok(Math.abs(y + Number(c.getAttribute("cy")) * scale - 180) < 0.1);
+    c.dispatch("pointerup");
+    assertLabelSpacing(visibleLabelBoxes(s), 900, 340, 3);
+  } finally {
+    s.view.destroy();
+  }
+});
+test("expanding dense inferred links batches their paint, retains adjacency, and releases the layer on reset", async () => {
+  const s = await simulatedView(900, 340);
+  const data = graphFixture(50, true);
+  data.mode = "mixed";
+  const extras = [];
+  for (let a = 1; a < 50; a++)
+    for (let b = a + 1; b < 50; b++)
+      extras.push({
+        source: String(a),
+        target: String(b),
+        extra: true,
+        weight: 1,
+        evidence: { tags: ["x"], authors: [], collections: [], manual: false },
+      });
+  data.edges.push(...extras);
+  const create = s.doc.createElement.bind(s.doc);
+  let draws = 0;
+  s.doc.createElement = (tag) => {
+    const el = create(tag);
+    if (tag === "canvas")
+      el.getContext = () => ({
+        setTransform() {},
+        clearRect() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        quadraticCurveTo() {
+          draws++;
+        },
+        stroke() {},
+        setLineDash() {},
+      });
+    return el;
+  };
+  try {
+    s.view.setData(data);
+    s.settle();
+    const pos = modelState(data);
+    assert.equal(s.container.children.length, 1);
+    s.view.setCompact(false);
+    assert.equal(s.root.children[0].children.length, 49);
+    assert.equal(s.container.children.length, 2);
+    assert.ok(draws > 0 && draws < extras.length);
+    const partial = draws;
+    s.view.setCompact(true);
+    s.settle();
+    assert.equal(draws, partial, "collapsing cancels queued batches");
+    s.view.setCompact(false);
+    s.settle();
+    assert.equal(draws - partial, extras.length);
+    assert.equal(s.view.adj.get("1").size, 49);
+    s.view.setCompact(true);
+    assert.equal(s.view.adj.get("1").size, 1);
+    assert.deepEqual(pos, modelState(data));
+    s.view.setData(null);
+    assert.equal(s.container.children.length, 1);
+  } finally {
+    s.view.destroy();
+  }
+});
+
+test("dense overviews scan for clear perimeter captions even when all hubs crowd the centre", async () => {
+  const s = await simulatedView(920, 360);
+  const data = graphFixture(150, true);
+  for (const [i, n] of data.nodes.entries()) {
+    n.fx = i < 126 ? i % 14 : ((i % 8) - 3.5) * 92;
+    n.fy = i < 126 ? Math.floor(i / 14) : i < 138 ? -110 : 110;
+    n.label = "Ref " + i;
+  }
+  try {
+    s.view.setData(data);
+    s.settle();
+    const labels = visibleLabelBoxes(s);
+    assert.ok(labels.length >= 9);
+    assertLabelSpacing(labels, 920, 360, 3);
+  } finally {
+    s.view.destroy();
+  }
+});
+
+test("measuring a large label set does not alternate layout reads and writes per paper", async () => {
+  const s = await simulatedView();
+  const create = s.doc.createElementNS.bind(s.doc);
+  let writes = -1,
+    flushes = 0;
+  s.doc.createElementNS = (ns, tag) => {
+    const el = create(ns, tag);
+    if (tag === "text")
+      Object.defineProperty(el, "textContent", {
+        get() {
+          return this.text || "";
+        },
+        set(value) {
+          this.text = value;
+          s.doc.writes++;
+        },
+      });
+    if (tag === "text")
+      el.getComputedTextLength = () => {
+        if (writes !== s.doc.writes) {
+          flushes++;
+          writes = s.doc.writes;
+        }
+        return el.textContent.length * 5;
+      };
+    return el;
+  };
+  try {
+    s.view.setData(graphFixture(250, true));
+    assert.ok(flushes <= 2, "one or two measurement passes");
+  } finally {
+    s.view.destroy();
+  }
+});
+
+test("an empty saved-links scope offers Combined without changing preferences until asked", async () => {
+  const f = authorsPaneFixture(false, undefined, async (items, mode) => ({
+    mode,
+    nodes: [],
+    edges: [],
+    truncated: false,
+  }));
+  f.prefs.set("graph.mode", "related");
+  f.pane.showGraphPane(f.win);
+  await new Promise(setImmediate);
+  const toggle = f.findClass(f.box(), "zest-graph-try-mixed");
+  assert.equal(toggle.hidden, false);
+  assert.equal(f.prefs.get("graph.mode"), "related");
+  f.scope();
+  assert.equal(toggle.hidden, true);
+  toggle.dispatch("click");
+  assert.equal(f.prefs.get("graph.mode"), "related");
+  f.timers();
+  await new Promise(setImmediate);
+  toggle.dispatch("click");
+  await new Promise(setImmediate);
+  assert.equal(f.prefs.get("graph.mode"), "mixed");
+  assert.equal(toggle.hidden, true);
+  assert.equal(f.requests.length, 0);
+  f.items.length = 1;
+  f.modes().children[0].dispatch("click");
+  await new Promise(setImmediate);
+  assert.equal(toggle.hidden, true);
+  f.pane.hideGraphPane(f.win);
+});
+
+function clusteredGraph() {
+  const g = graphFixture(80, true);
+  g.mode = "mixed";
+  g.nodes[0].kind = "item";
+  g.nodes[0].weight = 4;
+  g.communities = Array.from({ length: 4 }, (_, i) => ({
+    ids: g.nodes.slice(20 * i, 20 * i + 20).map((n) => n.id),
+    kind: "tag",
+    label: "Group " + i,
+    support: 20,
+  }));
+  for (const [index, edge] of g.edges.entries()) {
+    if ((index + 1) % 20)
+      edge.source = String(Math.floor((index + 1) / 20) * 20);
+    edge.evidence = {
+      manual: false,
+      tags: ["x"],
+      authors: [],
+      collections: [],
+    };
+  }
+  return g;
+}
+test("semantic zoom fits real groups, leaves paper coordinates untouched, and retires stale headings", async () => {
+  const s = await simulatedView(873, 345);
+  try {
+    s.view.setData(clusteredGraph());
+    s.settle();
+    const coords = () =>
+      s.nodes.children.map((node) => [
+        node.getAttribute("cx"),
+        node.getAttribute("cy"),
+      ]);
+    const prior = coords();
+    const level = () => s.svg.getAttribute("data-level");
+    const headings = () =>
+      s.labels.children.filter(
+        (t) =>
+          t.getAttribute("class") === "zest-graph-community" &&
+          t.style.opacity === "1",
+      );
+    assert.equal(level(), "overview");
+    assert.ok(headings().length >= 3);
+    const heading = headings()[0];
+    assert.match(heading.textContent, /Group \d.*20/);
+    assert.equal(heading.getAttribute("role"), "button");
+    for (let i = 0; i < 4; i++)
+      s.svg.dispatch("wheel", {
+        ctrlKey: true,
+        deltaY: -1,
+        clientX: 440,
+        clientY: 175,
+      });
+    assert.equal(level(), "groups");
+    for (let i = 0; i < 5; i++)
+      s.svg.dispatch("wheel", {
+        ctrlKey: true,
+        deltaY: -1,
+        clientX: 440,
+        clientY: 175,
+      });
+    assert.equal(level(), "papers");
+    assert.equal(headings().length, 0);
+    s.view.fitView();
+    const fitted = s.camera();
+    heading.dispatch("keydown", { key: "Enter" });
+    assert.ok(s.camera().scale > fitted.scale);
+    s.svg.dispatch("keydown", { key: "Escape" });
+    assert.deepEqual(s.camera(), fitted);
+    assert.deepEqual(coords(), prior);
+    s.view.setData(graphFixture(4));
+    s.settle();
+    const next = s.camera();
+    heading.dispatch("click");
+    assert.deepEqual(s.camera(), next);
+    assert.equal(headings().length, 0);
+  } finally {
+    s.view.destroy();
+  }
+});
+
+test("a click pins only the direct neighbourhood, a link narrows it to one pair and blank or Escape releases it", async () => {
+  const picked = [];
+  const s = await simulatedView(873, 345, 13, {
+    onRelationship: (a, b) => picked.push([a.id, b.id]),
+  });
+  try {
+    const g = clusteredGraph();
+    s.view.setData(g);
+    s.settle();
+    const [subject, peer, another] = s.nodes.children,
+      far = s.nodes.children[50];
+    subject.dispatch("click");
+    subject.dispatch("pointerleave");
+    assert.equal(subject.getAttribute("aria-pressed"), "true");
+    assert.equal(peer.style.opacity, "1");
+    assert.ok(Number(far.style.opacity) < 0.3);
+    assert.ok(
+      [...s.view.visibleLabels].every(
+        (id) => id === "0" || s.view.adj.get("0").has(id),
+      ),
+    );
+    s.root.children[0].children[0].dispatch("click");
+    assert.equal(picked.length, 1);
+    assert.equal(peer.style.opacity, "1");
+    assert.ok(+another.style.opacity < 0.3);
+    s.svg.dispatch("keydown", { key: "Escape" });
+    assert.equal(far.style.opacity, "");
+    assert.equal(subject.getAttribute("aria-pressed"), "false");
+    peer.dispatch("click");
+    s.svg.dispatch("pointerdown", { button: 0 });
+    s.svg.dispatch("pointerup", { type: "pointerup", button: 0 });
+    assert.equal(peer.getAttribute("aria-pressed"), "false");
+    assert.equal(far.style.opacity, "");
+    assert.equal(s.svg.getAttribute("data-level"), "overview");
+  } finally {
+    s.view.destroy();
+  }
+});
+test("group zoom isolates member labels, survives local inspection and leaves the fitted graph on return", async () => {
+  const s = await simulatedView(873, 345);
+  try {
+    const g = clusteredGraph();
+    s.view.setData(g);
+    s.settle();
+    const k = [...s.view.visibleLabels].find((k) => k.startsWith("g:"));
+    const members = g.communities[+k.slice(2)].ids;
+    s.view.labelEls.get(k).dispatch("click");
+    assert.ok(s.view.visibleLabels.size > 0);
+    assert.ok([...s.view.visibleLabels].every((id) => members.includes(id)));
+    const zoom = s.camera();
+    s.view.nodeEls.get(members[2]).dispatch("click");
+    s.svg.dispatch("keydown", { key: "Escape" });
+    assert.deepEqual(s.camera(), zoom);
+    assert.ok([...s.view.visibleLabels].every((id) => members.includes(id)));
+    s.svg.dispatch("keydown", { key: "Escape" });
+    assert.equal(s.svg.getAttribute("data-level"), "overview");
+    s.view.labelEls.get(k).dispatch("click");
+    for (let i = 0; i < 28 && s.view.activeGroup; i++)
+      s.svg.dispatch("wheel", {
+        ctrlKey: true,
+        deltaY: 1,
+        clientX: 430,
+        clientY: 148,
+      });
+    assert.equal(s.view.activeGroup, undefined);
+    assert.equal(s.svg.getAttribute("data-level"), "overview");
+  } finally {
+    s.view.destroy();
+  }
+});
+
+test("dense cross-group dashes use a separate interruptible layer without removing saved or internal paths", async () => {
+  const s = await simulatedView(873, 345);
+  const graph = clusteredGraph();
+  for (let i = 1; i <= 60; i++)
+    graph.edges.push({
+      source: String(i),
+      target: String((i + 25) % 80),
+      weight: 1,
+      evidence: { manual: i === 1, tags: ["x"], authors: [], collections: [] },
+    });
+  const create = s.doc.createElement.bind(s.doc);
+  s.doc.createElement = (tag) => {
+    const el = create(tag);
+    if (tag === "canvas")
+      el.getContext = () => ({
+        setTransform() {},
+        clearRect() {},
+        beginPath() {},
+        moveTo() {},
+        quadraticCurveTo() {},
+        stroke() {},
+        setLineDash() {},
+      });
+    return el;
+  };
+  try {
+    s.view.setData(graph);
+    s.settle();
+    assert.equal(s.view.bridges?.painted.size, 62);
+    assert.ok(s.view.edgeEls.some(({ edge }) => edge.evidence.manual));
+    assert.equal(
+      s.view.edgeEls.length + s.view.bridges.painted.size,
+      graph.edges.length,
+    );
+    assert.equal(s.view.extras, undefined);
+    s.svg.dispatch("wheel", {
+      ctrlKey: true,
+      deltaY: -1,
+      clientX: 400,
+      clientY: 130,
+    });
+    assert.equal(s.view.bridges.painted.size, 0);
+    s.view.fitView();
+    s.settle();
+    assert.equal(s.view.bridges.painted.size, 62);
+    s.view.setData(null);
+    assert.equal(s.container.children.length, 1);
+  } finally {
+    s.view.destroy();
+  }
 });

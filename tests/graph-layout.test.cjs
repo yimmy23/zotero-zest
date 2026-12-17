@@ -159,3 +159,38 @@ test("fit rejects invalid bounds and safely handles finite endpoint overflow", (
   assert.ok(Number.isFinite(invalidViewport.panX));
   assert.ok(Number.isFinite(invalidViewport.panY));
 });
+
+test("co-occurring facets share a boundary and place a bridging paper between them", () => {
+  const { focusPositions } = createHarness().load("src/graph/layout.ts");
+  const adj = new Map();
+  for (const [left, right] of [
+    ["c", "a"],
+    ["c", "b"],
+    ["c", "d"],
+    ["c", "e"],
+    ["a", "ad"],
+    ["d", "ad"],
+    ["e", "be"],
+    ["b", "be"],
+  ]) {
+    for (const [u, v] of [
+      [left, right],
+      [right, left],
+    ]) {
+      if (!adj.has(u)) adj.set(u, new Set());
+      adj.get(u).add(v);
+    }
+  }
+  const at = focusPositions("c", adj, 850, 320);
+  for (const [first, second, b] of [
+    ["a", "d", "ad"],
+    ["b", "e", "be"],
+  ]) {
+    const p = at.get(first),
+      q = at.get(second),
+      bridge = at.get(b);
+    assert.ok(p.x * q.x > 0);
+    assert.ok(bridge.x * p.x > 0 && Math.abs(bridge.x) > Math.abs(p.x));
+    assert.ok(Math.min(p.y, q.y) < bridge.y && Math.max(p.y, q.y) > bridge.y);
+  }
+});

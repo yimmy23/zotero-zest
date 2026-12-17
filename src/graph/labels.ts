@@ -1,6 +1,9 @@
 /** Screen-space labels stay readable without moving the graph's nodes. */
 export interface LabelNode {
   id: string;
+  /** A group label can use the space along the group's upper or lower rim. */
+  span?: number;
+  outward?: "above" | "below";
   x: number;
   y: number;
   radius: number;
@@ -57,20 +60,34 @@ export function placeLabels(
   }
   const limit = Math.floor(budget);
   const accepted: Rect[] = [];
-  const blocked = obstacles
-    .filter(
-      (node) =>
-        Number.isFinite(node.x) &&
-        Number.isFinite(node.y) &&
-        Number.isFinite(node.radius) &&
-        node.radius >= 0,
+  // Index screen-space obstacles by horizontal strip. Looking beyond the
+  // highest-degree hubs for a clear label must not compare every pair.
+  const bands = new Map<number, Rect[]>();
+  const band = (y: number) => Math.floor(y / 24);
+  for (const node of obstacles) {
+    const { x, y, radius: r } = node;
+    if (
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(r) ||
+      r < 0
     )
-    .map((node) => ({
-      x: node.x - node.radius,
-      y: node.y - node.radius,
-      width: node.radius * 2,
-      height: node.radius * 2,
-    }));
+      continue;
+    const rect = { x: x - r, y: y - r, width: 2 * r, height: 2 * r };
+    const last = band(Math.min(viewport.height, y + r + NODE_GAP));
+    for (let i = band(Math.max(0, y - r - NODE_GAP)); i <= last; i++) {
+      let row = bands.get(i);
+      if (!row) bands.set(i, (row = []));
+      row.push(rect);
+    }
+  }
+  const blocked = (rect: Rect) => {
+    for (let i = band(rect.y); i <= band(rect.y + rect.height); i++) {
+      for (const other of bands.get(i) ?? [])
+        if (overlaps(rect, other, NODE_GAP)) return true;
+    }
+    return false;
+  };
   const forced = candidates.find((node) => node.id === forceId);
   const ordered = forced
     ? [forced, ...candidates.filter((node) => node !== forced)]
@@ -105,6 +122,31 @@ export function placeLabels(
         y: node.y - labelHeight / 2,
       },
     ];
+    if (node.outward) {
+      // Prefer captions away from the centre. At the sides use the nearest
+      // in-bounds horizontal alignment before placing text across a spoke.
+      for (const pos of [positions[0], positions[2]])
+        pos.x = Math.max(
+          VIEWPORT_PADDING,
+          Math.min(pos.x, viewport.width - VIEWPORT_PADDING - width),
+        );
+      if (node.outward === "above")
+        [positions[0], positions[2]] = [positions[2], positions[0]];
+      [positions[1], positions[2]] = [positions[2], positions[1]];
+    }
+    if (node.span !== undefined) {
+      const side = node.span + LABEL_GAP;
+      positions[1].x = node.x + side;
+      positions[3].x = node.x - side - width;
+      const offset = Math.min(width * 0.36, node.span * 0.65);
+      for (const p of [positions[0], positions[2]]) {
+        positions.push(
+          { x: p.x - offset, y: p.y },
+          { x: p.x + offset, y: p.y },
+        );
+      }
+      [positions[1], positions[2]] = [positions[2], positions[1]];
+    }
     const fits = (position: { x: number; y: number }) => {
       const rect = { ...position, width, height: labelHeight };
       return (
@@ -115,7 +157,7 @@ export function placeLabels(
         rect.x + width <= viewport.width - VIEWPORT_PADDING &&
         rect.y + labelHeight <= viewport.height - VIEWPORT_PADDING &&
         !accepted.some((other) => overlaps(rect, other, LABEL_GAP)) &&
-        !blocked.some((other) => overlaps(rect, other, NODE_GAP))
+        !blocked(rect)
       );
     };
     let position = positions.find(fits);

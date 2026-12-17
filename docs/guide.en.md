@@ -551,20 +551,53 @@ between collections.
 
 ## 8. Explore library relations
 
-1. Open a collection or library view, then choose **Z → Library relations**.
-2. Select **Item links**, **Authors**, **Tags** or **Collections**.
-3. Expand **Filters and actions** to adjust **Author scope** or the
-   **Shared-item threshold**, and to access **Re-analyse** and **Fit view**.
-4. Click a paper node to select it in the library, or right-click a node for
-   its actions. Drag nodes or the background to explore; use
-   **Ctrl/⌘ + scroll** to zoom.
+1. Select a paper and choose **Z → Library relations**. Use **Focus** for
+   connections to that paper or **Overview** for groups across the current list.
+2. Open the relationship menu at the top right. Choose **Item links**,
+   **Authors**, **Tags**, **Collections** or **Combined**. The same menu
+   includes appearance settings, **Re-analyse** and **Fit view**.
+3. Open **Connections** to browse papers and groups. Right-click a paper
+   to open it or choose **Centre on this item**.
+4. Drag nodes or the background and use **Ctrl/⌘ + scroll** to zoom.
+   Choose **Fit view** to bring the whole graph back into view.
 
-The graph connects items already in the current library view. **Item links**
-uses Zotero's **Related** field, independently of the shared-item threshold.
-For **Authors**, **Tags** or **Collections**, choose a minimum of **2** (default),
-**3** or **5** papers sharing each author, tag or collection. Zest checks the
-full scope before keeping the most connected portion of a large graph.
-The default limit is **250 nodes**.
+**Combined** prioritises saved links, then ranks matches by shared tags
+and authors. Less common tags and authors carry more weight within the
+current list. Collections only provide context. Solid lines indicate saved
+links, dashed lines shared tags and dotted lines author matches. Select a
+line to see all the reasons for a match. In the combined overview,
+**Simplify** and **Expand** keep the same papers, positions and zoom level.
+Dense groups still have a link limit when expanded. When there are many
+additional links, only the main connections stay visible while you zoom or
+drag. The other links return in batches when you stop.
+
+In **Combined** and **Item links** overviews with at least 20 papers,
+Zest groups the displayed papers using the connections in the selected
+mode. Combined gives less weight to common tags and authors. Groups can
+change with the scope and node limit. Papers in a group may cover different
+topics.
+
+- Larger groups show a representative tag, author or paper and the number
+  of papers in the group. Select a heading to zoom in. The footer explains
+  the name. Open **Connections** to browse the group.
+- Zooming in reveals paper labels alongside headings and then just paper
+  labels. The number of labels depends on available space.
+- Select a node to keep its direct connections highlighted. In Combined,
+  select a link to inspect the evidence for that pair. Press **Esc**, click
+  blank space or use the back button to return one level. **Fit view**
+  restores the full graph.
+
+**Item links** uses Zotero's **Related** field. If the list contains
+several papers but the graph has no saved links to show, click
+**Try Combined** to switch modes.
+
+In **Authors** and
+**Combined**, the default includes the first and last authors by position.
+You can switch to all authors. Position alone does not identify the
+corresponding author. For **Authors**, **Tags** or **Collections**, choose
+a minimum of **2** (default), **3** or **5** papers sharing each attribute.
+Zest checks the full list before applying the default limit of **250 nodes**,
+including papers and groups.
 
 For example, if you choose **Tags ≥5** and the most common tag appears on
 four papers, the graph explains the gap and keeps your threshold. Click
@@ -585,7 +618,7 @@ Author graphs use item metadata and previously cached OpenAlex identities.
 Opening, restoring or re-analysing a graph does not itself fetch missing author
 identities.
 
-In **Authors** mode, expand **Filters and actions** and click
+In **Authors** mode, open the relationship menu and click
 **Complete author identities** to request missing identities from OpenAlex for
 the current scope. Each click considers up to 30 papers. The progress message
 reports requests and updates; rate limits may require trying again later.

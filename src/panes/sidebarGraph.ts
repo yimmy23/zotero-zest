@@ -11,6 +11,12 @@ import {
   type ZNode,
 } from "../graph/build";
 import { GraphView } from "../graph/view";
+import {
+  describeNode,
+  evidenceText,
+  communityHint,
+  communityDescription,
+} from "../graph/inspector";
 
 const MIN_SHARED = 2;
 
@@ -52,6 +58,7 @@ export function mountSidebarGraph(
     .zest-sidebar-graph-button:focus-visible,.zest-sidebar-graph-mode:focus-visible { outline:2px solid var(--color-focus-border, var(--fill-primary)); outline-offset:2px; }
     .zest-sidebar-graph-canvas { box-sizing:border-box; height:clamp(260px,44vh,420px); width:100%; min-width:0; border:1px solid var(--fill-quinary); border-radius:9px; overflow:hidden; background:var(--material-background); }
     .zest-sidebar-graph-status,.zest-sidebar-graph-detail { font-size:.92em; line-height:1.5; color:var(--fill-secondary); margin:8px 0; overflow-wrap:anywhere; }
+    .zest-sidebar-graph-detail {white-space:pre-line;}
     .zest-sidebar-graph-open { font-size:.92em !important; }
     .zest-sidebar-graph [hidden] { display:none !important; }
   `;
@@ -61,7 +68,13 @@ export function mountSidebarGraph(
   modes.className = "zest-sidebar-graph-mode";
   modes.setAttribute("aria-label", getString("graph-filter-modes"));
   const modeOptions = new Map<GraphMode, HTMLElement>();
-  for (const value of ["related", "author", "tag", "collection"] as const) {
+  for (const value of [
+    "related",
+    "author",
+    "tag",
+    "collection",
+    "mixed",
+  ] as const) {
     const option = doc.createElement("option");
     option.value = value;
     option.textContent = getString(`graph-mode-${value}`);
@@ -117,11 +130,32 @@ export function mountSidebarGraph(
       const current = () =>
         active && !disposed && view === instance && generation === revision;
       const instance = new GraphView(canvas, {
+        communityHint,
+        onHighlight: (node, group) => {
+          if (node || !current()) return;
+          selected = undefined;
+          open.hidden = true;
+          detail.textContent = group
+            ? communityDescription(group)
+            : getString("sidebar-graph-select");
+        },
         onSelect: (node) => {
           if (!current()) return;
           selected = node;
-          detail.textContent = node.title || node.label;
+          detail.textContent = data
+            ? describeNode(data, node)
+            : node.title || node.label;
           open.hidden = !node.itemID;
+        },
+        onRelationship: (a, b, edge) => {
+          if (!current()) return;
+          selected = b;
+          open.hidden = !b.itemID;
+          detail.textContent = [
+            a.title || a.label,
+            b.title || b.label,
+            ...evidenceText(edge),
+          ].join("\n");
         },
         onOpen: (node) => {
           if (current()) openNode(node);
@@ -195,6 +229,7 @@ export function mountSidebarGraph(
           Math.min(120, getNumPref("graph.maxNodes", 250)),
         ),
         centerItemID: scope.itemID,
+        focus: scope.itemID !== undefined,
         authorRoles: "firstlast",
         minShared: MIN_SHARED,
         shouldContinue: () =>
@@ -229,7 +264,7 @@ export function mountSidebarGraph(
             args: {
               items: data.nodes.filter((n) => n.itemID).length,
               nodes: data.nodes.length,
-              edges: data.edges.length,
+              edges: data.edges.filter((e) => !e.extra).length,
             },
           },
         );
@@ -252,7 +287,9 @@ export function mountSidebarGraph(
       for (const [value, option] of modeOptions)
         option.textContent =
           getString(`graph-mode-${value}`) +
-          (value === mode && mode !== "related" ? ` ≥${MIN_SHARED}` : "");
+          (value === mode && mode !== "related" && mode !== "mixed"
+            ? ` ≥${MIN_SHARED}`
+            : "");
       void rebuild();
     }),
   );

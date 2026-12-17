@@ -130,6 +130,47 @@ db-unavailable = Zest could not open its reading database (zest.sqlite). Reading
 
 # ---- graph ----
 graph-title = Library relations
+graph-mode-mixed = Combined
+graph-mode-mixed-tip = Keep saved links, then rank shared tags and authors. Collections only provide context.
+graph-community-tag = { $count } papers · { $support } share the tag “{ $label }”
+graph-community-author = { $count } papers · { $support } share the author { $label }
+graph-community-item = { $count } papers · Representative paper { $label }
+graph-community-open = Zoom to group · { $info }
+graph-community-status = { $items } papers · { $groups } groups · { $edges } links
+graph-community-partial = Showing a subset of papers
+graph-nearby = { $label } · { $count } direct { $count ->
+    [one] link
+   *[other] links
+    }
+graph-leave-local = Go back one level (Esc)
+graph-return-all = Back to graph
+graph-try-mixed = Try Combined
+graph-focus = Focus
+graph-overview = Overview
+graph-focus-tip = Focus on the selected paper and its connections, or the first paper if none is selected.
+graph-overview-tip = Explore groups in the current item list
+graph-compact = Simplify
+graph-expand = Expand
+graph-compact-tip = Show representatives of each group. Combined overview keeps saved links and preserves connectivity.
+graph-limited = Dense groups use sampled links
+graph-details = Connections
+graph-details-close = Hide details
+graph-saved = Saved link
+graph-shared-tags = Shared tags
+graph-shared-authors = Author matches
+graph-shared-folders = Shared collections
+graph-connections = Related papers
+graph-back = Back
+graph-more = Show more
+graph-no-neighbor = No matching connections in this scope
+graph-center = Focal paper
+graph-key = Solid · Saved    Dashed · Tags    Dotted · Authors
+graph-legend = Solid lines show saved links, dashes show shared tags, and dots show author matches. Select a link for details.
+graph-mixed-info = Saved links come first. Other papers are ranked by shared tags, then author matches. Rarer attributes count more. Collections provide context. Links do not imply citations.
+graph-appearance = Appearance
+graph-auto = Auto
+graph-light = Light
+graph-dark = Dark
 graph-mode-related = Item links
 graph-mode-related-tip = Items linked through Zotero's "Related" field
 graph-mode-author = Authors
@@ -146,7 +187,7 @@ graph-close = Close the graph
 graph-building = Building…
 graph-failed = Could not build the graph — see the Error Console
 graph-status = { $items } items · { $nodes } nodes · { $edges } links
-graph-status-truncated = { $items } items · { $nodes } nodes · { $edges } links (trimmed to the most connected)
+graph-status-truncated = { $items } items · { $nodes } nodes · { $edges } links (partial view)
 graph-status-isolated = { $count } unconnected items not shown
 graph-menu-show = Show in library
 graph-menu-open = Open

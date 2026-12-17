@@ -10,8 +10,20 @@ import {
 import type { Simulation } from "d3-force";
 import type { ZEdge, ZGraphData, ZNode, ZNodeKind } from "./build";
 import { setTimeout, clearTimeout } from "../utils/timers";
-import { componentTargets, fitGraphBounds } from "./layout";
-import { LABEL_HEIGHT, placeLabels } from "./labels";
+import { displayGroups, type Community } from "./communities";
+import {
+  communityAnchors,
+  componentTargets,
+  fitGraphBounds,
+  focusPositions,
+} from "./layout";
+import { LABEL_HEIGHT, placeLabels, type LabelNode } from "./labels";
+import {
+  BATCH_THRESHOLD,
+  BRIDGE_THRESHOLD,
+  ExtraLinks,
+  linkBow,
+} from "./extraLinks";
 
 /**
  * SVG renderer for the Zest graph view. Pure rendering: takes ZGraphData,
@@ -25,6 +37,14 @@ import { LABEL_HEIGHT, placeLabels } from "./labels";
  */
 
 export interface GraphHandlers {
+  onHighlight?: (
+    node: ZNode | undefined,
+    group: Community | undefined,
+    neighbors: number,
+    pair?: ZEdge,
+  ) => void;
+  communityHint?: (g: Community) => string;
+  onRelationship?: (a: ZNode, b: ZNode, edge: ZEdge) => void;
   /** single click on a node (screen coords let the host anchor a menu) */
   onSelect?: (node: ZNode, screenX?: number, screenY?: number) => void;
   /** double click on a node */
@@ -41,14 +61,8 @@ function edgeEndpointIds(edge: ZEdge): [string, string] {
   return [a, b];
 }
 
-/**
- * Stroke width of an edge. Every edge the builders emit today carries
- * weight 1 (item→category links and pairwise relations alike), so this is a
- * constant — kept as a function so a future weighted projection changes one
- * place instead of four call sites.
- */
-function edgeWidth(_edge: ZEdge): string {
-  return "1.4";
+function edgeWidth(edge: ZEdge): string {
+  return edge.evidence?.manual ? "1.7" : edge.extra ? "1" : "1.25";
 }
 
 interface ComponentInfo {
@@ -122,32 +136,10 @@ function kindColor(theme: GraphTheme, kind: ZNodeKind): string {
   }
 }
 
-/**
- * Gephi-style categorical palette for colouring by connected component
- * (Tableau hues — mid-saturation, readable on light and dark canvases).
- * Assigned by component size, cycling past twelve.
- */
-const COMPONENT_PALETTE = [
-  "#4e79a7",
-  "#59a14f",
-  "#e15759",
-  "#f28e2b",
-  "#76b7b2",
-  "#b07aa1",
-  "#edc949",
-  "#ff9da7",
-  "#9c755f",
-  "#86bcb6",
-  "#d37295",
-  "#a0cbe8",
-];
-
-/** Layout converges in cancellable animation frames, including warm-up.
- * No synchronous 110-tick pass can block hiding or replacing this scene. */
-const WARMUP_TICKS = 110;
-const SETTLE_TICKS = 50;
+/** Cooling and iteration count are tuned together. Layout stays cancellable. */
+const INITIAL_TICKS = 96;
 /** simulation steps per animation frame */
-const TICKS_PER_FRAME = 2;
+const TICKS_PER_FRAME = 6;
 /** stop animating once the largest per-tick displacement drops below this */
 const MOTION_EPS = 0.08;
 /** label budget scales with canvas width (center always labeled) */
@@ -157,6 +149,7 @@ const PX_PER_LABEL = 45;
 const MAX_SCALE = 5;
 /** pointer movement (px) below which a press counts as a click */
 const CLICK_SLOP = 3;
+const LINK_TOLERANCE = 6;
 
 function nodeRadius(n: ZNode): number {
   // log10 with a hard floor/cap: a heavily-linked node must not dwarf the
@@ -181,7 +174,17 @@ export class GraphView {
 
   private data: ZGraphData | null = null;
   private sim: Simulation<ZNode, ZEdge> | null = null;
-  private nodeEls = new Map<string, SVGCircleElement>();
+  private nodeEls = new Map<string, SVGGeometryElement>();
+  private compact = true;
+  private extras?: ExtraLinks;
+  private bridges?: ExtraLinks;
+  private optional: ZEdge[] = [];
+  private stretchX = 1;
+  private stretchY = 1;
+  // A wide panel has room to separate the centres of the dots. Apply the
+  // projection to positions only, never to radii, text or stroke widths.
+  private projectX = (n: ZNode) => (n.x ?? 0) * this.stretchX;
+  private projectY = (n: ZNode) => (n.y ?? 0) * this.stretchY;
   private labelEls = new Map<string, SVGTextElement>();
   private edgeEls: Array<{ el: SVGPathElement; edge: ZEdge }> = [];
   /** node id → ids of its direct neighbours (for hover focus) */
@@ -206,11 +209,20 @@ export class GraphView {
   /** node id → connected-component index (0 = largest), set by setData */
   private compOf = new Map<string, number>();
   private compCount = 1;
+  private activeGroup?: Community;
+  private highlighted?: Set<string>;
+  private pair?: ZEdge;
+  private groupOf = new Map<string, number>();
+  private headings = new Map<
+    string,
+    { group: Community; members: ZNode[]; label: string }
+  >();
   private labelOrder: ZNode[] = [];
   private labelWidths = new Map<string, number>();
   private visibleLabels = new Set<string>();
   private labelFontSize = 11;
   private labelHeight = LABEL_HEIGHT;
+  private measuredWidth = 0;
   /** caption ranks visible at scale 1; zooming in raises the budget */
   private labelBase = LABEL_MIN;
   /** hovered node while a neighbourhood focus is dimming the rest */
@@ -231,6 +243,8 @@ export class GraphView {
     this.svg.setAttribute("width", "100%");
     this.svg.setAttribute("height", "100%");
     this.svg.setAttribute("role", "group");
+    this.svg.setAttribute("tabindex", "-1");
+    this.svg.addEventListener("keydown", this.onEscape);
     for (const name of ["aria-labelledby", "aria-describedby"]) {
       const value = container.getAttribute(name);
       if (value) this.svg.setAttribute(name, value);
@@ -276,18 +290,49 @@ export class GraphView {
     this.svg.addEventListener("pointerdown", this.onBackgroundDown);
   }
 
-  setData(data: ZGraphData | null): void {
+  setData(data: ZGraphData | null, compact = true): void {
+    // Transfer positions by paper identity. Never retain another scope's
+    // selection, pending hover or references to the previous simulation.
+    const previous = this.data;
+    const reuse =
+      !!data &&
+      !!previous &&
+      previous.mode === data.mode &&
+      previous.focus === data.focus &&
+      previous.nodes.find((n) => n.kind === "center")?.id ===
+        data.nodes.find((n) => n.kind === "center")?.id;
+    const prior = new Map(reuse ? previous!.nodes.map((n) => [n.id, n]) : []);
+    const sameNodes =
+      reuse &&
+      prior.size === data!.nodes.length &&
+      data!.nodes.every((n) => prior.has(n.id));
+    const keepCamera = !!(sameNodes && !this.autoFit && !this.activeGroup);
     this.clearScene();
+    this.compact = compact;
     if (!data?.nodes.length) return;
     this.data = data;
-    this.autoFit = true;
-    this.scale = this.fitScale = 1;
-    this.panX = this.panY = 0;
+    if (!keepCamera) {
+      this.autoFit = true;
+      this.scale = this.fitScale = 1;
+      this.stretchX = this.stretchY = 1;
+      this.panX = this.panY = 0;
+    }
+    for (const n of data.nodes) {
+      const p = prior.get(n.id);
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        n.x = p.x;
+        n.y = p.y;
+      }
+    }
 
     const centerNodes = data.nodes.filter((n) => n.kind === "center");
     this.tabStopId = centerNodes[0]?.id || data.nodes[0].id;
 
-    // connected components drive the palette, the pull, and the grid
+    const groups = displayGroups(data);
+    groups?.forEach((g, i) => {
+      for (const id of g.ids) this.groupOf.set(id, i);
+    });
+    // Keep connectivity and visual partitioning independent.
     const comps = componentInfo(data.nodes, data.edges);
     this.compOf = comps.compOf;
     this.compCount = comps.count;
@@ -298,34 +343,51 @@ export class GraphView {
       c.fy = cellOf(c).y;
     }
 
-    this.adj.clear();
-    const addAdj = (a: string, b: string) => {
-      if (!this.adj.has(a)) this.adj.set(a, new Set());
-      this.adj.get(a)!.add(b);
-    };
+    const byID = new Map(data.nodes.map((n) => [n.id, n]));
+    const backbone: ZEdge[] = [],
+      bridges: ZEdge[] = [];
     for (const edge of data.edges) {
-      // a gentle arc instead of a straight line (see updatePositions)
-      const el = this.createSVG<SVGPathElement>("path");
-      el.setAttribute("fill", "none");
-      el.setAttribute("stroke-linecap", "round");
-      el.style.pointerEvents = "none";
-      el.style.transition = "opacity 0.15s";
-      this.edgeLayer.appendChild(el);
-      this.edgeEls.push({ el, edge });
       const [a, b] = edgeEndpointIds(edge);
-      addAdj(a, b);
-      addAdj(b, a);
+      const source = byID.get(a),
+        target = byID.get(b);
+      if (!source || !target) continue;
+      // Additional paths do not participate in the force calculation.
+      edge.source = source;
+      edge.target = target;
+      if (edge.extra) this.optional.push(edge);
+      else {
+        backbone.push(edge);
+        if (this.isBridge(edge)) bridges.push(edge);
+        else this.drawEdge(edge);
+      }
     }
+    if (bridges.length >= BRIDGE_THRESHOLD)
+      this.bridges = ExtraLinks.create(this.container, this.svg, bridges);
+    if (!this.bridges) for (const edge of bridges) this.drawEdge(edge);
+    if (!compact) this.showOptional();
+    this.syncEdges();
 
     for (const node of data.nodes) {
-      const c = this.createSVG<SVGCircleElement>("circle");
+      const property = node.kind !== "item" && node.kind !== "center";
+      const c = this.createSVG<SVGGeometryElement>(
+        property ? "rect" : "circle",
+      );
+      if (property) {
+        const r = nodeRadius(node);
+        c.setAttribute("width", String(2 * r));
+        c.setAttribute("height", String(2 * r));
+        c.setAttribute("rx", String(r * 0.4));
+      }
+      c.setAttribute("data-kind", node.kind);
+      if (groups)
+        c.setAttribute("data-community", String(this.groupOf.get(node.id)));
       c.setAttribute("class", "zest-graph-node");
       c.setAttribute("role", "button");
       c.setAttribute("tabindex", node.id === this.tabStopId ? "0" : "-1");
       c.setAttribute("aria-pressed", "false");
       c.setAttribute("r", String(nodeRadius(node)));
       c.style.cursor = "pointer";
-      c.style.transition = "opacity 0.15s";
+
       // native tooltip: items show their full title, authors show name +
       // institution (small nodes have no caption until you zoom in)
       const tip =
@@ -352,7 +414,11 @@ export class GraphView {
     );
     const ranked = data.nodes
       .filter((n) => n.kind !== "center")
-      .sort((a, b) => nodeRadius(b) - nodeRadius(a));
+      .sort(
+        (a, b) =>
+          Number(a.kind === "item") - Number(b.kind === "item") ||
+          nodeRadius(b) - nodeRadius(a),
+      );
     this.labelOrder = [...centerNodes, ...ranked];
     for (const node of data.nodes) {
       const t = this.createSVG<SVGTextElement>("text");
@@ -360,7 +426,8 @@ export class GraphView {
       t.setAttribute("aria-hidden", "true");
       t.textContent = node.label;
       t.setAttribute("text-anchor", "start");
-      t.setAttribute("font-size", "10.5");
+      t.setAttribute("font-size", "11");
+      if (node.kind !== "item") t.setAttribute("font-weight", "600");
       t.setAttribute("font-family", "system-ui, -apple-system, sans-serif");
       t.setAttribute("paint-order", "stroke");
       t.setAttribute("stroke-width", "2.5");
@@ -370,6 +437,44 @@ export class GraphView {
       this.labelLayer.appendChild(t);
       this.labelEls.set(node.id, t);
     }
+    for (const [i, group] of (groups || []).entries()) {
+      if (group.ids.length < 5 || !group.label) continue;
+      const id = "g:" + i;
+      const members = group.ids.map((key) => byID.get(key)!);
+      const title = this.handlers.communityHint?.(group) || group.label;
+      const row = {
+        group,
+        members,
+        label: group.label + " · " + group.ids.length,
+      };
+      this.headings.set(id, row);
+      const el = this.createSVG<SVGTextElement>("text");
+      el.setAttribute("class", "zest-graph-community");
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-label", title);
+      el.setAttribute("font-family", "system-ui, -apple-system, sans-serif");
+      el.setAttribute("font-weight", "600");
+      el.setAttribute("paint-order", "stroke");
+      el.setAttribute("stroke-linejoin", "round");
+      el.style.cursor = "zoom-in";
+      this.hideHeading(el);
+      const open = () => {
+        if (this.headings.get(id) !== row || !this.visibleLabels.has(id))
+          return;
+        this.zoomToGroup(members);
+      };
+      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("click", open);
+      el.addEventListener("keydown", (e: KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.stopPropagation();
+          e.preventDefault();
+          open();
+        }
+      });
+      this.labelLayer.appendChild(el);
+      this.labelEls.set(id, el);
+    }
     this.measureLabels();
 
     this.applyTheme();
@@ -378,34 +483,179 @@ export class GraphView {
     // components receive more space; the camera fits the resulting bounds.
     const multiple = this.compCount > 1;
     const reach = Math.max(160, Math.min(this.width, this.height) / 2.5);
+    // In a small focus graph, use the long axis of the pane and leave
+    // angular space for the paper labels. Shared facets occupy the inner ring.
+    const anchors = groups
+      ? communityAnchors(
+          groups,
+          this.width,
+          this.height,
+          new Map(data.nodes.map((n) => [n.id, n.weight])),
+        )
+      : data.focus && centerNodes.length === 1 && data.nodes.length < 64
+        ? focusPositions(centerNodes[0].id, this.adj, this.width, this.height)
+        : new Map<string, { x: number; y: number }>();
+    for (const [id, position] of anchors) {
+      const node = byID.get(id);
+      if (node && !prior.has(id)) {
+        node.x = position.x;
+        node.y = position.y;
+      }
+    }
+    const target = (n: ZNode) => anchors.get(n.id) || cellOf(n);
+    const pull = groups ? 0.32 : anchors.size ? 0.39 : multiple ? 0.09 : 0.03;
+    if (groups)
+      for (const c of centerNodes) {
+        const p = anchors.get(c.id)!;
+        c.fx = p.x;
+        c.fy = p.y;
+      }
     this.sim = forceSimulation<ZNode>(data.nodes)
+      .alphaDecay(1 - Math.pow(0.02, 1 / INITIAL_TICKS))
       .force(
         "link",
-        forceLink<ZNode, ZEdge>(data.edges)
+        forceLink<ZNode, ZEdge>(backbone)
           .id((n) => n.id)
-          .distance(70)
-          .strength(0.3),
+          .distance(groups ? 32 : anchors.size ? 88 : 70)
+          .strength(
+            groups
+              ? (e) => (this.crossGroup(e) ? 0.0015 : 0.16)
+              : anchors.size
+                ? 0.07
+                : 0.3,
+          ),
       )
-      .force("charge", forceManyBody<ZNode>().strength(-120).distanceMax(reach))
-      .force("center", multiple ? null : forceCenter<ZNode>(0, 0))
+      .force(
+        "charge",
+        forceManyBody<ZNode>()
+          .strength(groups ? -38 : -120)
+          .distanceMax(groups ? 85 : reach),
+      )
+      .force("center", multiple || groups ? null : forceCenter<ZNode>(0, 0))
       .force(
         "collide",
         forceCollide<ZNode>((n) => nodeRadius(n) + 5).strength(0.9),
       )
-      .force(
-        "x",
-        forceX<ZNode>((n) => cellOf(n).x).strength(multiple ? 0.09 : 0.03),
-      )
-      .force(
-        "y",
-        forceY<ZNode>((n) => cellOf(n).y).strength(multiple ? 0.09 : 0.03),
-      )
+      .force("x", forceX<ZNode>((n) => target(n).x).strength(pull))
+      .force("y", forceY<ZNode>((n) => target(n).y).strength(pull))
       .stop();
 
     // Paint seeded positions immediately; all force ticks run in frames.
+    this.runTicks(INITIAL_TICKS);
+    this.updatePositions(false);
+    if (keepCamera) this.applyTransform();
+    else this.fitCamera();
+  }
+
+  private crossGroup(edge: ZEdge) {
+    return (
+      this.groupOf.get((edge.source as ZNode).id) !==
+      this.groupOf.get((edge.target as ZNode).id)
+    );
+  }
+
+  private isBridge(edge: ZEdge) {
+    return edge.evidence && !edge.evidence.manual && this.crossGroup(edge);
+  }
+
+  private drawEdge(edge: ZEdge) {
+    const data = this.data;
+    const el = this.createSVG<SVGPathElement>("path");
+    el.setAttribute("fill", "none");
+    if (this.isBridge(edge)) el.setAttribute("data-bridge", "true");
+    el.setAttribute("stroke-linecap", "round");
+    el.setAttribute("vector-effect", "non-scaling-stroke");
+    const info = edge.evidence;
+    if (info && !info.manual)
+      el.setAttribute("stroke-dasharray", info.tags.length ? "5 4" : "1 4");
+    el.style.pointerEvents = "none";
+    if (info && this.handlers.onRelationship) {
+      el.style.pointerEvents = "stroke";
+      el.style.cursor = "pointer";
+      el.setAttribute("class", "zest-graph-relationship");
+      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (
+          this.data === data &&
+          this.relevant(edge) &&
+          (!this.compact || !edge.extra)
+        )
+          this.inspectLink(edge);
+      });
+    }
+    this.edgeLayer.appendChild(el);
+    this.edgeEls.push({ el, edge });
+  }
+  private showOptional() {
+    if (!this.optional.length) return;
+    if (
+      this.optional.length >= BATCH_THRESHOLD ||
+      (this.groupOf.size &&
+        this.optional.filter((e) => this.isBridge(e)).length >=
+          BRIDGE_THRESHOLD)
+    )
+      this.extras = ExtraLinks.create(this.container, this.svg, this.optional);
+    if (!this.extras) {
+      for (const edge of this.optional) this.drawEdge(edge);
+    }
+    this.optional = [];
+  }
+
+  private paintExtra(afterGesture = false) {
+    if (!this.extras && !this.bridges) return;
+    if (this.tickBudget > 0 || !this.theme) {
+      this.extras?.hide();
+      this.bridges?.hide();
+      return;
+    }
+    const camera = {
+      x: this.projectX,
+      y: this.projectY,
+      scale: this.scale,
+      tx: this.width / 2 + this.panX,
+      ty: this.height / 2 + this.panY,
+      width: this.width,
+      height: this.height,
+      focused: this.focusedId,
+      allowed: this.highlighted,
+      groupOf: this.groupOf,
+      zoom: this.scale / this.fitScale,
+      color: this.theme.edge,
+    };
+    this.bridges?.render({ ...camera, primary: true }, afterGesture);
+    if (this.compact) this.extras?.hide();
+    else this.extras?.render(camera, afterGesture);
+  }
+
+  private syncEdges() {
+    this.adj.clear();
+    for (const { el, edge } of this.edgeEls) {
+      const hidden = !!(this.compact && edge.extra);
+      el.style.display = hidden ? "none" : "";
+    }
+    for (const edge of this.data?.edges ?? []) {
+      if (this.compact && edge.extra) continue;
+      const [a, b] = edgeEndpointIds(edge);
+      if (!this.adj.has(a)) this.adj.set(a, new Set());
+      if (!this.adj.has(b)) this.adj.set(b, new Set());
+      this.adj.get(a)!.add(b);
+      this.adj.get(b)!.add(a);
+    }
+  }
+  setCompact(compact: boolean) {
+    if (this.compact === compact) return;
+    this.compact = compact;
+    // Allocate the supplementary layer only on the first expansion.
+    if (!compact && this.optional.length) {
+      this.showOptional();
+      if (!this.extras) this.applyTheme();
+    }
+    this.syncEdges();
+    this.pair = undefined;
+    this.clearFocus();
+    this.notifyHighlight();
     this.updatePositions();
-    this.fitView();
-    this.runTicks(WARMUP_TICKS + SETTLE_TICKS);
   }
 
   resize(): void {
@@ -413,7 +663,7 @@ export class GraphView {
   }
 
   /** Reframe the whole model without changing a node, an edge or the simulation. */
-  fitView(): void {
+  private fitCamera(): void {
     const nodes = this.data?.nodes;
     if (!nodes?.length) return;
     const bounds = {
@@ -431,11 +681,32 @@ export class GraphView {
       bounds.minY = Math.min(bounds.minY, y - r);
       bounds.maxY = Math.max(bounds.maxY, y + r);
     }
-    const camera = fitGraphBounds(bounds, this.width, this.height);
+    // Leave room for outward-facing captions when the inspector narrows a
+    // large focus canvas. Small panes still need their full drawing area.
+    const padding = this.data?.focus
+      ? Math.max(28, Math.min(64, this.width * 0.06, this.height * 0.1))
+      : 28;
+    const camera = fitGraphBounds(bounds, this.width, this.height, padding);
     this.scale = this.fitScale = camera.scale;
-    this.panX = camera.panX;
-    this.panY = camera.panY;
+    const spare = (space: number, span: number) =>
+      nodes.length < 80 || span < 1
+        ? 1
+        : Math.max(
+            1,
+            Math.min(
+              2.65,
+              (0.96 * (space - 2 * padding)) / (span * this.scale),
+            ),
+          );
+    const sx = spare(this.width, bounds.maxX - bounds.minX),
+      sy = spare(this.height, bounds.maxY - bounds.minY);
+    const changed = sx !== this.stretchX || sy !== this.stretchY;
+    this.stretchX = sx;
+    this.stretchY = sy;
+    this.panX = camera.panX * sx;
+    this.panY = camera.panY * sy;
     this.autoFit = true;
+    if (changed) this.updatePositions(false);
     this.applyTransform();
   }
 
@@ -450,6 +721,7 @@ export class GraphView {
     }
     this.darkQuery = null;
     this.win.removeEventListener?.("zest-accent-change", this.onThemeChange);
+    this.svg.removeEventListener("keydown", this.onEscape);
     this.svg.removeEventListener("wheel", this.onWheel);
     this.svg.removeEventListener("pointerdown", this.onBackgroundDown);
     this.svg.remove();
@@ -481,6 +753,11 @@ export class GraphView {
       this.hoverTimer = 0;
     }
     this.stopSim();
+    this.bridges?.destroy();
+    this.bridges = undefined;
+    this.extras?.destroy();
+    this.extras = undefined;
+    this.optional = [];
     this.edgeLayer.textContent = "";
     this.nodeLayer.textContent = "";
     this.labelLayer.textContent = "";
@@ -489,9 +766,15 @@ export class GraphView {
     this.edgeEls = [];
     this.labelOrder = [];
     this.labelWidths.clear();
+    this.measuredWidth = 0;
     this.visibleLabels.clear();
     this.adj.clear();
     this.compOf.clear();
+    this.groupOf.clear();
+    this.headings.clear();
+    this.activeGroup = undefined;
+    this.highlighted = undefined;
+    this.pair = undefined;
     this.compCount = 1;
     this.focusedId = null;
     this.selectedId = null;
@@ -515,7 +798,7 @@ export class GraphView {
         );
         this.updateViewBox();
         this.measureLabels();
-        if (this.autoFit && this.data?.nodes.length) this.fitView();
+        if (this.autoFit && this.data?.nodes.length) this.fitCamera();
         else this.applyTransform();
       }
     } catch {
@@ -527,7 +810,7 @@ export class GraphView {
     this.svg.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
   }
 
-  private applyTransform() {
+  private applyTransform(gesture = false) {
     // simulation space is centered at (0,0); base translate moves it to
     // the middle of the viewport, pan/zoom on top
     const tx = this.width / 2 + this.panX;
@@ -537,52 +820,123 @@ export class GraphView {
       `translate(${tx},${ty}) scale(${this.scale})`,
     );
     this.updateLabelVisibility();
+    this.paintExtra(gesture);
   }
+
+  private hideHeading(el: SVGTextElement) {
+    el.style.opacity = "0";
+    el.style.pointerEvents = "none";
+    el.setAttribute("tabindex", "-1");
+    el.setAttribute("aria-hidden", "true");
+  }
+
+  private bounds(members: ZNode[]) {
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (const n of members) {
+      const x = this.projectX(n),
+        y = this.projectY(n),
+        r = nodeRadius(n);
+      left = Math.min(left, x - r);
+      right = Math.max(right, x + r);
+      top = Math.min(top, y - r);
+      bottom = Math.max(bottom, y + r);
+    }
+    return {
+      x: (left + right) / 2,
+      y: (top + bottom) / 2,
+      w: right - left,
+      h: bottom - top,
+    };
+  }
+  private zoomToGroup(members: ZNode[]) {
+    const b = this.bounds(members);
+    const k = Math.min(
+      MAX_SCALE,
+      Math.max(
+        this.fitScale,
+        Math.min((this.width - 66) / b.w, (this.height - 66) / b.h),
+      ),
+    );
+    this.autoFit = false;
+    this.activeGroup =
+      this.data?.communities?.[this.groupOf.get(members[0].id)!];
+    this.clearFocus();
+    this.scale = k;
+    this.panX = -k * b.x;
+    this.panY = -k * b.y;
+    this.moveTabStop(members[0].id);
+    (this.svg as unknown as HTMLElement).focus?.({ preventScroll: true });
+    this.applyTransform();
+    this.notifyHighlight();
+  }
+
+  private onEscape = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !this.back()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   /** Text metrics are cached between graph/font/viewport changes, never read per tick. */
   private measureLabels() {
-    this.labelFontSize =
+    const size =
       (parseFloat(this.win.getComputedStyle(this.container)?.fontSize || "") ||
         13) * 0.846;
-    this.labelHeight = Math.max(
-      LABEL_HEIGHT,
-      Math.ceil(this.labelFontSize * 1.5),
-    );
     const maxWidth = Math.max(1, Math.min(180, this.width - 8));
-    for (const node of this.labelOrder) {
-      const t = this.labelEls.get(node.id)!;
-      t.style.fontSize = `${this.labelFontSize}px`;
-      const chars = Array.from(node.label);
-      const widthOf = () => {
-        try {
-          const width = t.getComputedTextLength();
-          if (width > 0) return width;
-        } catch {
-          /* detached SVG or test DOM */
-        }
-        return Array.from(t.textContent || "").reduce(
-          (sum, c) =>
-            sum +
-            (c.charCodeAt(0) > 255
-              ? this.labelFontSize
-              : this.labelFontSize * 0.58),
-          0,
-        );
-      };
-      t.textContent = node.label;
-      let width = widthOf();
-      if (width > maxWidth) {
-        let end = Math.max(
-          0,
-          Math.floor((chars.length * maxWidth) / width) - 1,
-        );
-        do {
-          t.textContent = `${chars.slice(0, end).join("")}…`;
-          width = widthOf();
-          end--;
-        } while (width > maxWidth && end >= 0);
+    if (size === this.labelFontSize && this.measuredWidth === maxWidth) return;
+    this.labelFontSize = size;
+    this.measuredWidth = maxWidth;
+    this.labelHeight = Math.max(LABEL_HEIGHT, Math.ceil(size * 1.5));
+    // A measurement can flush all pending SVG changes. Set every text run
+    // first, then read the widths together. Only long titles need a retry.
+    const all: { id: string; label: string }[] = [
+      ...this.labelOrder,
+      ...[...this.headings].map(([id, h]) => ({ id, label: h.label })),
+    ];
+    for (const n of all) {
+      const t = this.labelEls.get(n.id)!;
+      t.style.fontSize = size + "px";
+      if (t.textContent !== n.label) t.textContent = n.label;
+    }
+    const measure = (t: SVGTextElement) => {
+      try {
+        const width = t.getComputedTextLength();
+        if (width > 0) return width;
+      } catch {
+        /* detached SVG or test DOM */
       }
-      this.labelWidths.set(node.id, width);
+      return Array.from(t.textContent || "").reduce(
+        (sum, c) => sum + (c.charCodeAt(0) > 255 ? size : size * 0.58),
+        0,
+      );
+    };
+    let pending = all;
+    while (pending.length) {
+      const shorten: typeof all = [];
+      for (const n of pending) {
+        const t = this.labelEls.get(n.id)!;
+        const width = measure(t);
+        this.labelWidths.set(n.id, width);
+        if (width > maxWidth && t.textContent !== "…") shorten.push(n);
+      }
+      for (const n of shorten) {
+        const t = this.labelEls.get(n.id)!;
+        const group = this.headings.get(n.id)?.group;
+        const suffix = group ? " · " + group.ids.length : "";
+        const chars = Array.from(t.textContent || "");
+        const end = Math.max(
+          0,
+          Math.floor((chars.length * maxWidth) / this.labelWidths.get(n.id)!) -
+            1,
+        );
+        t.textContent =
+          end > suffix.length
+            ? chars.slice(0, end - suffix.length).join("") + "…" + suffix
+            : "…";
+      }
+      pending = shorten;
     }
   }
 
@@ -590,53 +944,116 @@ export class GraphView {
    * hover must not force hundreds of overlapping neighbour captions on. */
   private updateLabelVisibility() {
     if (!this.data?.nodes.length) return;
+    const zoom = this.scale / this.fitScale;
+    const level =
+      this.headings.size && !this.highlighted
+        ? zoom < 1.4
+          ? "overview"
+          : zoom < 2.35
+            ? "groups"
+            : "papers"
+        : "papers";
+    if (this.svg.getAttribute("data-level") !== level)
+      this.svg.setAttribute("data-level", level);
     const budget = Math.min(
       40,
       Math.max(
         4,
         Math.round(this.labelBase * Math.pow(this.scale / this.fitScale, 0.8)),
+        this.data.focus ? Math.min(24, this.data.nodes.length) : 0,
       ),
     );
-    const forceId = this.focusedId || this.selectedId || this.labelOrder[0]?.id;
-    const neighbors = this.focusedId ? this.adj.get(this.focusedId) : null;
-    const candidates = this.labelOrder.filter(
-      (n) => !this.focusedId || n.id === this.focusedId || neighbors?.has(n.id),
-    );
-    const forced = candidates.find((n) => n.id === forceId);
-    const ordered = forced
-      ? [forced, ...candidates.filter((n) => n !== forced)]
-      : candidates;
+    // Only an explicit centre, selection or hover may cover a dot. The
+    // highest-degree paper in a plain overview can yield to a clearer label.
+    const first = this.labelOrder[0];
+    const forceId =
+      this.focusedId ||
+      this.selectedId ||
+      (first?.kind === "center" ? first.id : undefined);
+
     const tx = this.width / 2 + this.panX;
     const ty = this.height / 2 + this.panY;
     const screenNode = (n: ZNode) => ({
       id: n.id,
-      x: tx + (n.x ?? 0) * this.scale,
-      y: ty + (n.y ?? 0) * this.scale,
+      x: tx + this.projectX(n) * this.scale,
+      y: ty + this.projectY(n) * this.scale,
       radius: nodeRadius(n) * this.scale,
       width: this.labelWidths.get(n.id) || 0,
+      outward:
+        this.data?.focus && n.kind === "item"
+          ? (n.y ?? 0) < -12
+            ? ("above" as const)
+            : ("below" as const)
+          : undefined,
     });
+    const onScreen = (n: ReturnType<typeof screenNode>) =>
+      n.x + n.radius > 0 &&
+      n.y + n.radius > 0 &&
+      n.x - n.radius < this.width &&
+      n.y - n.radius < this.height;
+    const obstacles = this.labelOrder
+      .filter((n) => !this.highlighted || this.highlighted.has(n.id))
+      .map(screenNode)
+      .filter(onScreen);
+    const groups: LabelNode[] = [];
+    if (level !== "papers" && !this.tickBudget) {
+      for (const [id, h] of this.headings) {
+        const b = this.bounds(h.members);
+        const x = tx + b.x * this.scale,
+          y = ty + b.y * this.scale;
+        if (x < 0 || x > this.width || y < 0 || y > this.height) continue;
+        groups.push({
+          id,
+          x,
+          y,
+          radius: (b.h * this.scale) / 2 + 2,
+          span: (b.w * this.scale) / 2 + 2,
+          width: this.labelWidths.get(id) || 0,
+        });
+      }
+    }
+    const candidates =
+      this.tickBudget && !this.focusedId && !this.selectedId
+        ? obstacles.slice(0, budget * 6)
+        : obstacles;
     const placed = placeLabels(
-      ordered
-        .map(screenNode)
-        .filter(
-          (n) =>
-            n.x + n.radius > 0 &&
-            n.y + n.radius > 0 &&
-            n.x - n.radius < this.width &&
-            n.y - n.radius < this.height,
-        )
-        .slice(0, budget * 6),
-      this.data.nodes.map(screenNode),
+      level === "overview" && groups.length
+        ? [
+            ...groups,
+            ...(forceId ? candidates.filter((c) => c.id === forceId) : []),
+          ]
+        : [...groups, ...candidates],
+      obstacles,
       { width: this.width, height: this.height },
       budget,
       forceId,
       this.labelHeight,
     );
+    if (!placed.size && groups.length) {
+      for (const [id, p] of placeLabels(
+        candidates,
+        obstacles,
+        { width: this.width, height: this.height },
+        budget,
+        forceId,
+        this.labelHeight,
+      ))
+        placed.set(id, p);
+    }
     for (const id of this.visibleLabels) {
-      if (!placed.has(id)) this.labelEls.get(id)!.style.opacity = "0";
+      if (!placed.has(id)) {
+        const el = this.labelEls.get(id)!;
+        if (this.headings.has(id)) this.hideHeading(el);
+        else el.style.opacity = "0";
+      }
     }
     for (const [id, position] of placed) {
       const t = this.labelEls.get(id)!;
+      if (this.headings.has(id) && !this.visibleLabels.has(id)) {
+        t.style.pointerEvents = "auto";
+        t.setAttribute("tabindex", "0");
+        t.setAttribute("aria-hidden", "false");
+      }
       t.style.opacity = "1";
       t.style.fontSize = `${this.labelFontSize / this.scale}px`;
       t.setAttribute("stroke-width", String(2.5 / this.scale));
@@ -669,6 +1086,8 @@ export class GraphView {
    */
   private runTicks(budget: number) {
     this.tickBudget = Math.max(this.tickBudget, budget);
+    this.extras?.hide();
+    this.bridges?.hide();
     if (this.rafId) return; // loop already running
     const step = () => {
       this.rafId = 0;
@@ -680,7 +1099,7 @@ export class GraphView {
       while (
         ticked < TICKS_PER_FRAME &&
         this.tickBudget > 0 &&
-        (ticked === 0 || Date.now() - started < 8)
+        (ticked === 0 || Date.now() - started < 6)
       ) {
         if (sim.alpha() < sim.alphaMin() && sim.alphaTarget() === 0) {
           this.tickBudget = 0;
@@ -704,7 +1123,8 @@ export class GraphView {
       }
       if (this.tickBudget > 0) {
         this.rafId = this.win.requestAnimationFrame(step);
-      } else if (this.autoFit) this.fitView();
+      } else if (this.autoFit) this.fitCamera();
+      else this.paintExtra();
     };
     this.rafId = this.win.requestAnimationFrame(step);
   }
@@ -719,21 +1139,21 @@ export class GraphView {
     this.sim = null;
   }
 
-  private updatePositions() {
+  private updatePositions(labels = true) {
     for (const { el, edge } of this.edgeEls) {
-      // after simulation init, forceLink resolved ids to node objects
+      if (edge.extra && this.compact) continue;
       const s = edge.source as ZNode;
       const t = edge.target as ZNode;
       if (typeof s !== "object" || typeof t !== "object") continue;
-      const x1 = s.x ?? 0;
-      const y1 = s.y ?? 0;
-      const x2 = t.x ?? 0;
-      const y2 = t.y ?? 0;
+      const x1 = this.projectX(s);
+      const y1 = this.projectY(s);
+      const x2 = this.projectX(t);
+      const y2 = this.projectY(t);
       const dx = x2 - x1;
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy) || 1;
       // constant-ratio bow, capped so long edges don't balloon
-      const off = Math.min(18, len * 0.14);
+      const off = linkBow(len);
       const mx = (x1 + x2) / 2 + (dy / len) * off;
       const my = (y1 + y2) / 2 - (dx / len) * off;
       el.setAttribute("d", `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`);
@@ -741,11 +1161,16 @@ export class GraphView {
     for (const node of this.data?.nodes || []) {
       const c = this.nodeEls.get(node.id);
       if (c) {
-        c.setAttribute("cx", String(node.x ?? 0));
-        c.setAttribute("cy", String(node.y ?? 0));
+        if (node.kind === "item" || node.kind === "center") {
+          c.setAttribute("cx", String(this.projectX(node)));
+          c.setAttribute("cy", String(this.projectY(node)));
+        } else {
+          c.setAttribute("x", String(this.projectX(node) - nodeRadius(node)));
+          c.setAttribute("y", String(this.projectY(node) - nodeRadius(node)));
+        }
       }
     }
-    this.updateLabelVisibility();
+    if (labels) this.updateLabelVisibility();
   }
 
   // ------------------------------------------------------------------ theme
@@ -788,7 +1213,9 @@ export class GraphView {
   }
 
   private readTheme(): GraphTheme {
-    const dark = !!this.darkQuery?.matches;
+    const appearance = this.container.getAttribute("data-scheme");
+    const dark =
+      appearance === "dark" || (!appearance && !!this.darkQuery?.matches);
     let style: CSSStyleDeclaration | null;
     try {
       style = this.win.getComputedStyle(this.container);
@@ -828,50 +1255,48 @@ export class GraphView {
     };
   }
 
-  private applyTheme() {
+  applyTheme() {
     const theme = this.readTheme();
     this.theme = theme;
+    if (this.extras?.visible || this.bridges?.visible) this.paintExtra();
     for (const t of this.labelEls.values()) {
       t.setAttribute("fill", theme.label);
       t.setAttribute("stroke", theme.background);
     }
     for (const { el, edge } of this.edgeEls) {
-      el.setAttribute("stroke", theme.edge);
+      el.setAttribute(
+        "stroke",
+        edge.evidence?.manual ? theme.item : theme.edge,
+      );
       el.setAttribute("stroke-width", edgeWidth(edge));
-      // the colour already carries its alpha; dimming it again is what made
-      // the lines disappear
-      el.setAttribute("stroke-opacity", "1");
+      // On dense overviews reduce the visual weight of crossing lines.
+      // Keep the usual contrast for smaller graphs.
+      el.setAttribute(
+        "stroke-opacity",
+        (this.data?.nodes.length ?? 0) >= 450
+          ? edge.evidence?.manual
+            ? "0.9"
+            : "0.72"
+          : "1",
+      );
     }
     for (const node of this.data?.nodes || []) {
       const c = this.nodeEls.get(node.id);
       if (c) {
-        const color = this.nodeColor(node);
-        c.setAttribute("fill", color);
-        // a soft halo in the node's own colour instead of a hard rim
-        c.setAttribute("stroke", color);
+        const property = node.kind !== "item" && node.kind !== "center";
+        const color = kindColor(theme, node.kind);
         c.setAttribute(
-          "stroke-opacity",
-          node.kind === "center" ? "0.35" : "0.25",
+          "fill",
+          property
+            ? theme.background
+            : node.kind === "item"
+              ? theme.collection
+              : color,
         );
-        c.setAttribute("stroke-width", node.kind === "center" ? "5" : "3.5");
+        c.setAttribute("stroke", property ? theme.item : theme.background);
+        c.setAttribute("stroke-width", node.kind === "center" ? "2.25" : "1.5");
       }
     }
-  }
-
-  /**
-   * One connected graph keeps the kind colours (item/author/tag…); a graph
-   * that falls apart is coloured by component instead — Gephi's rule of
-   * letting structure own the palette. The centre node keeps its accent.
-   */
-  private nodeColor(node: ZNode): string {
-    if (node.kind === "center") return this.theme.center;
-    if (this.compCount > 1) {
-      const comp = this.compOf.get(node.id);
-      if (comp !== undefined) {
-        return COMPONENT_PALETTE[comp % COMPONENT_PALETTE.length];
-      }
-    }
-    return kindColor(this.theme, node.kind);
   }
 
   // ----------------------------------------------------------- interactions
@@ -886,6 +1311,15 @@ export class GraphView {
       MAX_SCALE,
       Math.max(Math.min(0.2, this.fitScale * 0.5), this.scale * factor),
     );
+    if (
+      this.activeGroup &&
+      !this.selectedId &&
+      ev.deltaY > 0 &&
+      k <= this.fitScale * 1.05
+    ) {
+      this.back();
+      return;
+    }
     if (k === this.scale) return;
     this.autoFit = false;
     // zoom anchored at the cursor: keep the point under it fixed
@@ -898,8 +1332,65 @@ export class GraphView {
     this.scale = k;
     this.panX = sx - this.width / 2 - k * lx;
     this.panY = sy - this.height / 2 - k * ly;
-    this.applyTransform();
+    this.applyTransform(true);
   };
+
+  /** Resolve near misses and dash gaps only on a click. This keeps narrow
+   * links legible without a second hit path or a scan on every pointer move. */
+  private pickNearbyLink(clientX: number, clientY: number) {
+    if (!this.handlers.onRelationship || this.data?.mode !== "mixed") return;
+    const pos = this.toLocal(clientX, clientY);
+    let best = LINK_TOLERANCE / this.scale;
+    let match: ZEdge | undefined;
+    for (const edge of this.data.edges) {
+      if (
+        !edge.evidence ||
+        !this.relevant(edge) ||
+        (!edge.extra &&
+          this.bridges &&
+          this.isBridge(edge) &&
+          !this.bridges.painted.has(edge)) ||
+        (edge.extra &&
+          (this.compact || (this.extras && !this.extras.painted.has(edge))))
+      )
+        continue;
+      const a = edge.source as ZNode,
+        b = edge.target as ZNode;
+      const x = this.projectX(a),
+        y = this.projectY(a);
+      const dx = this.projectX(b) - x,
+        dy = this.projectY(b) - y;
+      const len2 = dx * dx + dy * dy;
+      if (!len2) continue;
+      // The quadratic control point is displaced perpendicular to the
+      // midpoint, so projection onto the chord gives the curve parameter.
+      const px = pos.x - x,
+        py = pos.y - y;
+      const t = (px * dx + py * dy) / len2;
+      if (t <= 0 || t >= 1) continue;
+      const len = Math.sqrt(len2);
+      const gap = Math.abs(
+        (px * dy - py * dx) / len - 2 * t * (1 - t) * linkBow(len),
+      );
+      if (
+        gap < best &&
+        !(
+          edge.extra &&
+          this.extras &&
+          !this.highlighted &&
+          gap * this.scale > 1.5
+        )
+      ) {
+        best = gap;
+        match = edge;
+      }
+    }
+    if (match) {
+      this.inspectLink(match);
+      return true;
+    }
+    return false;
+  }
 
   /** background drag = pan (node circles stop propagation) */
   private onBackgroundDown = (ev: PointerEvent) => {
@@ -913,13 +1404,21 @@ export class GraphView {
     const kx = rect.width > 0 ? this.width / rect.width : 1;
     const ky = rect.height > 0 ? this.height / rect.height : 1;
     this.svg.style.cursor = "grabbing";
+    const scene = this.data;
+    let panning = false;
     const move = (e: PointerEvent) => {
+      if (
+        !panning &&
+        Math.hypot(e.clientX - startX, e.clientY - startY) < CLICK_SLOP
+      )
+        return;
+      panning = true;
       this.autoFit = false;
       this.panX = startPanX + (e.clientX - startX) * kx;
       this.panY = startPanY + (e.clientY - startY) * ky;
-      this.applyTransform();
+      this.applyTransform(true);
     };
-    const up = () => {
+    const up = (e: PointerEvent) => {
       this.svg.style.cursor = "grab";
       this.svg.removeEventListener("pointermove", move);
       this.svg.removeEventListener("pointerup", up);
@@ -929,6 +1428,14 @@ export class GraphView {
       } catch {
         // ignore: view may already be torn down
       }
+      if (
+        e.type === "pointerup" &&
+        ev.button === 0 &&
+        !panning &&
+        scene === this.data &&
+        Math.hypot(e.clientX - startX, e.clientY - startY) < CLICK_SLOP
+      )
+        if (!this.pickNearbyLink(startX, startY)) this.back();
     };
     try {
       this.svg.setPointerCapture(ev.pointerId);
@@ -940,7 +1447,7 @@ export class GraphView {
     this.svg.addEventListener("pointercancel", up);
   };
 
-  private attachNodeEvents(circle: SVGCircleElement, node: ZNode) {
+  private attachNodeEvents(circle: SVGGeometryElement, node: ZNode) {
     // true when the last press turned into a drag; suppresses the click
     let dragOccurred = false;
 
@@ -969,7 +1476,9 @@ export class GraphView {
       ) {
         ev.preventDefault();
         ev.stopPropagation();
-        const ids = [...this.nodeEls.keys()];
+        const ids = this.activeGroup?.ids.includes(node.id)
+          ? this.activeGroup.ids
+          : [...this.nodeEls.keys()];
         const current = ids.indexOf(node.id);
         const delta = ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 1;
         const index =
@@ -1022,8 +1531,8 @@ export class GraphView {
           this.sim?.alphaTarget(0.3);
         }
         const p = this.toLocal(e.clientX, e.clientY);
-        node.fx = p.x;
-        node.fy = p.y;
+        node.fx = p.x / this.stretchX;
+        node.fy = p.y / this.stretchY;
         this.runTicks(60);
       };
       const up = () => {
@@ -1059,6 +1568,7 @@ export class GraphView {
     circle.addEventListener("click", (ev: MouseEvent) => {
       ev.stopPropagation();
       if (dragOccurred) return;
+      (this.svg as unknown as HTMLElement).focus?.({ preventScroll: true });
       this.select(node);
       try {
         this.handlers.onSelect?.(node, ev.screenX, ev.screenY);
@@ -1106,6 +1616,11 @@ export class GraphView {
       // after a short dwell: sweeping the cursor across a dense graph must
       // not rewrite every element's opacity at each node it crosses.
       if (this.hoverTimer) clearTimeout(this.hoverTimer);
+      if (
+        this.selectedId ||
+        (this.activeGroup && !this.activeGroup.ids.includes(node.id))
+      )
+        return;
       this.hoverTimer = setTimeout(() => {
         this.hoverTimer = 0;
         this.focusNeighborhood(node);
@@ -1117,7 +1632,11 @@ export class GraphView {
         clearTimeout(this.hoverTimer);
         this.hoverTimer = 0;
       }
-      if (this.focusedId && (this.doc.activeElement as unknown) !== circle)
+      if (
+        !this.selectedId &&
+        this.focusedId &&
+        (this.doc.activeElement as unknown) !== circle
+      )
         this.clearFocus();
     });
   }
@@ -1130,46 +1649,126 @@ export class GraphView {
     this.tabStopId = id;
   }
 
-  private select(node: ZNode) {
+  private inspectLink(edge: ZEdge) {
+    (this.svg as unknown as HTMLElement).focus?.({ preventScroll: true });
+    const [a, b] = [edge.source as ZNode, edge.target as ZNode];
+    this.select(a, edge);
+    this.handlers.onRelationship?.(a, b, edge);
+  }
+
+  /** The inspector and canvas share the same pinned paper or pair. */
+  select(node: ZNode, pair?: ZEdge) {
+    if (!this.nodeEls.has(node.id)) return;
+    this.unpin();
+    this.pair = pair;
+    this.selectedId = node.id;
+    const circle = this.nodeEls.get(node.id);
+    circle?.classList.add("is-selected");
+    circle?.setAttribute("aria-pressed", "true");
+    this.moveTabStop(node.id);
+    this.focusNeighborhood(node);
+    this.notifyHighlight();
+  }
+
+  private unpin() {
     if (this.selectedId) {
       const previous = this.nodeEls.get(this.selectedId);
       previous?.classList.remove("is-selected");
       previous?.setAttribute("aria-pressed", "false");
     }
-    const circle = this.nodeEls.get(node.id);
-    circle?.classList.add("is-selected");
-    circle?.setAttribute("aria-pressed", "true");
-    this.selectedId = node.id;
-    this.moveTabStop(node.id);
-    this.updateLabelVisibility();
+    this.pair = undefined;
+    this.selectedId = null;
+    if (this.hoverTimer) clearTimeout(this.hoverTimer);
+    this.hoverTimer = 0;
   }
 
-  /** hover: keep the node and its direct neighbours crisp, fade the rest */
-  private focusNeighborhood(node: ZNode) {
-    this.focusedId = node.id;
-    const keep = new Set([node.id, ...(this.adj.get(node.id) || [])]);
+  private notifyHighlight() {
+    const selected = this.data?.nodes.find((n) => n.id === this.selectedId);
+    this.handlers.onHighlight?.(
+      selected,
+      this.activeGroup,
+      selected ? this.adj.get(selected.id)?.size || 0 : 0,
+      this.pair,
+    );
+  }
+
+  /** Release a pin before leaving its group. Neither step rebuilds the data. */
+  back() {
+    if (this.selectedId) this.unpin();
+    else if (this.activeGroup) {
+      this.activeGroup = undefined;
+      this.fitCamera();
+    } else return false;
+    this.clearFocus();
+    this.notifyHighlight();
+    return true;
+  }
+
+  fitView() {
+    this.activeGroup = undefined;
+    this.unpin();
+    this.clearFocus();
+    this.fitCamera();
+    this.notifyHighlight();
+  }
+
+  private relevant(edge: ZEdge) {
+    const keep = this.highlighted;
+    if (!keep) return true;
+    const a = (edge.source as ZNode).id,
+      b = (edge.target as ZNode).id;
+    if (!keep.has(a) || !keep.has(b)) return false;
+    return (
+      !this.focusedId ||
+      a === this.focusedId ||
+      b === this.focusedId ||
+      !!this.data?.focus
+    );
+  }
+
+  private focusNeighborhood(node?: ZNode) {
+    this.focusedId = node?.id || null;
+    const pair =
+      this.pair && node?.id === this.selectedId ? this.pair : undefined;
+    const keep = pair
+      ? new Set(edgeEndpointIds(pair))
+      : node
+        ? new Set([node.id, ...(this.adj.get(node.id) || [])])
+        : this.activeGroup
+          ? new Set(this.activeGroup.ids)
+          : undefined;
+    if (keep && this.data?.focus && node?.kind === "item" && !pair) {
+      const center = this.data.nodes.find((n) => n.kind === "center");
+      if (center) keep.add(center.id);
+    }
+    this.highlighted = keep;
+    this.paintExtra();
     for (const [id, c] of this.nodeEls) {
-      c.style.opacity = keep.has(id) ? "1" : "0.15";
+      c.style.opacity = !keep ? "" : keep.has(id) ? "1" : "0.12";
+      c.classList.toggle(
+        "is-neighbor",
+        !!node && id !== node.id && !!keep?.has(id),
+      );
     }
     this.updateLabelVisibility();
     for (const { el, edge } of this.edgeEls) {
-      const [a, b] = edgeEndpointIds(edge);
-      const on = a === node.id || b === node.id;
-      el.style.opacity = on ? "1" : "0.08";
+      const on = this.relevant(edge);
+      el.style.opacity = !keep ? "" : on ? "1" : "0.045";
+      if (edge.evidence && this.handlers.onRelationship)
+        el.style.pointerEvents = on ? "stroke" : "none";
+      el.classList.toggle("is-direct", !!node && on);
       el.setAttribute(
         "stroke-width",
-        on ? String(Number(edgeWidth(edge)) + 0.6) : edgeWidth(edge),
+        node && on ? String(Number(edgeWidth(edge)) + 0.6) : edgeWidth(edge),
       );
     }
   }
 
   private clearFocus() {
-    this.focusedId = null;
-    for (const c of this.nodeEls.values()) c.style.opacity = "";
-    for (const { el, edge } of this.edgeEls) {
-      el.style.opacity = "";
-      el.setAttribute("stroke-width", edgeWidth(edge));
-    }
-    this.updateLabelVisibility();
+    this.focusNeighborhood(
+      this.selectedId
+        ? this.data?.nodes.find((n) => n.id === this.selectedId)
+        : undefined,
+    );
   }
 }
