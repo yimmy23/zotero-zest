@@ -900,6 +900,81 @@ check(
     /stopPluginSweep\(\)/.test(appShutdownSource),
 );
 
+/* ---------- The WAL check must finish after the startup unlock. ---------- */
+// Only disposable named databases under the guarded dev-data directory.
+// Capture a committed, quiescent main/WAL pair without killing Zotero.
+{
+  const dir = Zotero.DataDirectory;
+  const name = `zest-wal-probe-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const replay = name + "-replay";
+  const files = [name, replay].flatMap((key) =>
+    ["", "-wal", "-shm", "-journal"].map((ext) => dir.getDatabase(key) + ext),
+  );
+  const connections = [];
+  let token;
+  try {
+    if (Zotero.locked || !dev.zestDB.ok)
+      throw Error("Reading database not ready or main pane already locked");
+    if ((await IOUtils.getChildren(dir.dir)).some((p) => files.includes(p)))
+      throw Error("WAL fixture name collision");
+    const source = new Zotero.DBConnection(name);
+    connections.push(source);
+    await dev.dbModule.initializeReadingSchema(source);
+    await source.queryAsync("PRAGMA wal_checkpoint(TRUNCATE)");
+    await source.queryAsync(
+      "INSERT INTO page_time VALUES (1, 'TESTREAD', 'TESTPDF2', 7, 123)",
+    );
+    for (const ext of ["", "-wal"]) {
+      const from = dir.getDatabase(name) + ext;
+      if (!(await IOUtils.stat(from)).size) throw Error("Empty fixture " + ext);
+      await IOUtils.copy(from, dir.getDatabase(replay) + ext, {
+        noOverwrite: true,
+      });
+    }
+    const db = new Zotero.DBConnection(replay);
+    connections.push(db);
+    let integrity;
+    const query = db.valueQueryAsync;
+    db.valueQueryAsync = async function (sql, ...args) {
+      const value = await query.call(this, sql, ...args);
+      if (/^PRAGMA integrity_check/i.test(sql)) integrity = value;
+      return value;
+    };
+    const show = db._showProgressText;
+    if (typeof show === "function") {
+      db._showProgressText = function (id, ...args) {
+        const current = show.call(this, id, ...args);
+        if (id === "db-checking-integrity") token = current;
+        return current;
+      };
+    }
+    await dev.dbModule.initializeReadingSchema(db);
+    check("lifecycle.walNativeCheckPassed", integrity === "ok");
+    check(
+      "lifecycle.walReadingRestored",
+      (await db.valueQueryAsync("SELECT seconds FROM page_time")) === 123,
+    );
+    check(
+      "lifecycle.walCheckReleasesPane",
+      !Zotero.locked && doc.getElementById("zotero-pane-overlay")?.hidden,
+    );
+  } catch (e) {
+    check("lifecycle.walReplayCompleted", false, String(e));
+  } finally {
+    // If the test catches a regression, release only our own token.
+    if (token) Zotero.restoreZoteroPaneProgressMeter?.(token);
+    try {
+      await Promise.all(connections.map((db) => db.closeDatabase(true)));
+      if (connections.length) {
+        for (const path of files)
+          await IOUtils.remove(path, { ignoreAbsent: true });
+      }
+    } catch (e) {
+      check("lifecycle.walFixtureClose", false, String(e));
+    }
+  }
+}
+
 /* ---------- 0b. the recommended layout is the production default ---------- */
 check(
   "layout.recommendedMatchesProduction",

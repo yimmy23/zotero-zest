@@ -1,9 +1,6 @@
 name: CI
 
-# Lint, behavioral regressions and build on every push / PR. Releases are cut locally with the gh CLI
-# (see AGENTS.md → Releasing) — no release workflow here on purpose: the
-# template's release-plugin workflow would re-run `npm run release` on tag
-# push and collide with the manually created release + update manifest.
+# Releases also require local native checks (AGENTS.md → Releasing).
 
 on:
   push:
@@ -18,12 +15,8 @@ jobs:
       - name: Setup JS
         # pinned to a commit of zotero-plugin-dev/workflows (main as of 2026-08-17)
         uses: zotero-plugin-dev/workflows/setup-js@b7aa408f6edee769dd16fab177b99eabbc71bc79
-      - name: Lint
-        run: npm run lint:check
-      - name: Build
-        run: npm run build
-      - name: Behavioral regressions
-        run: npm run test:unit
+      - name: Gate (lint, build, regressions, XPI and update manifest)
+        run: npm run gate
       - name: Upload build result
         uses: actions/upload-artifact@v4
         with:

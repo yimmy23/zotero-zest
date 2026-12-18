@@ -154,6 +154,129 @@ function assertV2(conn) {
   ]);
 }
 
+// Named DBConnection opens lazily on the first schema read. On a nonempty
+// WAL, Zotero 10/11 returns a progress token but leaves the pane locked.
+function opening(t, duringCheck = () => {}) {
+  const fx = fixture(t, "");
+  const { conn, h } = fx;
+  const host = h.context.Zotero;
+  const restored = [];
+  host.restoreZoteroPaneProgressMeter = (token) => {
+    if (token !== host.owner) return;
+    restored.push(token);
+    host.owner = token.previous;
+  };
+  const show = function (id) {
+    assert.equal(this, conn);
+    return (host.owner = { id, previous: host.owner });
+  };
+  conn._showProgressText = show;
+  const read = conn.tableExists;
+  conn.tableExists = async function (name) {
+    conn.tableExists = read;
+    const token = this._showProgressText("db-checking-integrity");
+    assert.equal(token, host.owner);
+    await duringCheck(this, host);
+    return read.call(this, name);
+  };
+  return { ...fx, host, restored, show };
+}
+
+test("the reading DB returns its startup progress token after the check, even with a prior owner", async (t) => {
+  const { conn, host, restored, show, zestDB } = opening(t);
+  const prior = (host.owner = { id: "sync" });
+  assert.equal(await zestDB.init(), true);
+  assert.equal(host.owner, prior);
+  assert.equal(restored.length, 1);
+  assert.equal(conn._showProgressText, show);
+});
+
+test("an unrelated newer progress display and native repair retain ownership", async (t) => {
+  for (const id of ["import", "db-repairing"]) {
+    const { host, restored, zestDB } = opening(t, (conn, host) => {
+      if (id === "import") host.owner = { id };
+      else conn._showProgressText(id);
+    });
+    assert.equal(await zestDB.init(), true);
+    assert.equal(host.owner.id, id);
+    assert.equal(restored.length, 0);
+  }
+});
+
+test("a failed check releases only its own meter and permanently closes the failed handle", async (t) => {
+  for (const corrupt of [false, true]) {
+    const { host, conn, zestDB, show } = opening(t, (conn) => {
+      conn._dbIsCorrupt = corrupt;
+      throw Error("native open failed");
+    });
+    const closed = [];
+    conn.closeDatabase = async (permanent) => closed.push(permanent);
+    assert.equal(await zestDB.init(), false);
+    assert.equal(Boolean(host.owner), corrupt);
+    assert.equal(conn._showProgressText, show);
+    assert.deepEqual(closed, [true]);
+    if (!corrupt) assert.equal(await zestDB.init(), true);
+  }
+});
+
+test("a native token already restored by the host is harmless", async (t) => {
+  const { host, restored, zestDB } = opening(t, (_, host) =>
+    host.restoreZoteroPaneProgressMeter(host.owner),
+  );
+  assert.equal(await zestDB.init(), true);
+  assert.equal(host.owner, undefined);
+  assert.equal(restored.length, 1);
+});
+
+test("opening a current schema produces no WAL writes and still repairs a missing day index", async (t) => {
+  const { conn, initializeReadingSchema } = fixture(t, "");
+  await initializeReadingSchema(conn);
+  conn.sql("PRAGMA wal_checkpoint(TRUNCATE)");
+  await initializeReadingSchema(conn);
+  assert.equal(conn.rows("PRAGMA wal_checkpoint(PASSIVE)")[0].log, 0);
+  conn.sql("DROP INDEX daily_time_day");
+  await initializeReadingSchema(conn);
+  assert.equal(conn.rows("PRAGMA index_info(daily_time_day)")[0].name, "day");
+});
+
+test("native permanent close owns its idle observer and cannot be reopened", async (t) => {
+  const { conn, h, zestDB } = fixture(t, "");
+  const calls = [];
+  conn._idleObserverRegistered = true;
+  h.context.Components = {
+    classes: {
+      "@mozilla.org/widget/useridleservice;1": {
+        getService: () => ({ removeIdleObserver: () => calls.push("manual") }),
+      },
+    },
+    interfaces: {},
+  };
+  conn.closeDatabase = async (permanent) => {
+    calls.push(permanent);
+    conn._idleObserverRegistered = false;
+  };
+  assert.equal(await zestDB.init(), true);
+  await zestDB.close();
+  assert.deepEqual(calls, [true]);
+  assert.equal(await zestDB.init(), false);
+});
+
+test("shutdown during a slow first open cannot resurrect the reading DB", async (t) => {
+  const gate = Promise.withResolvers();
+  const { conn, host, zestDB } = opening(t, () => gate.promise);
+  const closed = [];
+  conn.closeDatabase = async (permanent) => closed.push(permanent);
+  const ready = zestDB.init();
+  assert.equal(host.owner.id, "db-checking-integrity");
+  const closing = zestDB.close();
+  gate.resolve();
+  await closing;
+  assert.equal(await ready, false);
+  assert.equal(zestDB.ok, false);
+  assert.deepEqual(closed, [true]);
+  assert.equal(host.owner, undefined);
+});
+
 test("v1 migration preserves every table and keeps a verified pre-upgrade SQLite backup", async (t) => {
   const { conn, initializeReadingSchema } = fixture(t);
   const before = conn.snapshot();

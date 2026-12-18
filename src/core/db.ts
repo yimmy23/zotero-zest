@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import { guard } from "../utils/guard";
 
 /**
  * Plugin-owned SQLite database (`<Zotero data dir>/zest.sqlite`) opened with
@@ -155,9 +156,48 @@ async function hasLayout(conn: any, version: 1 | 2): Promise<boolean> {
   return true;
 }
 
+// Zotero opens named databases lazily. Its startup WAL check shows a pane
+// meter and expects the application's startup unlock to clear it. Zest opens
+// *after* that unlock. Observe only this private connection's first read,
+// preserving the native check, its return value and any recovery UI.
+const watchOpeningCheck = guard("db.watchOpeningCheck", (conn: any) => {
+  const host = Zotero as any;
+  const show = conn._showProgressText;
+  if (
+    typeof show !== "function" ||
+    typeof host.restoreZoteroPaneProgressMeter !== "function"
+  )
+    return;
+
+  const own = Object.hasOwn(conn, "_showProgressText");
+  const tokens: unknown[] = [];
+  const track = guard("db.showProgress", (id: string, ...args: unknown[]) => {
+    const token = show.call(conn, id, ...args);
+    if (id === "db-checking-integrity" && token) tokens.push(token);
+    return token;
+  });
+  conn._showProgressText = track;
+  return guard("db.restoreProgress", () => {
+    if (conn._showProgressText === track) {
+      if (own) conn._showProgressText = show;
+      else delete conn._showProgressText;
+    }
+    if (conn._dbIsCorrupt || conn._handlingCorruption) return;
+    // Zotero checks ownership, so newer operations keep their own overlays.
+    for (const token of tokens.reverse())
+      host.restoreZoteroPaneProgressMeter(token);
+  });
+});
+
 /** Atomic schema upgrade, also used by the isolated SQLite regression probe. */
 export async function initializeReadingSchema(conn: any): Promise<void> {
-  const hasMeta = await conn.tableExists("meta");
+  const finishCheck = watchOpeningCheck(conn);
+  let hasMeta: boolean;
+  try {
+    hasMeta = await conn.tableExists("meta");
+  } finally {
+    finishCheck?.();
+  }
   const raw = hasMeta
     ? await conn.valueQueryAsync("SELECT value FROM meta WHERE key='schema'")
     : false;
@@ -186,6 +226,14 @@ export async function initializeReadingSchema(conn: any): Promise<void> {
   } else if (version === 2) {
     if (!(await hasLayout(conn, 2)))
       throw new Error("Unrecognised reading schema 2 layout");
+    // Replacing even an unchanged marker writes WAL frames on every startup.
+    // Retain the original index repair path for an incomplete v2 install.
+    if (
+      await conn.valueQueryAsync(
+        "SELECT 1 FROM sqlite_master WHERE type='index' AND tbl_name='daily_time' AND name='daily_time_day'",
+      )
+    )
+      return;
   } else {
     for (const table of ["att_meta", "daily_time", "item_meta"]) {
       if (await conn.tableExists(table))
@@ -240,6 +288,25 @@ export class DBUnavailableError extends Error {
   }
 }
 
+async function closeReadingConnection(conn: any): Promise<void> {
+  try {
+    await conn.closeDatabase(true);
+  } catch (e) {
+    ztoolkit.log("[db] close failed", e);
+  }
+  // Current Zotero removes its own backup observer on permanent close.
+  // Older builds need manual cleanup, but removing it twice throws.
+  if (conn._idleObserverRegistered === false) return;
+  try {
+    const idleService = (Components.classes as any)[
+      "@mozilla.org/widget/useridleservice;1"
+    ].getService(Components.interfaces.nsIUserIdleService);
+    idleService.removeIdleObserver(conn, conn.IDLE_OBSERVER_SECONDS ?? 300);
+  } catch {
+    // No observer was installed, e.g. the database never opened.
+  }
+}
+
 class ZestDB {
   private conn: any = null;
   private initPromise?: Promise<boolean>;
@@ -252,14 +319,27 @@ class ZestDB {
   /** Idempotent while it succeeds; a failure is retried on the next call. */
   init(): Promise<boolean> {
     if (this.closed) return Promise.resolve(false);
-    if (!this.initPromise) this.initPromise = this._init();
+    if (!this.initPromise) {
+      this.initPromise = this._init().then((ok) => {
+        if (!ok) this.initPromise = undefined;
+        return ok;
+      });
+    }
     return this.initPromise;
   }
 
   private async _init(): Promise<boolean> {
+    let conn;
     try {
-      this.conn = new (Zotero as any).DBConnection(config.addonRef);
-      await initializeReadingSchema(this.conn);
+      conn = new (Zotero as any).DBConnection(config.addonRef);
+      await initializeReadingSchema(conn);
+      // Shutdown's bounded startup wait may have expired mid-check. The
+      // opener owns the handle until it can hand off a usable connection.
+      if (this.closed) {
+        await closeReadingConnection(conn);
+        return false;
+      }
+      this.conn = conn;
       this.ok = true;
     } catch (e) {
       const now = Date.now();
@@ -268,15 +348,8 @@ class ZestDB {
         ztoolkit.log("[db] init failed", e);
         Zotero.logError(e as any);
       }
-      // discard the half-open connection so the next attempt starts clean
-      try {
-        await this.conn?.closeDatabase?.();
-      } catch {
-        // ignore
-      }
-      this.conn = null;
-      this.ok = false;
-      this.initPromise = undefined;
+      if (conn) await closeReadingConnection(conn);
+      return false;
     }
     return this.ok;
   }
@@ -462,23 +535,7 @@ class ZestDB {
     this.conn = null;
     this.ok = false;
     // keep initPromise as-is: init() short-circuits on `closed` before it
-    if (!conn) return;
-    // Zotero registers `conn` as an idle observer for backups when the
-    // connection opens; drop it so a stray idle event cannot re-open the DB
-    // after the plugin is gone.
-    try {
-      const idleService = (Components.classes as any)[
-        "@mozilla.org/widget/useridleservice;1"
-      ].getService(Components.interfaces.nsIUserIdleService);
-      idleService.removeIdleObserver(conn, 300);
-    } catch {
-      // not registered (never opened) — fine
-    }
-    try {
-      await conn.closeDatabase(true);
-    } catch (e) {
-      ztoolkit.log("[db] close failed", e);
-    }
+    if (conn) await closeReadingConnection(conn);
   }
 }
 

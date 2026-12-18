@@ -1,8 +1,14 @@
 # AGENTS.md — working on Zest
 
-Zest is a Zotero 10 plugin (TypeScript, esbuild, zotero-plugin-scaffold). This file is the contract:
+Zest is a Zotero 10 and 11 plugin (TypeScript, esbuild, zotero-plugin-scaffold). This file is the contract:
 what the pieces are, what must stay true, and how to prove a change works. `plan.md` holds the design
 history and the verified Zotero API facts; the README is for users.
+
+Read the [failure history and regression tests](docs/zest-core-review.zh-CN.md)
+before changing the affected subsystem. Reproduce the failure on the old code, add a
+behavioral test, then check the fix and sibling call sites with the same input. Add a
+short entry with cause, remedy and the executable test for a new failure class.
+Every contributor and assistant uses the same gates below.
 
 ## Layout
 
@@ -135,8 +141,9 @@ These are not style preferences. Breaking one is a bug even if everything still 
 
 ## Verifying a change
 
-Node regression tests execute real source modules with isolated Zotero/transport substitutes.
-They complement, but do not replace, verification against a running Zotero 10 dev instance.
+`npm run gate` runs the same checks as CI. It needs the project's Node toolchain
+and Python 3.9+ with the standard library. Use the existing scripts below for
+targeted diagnosis. The native suites need a seeded, disposable development library.
 
 ```bash
 npm start                                   # dev instance with an isolated profile
@@ -148,24 +155,46 @@ scripts/dev-eval.sh 'return Zotero.version' # run arbitrary JS inside the dev in
 scripts/dev-eval.sh -f scripts/phase-c-probe.js   # tags · ranks · views · graph · reader
 scripts/dev-eval.sh -f scripts/phase-d-probe.js   # authors · citations · panels · stats · matrix · tabs
 scripts/dev-eval.sh -f scripts/phase-e-probe.js   # the audit regression suite
+scripts/dev-eval.sh -f scripts/reading-schema-probe.js # reading DB migration and rollback
 scripts/dev-eval.sh -f scripts/phase-f-probe.js   # read-status derivation + picker, IF heat, removals
 scripts/dev-eval.sh -f scripts/preferences-probe.js # native controls, card spacing, narrow layout
 scripts/dev-eval.sh -f scripts/upgrade-probe.js   # DESTRUCTIVE: shuts the plugin down; restart after
 scripts/dev-shot.py out.png [selector] [--dark|--light|--prefs|--stats|--matrix]
 ```
 
-A change is done when all four probes pass, `tsc` and `eslint` are clean, and — for anything visual —
+A change is done when the native probes pass, `tsc` and `eslint` are clean, and — for anything visual —
 a screenshot in both themes shows the result. Prefs defaults only load at plugin startup: after editing
 `addon/prefs.js`, restart the dev instance rather than relying on the hot reload.
 
 When you touch one of the invariants above, add an assertion to `scripts/phase-e-probe.js` so the next
 change cannot quietly undo it.
 
+**Core review — reading database startup.** On Zotero 10 and 11, Phase E replays a committed
+WAL in a disposable reading database after the main window has unlocked. Verify all three
+`lifecycle.wal*` checks: the native integrity check passed, the reading time survived and the
+library pane unlocked. For lifecycle changes, repeat with the installed build across a cold
+start and disable/enable. Verify item selection and a clean subsequent restart. See the
+[reproduction and acceptance criteria](docs/zest-core-review.zh-CN.md).
+
 ## Releasing
 
-Releases are cut locally with the GitHub CLI after the verification above and GitHub CI both pass.
-Publish the versioned `zest.xpi` first, then replace the rolling `release/update.json`, and independently
-download both public assets to confirm the advertised version, URL and hash before reporting success.
+1. With the release version set, start the isolated development host for each
+   major in turn. In a second terminal run `npm run gate:probe -- 10`, then
+   `npm run gate:probe -- 11` on the respective instance. Set `ZEST_DEV_PORT`
+   to its local port if different from 23124. Close each dev host normally.
+2. Set `ZOTERO_10_BIN` and `ZOTERO_11_BIN` to the two executable paths.
+   Run `npm run gate:release` with no dev server writing the build directory.
+   This runs CI checks locally and installs the exact built XPI in fresh temporary
+   profiles for cold start, WAL replay, disable, enable and restart. Evidence lives
+   under `.scaffold/gate/`. A missing, stale or failed result blocks verification.
+3. With maintainer authorization, push the reviewed source and wait for GitHub CI
+   on that commit. Run `npm run release` immediately before using the GitHub CLI.
+   It verifies the tested XPI, feed and both hosts without rebuilding or uploading.
+   Use those exact files in `.scaffold/build/`. Any new build needs fresh package checks.
+4. Publish the versioned `zest.xpi` first. Download it anonymously and compare bytes
+   before replacing the rolling `release/update.json`. Fetch the public feed again,
+   verify its version, URL and hash, then exercise the previous release's native
+   updater on Zotero 10 and 11 in isolation. Verify the installed XPI after restart.
 
 GitHub Release notes are user-facing and bilingual: include only changes, fixes and upgrade guidance.
 Do not include a `验证 / Validation` section, probe or test counts, lint/build details, archive checks,

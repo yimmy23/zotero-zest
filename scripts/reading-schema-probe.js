@@ -202,12 +202,14 @@ try {
     }
     // Some supported Zotero builds leave the idle-backup observer registered
     // on permanent close. Remove only this fixture connection's observer.
-    try {
-      Components.classes["@mozilla.org/widget/useridleservice;1"]
-        .getService(Components.interfaces.nsIUserIdleService)
-        .removeIdleObserver(conn, 300);
-    } catch {
-      // Permanent close may already have removed it.
+    if (conn._idleObserverRegistered !== false) {
+      try {
+        Components.classes["@mozilla.org/widget/useridleservice;1"]
+          .getService(Components.interfaces.nsIUserIdleService)
+          .removeIdleObserver(conn, conn.IDLE_OBSERVER_SECONDS ?? 300);
+      } catch {
+        // No observer was installed on a failed open.
+      }
     }
   }
   if (closed) {
