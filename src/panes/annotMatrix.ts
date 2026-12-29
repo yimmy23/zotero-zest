@@ -1229,8 +1229,11 @@ function renderState(state: MatrixState, body: HTMLElement) {
       list.append(empty);
     } else {
       const fragment = doc.createDocumentFragment();
-      for (const row of visible.slice(start, start + pageSize))
-        fragment.append(renderRow(row));
+      let previous: MatrixRow | undefined;
+      for (const row of visible.slice(start, start + pageSize)) {
+        fragment.append(renderRow(row, sameSource(previous, row)));
+        previous = row;
+      }
       list.append(fragment);
     }
     pager.hidden = busy || !visible.length;
@@ -1255,8 +1258,23 @@ function renderState(state: MatrixState, body: HTMLElement) {
     list.focus({ preventScroll: true });
   }
 
-  function renderRow(row: MatrixRow) {
-    const article = el("article", "zest-matrix-row");
+  /** the paper is named once per run of its annotations, not on each of them */
+  function sameSource(previous: MatrixRow | undefined, row: MatrixRow) {
+    return (
+      previous?.itemIdentity === row.itemIdentity &&
+      previous.attachmentTitle === row.attachmentTitle
+    );
+  }
+
+  function renderRow(row: MatrixRow, continued = false) {
+    const article = el(
+      "article",
+      `zest-matrix-row${continued ? " zest-matrix-continued" : ""}`,
+    );
+    article.setAttribute(
+      "aria-label",
+      row.itemTitle || label("matrix-untitled"),
+    );
     article.dataset.annotation = identity(row);
     const source = el("div", "zest-matrix-source");
     const title = button("matrix-col-item", "zest-matrix-item-title", () => {
@@ -1268,8 +1286,12 @@ function renderState(state: MatrixState, body: HTMLElement) {
     });
     title.textContent = row.itemTitle || label("matrix-untitled");
     title.title = `${label("matrix-filter-item")} · ${title.textContent}`;
-    source.append(title);
-    if (row.attachmentTitle && row.attachmentTitle !== row.itemTitle)
+    if (!continued) source.append(title);
+    if (
+      !continued &&
+      row.attachmentTitle &&
+      row.attachmentTitle !== row.itemTitle
+    )
       source.append(el("p", "zest-matrix-attachment", row.attachmentTitle));
     const content = el("div", "zest-matrix-content");
     const meta = el("div", "zest-matrix-meta");

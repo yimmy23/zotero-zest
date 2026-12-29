@@ -1002,6 +1002,23 @@ function buildWeekdays(doc: Document, period: PeriodStats) {
   return panel;
 }
 
+/**
+ * Weeks of the year view that carry a month name. The first column usually
+ * belongs to the tail of a month whose successor starts a week or two later;
+ * two names cannot share that space, so the tail goes unnamed.
+ */
+export function calendarMonthWeeks(start: Date): Set<number> {
+  const weeks = new Set<number>();
+  let last = -1;
+  for (let week = 0; week < 53; week++) {
+    const month = addDays(start, week * 7).getMonth();
+    if (month === last) continue;
+    last = month;
+    if (week || addDays(start, 14).getMonth() === month) weeks.add(week);
+  }
+  return weeks;
+}
+
 function buildCalendar(doc: Document, stats: ReadingStats) {
   const panel = section(doc, label("stats-calendar"));
   const wrap = element(doc, "div", "zest-cal-wrap");
@@ -1017,11 +1034,11 @@ function buildCalendar(doc: Document, stats: ReadingStats) {
     level
       ? `color-mix(in srgb, var(--zest-accent) ${[0, 24, 42, 65, 90][level]}%, var(--zest-surface))`
       : "var(--zest-fill)";
-  let lastMonth = -1;
+  const named = calendarMonthWeeks(start);
   for (let week = 0; week < 53; week++) {
     const col = element(doc, "div", "zest-cal-week");
     const first = addDays(start, week * 7);
-    if (first.getMonth() !== lastMonth) {
+    if (named.has(week)) {
       const month = new Intl.DateTimeFormat(
         Services.locale?.appLocaleAsBCP47 || Zotero.locale,
         {
@@ -1029,7 +1046,6 @@ function buildCalendar(doc: Document, stats: ReadingStats) {
         },
       ).format(first);
       col.append(element(doc, "span", "zest-cal-month", month));
-      lastMonth = first.getMonth();
     }
     for (let weekday = 0; weekday < 7; weekday++) {
       const day = isoDay(addDays(first, weekday));

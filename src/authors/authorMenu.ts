@@ -6,6 +6,7 @@ import {
   refreshItemView,
   setItemFilter,
 } from "../views/itemFilter";
+import { hideFilterNotice, showFilterNotice } from "../views/filterNotice";
 import { buildAuthorResolverAsync } from "../graph/authorIdentity";
 import type { AuthorResolver } from "../graph/authorIdentity";
 import type { AuthorLookupRef } from "../graph/authorIdentity";
@@ -23,7 +24,7 @@ import type { AuthorLookupRef } from "../graph/authorIdentity";
  *
  * The filter rides the shared getItems pipeline (views/itemFilter) under the
  * name "author"; it clears itself when the user changes collections, from
- * the menu, or with the toast still explaining the state.
+ * the menu, or from the notice that stays above the list while it is on.
  */
 
 export interface AuthorRef extends AuthorLookupRef {
@@ -134,6 +135,7 @@ export function clearAllAuthorFilters() {
 
 export function clearAuthorFilter(win: Window) {
   generations.set(win, (generations.get(win) ?? 0) + 1);
+  hideFilterNotice(win);
   const w = requests.get(win);
   if (w) {
     requests.delete(win);
@@ -147,6 +149,19 @@ export function clearAuthorFilter(win: Window) {
   if (activeItemFilters(win).includes(FILTER_NAME)) {
     setItemFilter(win, FILTER_NAME, null);
     if (!stopped && addon.data.alive && !win.closed) void refreshItemView(win);
+  }
+}
+
+function notice(win: Window, text: string): boolean {
+  try {
+    return showFilterNotice(win, {
+      text,
+      clearLabel: getString("author-menu-clear"),
+      onClear: () => clearAuthorFilter(win),
+    });
+  } catch (e) {
+    ztoolkit.log("[author] notice failed", e);
+    return false;
   }
 }
 
@@ -264,6 +279,11 @@ export async function applyAuthorFilter(
   }
   try {
     request.libraryID = libraryID;
+    // resolving a large library takes a moment; say so where the result lands
+    notice(
+      win,
+      getString("author-filter-loading", { args: { name: ref.label } }),
+    );
     const resolver = await libraryResolver(libraryID);
     if (!currentRequest(win, request)) return 0;
     if (!resolver) {
@@ -299,11 +319,9 @@ export async function applyAuthorFilter(
     }
     await refreshItemView(win);
     if (!currentRequest(win, request)) return 0;
-    toast(
-      getString("author-filter-toast", {
-        args: { name: ref.label, count: ids.size },
-      }),
-    );
+    const args = { name: ref.label, count: ids.size };
+    if (!notice(win, getString("author-filter-active", { args })))
+      toast(getString("author-filter-toast", { args }));
     return ids.size;
   } catch (e) {
     if (currentRequest(win, request)) clearAuthorFilter(win);

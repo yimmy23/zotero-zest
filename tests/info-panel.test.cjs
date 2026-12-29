@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const { setImmediate } = require("node:timers/promises");
 const { createHarness } = require("./helpers.cjs");
 const { nameTokens, matchAuthorships } = createHarness({
   mocks: { "src/core/storage.ts": { cache: {} } },
@@ -55,6 +56,7 @@ function setup({
   readingRecord,
   editable = true,
   betterBibTeX,
+  updateCitations = async () => ({ status: "unchanged" }),
 } = {}) {
   const prefs = new Map([
     ["info.enable", true],
@@ -327,7 +329,10 @@ function setup({
           description: value.value,
         }),
       },
-      "src/cite/index.ts": { citationOf: () => undefined },
+      "src/cite/index.ts": {
+        citationOf: () => undefined,
+        updateCitations: (item, force) => updateCitations(item, force),
+      },
       "src/rank/normalize.ts": { venueOf: () => venue },
       "src/utils/items.ts": { itemIsEditable: () => editable },
       "src/authors/pipeline.ts": {
@@ -3185,4 +3190,69 @@ test("reading heat buttons have page labels and one roving tab stop with Arrow, 
   assert.equal(s.doc.activeElement, segments[0]);
   assert.deepEqual(s.writes, []);
   assert.deepEqual(s.logs, []);
+});
+
+test("refreshing a citation count shows it is running and names every outcome", async () => {
+  for (const [outcome, text] of [
+    ["updated", "info-citations-updated"],
+    ["unchanged", "info-citations-unchanged"],
+    ["no-id", "info-citations-no-id"],
+    ["not-found", "info-citations-not-found"],
+    ["throttled", "info-citations-throttled"],
+    ["failed", "info-citations-failed"],
+    ["cancelled", ""],
+    [new Error("offline"), "info-citations-failed"],
+  ]) {
+    let settle;
+    let calls = 0;
+    const s = setup({
+      updateCitations: () => {
+        calls++;
+        return new Promise((resolve, reject) => {
+          settle = () =>
+            outcome instanceof Error
+              ? reject(outcome)
+              : resolve({ status: outcome });
+        });
+      },
+    });
+    const props = s.show(1);
+    const message = () => findClass(props.body, "zest-info-citation-feedback");
+    const button = () =>
+      findAll(
+        findRow(props.body, "info-citations"),
+        (node) => node.tag === "button",
+      )[0];
+    assert.equal(message().textContent, "");
+    button().listeners.click();
+    assert.equal(message().textContent, "info-citations-loading");
+    assert.equal(button().disabled, true);
+    assert.equal(calls, 1);
+    settle();
+    await setImmediate();
+    assert.equal(message().textContent, text);
+    assert.equal(button().disabled, false);
+  }
+});
+
+test("a late citation answer is not shown on the next item", async () => {
+  let settle;
+  const s = setup({
+    updateCitations: () =>
+      new Promise((resolve) => (settle = () => resolve({ status: "failed" }))),
+  });
+  const props = s.show(1);
+  findAll(
+    findRow(props.body, "info-citations"),
+    (node) => node.tag === "button",
+  )[0].listeners.click();
+  const other = s.show(2);
+  props.item = other.item;
+  props.refresh();
+  settle();
+  await setImmediate();
+  assert.equal(
+    findClass(props.body, "zest-info-citation-feedback").textContent,
+    "",
+  );
 });

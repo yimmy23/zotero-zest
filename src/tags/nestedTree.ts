@@ -363,6 +363,7 @@ export function installTagTree(win: Window) {
   const body = doc.createElement("div");
   body.className = "zest-tagtree-body";
   installTreeKeys(win, body);
+  installPaneTabbing(win);
   const scroller = doc.createElement("div");
   scroller.className = "zest-tagtree-scroll";
   scroller.appendChild(selectionBar);
@@ -437,6 +438,7 @@ export function uninstallTagTree(win: Window) {
   } catch {
     // window closing
   }
+  removePaneTabbing(win);
   setItemFilter(win, "tags", null);
   if (!states.size) stopNotifier();
 }
@@ -446,6 +448,69 @@ export function uninstallAllTagTrees() {
   for (const win of [...states.keys()]) uninstallTagTree(win);
   // nothing left to filter, so the cached tag lists are dead weight
   clearTagCache();
+}
+
+/* ------------------------------------------------------------------ */
+/* Tab across the pane Zotero thinks is still its own                  */
+/* ------------------------------------------------------------------ */
+
+const paneTabbing = new Map<Window, (ev: KeyboardEvent) => void>();
+
+/**
+ * Zotero moves focus between its panes by hand: Tab in the collections list
+ * goes to its tag selector, Shift+Tab from the first item-toolbar button comes
+ * back to it. While the tree is shown that selector is hidden, cannot take
+ * focus, and Tab appears dead. Step in for exactly those two moves and send
+ * them to the tree; with the "All" tab or a collapsed pane Zotero keeps them.
+ */
+function installPaneTabbing(win: Window) {
+  removePaneTabbing(win);
+  const handler = guard("tag pane tabbing", (ev: KeyboardEvent) => {
+    if (
+      ev.key !== "Tab" ||
+      ev.defaultPrevented ||
+      ev.altKey ||
+      ev.ctrlKey ||
+      ev.metaKey
+    )
+      return;
+    const state = states.get(win);
+    const from = ev.target as Element | null;
+    if (!state || !treeActive() || typeof from?.closest !== "function") return;
+    // renaming a collection in place: Tab belongs to the text field
+    if (from.closest("input, textarea")) return;
+    if (
+      state.root.hidden ||
+      !state.root.isConnected ||
+      state.root.closest('[collapsed="true"]')
+    )
+      return;
+    let target: HTMLElement | undefined;
+    if (!ev.shiftKey && from.closest("#zotero-collections-tree"))
+      target = state.tabs.get("tree");
+    else if (ev.shiftKey && from.closest("#zotero-tb-add"))
+      target =
+        state.tabStop ??
+        state.root.querySelector<HTMLElement>(".zest-tagtree-search") ??
+        undefined;
+    if (!target) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    target.focus();
+  });
+  // capture: Zotero's own handler sits on the pane and would swallow the key
+  win.addEventListener("keydown", handler, true);
+  paneTabbing.set(win, handler);
+}
+
+function removePaneTabbing(win: Window) {
+  const handler = paneTabbing.get(win);
+  paneTabbing.delete(win);
+  try {
+    if (handler) win.removeEventListener("keydown", handler, true);
+  } catch {
+    // window closing
+  }
 }
 
 /** switch between Zotero's tag selector and ours */
@@ -831,7 +896,7 @@ function render(state: TreeState) {
     const twisty = doc.createElement("span");
     twisty.className = "zest-tagtree-twisty";
     if (node.children.length) {
-      twisty.textContent = collapsed ? "▸" : "▾";
+      twisty.appendChild(icon(doc, "chevron", 10));
       twisty.addEventListener(
         "click",
         guard("tag twisty", (ev: Event) => {

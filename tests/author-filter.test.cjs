@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
-const { events } = require("./dialog-fixture.cjs");
+const { events, windowFixture } = require("./dialog-fixture.cjs");
 
 function deferred() {
   let resolve, reject;
@@ -301,6 +301,64 @@ test("the programmatic root switch is accepted but an immediate user switch clea
   win.select("C99"); // No one-second blind window.
   assert.equal(f.filters.has(win), false);
   assert.equal(win.collectionListeners.size, 0);
+});
+
+test("a notice stays above the list while the filter is on, and its button clears it", async () => {
+  const gate = deferred();
+  const f = fixture({ build: () => gate.promise });
+  const win = f.window();
+  const page = windowFixture();
+  const pane = page.document.createElement("div");
+  const list = page.document.createElement("div");
+  pane.append(list);
+  page.document.body.append(pane);
+  pane.insertBefore = (child, before) => {
+    child.remove();
+    child.parentElement = pane;
+    pane.childNodes.splice(pane.childNodes.indexOf(before), 0, child);
+  };
+  win.document = {
+    getElementById: (id) => (id === "zotero-items-pane" ? list : null),
+    createElement: (tag) => page.document.createElement(tag),
+    createElementNS: (_ns, tag) => page.document.createElement(tag),
+  };
+  const notices = () => pane.querySelectorAll(".zest-filter-notice");
+  const pending = f.menu.applyAuthorFilter(win, ref(1));
+  await tick();
+  assert.match(notices()[0].textContent, /author-filter-loading/);
+  gate.resolve(resolver);
+  assert.equal(await pending, 1);
+  assert.equal(notices().length, 1);
+  assert.match(notices()[0].textContent, /author-filter-active/);
+  assert.equal(pane.children[0], notices()[0], "above the list");
+  assert.deepEqual(f.toasts, [], "no second, disappearing copy");
+  notices()[0].querySelector(".zest-filter-notice-clear").click();
+  assert.equal(notices().length, 0);
+  assert.equal(f.filters.has(win), false);
+});
+
+test("leaving the collection and shutdown take the notice away", async () => {
+  for (const leave of [
+    (f, win) => win.select("C99"),
+    (f) => f.menu.clearAllAuthorFilters(),
+  ]) {
+    const f = fixture();
+    const win = f.window();
+    const page = windowFixture();
+    const list = page.document.createElement("div");
+    const pane = page.document.createElement("div");
+    pane.append(list);
+    pane.insertBefore = (child) => pane.append(child);
+    win.document = {
+      getElementById: (id) => (id === "zotero-items-pane" ? list : null),
+      createElement: (tag) => page.document.createElement(tag),
+      createElementNS: (_ns, tag) => page.document.createElement(tag),
+    };
+    await f.menu.applyAuthorFilter(win, ref(1));
+    assert.equal(pane.children.length, 2);
+    leave(f, win);
+    assert.equal(pane.children.length, 1);
+  }
 });
 
 test("clear during the refresh suppresses the late success toast", async () => {

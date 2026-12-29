@@ -101,6 +101,7 @@ rating-menu-clear =
 
 # ---- batch / dialogs ----
 batch-confirm-count = 对 { $count } 个条目执行？
+rank-refresh-confirm = 所选 { $items } 个条目来自 { $journals } 种期刊，现在刷新这些期刊的数据？
 batch-cancel-hint = 点击此窗口可中止
 batch-cancelled = 已中止：完成 { $ok } 个，剩余 { $left } 个未改动
 batch-stopped = { $count } 个未改动
@@ -222,6 +223,15 @@ tags-menu-copy = 复制本层标签
 tags-menu-copy-full = 复制完整标签
 tags-menu-color = 颜色
 tags-menu-color-clear = 取消颜色
+tags-color-red = 红色
+tags-color-orange = 橙色
+tags-color-gray = 灰色
+tags-color-green = 绿色
+tags-color-teal = 青绿
+tags-color-blue = 蓝色
+tags-color-indigo = 靛蓝
+tags-color-violet = 紫色
+tags-color-plum = 紫红
 tags-menu-emoji = Emoji…
 tags-menu-rule-clear = 删除 Zest 规则
 tags-menu-delete = 删除标签…
@@ -440,6 +450,13 @@ info-citation-key-copied = 已复制引用键
 info-citation-key-copy-failed = 复制失败，可选中文字手动复制
 info-citations = 被引数
 info-citations-none = 尚未获取
+info-citations-loading = 正在更新…
+info-citations-updated = 已更新。
+info-citations-unchanged = 已是最新。
+info-citations-no-id = 没有 DOI 或 PMID，无法查询。
+info-citations-not-found = 来源中没有找到这篇文献。
+info-citations-throttled = 来源暂时无法使用或请求过于频繁，请稍后重试。
+info-citations-failed = 更新失败，请稍后重试。
 info-refresh = 刷新
 info-reading = 阅读
 info-reading-value = { $time } · 已看 { $pages } / { $total } 页
@@ -727,6 +744,8 @@ author-menu-pubmed = 在 PubMed 搜索
 author-menu-openalex = 在 OpenAlex 打开
 author-menu-s2 = 在 Semantic Scholar 搜索
 author-filter-toast = 已筛选：{ $name } 共 { $count } 篇（切换分类即恢复）
+author-filter-active = 只显示 { $name } 的文献 · 共 { $count } 篇
+author-filter-loading = 正在查找 { $name } 的文献…
 author-filter-none = 未能在文库中定位 { $name }
 
 # ---- graph author roles ----

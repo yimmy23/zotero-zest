@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
 import { runBatch } from "../ui/batch";
@@ -68,21 +69,24 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
   colorMenu.setAttribute("label", getString("tags-menu-color"));
   const colorPopup = doc.createXULElement("menupopup");
   colorMenu.appendChild(colorPopup);
-  const PALETTE = [
-    "#FF6666",
-    "#FF8C19",
-    "#999999",
-    "#5FB236",
-    "#009980",
-    "#2EA8E5",
-    "#576DD9",
-    "#A28AE5",
-    "#A6507B",
+  // Zotero's own nine tag colours, under the names people know them by
+  const PALETTE: Array<[string, FluentMessageId]> = [
+    ["#FF6666", "tags-color-red"],
+    ["#FF8C19", "tags-color-orange"],
+    ["#999999", "tags-color-gray"],
+    ["#5FB236", "tags-color-green"],
+    ["#009980", "tags-color-teal"],
+    ["#2EA8E5", "tags-color-blue"],
+    ["#576DD9", "tags-color-indigo"],
+    ["#A28AE5", "tags-color-violet"],
+    ["#A6507B", "tags-color-plum"],
   ];
-  for (const c of PALETTE) {
+  for (const [c, name] of PALETTE) {
     const mi = doc.createXULElement("menuitem");
-    mi.setAttribute("label", c);
-    mi.setAttribute("style", `color:${c}`);
+    mi.setAttribute("label", getString(name));
+    // a swatch in the native icon slot; coloured text alone is hard to read
+    mi.className = "menuitem-iconic";
+    mi.setAttribute("image", swatch(c));
     mi.addEventListener(
       "command",
       guard("tag colour", () => {
@@ -125,6 +129,12 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
   } catch (e) {
     ztoolkit.log("[tags] menu failed", e);
   }
+}
+
+function swatch(color: string): string {
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="5" fill="${color}"/></svg>`,
+  )}`;
 }
 
 function copy(text: string) {

@@ -170,6 +170,7 @@ function semanticFixture() {
     win,
     prefs,
     rgb,
+    annotation,
     item,
     harness,
     colors,
@@ -259,6 +260,29 @@ test("annotation cards keep both contrast variants without changing text or sour
   api.unregisterAnnotSection();
 });
 
+test("long annotation cards start clamped with their whole text still in place", () => {
+  const f = semanticFixture();
+  const long = "A long highlighted passage. ".repeat(20);
+  f.annotation.annotationText = long;
+  const api = f.harness.load("src/panes/annotSection.ts");
+  api.registerAnnotSection();
+  f.section().onRender({
+    body: f.win.document.body,
+    doc: f.win.document,
+    item: f.item,
+    tabType: "library",
+  });
+  const card = f.win.document.body.querySelector(".zest-annot-card");
+  const more = card.querySelector(".zest-annot-expand");
+  assert.ok(card.classList.contains("zest-annot-clamped"));
+  assert.equal(card.querySelector(".zest-annot-text").textContent, long);
+  assert.equal(more.getAttribute("aria-expanded"), "false");
+  more.click();
+  assert.equal(card.classList.contains("zest-annot-clamped"), false);
+  assert.equal(more.getAttribute("aria-expanded"), "true");
+  api.unregisterAnnotSection();
+});
+
 test("badge and annotation CSS select contrast with media rules, not a render-time flag", () => {
   const source = fs.readFileSync(
     path.join(path.dirname(module.filename), "../src/ui/styles.ts"),
@@ -275,11 +299,11 @@ test("badge and annotation CSS select contrast with media rules, not a render-ti
   assert.doesNotMatch(source, /\.zest-badge\.zest-readable-text::before/);
   assert.match(
     source,
-    /border-inline-start:\s*3px solid var\(--zest-readable-light,/,
+    /\.zest-annot-text\s*\{\s*border-inline-start:\s*2px solid var\(--zest-readable-light,/,
   );
   assert.match(
     source,
-    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*\.zest-annot-card\s*\{\s*border-inline-start-color:\s*var\(--zest-readable-dark,/,
+    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*\.zest-annot-text\s*\{\s*border-inline-start-color:\s*var\(--zest-readable-dark,/,
   );
 });
 

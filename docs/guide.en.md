@@ -29,6 +29,9 @@ Install the plugin using the [README instructions](../README.en.md#install).
 3. Select a paper to see its **Zest** section in the right-hand item pane.
 4. Open **Z → Zest Settings…** to adjust the columns and tools you use.
 
+Column widths are shared out to suit the current list, and the title always
+keeps a readable width.
+
 The first application enables the columns needed by the recommended layout.
 Later applications respect columns you have disabled in settings. You can also
 choose columns from Zotero's column-header context menu.

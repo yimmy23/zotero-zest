@@ -263,6 +263,9 @@ function emptyState(doc: Document, text: string): HTMLElement {
   return div;
 }
 
+/** characters that comfortably fit the clamped card (see .zest-annot-clamped) */
+const LONG_TEXT = 220;
+
 function renderCard(
   doc: Document,
   card: CardAnnotation,
@@ -352,6 +355,28 @@ function renderCard(
     el.appendChild(tags);
   }
 
+  if (card.text.length > LONG_TEXT || card.comment.length > LONG_TEXT) {
+    el.classList.add("zest-annot-clamped");
+    const more = doc.createElement("button");
+    more.type = "button";
+    more.className = "zest-info-text-toggle zest-annot-expand";
+    const sync = () => {
+      const clamped = el.classList.contains("zest-annot-clamped");
+      more.textContent = getString(
+        clamped ? "matrix-expand" : "matrix-collapse",
+      );
+      more.setAttribute("aria-expanded", String(!clamped));
+    };
+    more.addEventListener(
+      "click",
+      guard("annot expand", () => {
+        el.classList.toggle("zest-annot-clamped");
+        sync();
+      }),
+    );
+    sync();
+    el.appendChild(more);
+  }
   el.appendChild(actions);
   el.title = getString("anno-card-tip");
   head.addEventListener(

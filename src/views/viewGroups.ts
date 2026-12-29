@@ -40,9 +40,9 @@ interface ColumnLike {
 
 /**
  * The maintainer's working layout, captured from the production profile on
- * 2026-08-27. Only column content and order are prescribed: widths remain
- * responsive to the screen and to the user's own adjustments. Keep semantic
- * keys here; Zotero's escaped plugin dataKeys are resolved only on apply.
+ * 2026-08-27. Only column content and order are prescribed: widths are fitted
+ * to the list at the moment it is applied (see `recommendedWidths`) and are the
+ * user's to change afterwards. Keep semantic keys here; Zotero's escaped plugin dataKeys are resolved only on apply.
  */
 export const RECOMMENDED_LAYOUT = {
   columns: [
@@ -63,6 +63,66 @@ export const RECOMMENDED_LAYOUT = {
   sortField: "dateAdded",
   sortDirection: -1 as const,
 };
+
+/** [narrowest useful, comfortable] px per recommended column except the title */
+const RECOMMENDED_WIDTHS: Record<string, readonly [number, number]> = {
+  remark: [60, 130],
+  year: [42, 52],
+  authors: [72, 140],
+  reading: [58, 90],
+  status: [58, 80],
+  rating: [78, 94],
+  publicationTitle: [56, 130],
+  pubtags: [72, 130],
+  if: [46, 66],
+  citations: [42, 64],
+  dateAdded: [60, 96],
+};
+const TITLE_MIN_WIDTH = 180;
+const TITLE_SHARE = 0.28;
+/** attachment icon column, cell padding and the scrollbar */
+const LIST_CHROME_WIDTH = 48;
+
+/**
+ * Widths for the recommended columns inside a list of `available` px.
+ *
+ * Zotero's own columns have no stored width until the user drags one, so they
+ * only share what the fixed-width plugin columns leave over. Thirteen columns
+ * leave nothing in an ordinary window and the title collapsed to 30px. The
+ * title is therefore served first; everything else grows from its narrowest
+ * useful width towards the comfortable one, and only shrinks below it when
+ * even those do not fit.
+ */
+export function recommendedWidths(
+  keys: readonly string[],
+  available: number,
+): Record<string, number> {
+  const room = Math.max(0, available - LIST_CHROME_WIDTH);
+  const others = keys.filter((key) => key in RECOMMENDED_WIDTHS);
+  const sum = (at: 0 | 1) =>
+    others.reduce((total, key) => total + RECOMMENDED_WIDTHS[key][at], 0);
+  const least = sum(0);
+  const most = sum(1);
+  const title = Math.max(TITLE_MIN_WIDTH, Math.round(room * TITLE_SHARE));
+  const left = Math.max(0, room - title);
+  const grow =
+    most > least
+      ? Math.min(1, Math.max(0, (left - least) / (most - least)))
+      : 0;
+  const shrink = left < least && least ? left / least : 1;
+  const widths: Record<string, number> = {};
+  let used = 0;
+  for (const key of others) {
+    const [low, high] = RECOMMENDED_WIDTHS[key];
+    widths[key] = Math.max(
+      20,
+      Math.floor((low + (high - low) * grow) * shrink),
+    );
+    used += widths[key];
+  }
+  if (keys.includes("title")) widths.title = Math.max(title, room - used);
+  return widths;
+}
 
 function itemsView(win: Window): any {
   return (win as any).ZoteroPane?.itemsView;
@@ -222,7 +282,12 @@ export async function applyView(
       entry.hidden = !target || !!target.hidden;
       if (target) {
         if (typeof target.ordinal === "number") entry.ordinal = target.ordinal;
-        if (!col.fixedWidth && target.width) entry.width = target.width;
+        if (!col.fixedWidth) {
+          if (target.width) entry.width = target.width;
+          // An unsized column was sharing the leftover space. Keeping a width
+          // from another layout would make "restore" leave that one behind.
+          else delete entry.width;
+        }
       }
       if (view.sortField && col.dataKey === view.sortField) {
         entry.sortDirection = view.sortDirection ?? 1;
@@ -282,7 +347,7 @@ async function waitForColumns(
  * user's saved layout left off), then wonder where the features went. This
  * applies the arrangement the panels and columns were designed to be read
  * together in — and because it goes through applyView, the previous layout is
- * one undo away (Tools ▸ Zest ▸ Undo layout change).
+ * one undo away (column header menu ▸ Zest views).
  */
 export async function applyRecommendedLayout(win: Window): Promise<boolean> {
   // never hardcode the plugin's dataKeys: Zotero escapes them
@@ -323,13 +388,24 @@ export async function applyRecommendedLayout(win: Window): Promise<boolean> {
       .map((key) => (native.has(key) ? key : registeredDataKey(key)))
       .filter(Boolean) as string[],
   );
-  const columns: ViewGroupColumn[] = [];
-  for (const key of wanted) {
-    const dataKey = native.has(key) ? key : registeredDataKey(key);
-    // a column the user turned off in Settings is simply not in the layout
-    if (!dataKey) continue;
-    columns.push({ dataKey, ordinal: columns.length });
-  }
+  // a column the user turned off in Settings is simply not in the layout
+  const present = wanted.filter((key) =>
+    native.has(key) ? true : registeredDataKey(key),
+  );
+  const available = Number(
+    win.document?.getElementById("zotero-items-tree")?.clientWidth,
+  );
+  // an unmeasurable list (collapsed pane) keeps whatever widths there are
+  const widths =
+    available > 0 ? recommendedWidths(present, available) : undefined;
+  const current = new Map(liveColumns(win).map((c) => [c.dataKey, c.width]));
+  const columns: ViewGroupColumn[] = present.map((key, ordinal) => {
+    const dataKey = native.has(key) ? key : registeredDataKey(key)!;
+    const width = widths
+      ? widths[key]
+      : Math.round(Number(current.get(dataKey)) || 0) || undefined;
+    return { dataKey, ordinal, ...(width ? { width } : {}) };
+  });
   return applyView(win, {
     id: "zest-recommended",
     name: getString("views-recommended"),

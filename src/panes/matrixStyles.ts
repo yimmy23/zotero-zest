@@ -43,13 +43,13 @@ export function matrixCSS(): string {
     .zest-matrix-remove-filter span:first-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
     .zest-matrix-more-filters { background:transparent; }
     .zest-matrix-comments-label { display:flex; align-items:center; gap:5px; cursor:pointer; }
-    .zest-matrix-sort { font-size:.76rem; background-color:transparent; padding:4px 25px 4px 6px; border-color:transparent; }
     .zest-matrix-reset { font-size:.76rem; border-color:transparent; background:transparent; padding:4px 6px; color:var(--zest-accent); }
     .zest-matrix-status { color:var(--zest-accent); font-size:.8rem; margin:0 0 10px; overflow-wrap:anywhere; }
     .zest-matrix-status:empty { display:none; }
     .zest-matrix-list { border:1px solid var(--zest-line); border-radius:14px; background:var(--zest-surface); box-shadow:var(--zest-shadow); flex:1; min-height:160px; overflow:auto; scrollbar-width:thin; }
     .zest-matrix-row { display:grid; grid-template-columns:minmax(140px,22%) minmax(0,1fr); gap:28px; padding:22px 24px; }
     .zest-matrix-row + .zest-matrix-row { border-top:1px solid var(--zest-line); }
+    .zest-matrix-row.zest-matrix-continued { border-top-color:transparent; padding-top:0; }
     .zest-matrix-source { min-width:0; }
     .zest-matrix-item-title { display:block; padding:0; background:none; border:0; border-radius:var(--zest-control-radius,8px); text-align:start; font-size:.82rem; font-weight:550; line-height:1.6; overflow-wrap:anywhere; }
     .zest-matrix-item-title:hover { color:var(--zest-accent); background:none; }
@@ -88,6 +88,8 @@ export function matrixCSS(): string {
       h1 { font-size:1.1rem; }
       .zest-matrix-row { grid-template-columns:minmax(0,1fr); gap:12px; padding:18px; }
       .zest-matrix-source { padding-bottom:10px; border-bottom:1px solid var(--zest-line); }
+      .zest-matrix-continued .zest-matrix-source { display:none; }
+      .zest-matrix-continued .zest-matrix-content { padding-top:14px; border-top:1px solid var(--zest-line); }
       .zest-matrix-attachment { margin-top:3px; }
       .zest-matrix-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .zest-matrix-search { order:-1; width:100%; flex-basis:100%; }

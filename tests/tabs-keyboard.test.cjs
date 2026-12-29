@@ -240,6 +240,7 @@ function fixture({ grouped = false, asyncNativeFocus = false } = {}) {
         clearTimeout: (id) => jobs.delete(id),
       },
       "src/ui/icons.ts": {
+        icon: () => doc.createElement("svg"),
         iconButton(_doc, _icon, label, className) {
           const button = doc.createElement("button");
           button.className = className;
@@ -444,6 +445,17 @@ test("close retains Zotero's previous-selection jump-back preference before adja
   assert.deepEqual(f.selectOptions, [{ id: "a", keepTabFocused: true }]);
   assert.equal(f.nativeFocusJobs.length, 0);
   assert.equal(f.doc.activeElement, f.focusable("tab:c"));
+});
+
+test("rows name the whole title, and tabs outside every group are set apart", () => {
+  const f = fixture({ grouped: true });
+  const row = (id) => f.focusable(`tab:${id}`).parentElement;
+  assert.equal(f.focusable("tab:a").title, f.focusable("tab:a").textContent);
+  assert.ok(row("a").classList.contains("zest-tabbar-grouped"));
+  assert.ok(row("c").classList.contains("zest-tabbar-ungrouped"));
+  assert.equal(row("c").classList.contains("zest-tabbar-grouped"), false);
+  const plain = fixture();
+  assert.equal(plain.byClass("zest-tabbar-ungrouped"), undefined);
 });
 
 test("group keys expose expanded state and retain focus across collapse, expand and member navigation", () => {

@@ -21,7 +21,7 @@ import {
   type TabGroup,
   type TabSessionTarget,
 } from "./model";
-import { iconButton } from "../ui/icons";
+import { icon, iconButton } from "../ui/icons";
 import { createDOMOwnership } from "../utils/domOwnership";
 
 /**
@@ -340,6 +340,8 @@ interface TabInfo {
   itemKey: string;
   item?: Zotero.Item;
   selected: boolean;
+  /** Zotero's icon name of the opened document (attachmentPDF, note, …) */
+  iconName?: string;
   /** Exact opened document, independently of the parent used for grouping. */
   sessionTarget?: TabSessionTarget;
 }
@@ -350,6 +352,7 @@ function readTabs(win: Window): TabInfo[] {
   for (const tab of T?._tabs ?? []) {
     let item: Zotero.Item | undefined;
     let sessionTarget: TabSessionTarget | undefined;
+    let iconName: string | undefined;
     try {
       // `tab.data.itemID` is written by Zotero_Tabs.add() and round-trips
       // through session.json, so it is there for reader, reader-unloaded and
@@ -364,6 +367,7 @@ function readTabs(win: Window): TabInfo[] {
         // Groups share the parent, but a session must reopen this exact
         // attachment/note: a supplementary PDF is a different document.
         item = ((opened as any)?.parentItem as Zotero.Item) || opened;
+        iconName = (opened as any)?.getItemTypeIconName?.() || undefined;
         if (String(tab.type).startsWith("note") && opened?.isNote?.()) {
           sessionTarget = {
             kind: "note",
@@ -391,6 +395,7 @@ function readTabs(win: Window): TabInfo[] {
       itemKey: itemKeyOf(item),
       item,
       selected: tab.id === T.selectedID,
+      iconName,
       sessionTarget,
     });
   }
@@ -566,7 +571,13 @@ export function renderList(win: Window, restoreFocus?: FocusSnapshot) {
         list.appendChild(tabRow(doc, win, tab, group.id));
     }
   }
-  for (const tab of ungrouped) list.appendChild(tabRow(doc, win, tab));
+  const grouping = grouped.size > 0;
+  ungrouped.forEach((tab, index) => {
+    const row = tabRow(doc, win, tab);
+    // without a break these read as members of the group above
+    if (grouping && index === 0) row.classList.add("zest-tabbar-ungrouped");
+    list.appendChild(row);
+  });
 
   if (!tabs.length) {
     const empty = doc.createElement("div");
@@ -610,12 +621,13 @@ function groupHeader(
   el.setAttribute("aria-expanded", String(!group.collapsed));
   const twisty = doc.createElement("span");
   twisty.className = "zest-tabbar-twisty";
-  twisty.textContent = group.collapsed ? "▸" : "▾";
+  twisty.appendChild(icon(doc, "chevron", 10));
   twisty.setAttribute("aria-hidden", "true");
   el.appendChild(twisty);
   const name = doc.createElement("span");
   name.className = "zest-tabbar-group-name";
   name.textContent = `${group.name} (${count})`;
+  el.title = group.name;
   el.appendChild(name);
   const activate = () => {
     if (!liveSidebar(win, el)) return;
@@ -652,6 +664,7 @@ function tabRow(
   row.className = "zest-tabbar-row";
   row.setAttribute("role", "listitem");
   if (tab.selected) row.classList.add("selected");
+  if (groupID) row.classList.add("zest-tabbar-grouped");
   row.setAttribute("data-tab", tab.id);
   row.draggable = true;
 
@@ -662,6 +675,15 @@ function tabRow(
   const label = doc.createElement("span");
   label.className = "zest-tabbar-title";
   label.textContent = tab.title || getString("tabs-untitled");
+  button.title = label.textContent;
+  if (tab.iconName) {
+    // Zotero's own item-type icon: its stylesheet draws it, in both themes
+    const type = doc.createElement("span");
+    type.className = "zest-tabbar-type icon icon-css icon-item-type";
+    type.setAttribute("data-item-type", tab.iconName);
+    type.setAttribute("aria-hidden", "true");
+    button.appendChild(type);
+  }
   button.appendChild(label);
   row.appendChild(button);
 

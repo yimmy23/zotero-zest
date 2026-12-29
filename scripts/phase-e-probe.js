@@ -1370,6 +1370,18 @@ check(
   await delay(500);
 }
 
+/* ---------- 6d2. the recommended layout leaves the title readable --------- */
+{
+  const listWidth = doc.getElementById("zotero-items-tree")?.clientWidth;
+  await dev.viewGroups.applyRecommendedLayout(win);
+  await delay(900);
+  const cell = doc.querySelector("#zotero-items-tree .cell.title");
+  const width = cell?.getBoundingClientRect().width ?? 0;
+  check("layout.titleReadable", width >= 150, `${width} of ${listWidth} px`);
+  await dev.viewGroups.restorePreviousLayout(win);
+  await delay(500);
+}
+
 /* ---------- 6e. the public API is safe for a template to interpolate ------- */
 // Zotero.Zest.api is called from Better Notes templates and Actions & Tags
 // scripts. A throw from any one field aborts the caller's whole template, and

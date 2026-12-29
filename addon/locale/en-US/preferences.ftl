@@ -63,8 +63,10 @@ pref-statusauto-enable =
     .label = Also write it into Extra (start reading → In Progress; enough pages seen → Read) — synced, visible to Zotero Reading List
 pref-statusauto-markempty =
     .label = Also apply to items that have no status yet (writes Read_Status into their Extra field)
-pref-statusauto-threshold = Mark Read at % of pages seen
-pref-statusauto-minminutes = …and at least minutes read
+pref-statusauto-threshold = Mark Read at
+pref-statusauto-threshold-unit = % of pages seen
+pref-statusauto-minminutes = and at least
+pref-statusauto-minminutes-unit = minutes read
 pref-tracker-storage-hint = Reading records are stored in zest.sqlite in your Zotero data directory (never in your library, never synced). Export/import them below.
 
 pref-group-data = Reading Data
@@ -286,12 +288,12 @@ pref-tabs-hint = Tab groups are remembered per item, so they survive restarts. I
 
 pref-group-appearance = Appearance
 pref-accent-color = Accent colour
-pref-accent-hint = One colour drives every Zest surface — the reading heat map, badges, status dots, the tag tree and the tab sidebar. Blue is avoided by default because Zotero paints the selected row with the system selection blue.
+pref-accent-hint = The accent colours the Read dot, impact factor marks, annotation bars and the graph. The statistics and annotation matrix windows keep a fixed palette. Blue is avoided by default because Zotero paints the selected row with the system selection blue.
 pref-accent-apply =
     .label = Use for heat map and badges
 pref-accent-reset =
     .label = Restore default green
-pref-accent-apply-hint = The heat map and the #tag badges keep their own colours below; this button copies the accent onto both.
+pref-accent-apply-hint = The heat map and the #tag badges keep their own colours; this button copies the accent onto both.
 
 pref-showjcr-download =
     .label = Download / update ShowJCR

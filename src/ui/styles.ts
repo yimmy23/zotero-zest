@@ -154,6 +154,11 @@ export function registerStyles(win: Window) {
     .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star:hover,
     .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star:has(~ .zest-star:hover) { color: var(--zest-star-color, var(--accent-yellow)); }
 
+    /* On the selection colour the faint empty stars and the green IF marks vanish; follow the text. */
+    .virtualized-table .row.selected .cell.zest-rating .zest-stars:not(:hover) .zest-star:not(.on) { color: currentColor; opacity: .45; }
+    .virtualized-table .row.selected .cell.zest-if .zest-if-point { background-color: currentColor; outline-color: currentColor; }
+    .virtualized-table .row.selected .cell.zest-if .zest-if-percentile::before { opacity: .5; }
+
     /* Title rating: display-only and deliberately independent from native
        selection/icon/tag/title styles. The duplicate class is only put on a
        native emoji swatch after its RAW tag was proved to be a legacy rating. */
@@ -349,7 +354,8 @@ export function registerStyles(win: Window) {
     .zest-tagtree-row.dim { color: var(--fill-secondary); }
     .zest-tagtree-row.dim .zest-tagtree-num { opacity: .8; }
     .zest-tagtree-row.disabled { color: var(--fill-tertiary); cursor: default; }
-    .zest-tagtree-twisty { width: 12px; flex: 0 0 auto; text-align: center; color: var(--fill-secondary); }
+    .zest-tagtree-twisty { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 18px; flex: 0 0 auto; color: var(--fill-secondary); }
+    .zest-tagtree-row[aria-expanded="true"] .zest-tagtree-twisty > svg { transform: rotate(90deg); }
     .zest-tagtree-row.selected .zest-tagtree-twisty { color: inherit; }
     .zest-tagtree-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
     .zest-tagtree-emoji { flex: 0 0 auto; }
@@ -520,15 +526,17 @@ export function registerStyles(win: Window) {
       color: var(--fill-secondary); font-size: calc(var(--zotero-font-size, 13px) * .846);
     }
     .zest-annot-card {
-      border-inline-start: 3px solid var(--zest-readable-light, var(--zest-accent));
-      border-radius: 6px; padding: 8px 10px;
-      background-color: color-mix(in srgb, var(--zest-annotation-color, var(--zest-accent)) 8%, var(--material-background, transparent));
+      /* as in Zotero's own annotation list: a neutral card, and the
+         annotation's colour only beside the text it marks */
+      border: 1px solid var(--fill-quinary); border-radius: 6px; padding: 8px 10px;
+      background-color: var(--material-background, transparent);
       cursor: default;
     }
-    .zest-annot-card:hover { background-color: color-mix(in srgb, var(--zest-annotation-color, var(--zest-accent)) 12%, var(--material-background, transparent)); }
+    .zest-annot-text { border-inline-start: 2px solid var(--zest-readable-light, var(--zest-accent)); padding-inline-start: 8px; }
     @media (prefers-color-scheme: dark) {
-      .zest-annot-card { border-inline-start-color: var(--zest-readable-dark, var(--zest-accent)); }
+      .zest-annot-text { border-inline-start-color: var(--zest-readable-dark, var(--zest-accent)); }
     }
+    .zest-annot-clamped :is(.zest-annot-text, .zest-annot-comment) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
     .zest-annot-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
     .zest-annot-where {
       flex: 1 1 auto; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -544,8 +552,7 @@ export function registerStyles(win: Window) {
     .zest-annot-text,.zest-annot-comment { user-select:text; -moz-user-select:text; }
     .zest-annot-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
     .zest-annot-comment {
-      margin-top: 3px; padding-inline-start: 6px; color: var(--fill-secondary);
-      border-inline-start: 2px solid var(--fill-quinary);
+      margin-top: 6px; color: var(--fill-secondary); white-space: pre-wrap; overflow-wrap: anywhere;
       font-size: calc(var(--zotero-font-size, 13px) * .923);
     }
     .zest-annot-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
@@ -554,6 +561,17 @@ export function registerStyles(win: Window) {
       font-size: calc(var(--zotero-font-size, 13px) * .846);
     }
     .zest-annot-empty { color: var(--fill-secondary); padding: 6px 0; font-size: calc(var(--zotero-font-size, 13px) * .923); }
+
+    /* ---------- "this list is filtered" line ---------- */
+    .zest-filter-notice { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 10px;
+      border-bottom: 1px solid var(--fill-quinary); background-color: var(--fill-quinary); color: var(--fill-primary);
+      font-size: calc(var(--zotero-font-size, 13px) * .923); }
+    .zest-filter-notice-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+    .zest-filter-notice-clear { appearance: none; display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; margin: 0; padding: 2px 7px;
+      border: 1px solid var(--fill-quarternary); border-radius: var(--zest-control-radius); box-shadow: none; cursor: pointer;
+      background-color: var(--material-background, transparent); color: var(--fill-primary); font: inherit; line-height: 1.4; }
+    .zest-filter-notice-clear:hover { background-color: var(--fill-quinary); }
+    .zest-filter-notice-clear:focus-visible { outline: 2px solid var(--color-focus-border, var(--fill-primary)); outline-offset: 1px; }
 
     ${TABS_SIDEBAR_STYLES}
 

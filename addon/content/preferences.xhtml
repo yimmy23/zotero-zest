@@ -234,9 +234,10 @@
         aria-labelledby="zest-pref-rating-color-label"
         id="zest-pref-rating-color"
       ></html:input>
+    </hbox>
+    <hbox align="center">
       <html:label
         data-l10n-id="pref-rating-key"
-        style="margin-inline-start: 12px"
         id="zest-pref-rating-key-label"
       ></html:label>
       <menulist
@@ -406,9 +407,14 @@
         min="10"
         max="100"
         preference="statusAuto.readThreshold"
-        aria-labelledby="zest-pref-statusauto-threshold-label"
+        aria-labelledby="zest-pref-statusauto-threshold-label zest-pref-statusauto-threshold-unit"
         id="zest-pref-statusauto-threshold"
       ></html:input>
+      <html:label
+        data-l10n-id="pref-statusauto-threshold-unit"
+        id="zest-pref-statusauto-threshold-unit"
+        for="zest-pref-statusauto-threshold"
+      ></html:label>
       <html:label
         data-l10n-id="pref-statusauto-minminutes"
         style="margin-inline-start: 12px"
@@ -420,9 +426,14 @@
         min="0"
         max="600"
         preference="statusAuto.minMinutes"
-        aria-labelledby="zest-pref-statusauto-minminutes-label"
+        aria-labelledby="zest-pref-statusauto-minminutes-label zest-pref-statusauto-minminutes-unit"
         id="zest-pref-statusauto-minminutes"
       ></html:input>
+      <html:label
+        data-l10n-id="pref-statusauto-minminutes-unit"
+        id="zest-pref-statusauto-minminutes-unit"
+        for="zest-pref-statusauto-minminutes"
+      ></html:label>
     </hbox>
     <description
       class="zest-pref-hint"

@@ -63,8 +63,10 @@ pref-statusauto-enable =
     .label = 同时写入 Extra（开始阅读→在读；看过足够页数→已读）——随同步走，Zotero Reading List 也能看到
 pref-statusauto-markempty =
     .label = 对还没有状态的条目也生效（会往其 Extra 字段写入 Read_Status）
-pref-statusauto-threshold = 看过页数达到 % 时标为已读
-pref-statusauto-minminutes = 且至少阅读了 分钟
+pref-statusauto-threshold = 看过页数达到
+pref-statusauto-threshold-unit = % 时标为已读
+pref-statusauto-minminutes = 且至少阅读
+pref-statusauto-minminutes-unit = 分钟
 pref-tracker-storage-hint = 阅读记录保存在 Zotero 数据目录下的 zest.sqlite（不写入文库、不参与同步）。可在下方导出 / 导入。
 
 pref-group-data = 阅读数据
@@ -161,7 +163,7 @@ pref-color-auto =
 pref-annots-hint = 默认关闭——开启后首次排序会扫描每一个附件，较耗时。
 
 pref-group-views = 视图组
-pref-views-hint = 视图的保存与应用均在列表头右键菜单的「Zest views」中进行。
+pref-views-hint = 视图的保存与应用均在列表头右键菜单的「Zest 视图」中进行。
 
 pref-group-graph = 图谱
 pref-graph-visible =
@@ -286,12 +288,12 @@ pref-tabs-hint = 标签分组按条目记忆，重启后仍在。若将来 Zoter
 
 pref-group-appearance = 外观
 pref-accent-color = 主色
-pref-accent-hint = 一个颜色决定 Zest 的全部界面——阅读热力图、徽章、状态圆点、标签树与标签页侧栏。默认避开蓝色：Zotero 选中行用的就是系统选区蓝。
+pref-accent-hint = 主色用于「已读」圆点、影响因子标记、标注分布图和图谱。阅读统计与标注矩阵窗口使用固定配色。默认避开蓝色：Zotero 选中行用的就是系统选区蓝。
 pref-accent-apply =
     .label = 同时用于热力图与徽章
 pref-accent-reset =
     .label = 恢复默认绿色
-pref-accent-apply-hint = 下面的热力图与 #标签 徽章各自保留独立颜色；这个按钮把主色一并套用到两者。
+pref-accent-apply-hint = 热力图与 #标签 徽章各自保留独立颜色；这个按钮把主色一并套用到两者。
 
 pref-showjcr-download =
     .label = 下载 / 更新 ShowJCR

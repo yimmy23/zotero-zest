@@ -851,3 +851,48 @@ test("cancelled refresh failures never render errors from a stale request", asyn
   await settle();
   assert.ok(f.row(w, "Fresh"));
 });
+
+test("Tab crosses the pane whose native selector the tree has hidden", async () => {
+  const f = fixture();
+  const w = f.window();
+  await settle();
+  f.clock.run(0);
+  await settle();
+  const within = (selector) => ({
+    closest: (query) => (query === selector ? {} : null),
+  });
+  // the DOM fixture has no closest(); the pane itself is not collapsed
+  const root = w.document.getElementById("zest-tag-tree");
+  let collapsed = false;
+  root.closest = () => (collapsed ? {} : null);
+  Object.defineProperty(root, "isConnected", { value: true });
+  const press = (target, extra = {}) =>
+    w.dispatch("keydown", { key: "Tab", target, ...extra });
+  const active = () => w.document.activeElement;
+  const collections = within("#zotero-collections-tree");
+  const toolbar = within("#zotero-tb-add");
+
+  assert.equal(press(collections).defaultPrevented, true);
+  assert.ok(active().classList.contains("zest-tagtree-tab"));
+  assert.equal(press(toolbar, { shiftKey: true }).defaultPrevented, true);
+  assert.ok(active().classList.contains("zest-tagtree-row"));
+
+  // everything that is not one of those two moves stays Zotero's
+  assert.equal(press(collections, { shiftKey: true }).defaultPrevented, false);
+  assert.equal(press(toolbar).defaultPrevented, false);
+  assert.equal(press(collections, { ctrlKey: true }).defaultPrevented, false);
+  assert.equal(
+    press({ closest: () => ({}) }).defaultPrevented,
+    false,
+    "renaming a collection in place",
+  );
+  collapsed = true;
+  assert.equal(press(collections).defaultPrevented, false);
+  collapsed = false;
+  f.api.setTagPaneMode(w, "native");
+  assert.equal(press(collections).defaultPrevented, false);
+  f.api.setTagPaneMode(w, "tree");
+  f.api.uninstallTagTree(w);
+  assert.equal(press(collections).defaultPrevented, false);
+  assert.equal(w.listeners.get("keydown").size, 0);
+});
