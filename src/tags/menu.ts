@@ -81,12 +81,15 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
     ["#A28AE5", "tags-color-violet"],
     ["#A6507B", "tags-color-plum"],
   ];
+  const current = ownRule(ctx.node.name)?.color?.toUpperCase();
   for (const [c, name] of PALETTE) {
     const mi = doc.createXULElement("menuitem");
     mi.setAttribute("label", getString(name));
     // a swatch in the native icon slot; coloured text alone is hard to read
     mi.className = "menuitem-iconic";
     mi.setAttribute("image", swatch(c));
+    mi.setAttribute("type", "radio");
+    if (current === c) mi.setAttribute("checked", "true");
     mi.addEventListener(
       "command",
       guard("tag colour", () => {

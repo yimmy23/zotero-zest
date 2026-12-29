@@ -332,7 +332,15 @@ test("a notice stays above the list while the filter is on, and its button clear
   assert.match(notices()[0].textContent, /author-filter-active/);
   assert.equal(pane.children[0], notices()[0], "above the list");
   assert.deepEqual(f.toasts, [], "no second, disappearing copy");
-  notices()[0].querySelector(".zest-filter-notice-clear").click();
+  const clear = notices()[0].querySelector(".zest-filter-notice-clear");
+  let focused = 0;
+  win.ZoteroPane.itemsView = Object.assign(win.ZoteroPane.itemsView ?? {}, {
+    focus: () => focused++,
+  });
+  page.document.activeElement = clear;
+  win.document.activeElement = clear;
+  clear.click();
+  assert.equal(focused, 1, "keyboard focus goes to the list");
   assert.equal(notices().length, 0);
   assert.equal(f.filters.has(win), false);
 });

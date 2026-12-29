@@ -263,8 +263,25 @@ function emptyState(doc: Document, text: string): HTMLElement {
   return div;
 }
 
-/** characters that comfortably fit the clamped card (see .zest-annot-clamped) */
-const LONG_TEXT = 220;
+/** lines a clamped card shows (see .zest-annot-clamped) */
+const CLAMP_LINES = 6;
+/** Latin characters per line in a pane of ordinary width; a CJK one takes two */
+const LINE_UNITS = 46;
+
+function isLong(text: string): boolean {
+  let lines = 0;
+  for (const line of text.split("\n")) {
+    const wide = line.match(
+      /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]/g,
+    );
+    lines += Math.max(
+      1,
+      Math.ceil((line.length + (wide?.length ?? 0)) / LINE_UNITS),
+    );
+    if (lines > CLAMP_LINES) return true;
+  }
+  return false;
+}
 
 function renderCard(
   doc: Document,
@@ -355,7 +372,7 @@ function renderCard(
     el.appendChild(tags);
   }
 
-  if (card.text.length > LONG_TEXT || card.comment.length > LONG_TEXT) {
+  if (isLong(card.text) || isLong(card.comment)) {
     el.classList.add("zest-annot-clamped");
     const more = doc.createElement("button");
     more.type = "button";

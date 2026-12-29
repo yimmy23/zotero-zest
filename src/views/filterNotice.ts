@@ -44,7 +44,15 @@ export function showFilterNotice(win: Window, notice: FilterNotice): boolean {
   const label = doc.createElement("span");
   label.textContent = notice.clearLabel;
   clear.appendChild(label);
-  clear.addEventListener("click", guard("filter notice", notice.onClear));
+  clear.addEventListener(
+    "click",
+    guard("filter notice", () => {
+      const focused = doc.activeElement === clear;
+      notice.onClear();
+      // the button is gone now; do not leave a keyboard user on the window
+      if (focused) (win as any).ZoteroPane?.itemsView?.focus?.();
+    }),
+  );
   bar.append(text, clear);
   list.parentElement.insertBefore(bar, list);
   notices.set(win, bar);

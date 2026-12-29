@@ -15,7 +15,7 @@ export function matrixCSS(): string {
     .zest-matrix-actions { margin-inline-start:auto; max-width:100%; justify-content:flex-end; }
     .zest-matrix :focus-visible { outline:2px solid var(--zest-focus); outline-offset:2px; }
     .zest-matrix button:disabled { cursor:default; opacity:.55; background-color:transparent; }
-    .zest-matrix-tools { border:1px solid var(--zest-line); border-radius:12px; background:var(--zest-surface); padding:10px; }
+    .zest-matrix-tools { border:1px solid var(--zest-line); border-radius:8px; background:var(--zest-surface); padding:10px; }
     .zest-matrix-search { flex:1; width:0; min-width:min(9em,100%); background:var(--zest-bg); border-color:transparent; }
     .zest-matrix-scope { max-width:min(13em,100%); }
     .zest-matrix-scope:disabled { background-image:none; padding-inline-end:9px; opacity:1; color:var(--zest-fg); }
@@ -46,7 +46,7 @@ export function matrixCSS(): string {
     .zest-matrix-reset { font-size:.76rem; border-color:transparent; background:transparent; padding:4px 6px; color:var(--zest-accent); }
     .zest-matrix-status { color:var(--zest-accent); font-size:.8rem; margin:0 0 10px; overflow-wrap:anywhere; }
     .zest-matrix-status:empty { display:none; }
-    .zest-matrix-list { border:1px solid var(--zest-line); border-radius:14px; background:var(--zest-surface); box-shadow:var(--zest-shadow); flex:1; min-height:160px; overflow:auto; scrollbar-width:thin; }
+    .zest-matrix-list { border:1px solid var(--zest-line); border-radius:8px; background:var(--zest-surface); box-shadow:var(--zest-shadow); flex:1; min-height:160px; overflow:auto; scrollbar-width:thin; }
     .zest-matrix-row { display:grid; grid-template-columns:minmax(140px,22%) minmax(0,1fr); gap:28px; padding:22px 24px; }
     .zest-matrix-row + .zest-matrix-row { border-top:1px solid var(--zest-line); }
     .zest-matrix-row.zest-matrix-continued { border-top-color:transparent; padding-top:0; }
@@ -70,11 +70,11 @@ export function matrixCSS(): string {
     .zest-matrix-copy { border-color:transparent; background:transparent; color:var(--zest-muted); }
     .zest-matrix-open { color:var(--zest-accent); }
     .zest-matrix-export { min-width:0; max-width:100%; }
-    .zest-matrix-export summary { white-space:normal; font-weight:600; font-variant-numeric:tabular-nums; background:var(--zest-accent); color:var(--zest-surface); border-color:transparent; }
-    .zest-matrix-export summary:hover, .zest-matrix-export[open] summary { background:color-mix(in srgb,var(--zest-accent) 88%,var(--zest-fg)); }
+    .zest-matrix-export summary { white-space:normal; font-weight:600; font-variant-numeric:tabular-nums; }
+    .zest-matrix-export[open] summary { background:var(--zest-fill); }
     .zest-matrix-export summary[aria-disabled=true] { opacity:.55; cursor:default; }
     /* Size against the whole header, including when the actions wrap in a narrow frame. */
-    .zest-matrix-export-menu { position:absolute; inset-inline-end:0; top:calc(100% + 8px); width:min(18rem,100%); max-height:70vh; overflow:auto; padding:12px; z-index:3; background:var(--zest-surface); border:1px solid var(--zest-line); border-radius:12px; box-shadow:var(--zest-shadow); display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+    .zest-matrix-export-menu { position:absolute; inset-inline-end:0; top:calc(100% + 8px); width:min(18rem,100%); max-height:70vh; overflow:auto; padding:12px; z-index:3; background:var(--zest-surface); border:1px solid var(--zest-line); border-radius:8px; box-shadow:var(--zest-shadow); display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
     .zest-matrix-export-hint { margin:0 0 4px; color:var(--zest-fg); font-size:.8rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
     .zest-matrix-empty { text-align:center; padding:52px 20px; color:var(--zest-muted); }
     .zest-matrix-empty h2 { font-size:1rem; color:var(--zest-fg); font-weight:550; margin:0 0 8px; }
@@ -105,13 +105,13 @@ export function matrixCSS(): string {
     .zest-matrix-embedded .zest-matrix-heading { display:none; }
     .zest-matrix-embedded .zest-matrix-header { margin-bottom:8px; gap:8px; }
     .zest-matrix-embedded .zest-matrix-actions { gap:6px; }
-    .zest-matrix-embedded .zest-matrix-tools { padding:8px; border-radius:10px; }
+    .zest-matrix-embedded .zest-matrix-tools { padding:8px; }
     .zest-matrix-embedded .zest-matrix-bar { gap:6px; }
     .zest-matrix-embedded .zest-flat-btn { padding:5px 9px; }
     .zest-matrix-embedded .zest-matrix-search { padding:8px; }
     .zest-matrix-embedded .zest-matrix-results-bar { margin:10px 0 8px; gap:6px; }
     .zest-matrix-embedded .zest-matrix-applied button { padding:4px 8px; }
-    .zest-matrix-embedded .zest-matrix-list { min-height:min(10rem,40vh); border-radius:10px; }
+    .zest-matrix-embedded .zest-matrix-list { min-height:min(10rem,40vh); }
     .zest-matrix-embedded .zest-matrix-row { padding:12px; gap:10px; }
     .zest-matrix-embedded .zest-matrix-source { padding-bottom:8px; }
     .zest-matrix-embedded .zest-matrix-item-title { padding:0; }

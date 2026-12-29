@@ -64,59 +64,106 @@ export const RECOMMENDED_LAYOUT = {
   sortDirection: -1 as const,
 };
 
-/** [narrowest useful, comfortable] px per recommended column except the title */
+/**
+ * [narrowest useful, comfortable] px per recommended column except the title,
+ * cell padding (16px) included.
+ */
 const RECOMMENDED_WIDTHS: Record<string, readonly [number, number]> = {
   remark: [60, 130],
-  year: [42, 52],
+  year: [50, 56],
   authors: [72, 140],
   reading: [58, 90],
-  status: [58, 80],
+  status: [60, 80],
   rating: [78, 94],
   publicationTitle: [56, 130],
   pubtags: [72, 130],
-  if: [46, 66],
-  citations: [42, 64],
+  if: [48, 66],
+  citations: [50, 64],
   dateAdded: [60, 96],
 };
+/** Cut short, these read as a different value ("202", four stars of five). */
+const FIRM_COLUMNS = new Set([
+  "year",
+  "reading",
+  "status",
+  "rating",
+  "if",
+  "citations",
+]);
+/** how far the text columns may go below their narrowest useful width */
+const TEXT_SQUEEZE = 0.7;
+/** left out of a list too narrow for everything, first one first */
+const NARROW_LIST_DROPS = [
+  "publicationTitle",
+  "remark",
+  "pubtags",
+  "reading",
+  "rating",
+  "citations",
+  "if",
+];
 const TITLE_MIN_WIDTH = 180;
 const TITLE_SHARE = 0.28;
 /** attachment icon column, cell padding and the scrollbar */
 const LIST_CHROME_WIDTH = 48;
 
 /**
- * Widths for the recommended columns inside a list of `available` px.
+ * Widths for the recommended columns inside a list of `available` px. A column
+ * that is missing from the result does not fit and stays hidden.
  *
  * Zotero's own columns have no stored width until the user drags one, so they
  * only share what the fixed-width plugin columns leave over. Thirteen columns
  * leave nothing in an ordinary window and the title collapsed to 30px. The
- * title is therefore served first; everything else grows from its narrowest
- * useful width towards the comfortable one, and only shrinks below it when
- * even those do not fit.
+ * title is therefore served first, then the columns whose value would be
+ * misread when cut; text gives way before either, and only so far.
  */
 export function recommendedWidths(
   keys: readonly string[],
   available: number,
 ): Record<string, number> {
   const room = Math.max(0, available - LIST_CHROME_WIDTH);
-  const others = keys.filter((key) => key in RECOMMENDED_WIDTHS);
-  const sum = (at: 0 | 1) =>
-    others.reduce((total, key) => total + RECOMMENDED_WIDTHS[key][at], 0);
-  const least = sum(0);
-  const most = sum(1);
-  const title = Math.max(TITLE_MIN_WIDTH, Math.round(room * TITLE_SHARE));
+  let others = keys.filter((key) => key in RECOMMENDED_WIDTHS);
+  const sum = (from: readonly string[], at: 0 | 1) =>
+    from.reduce((total, key) => total + RECOMMENDED_WIDTHS[key][at], 0);
+  const split = () => ({
+    firm: sum(
+      others.filter((key) => FIRM_COLUMNS.has(key)),
+      0,
+    ),
+    text: sum(
+      others.filter((key) => !FIRM_COLUMNS.has(key)),
+      0,
+    ),
+  });
+  for (const key of NARROW_LIST_DROPS) {
+    const { firm, text } = split();
+    if (TITLE_MIN_WIDTH + firm + text * TEXT_SQUEEZE <= room) break;
+    others = others.filter((other) => other !== key);
+  }
+  const { firm, text } = split();
+  const least = firm + text;
+  const most = sum(others, 1);
+  const title = Math.max(
+    TITLE_MIN_WIDTH,
+    Math.min(Math.round(room * TITLE_SHARE), room - least),
+  );
   const left = Math.max(0, room - title);
   const grow =
     most > least
       ? Math.min(1, Math.max(0, (left - least) / (most - least)))
       : 0;
-  const shrink = left < least && least ? left / least : 1;
+  const squeeze = left < least && text ? Math.max(0, (left - firm) / text) : 1;
   const widths: Record<string, number> = {};
   let used = 0;
   for (const key of others) {
     const [low, high] = RECOMMENDED_WIDTHS[key];
     widths[key] = Math.max(
       20,
-      Math.floor((low + (high - low) * grow) * shrink),
+      Math.floor(
+        FIRM_COLUMNS.has(key)
+          ? low + (high - low) * grow
+          : (low + (high - low) * grow) * squeeze,
+      ),
     );
     used += widths[key];
   }
@@ -260,6 +307,8 @@ export function hasPreviousLayout(win: Window): boolean {
 export async function applyView(
   win: Window,
   view: ViewGroup,
+  /** what to return to, when the caller already changed the columns itself */
+  before?: ViewGroup | null,
 ): Promise<boolean> {
   const iv = itemsView(win);
   if (!canApplyViews(win)) {
@@ -267,7 +316,7 @@ export async function applyView(
     return false;
   }
   // remember where we came from (one level of undo)
-  const snapshot = captureView(win, getString("views-previous"));
+  const snapshot = before ?? captureView(win, getString("views-previous"));
   if (snapshot) previous.set(win, snapshot);
   applied.delete(win);
 
@@ -369,6 +418,9 @@ export async function applyRecommendedLayout(win: Window): Promise<boolean> {
   // drops the user value when a pref is set back to its default, so unticking
   // a default-off column in Settings leaves no trace and the next apply would
   // have switched it straight back on.
+  // The undo snapshot has to predate that, or "restore" brings back a layout
+  // with the new columns already in it and the native ones squeezed by them.
+  const before = captureView(win, getString("views-previous"));
   const seededPref = `${config.prefsPrefix}.layout.seeded`;
   if (!Zotero.Prefs.get(seededPref, true)) {
     for (const key of wanted) {
@@ -389,7 +441,7 @@ export async function applyRecommendedLayout(win: Window): Promise<boolean> {
       .filter(Boolean) as string[],
   );
   // a column the user turned off in Settings is simply not in the layout
-  const present = wanted.filter((key) =>
+  const enabled = wanted.filter((key) =>
     native.has(key) ? true : registeredDataKey(key),
   );
   const available = Number(
@@ -397,7 +449,10 @@ export async function applyRecommendedLayout(win: Window): Promise<boolean> {
   );
   // an unmeasurable list (collapsed pane) keeps whatever widths there are
   const widths =
-    available > 0 ? recommendedWidths(present, available) : undefined;
+    available > 0 ? recommendedWidths(enabled, available) : undefined;
+  const present = enabled.filter(
+    (key) => !widths || key in widths || !(key in RECOMMENDED_WIDTHS),
+  );
   const current = new Map(liveColumns(win).map((c) => [c.dataKey, c.width]));
   const columns: ViewGroupColumn[] = present.map((key, ordinal) => {
     const dataKey = native.has(key) ? key : registeredDataKey(key)!;
@@ -406,13 +461,17 @@ export async function applyRecommendedLayout(win: Window): Promise<boolean> {
       : Math.round(Number(current.get(dataKey)) || 0) || undefined;
     return { dataKey, ordinal, ...(width ? { width } : {}) };
   });
-  return applyView(win, {
-    id: "zest-recommended",
-    name: getString("views-recommended"),
-    columns,
-    sortField: RECOMMENDED_LAYOUT.sortField,
-    sortDirection: RECOMMENDED_LAYOUT.sortDirection,
-  });
+  return applyView(
+    win,
+    {
+      id: "zest-recommended",
+      name: getString("views-recommended"),
+      columns,
+      sortField: RECOMMENDED_LAYOUT.sortField,
+      sortDirection: RECOMMENDED_LAYOUT.sortDirection,
+    },
+    before,
+  );
 }
 
 export async function restorePreviousLayout(win: Window): Promise<boolean> {

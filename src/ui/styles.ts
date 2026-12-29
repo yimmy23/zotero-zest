@@ -469,6 +469,7 @@ export function registerStyles(win: Window) {
     .zest-info-text-toggle:hover { color: var(--fill-primary); text-decoration-color: currentColor; }
     .zest-info-feedback { display: block; color: var(--fill-secondary); font-size: calc(var(--zotero-font-size, 13px) * .923); }
     .zest-info-feedback:empty { display: none; }
+    .zest-info-citation-feedback { flex: 1 0 100%; }
     .zest-info-remark-feedback { grid-column: 2; }
     .zest-info:focus-visible,
     .zest-info :is(button, input, textarea, summary):focus-visible,
@@ -564,7 +565,7 @@ export function registerStyles(win: Window) {
 
     /* ---------- "this list is filtered" line ---------- */
     .zest-filter-notice { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 10px;
-      border-bottom: 1px solid var(--fill-quinary); background-color: var(--fill-quinary); color: var(--fill-primary);
+      border-bottom: 1px solid var(--fill-quinary); background: linear-gradient(var(--fill-quinary), var(--fill-quinary)) var(--material-background, Canvas); color: var(--fill-primary);
       font-size: calc(var(--zotero-font-size, 13px) * .923); }
     .zest-filter-notice-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
     .zest-filter-notice-clear { appearance: none; display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; margin: 0; padding: 2px 7px;

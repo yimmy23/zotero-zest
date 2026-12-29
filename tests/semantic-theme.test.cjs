@@ -262,7 +262,8 @@ test("annotation cards keep both contrast variants without changing text or sour
 
 test("long annotation cards start clamped with their whole text still in place", () => {
   const f = semanticFixture();
-  const long = "A long highlighted passage. ".repeat(20);
+  // 191 characters, but eight lines of Chinese
+  const long = "这是一段需要折叠的中文标注".repeat(15).slice(0, 191);
   f.annotation.annotationText = long;
   const api = f.harness.load("src/panes/annotSection.ts");
   api.registerAnnotSection();

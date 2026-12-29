@@ -39,7 +39,7 @@ export const TABS_SIDEBAR_STYLES = `
   .zest-tabbar .zest-tabbar-close { flex: 0 0 auto; opacity: 0; padding: 3px; border-radius: var(--zest-control-radius); }
   .zest-tabbar-row:hover .zest-tabbar-close, .zest-tabbar-row:focus-within .zest-tabbar-close { opacity: .7; }
   .zest-tabbar .zest-tabbar-close:hover, .zest-tabbar .zest-tabbar-close:focus-visible { opacity: 1; }
-  .zest-tabbar :is(button, input):focus-visible { outline: 2px solid var(--zest-accent-strong); outline-offset: -2px; }
+  .zest-tabbar :is(button, input):focus-visible { outline: 2px solid var(--color-focus-border, var(--zest-accent-strong)); outline-offset: -2px; }
   .zest-tabbar-empty { padding: 12px; color: var(--fill-secondary); font-size: calc(var(--zotero-font-size, 13px) * .923); }
   :root.zest-hide-native-tabs #tab-bar-container > div { display: none !important; }
 `;
