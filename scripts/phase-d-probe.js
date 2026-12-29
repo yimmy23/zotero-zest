@@ -133,13 +133,32 @@ if (withPdf) {
   const rows = [...(panel?.querySelectorAll(".zest-info-row") || [])].length;
   check("infoPanel.rows", rows >= 4, `${rows} rows`);
   check(
-    "infoPanel.heatStrip",
-    doc.querySelectorAll(".zest-info-heat-seg").length > 0,
-  );
-  check(
     "infoPanel.icons",
     doc.querySelectorAll(".zest-info-btn .zest-icon").length > 0,
   );
+}
+
+// The strip draws a reading record, which a fresh profile does not have. Give a
+// probe item one, and check that an unread item shows none.
+{
+  const segments = async (item) => {
+    await win.ZoteroPane.selectItem(item.id);
+    await delay(1800);
+    return doc.querySelectorAll(".zest-info-heat-seg").length;
+  };
+  try {
+    for (let page = 0; page < 4; page++)
+      dev.readingStore.addSample(latin.libraryID, latin.key, "", page, 20, 4);
+    const read = await segments(latin);
+    const unread = await segments(cjk);
+    check(
+      "infoPanel.heatStrip",
+      read === 4 && unread === 0,
+      `${read} segments when read, ${unread} when unread`,
+    );
+  } finally {
+    await dev.readingStore.clearItem(latin.libraryID, latin.key);
+  }
 }
 
 /* ---------- 4. remark ---------- */
