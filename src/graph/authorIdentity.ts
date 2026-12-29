@@ -201,14 +201,19 @@ export function nameTokens(s: string): string[] {
 
 const joined = (tokens: string[]) => tokens.join("");
 
+const CJK_RE = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
+
+/** One CJK character is a whole given name (王伟), never an initial. */
+const isInitial = (token: string) => token.length === 1 && !CJK_RE.test(token);
+
 const isInitials = (tokens: string[]) =>
-  tokens.length > 0 && tokens.every((t) => t.length === 1);
+  tokens.length > 0 && tokens.every(isInitial);
 
 /** token pair: equal words, or a single letter matching the word's initial */
 function tokenCompatible(a: string, b: string): boolean {
   if (a === b) return true;
-  if (a.length === 1) return b.startsWith(a);
-  if (b.length === 1) return a.startsWith(b);
+  if (isInitial(a)) return b.startsWith(a);
+  if (isInitial(b)) return a.startsWith(b);
   return false;
 }
 
@@ -221,6 +226,8 @@ function tokenCompatible(a: string, b: string): boolean {
 export function givensCompatible(a: string[], b: string[]): boolean {
   if (!a.length || !b.length) return false;
   if (joined(a) === joined(b)) return true;
+  // CJK given names have no optional middle names: 伟 and 伟明 are two people.
+  if (CJK_RE.test(joined(a)) || CJK_RE.test(joined(b))) return false;
   const n = Math.min(a.length, b.length);
   for (let k = 0; k < n; k++) {
     if (!tokenCompatible(a[k], b[k])) return false;
@@ -398,10 +405,9 @@ class ClusterIndex {
     for (let at = 0; at < tokens.length; at++) {
       const token = tokens[at];
       const map = this.positions[at];
-      const candidate =
-        token.length === 1
-          ? [map?.get(`^${token}`)]
-          : [map?.get(`=${token}`), map?.get(`=${token[0]}`)];
+      const candidate = isInitial(token)
+        ? [map?.get(`^${token}`)]
+        : [map?.get(`=${token}`), map?.get(`=${token[0]}`)];
       // A shorter representative is compatible over the shorter prefix.
       for (let length = 1; length <= at; length++)
         candidate.push(this.lengths.get(length));
@@ -546,8 +552,6 @@ function* clusterSurnameGroup(occs: Occ[]): Generator<void, Cluster[]> {
   }
   return [...oaList, ...kept];
 }
-
-const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/;
 
 function* categoryFor(
   c: Cluster,

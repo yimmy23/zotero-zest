@@ -406,3 +406,27 @@ test("token candidate indexing preserves middle-name, initial and joined-name am
       Array.from(sync.categoriesFor(item), (cat) => cat.id),
     );
 });
+
+test("a one-character Chinese given name is a full name, not an initial", () => {
+  const h = fixture();
+  const items = [
+    ["王", "伟"],
+    ["王", "伟明"],
+    ["王", "伟"],
+    ["Wang", "L."],
+    ["Wang", "Lei"],
+  ].map(([family, given]) => h.item([creator(family, given)]));
+  const resolver = h.api.buildAuthorResolver(items);
+  const [short, long, again, initial, full] = items.map(
+    (item) => resolver.categoriesFor(item)[0],
+  );
+  assert.equal(short.label, "王伟");
+  assert.equal(long.label, "王伟明");
+  assert.notEqual(short.id, long.id);
+  assert.equal(short.id, again.id);
+  assert.equal(initial.id, full.id);
+  assert.equal(
+    h.api.matchAuthorships([creator("王", "伟")], [row("王 伟明")])[0],
+    undefined,
+  );
+});
