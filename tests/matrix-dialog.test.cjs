@@ -235,6 +235,23 @@ test("matrix waits past about:blank and renders exactly once after its real load
   assert.equal(app.logs.length, 0);
 });
 
+test("a run of annotations from one paper names it once and stays labelled for readers", async () => {
+  const win = windowFixture();
+  const app = setup({ windows: [win] });
+  const [item] = app.host.ZoteroPane.itemsView.getSortedItems();
+  const row = item.rows[0];
+  item.rows = [row, { ...row, key: "SECOND" }];
+  app.openMatrix(app.host);
+  await settle();
+  const own = rendered(win).filter(
+    (node) => node.getAttribute("aria-label") === row.itemTitle,
+  );
+  assert.equal(own.length, 2);
+  assert.ok(own[0].querySelector(".zest-matrix-item-title"));
+  assert.equal(own[1].querySelector(".zest-matrix-item-title"), null);
+  assert.ok(own[1].classList.contains("zest-matrix-continued"));
+});
+
 test("closing a pending matrix removes its load listener and rejects captured late loads", async () => {
   const win = windowFixture({
     url: "about:blank",

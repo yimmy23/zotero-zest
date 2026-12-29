@@ -115,8 +115,9 @@ export async function refreshJournalsFor(items: Zotero.Item[]) {
       if (rankSourceThrottled()) throw throttled;
     },
     {
-      confirmMessage: getString("batch-confirm-count", {
-        args: { count: targets.length },
+      // the batch runs per journal, the user selected items: name both
+      confirmMessage: getString("rank-refresh-confirm", {
+        args: { items: items.length, journals: targets.length },
       }),
       stopOnError: (error) => error === throttled,
     },

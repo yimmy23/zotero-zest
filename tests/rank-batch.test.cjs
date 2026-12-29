@@ -53,7 +53,11 @@ function fixture() {
           prefs[key] = value;
         },
       },
-      "../utils/locale": { getLocaleID: (id) => id, getString: (id) => id },
+      "../utils/locale": {
+        getLocaleID: (id) => id,
+        getString: (id, options) =>
+          id + (options?.args ? JSON.stringify(options.args) : ""),
+      },
       "../reading/status": { READ_STATUSES: [] },
       "../rank": {
         journalRequestKeyOf: identity.journalRequestKeyOf,
@@ -61,12 +65,12 @@ function fixture() {
         refreshJournal: async (item) => refreshed.push(item),
       },
       "../ui/batch": {
-        runBatch(label, targets, task) {
+        runBatch(label, targets, task, options) {
           const finished = (async () => {
             for (const [index, item] of targets.entries())
               await task(item, index, () => true);
           })();
-          batches.push({ label, targets: [...targets], finished });
+          batches.push({ label, targets: [...targets], finished, options });
           return finished;
         },
       },
@@ -182,4 +186,17 @@ test("rank refresh menu executes both different journal names sharing the first 
   assert.equal(f.batches.length, 1);
   assert.deepEqual(f.batches[0].targets, [first, second]);
   assert.deepEqual(f.refreshed, [first, second]);
+});
+
+test("the refresh confirmation names the selected items as well as their journals", async () => {
+  const f = fixture();
+  await f.invoke([
+    new f.Item("Journal Alpha"),
+    new f.Item("Journal Alpha"),
+    new f.Item("Journal Beta"),
+  ]);
+  assert.equal(
+    f.batches[0].options.confirmMessage,
+    'rank-refresh-confirm{"items":3,"journals":2}',
+  );
 });

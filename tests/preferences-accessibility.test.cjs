@@ -101,14 +101,19 @@ test("all authored inputs and menus have unique IDs and associated bilingual lab
     for (const control of controls) {
       const id = control.getAttribute("id");
       assert.ok(id, `${control.tagName} needs an id`);
-      const label = doc.getElementById(control.getAttribute("aria-labelledby"));
-      assert.equal(label?.tagName, "label", `${id} needs its label`);
-      assert.ok(
-        strings[label.getAttribute("data-l10n-id")],
-        `${id} needs ${locale} text`,
-      );
-      if (control.tagName === "input")
-        assert.equal(label.getAttribute("for"), id);
+      // a value with a unit is named by both parts: "看过页数达到" + "% 时…"
+      const labelIDs = control.getAttribute("aria-labelledby")?.split(/\s+/);
+      assert.ok(labelIDs?.length, `${id} needs its label`);
+      for (const labelID of labelIDs) {
+        const label = doc.getElementById(labelID);
+        assert.equal(label?.tagName, "label", `${id} needs its label`);
+        assert.ok(
+          strings[label.getAttribute("data-l10n-id")],
+          `${id} needs ${locale} text`,
+        );
+        if (control.tagName === "input")
+          assert.equal(label.getAttribute("for"), id);
+      }
       for (const descriptionID of (
         control.getAttribute("aria-describedby") || ""
       )

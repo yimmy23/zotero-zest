@@ -93,6 +93,8 @@ interface SectionState {
   translationBusy?: boolean;
   translationRequest?: object;
   translationMessage?: string;
+  citationRequest?: object;
+  citationMessage?: string;
   affiliationsKey?: string;
   affiliationsBusy?: boolean;
   affiliationsRequest?: object;
@@ -144,6 +146,8 @@ function sectionState(props: any): SectionState | undefined {
     state.abstractRequest = undefined;
     state.abstractMessage = "";
     resetTranslation(state);
+    state.citationRequest = undefined;
+    state.citationMessage = "";
     state.affiliationsKey = undefined;
     state.affiliationsBusy = false;
     state.affiliationsRequest = undefined;
@@ -293,6 +297,39 @@ function sectionVisible(
     body.isConnected &&
     body.getClientRects().length > 0
   );
+}
+
+const CITATION_MESSAGES = {
+  updated: "info-citations-updated",
+  unchanged: "info-citations-unchanged",
+  "no-id": "info-citations-no-id",
+  "not-found": "info-citations-not-found",
+  throttled: "info-citations-throttled",
+  failed: "info-citations-failed",
+  cancelled: null,
+} as const;
+
+/** Every outcome of the refresh button is said next to the button. */
+async function refreshCitations(item: Zotero.Item, state: SectionState) {
+  if (state.citationRequest) return;
+  const request = {};
+  state.citationRequest = request;
+  state.citationMessage = "";
+  refreshInfoSections(item.id);
+  let message: string;
+  try {
+    const { status } = await updateCitations(item, true);
+    const id = CITATION_MESSAGES[status];
+    message = id ? getString(id) : "";
+  } catch (e) {
+    ztoolkit.log("[info] citation refresh failed", e);
+    message = getString("info-citations-failed");
+  }
+  // the pane may have moved on to another item, whose state this no longer is
+  if (state.citationRequest !== request) return;
+  state.citationRequest = undefined;
+  state.citationMessage = message;
+  if (addon.data.alive) refreshInfoSections(item.id);
 }
 
 function queueAuthorshipTopUp(
@@ -819,14 +856,23 @@ function render(props: any) {
     getString("info-refresh"),
     "zest-info-btn",
   );
-  refresh.disabled = !editable;
+  const citing = !!state?.citationRequest;
+  refresh.disabled = !editable || citing;
+  refresh.setAttribute("aria-busy", String(citing));
   refresh.addEventListener(
     "click",
     guard("info citations", () => {
-      void updateCitations(item, true).then(() => refreshInfoSections(item.id));
+      if (state) void refreshCitations(item, state);
     }),
   );
   citeControls.appendChild(refresh);
+  const citeMessage = doc.createElement("span");
+  citeMessage.className = "zest-info-feedback zest-info-citation-feedback";
+  citeMessage.setAttribute("role", "status");
+  citeMessage.textContent = citing
+    ? getString("info-citations-loading")
+    : state?.citationMessage || "";
+  citeControls.appendChild(citeMessage);
   citeRow.appendChild(citeControls);
   bibliography.appendChild(citeRow);
 

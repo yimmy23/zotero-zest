@@ -59,6 +59,7 @@ function fixture(
       "src/utils/prefs.ts": { getPref: () => rule },
       "src/utils/guard.ts": { guard: (_name, fn) => fn },
       "src/tags/rules.ts": {
+        ownRule: () => ({ color: "#2ea8e5" }),
         copyTagRules: (...args) => copied.push(args),
       },
     },
@@ -202,4 +203,39 @@ test("a new branch name containing $ is used literally", async () => {
     },
   );
   assert.deepEqual(calls, [["#A!", "#$&-$1!"]]);
+});
+
+test("the colour menu names Zotero's nine colours and shows each as a swatch", () => {
+  const f = fixture(new Map([["#A", new Set([1])]]));
+  const { windowFixture } = require("./dialog-fixture.cjs");
+  const win = windowFixture();
+  const doc = win.document;
+  doc.createXULElement = (tag) => {
+    const node = doc.createElement(tag);
+    node.openPopupAtScreen = () => {};
+    return node;
+  };
+  doc.documentElement ??= doc.body;
+  doc.getElementById = () => null;
+  f.harness.load("src/tags/menu.ts").showTagContextMenu(win, {
+    node: { name: "A", segment: "A", children: [] },
+    realNames: ["#A"],
+    libraryID: 1,
+    linkSymbol: "/",
+    screenX: 0,
+    screenY: 0,
+    onChanged() {},
+  });
+  const swatches = doc.querySelectorAll(".menuitem-iconic");
+  assert.equal(swatches.length, 9);
+  assert.deepEqual(
+    swatches
+      .filter((item) => item.getAttribute("checked") === "true")
+      .map((item) => item.getAttribute("label")),
+    ["tags-color-blue"],
+  );
+  for (const item of swatches) {
+    assert.match(item.getAttribute("label"), /^tags-color-[a-z]+$/);
+    assert.match(item.getAttribute("image"), /^data:image\/svg\+xml,/);
+  }
 });

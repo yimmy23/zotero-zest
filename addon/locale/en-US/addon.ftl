@@ -101,6 +101,11 @@ rating-menu-clear =
 
 # ---- batch / dialogs ----
 batch-confirm-count = Apply to { $count } items?
+rank-refresh-confirm =
+    { $journals ->
+        [one] Refresh journal data for { $items } selected items (one journal)?
+       *[other] Refresh journal data for { $items } selected items ({ $journals } journals)?
+    }
 batch-cancel-hint = Click this window to stop
 batch-cancelled = Stopped: { $ok } done, { $left } left untouched
 batch-stopped = { $count } left untouched
@@ -225,6 +230,15 @@ tags-menu-copy = Copy tag
 tags-menu-copy-full = Copy full tag
 tags-menu-color = Colour
 tags-menu-color-clear = No colour
+tags-color-red = Red
+tags-color-orange = Orange
+tags-color-gray = Grey
+tags-color-green = Green
+tags-color-teal = Teal
+tags-color-blue = Blue
+tags-color-indigo = Indigo
+tags-color-violet = Violet
+tags-color-plum = Plum
 tags-menu-emoji = Emoji…
 tags-menu-rule-clear = Remove Zest rule
 tags-menu-delete = Delete tags…
@@ -443,6 +457,13 @@ info-citation-key-copied = Citation key copied
 info-citation-key-copy-failed = Copy failed; select the text to copy it manually
 info-citations = Citations
 info-citations-none = not fetched yet
+info-citations-loading = Updating…
+info-citations-updated = Updated.
+info-citations-unchanged = Already up to date.
+info-citations-no-id = No DOI or PMID to look this up with.
+info-citations-not-found = The sources do not list this paper.
+info-citations-throttled = The source is unreachable or rate-limiting requests. Please try again later.
+info-citations-failed = Update failed. Please try again later.
 info-refresh = Refresh
 info-reading = Reading
 info-reading-value = { $time } · { $pages } of { $total } pages seen
@@ -730,6 +751,8 @@ author-menu-pubmed = Search on PubMed
 author-menu-openalex = Open on OpenAlex
 author-menu-s2 = Search on Semantic Scholar
 author-filter-toast = Showing { $count } items by { $name } — switch collections to clear
+author-filter-active = Showing only items by { $name } · { $count } in total
+author-filter-loading = Looking for items by { $name }…
 author-filter-none = Could not locate { $name } in this library
 
 # ---- graph author roles ----

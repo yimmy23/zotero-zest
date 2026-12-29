@@ -26,7 +26,8 @@ export type IconName =
   | "chart"
   | "tag"
   | "graph"
-  | "book";
+  | "book"
+  | "chevron";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -56,6 +57,7 @@ const PATHS: Record<IconName, string[]> = {
   ],
   refresh: ["M13 8a5 5 0 1 1-1.6-3.7", "M13 2.5v3h-3"],
   close: ["M4 4l8 8", "M12 4l-8 8"],
+  chevron: ["M6 4l4 4-4 4"],
   copy: ["M5.5 5.5h7v7h-7z", "M3.5 10.5v-7h7"],
   download: ["M8 3v7", "M5 7.5L8 10.5l3-3", "M3.5 12.5h9"],
   search: [

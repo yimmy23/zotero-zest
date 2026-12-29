@@ -1395,3 +1395,18 @@ test("repainted controls cannot change goals or overwrite the current range", ()
   assert.ok(doc.querySelector('[data-period-days="7"]'));
   app.assertUnchanged();
 });
+
+test("the year view never prints two month names within three weeks", () => {
+  const app = setup();
+  // 364 days before the week of any day of the year, i.e. every possible start
+  for (let offset = 0; offset < 53; offset++) {
+    const start = new Date(2025, 0, 5 + offset * 7);
+    const weeks = [...app.calendarMonthWeeks(start)];
+    assert.ok(weeks.length >= 12);
+    weeks
+      .slice(1)
+      .forEach((week, i) =>
+        assert.ok(week - weeks[i] >= 3, `${start.toISOString()} ${weeks}`),
+      );
+  }
+});

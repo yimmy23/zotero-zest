@@ -17,13 +17,13 @@ function view(id, overrides = {}) {
   };
 }
 
-function fixture(saved) {
+function fixture(saved, registeredDataKey, prefs = { get: () => true }) {
   let nextID = 0;
   const api = createHarness({
-    globals: { Zotero: {} },
+    globals: { Zotero: { Prefs: prefs } },
     mocks: {
       "src/utils/locale.ts": { getString: (key) => key },
-      "src/columns/registry.ts": {},
+      "src/columns/registry.ts": { registeredDataKey },
       "src/utils/guard.ts": { guard: (_name, fn) => fn },
       "src/core/config.ts": {
         newId: () => `capture-${++nextID}`,
@@ -182,4 +182,116 @@ test("post-apply identity survives host-normalized widths and unavailable saved 
   await f.api.applyView(win, b);
   await f.api.cycleView(win, 1);
   assert.deepEqual(win.sorts.at(-1), ["year", -1]);
+});
+
+test("recommended widths never cut a short value and keep the title readable", () => {
+  const { recommendedWidths, RECOMMENDED_LAYOUT } = fixture([]).api;
+  const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
+  // text room measured in Zotero 11 plus 16px of cell padding
+  const needed = { year: 48, citations: 48, if: 44, status: 58 };
+  for (let available = 443; available <= 2600; available += 7) {
+    const widths = recommendedWidths(RECOMMENDED_LAYOUT.columns, available);
+    assert.ok(widths.title >= 180, `title at ${available}: ${widths.title}`);
+    assert.ok(sum(widths) <= available, `fits in ${available}`);
+    assert.equal(widths.hasAttachment, undefined, "icon column is fixed");
+    for (const key of ["year", "authors", "status", "dateAdded"])
+      assert.ok(widths[key], `${key} is always there`);
+    for (const [key, width] of Object.entries(needed))
+      if (key in widths)
+        assert.ok(widths[key] >= width, `${key} at ${available}`);
+  }
+  const count = (available) =>
+    Object.keys(recommendedWidths(RECOMMENDED_LAYOUT.columns, available))
+      .length;
+  assert.equal(count(944), 12, "everything in a 1500px window");
+  assert.equal(count(722), 10, "two text columns wait at 1280px");
+  // spare room goes to the title once the rest is comfortable
+  assert.ok(
+    recommendedWidths(RECOMMENDED_LAYOUT.columns, 2600).title >
+      recommendedWidths(RECOMMENDED_LAYOUT.columns, 1700).title + 800,
+  );
+});
+
+test("the first recommended layout can be undone to before its columns existed", async () => {
+  const enabled = new Set();
+  const set = (key) => {
+    const name = /\.column\.(.+)\.enable$/.exec(key)?.[1];
+    if (!name) return;
+    enabled.add(name);
+    // Zotero shows the new column and squeezes the unsized native ones
+    win.mutate((columns) => {
+      columns[0].width = 30;
+      columns.push({
+        dataKey: `zest-${name}`,
+        width: 90,
+        ordinal: columns.length,
+        hidden: false,
+      });
+    });
+  };
+  const f = fixture(
+    [],
+    (key) => (enabled.has(key) ? `zest-${key}` : undefined),
+    { get: () => false, set },
+  );
+  const before = view("before");
+  for (const dataKey of ["publicationTitle", "hasAttachment"])
+    before.columns.push({
+      dataKey,
+      ordinal: before.columns.length,
+      hidden: true,
+    });
+  const win = f.window(before);
+  win.document = { getElementById: () => ({ clientWidth: 1000 }) };
+  assert.equal(await f.api.applyRecommendedLayout(win), true);
+  assert.ok(enabled.has("remark"));
+  await f.api.restorePreviousLayout(win);
+  const after = f.api.captureView(win, "").columns;
+  assert.deepEqual(
+    after.filter((col) => !col.hidden).map((col) => col.dataKey),
+    ["title", "year"],
+  );
+  assert.equal(after.find((col) => col.dataKey === "title").width, 240);
+});
+
+test("applying a sized layout over unsized native columns is undone completely", async () => {
+  const f = fixture([]);
+  const original = view("before", {
+    columns: [
+      { dataKey: "title", ordinal: 0, hidden: false },
+      { dataKey: "year", width: 80, ordinal: 1, hidden: false },
+    ],
+  });
+  const win = f.window(original);
+  await f.api.applyView(win, view("sized"));
+  const prefs = win.ZoteroPane.itemsView._getColumnPrefs();
+  assert.equal(prefs.title.width, 240);
+  await f.api.restorePreviousLayout(win);
+  assert.equal("width" in prefs.title, false, "title shares free space again");
+  assert.equal(prefs.year.width, 80);
+});
+
+test("the recommended layout writes a width for every resizable column", async () => {
+  const f = fixture([], (key) => `zest-${key}`);
+  const { RECOMMENDED_LAYOUT } = f.api;
+  const native = ["title", "year", "publicationTitle", "dateAdded"];
+  const win = f.window(
+    view("before", {
+      columns: RECOMMENDED_LAYOUT.columns.map((key, ordinal) => ({
+        dataKey:
+          native.includes(key) || key === "hasAttachment" ? key : `zest-${key}`,
+        ordinal,
+        ...(key === "hasAttachment" ? { fixedWidth: true, width: 16 } : {}),
+      })),
+    }),
+  );
+  win.document = {
+    getElementById: (id) =>
+      id === "zotero-items-tree" ? { clientWidth: 918 } : null,
+  };
+  assert.equal(await f.api.applyRecommendedLayout(win), true);
+  const prefs = win.ZoteroPane.itemsView._getColumnPrefs();
+  assert.ok(prefs.title.width >= 180);
+  assert.ok(prefs["zest-authors"].width > 0);
+  assert.equal(prefs.hasAttachment.width, undefined);
 });
