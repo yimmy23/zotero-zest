@@ -2,9 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
 
-function fixture(tags, { failAt, cancelAt, confirmed = true } = {}) {
+function fixture(
+  tags,
+  { failAt, cancelAt, confirmed = true, rule = "#", target = "A/B" } = {},
+) {
   const calls = [];
   const progress = [];
+  const copied = [];
   let window;
   const harness = createHarness({
     globals: {
@@ -25,7 +29,7 @@ function fixture(tags, { failAt, cancelAt, confirmed = true } = {}) {
       Services: {
         prompt: {
           prompt: (_win, _title, _label, value) => {
-            value.value = "A/B";
+            value.value = target;
             return true;
           },
           confirm: () => confirmed,
@@ -52,12 +56,14 @@ function fixture(tags, { failAt, cancelAt, confirmed = true } = {}) {
     },
     mocks: {
       "src/utils/locale.ts": { getString: (key) => key },
-      "src/utils/prefs.ts": { getPref: () => "#" },
+      "src/utils/prefs.ts": { getPref: () => rule },
       "src/utils/guard.ts": { guard: (_name, fn) => fn },
-      "src/tags/rules.ts": {},
+      "src/tags/rules.ts": {
+        copyTagRules: (...args) => copied.push(args),
+      },
     },
   });
-  return { harness, calls, progress };
+  return { harness, calls, progress, copied };
 }
 
 test("tag branch rename moves descendants before merging their former names", async () => {
@@ -65,7 +71,7 @@ test("tag branch rename moves descendants before merging their former names", as
     ["#A", new Set([1])],
     ["#A/B", new Set([2])],
   ]);
-  const { harness, calls } = fixture(tags);
+  const { harness, calls, copied } = fixture(tags);
   await harness.load("src/tags/menu.ts").renameBranch(
     {},
     {
@@ -82,6 +88,7 @@ test("tag branch rename moves descendants before merging their former names", as
   ]);
   assert.deepEqual([...tags.get("#A/B")], [1]);
   assert.deepEqual([...tags.get("#A/B/B")], [2]);
+  assert.deepEqual(copied, [["A", "A/B", "/"]]);
 });
 
 test("tag rename plans contraction, external merges, native trimming and cycles", () => {
@@ -141,7 +148,7 @@ for (const mode of ["failure", "cancel", "decline"]) {
       ["#A", new Set([1])],
       ["#A/B", new Set([2])],
     ]);
-    const { harness, calls } = fixture(tags, {
+    const { harness, calls, copied } = fixture(tags, {
       failAt: mode === "failure" ? 1 : undefined,
       cancelAt: mode === "cancel" ? 1 : undefined,
       confirmed: mode !== "decline",
@@ -158,6 +165,7 @@ for (const mode of ["failure", "cancel", "decline"]) {
     );
     assert.deepEqual([...tags.get("#A")], [1]);
     assert.equal(calls.length, mode === "decline" ? 0 : 1);
+    assert.deepEqual(copied, []);
     assert.deepEqual([...tags.get(mode === "cancel" ? "#A/B/B" : "#A/B")], [2]);
   });
 }
@@ -175,4 +183,23 @@ test("batch runner reports failed prerequisite and remaining work accurately", a
   );
   assert.deepEqual({ ...result }, { ok: 1, fail: 1, stopped: 1 });
   assert.equal(writes, 2);
+});
+
+test("a new branch name containing $ is used literally", async () => {
+  const tags = new Map([["#A!", new Set([1])]]);
+  const { harness, calls } = fixture(tags, {
+    rule: "/^#(.+)!$/",
+    target: "$&-$1",
+  });
+  await harness.load("src/tags/menu.ts").renameBranch(
+    {},
+    {
+      node: { name: "A" },
+      realNames: ["#A!"],
+      libraryID: 1,
+      linkSymbol: "/",
+      onChanged() {},
+    },
+  );
+  assert.deepEqual(calls, [["#A!", "#$&-$1!"]]);
 });

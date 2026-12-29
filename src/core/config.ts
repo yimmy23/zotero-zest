@@ -17,6 +17,8 @@ import { getString } from "../utils/locale";
  */
 
 export const CONFIG_VERSION = 1;
+/** UTF-16 units; one family or flag emoji alone can take more than ten */
+export const MAX_EMOJI_LENGTH = 48;
 
 export interface ViewGroupColumn {
   dataKey: string;
@@ -140,7 +142,7 @@ function sanitizeViewGroup(raw: any): ViewGroup | null {
 function sanitizeTagRule(raw: any): TagRule | null {
   const prefix = str(raw?.prefix, 200);
   if (!prefix) return null;
-  const emoji = str(raw?.emoji, 8);
+  const emoji = str(raw?.emoji, MAX_EMOJI_LENGTH);
   return {
     prefix,
     color: colour(raw?.color),

@@ -1,4 +1,4 @@
-import { zestConfig, type TagRule } from "../core/config";
+import { MAX_EMOJI_LENGTH, zestConfig, type TagRule } from "../core/config";
 import { getPref } from "../utils/prefs";
 import { BADGE_COLOR_DEFAULT } from "../ui/palette";
 
@@ -48,17 +48,41 @@ export function tagRulesVersion(): number {
   return rulesVersion;
 }
 
-export function ruleFor(tag: string): TagRule | undefined {
-  for (const r of tagRules()) if (tag.startsWith(r.prefix)) return r;
-  return undefined;
+/** the rule set on exactly this branch, not one it inherits */
+export function ownRule(prefix: string): TagRule | undefined {
+  return tagRules().find((r) => r.prefix === prefix);
+}
+
+/**
+ * What the branch's own rule and its ancestors' add up to. Colour and emoji are
+ * inherited separately, so an emoji on a child keeps the parent's colour. A
+ * rule covers whole segments: "ML" styles "ML/Vision" but not "MLOps".
+ */
+export function ruleFor(
+  tag: string,
+  link: string,
+): Omit<TagRule, "prefix"> | undefined {
+  const rules = tagRules().filter(
+    ({ prefix }) =>
+      tag === prefix ||
+      tag.startsWith(prefix.endsWith(link) ? prefix : prefix + link),
+  );
+  if (!rules.length) return undefined;
+  const colored = rules.find((r) => r.color);
+  return {
+    color: colored?.color,
+    textColor: (colored ?? rules.find((r) => r.textColor))?.textColor,
+    emoji: rules.find((r) => r.emoji)?.emoji,
+  };
 }
 
 export function resolveTagStyle(
   tag: string,
   nativeColors: Map<string, { color: string; position: number }>,
+  link: string,
 ): ResolvedTagStyle {
   const native = nativeColors.get(tag)?.color;
-  const rule = ruleFor(tag);
+  const rule = ruleFor(tag, link);
   return {
     color:
       native ||
@@ -76,6 +100,27 @@ export function setTagRule(prefix: string, patch: Partial<TagRule>) {
     const existing = draft.tagRules.find((r) => r.prefix === prefix);
     if (existing) Object.assign(existing, patch, { prefix });
     else draft.tagRules.push({ prefix, ...patch });
+    // clearing the last property must not leave an empty rule behind
+    draft.tagRules = draft.tagRules.filter(
+      (r) => r.prefix !== prefix || r.color || r.textColor || r.emoji,
+    );
+  });
+}
+
+/**
+ * Give a renamed branch the style it had. Rules are shared by every library
+ * while a rename touches one, so the old rules stay for the others, and a
+ * style the target already has wins.
+ */
+export function copyTagRules(from: string, to: string, link: string) {
+  const known = new Set(tagRules().map((r) => r.prefix));
+  const copies = tagRules()
+    .filter((r) => r.prefix === from || r.prefix.startsWith(from + link))
+    .map((r) => ({ ...r, prefix: to + r.prefix.slice(from.length) }))
+    .filter((r) => !known.has(r.prefix));
+  if (!copies.length) return;
+  zestConfig.update((draft) => {
+    draft.tagRules.push(...copies);
   });
 }
 
@@ -83,4 +128,18 @@ export function removeTagRule(prefix: string) {
   zestConfig.update((draft) => {
     draft.tagRules = draft.tagRules.filter((r) => r.prefix !== prefix);
   });
+}
+
+/** Up to four characters as a reader counts them: 👩‍🔬 is one, not five. */
+export function shortEmoji(text: string): string {
+  const segments = new Intl.Segmenter(undefined, {
+    granularity: "grapheme",
+  }).segment(text.trim());
+  let out = "";
+  let count = 0;
+  for (const { segment } of segments) {
+    if (++count > 4 || out.length + segment.length > MAX_EMOJI_LENGTH) break;
+    out += segment;
+  }
+  return out;
 }
