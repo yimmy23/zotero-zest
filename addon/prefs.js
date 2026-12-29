@@ -59,7 +59,7 @@ pref("network.cacheTTLHours", 168);
 
 // Read-status automation: also mark items WITHOUT any status as In Progress
 pref("statusAuto.markEmpty", false);
-// Strip Read_Status / Read_Status_Date / Rating lines from exported Extra
+// Strip Read_Status / Read_Status_Date / Rating / Remark lines from exported Extra
 pref("extra.stripOnExport", true);
 
 // Graph pane (item-list bottom panel)

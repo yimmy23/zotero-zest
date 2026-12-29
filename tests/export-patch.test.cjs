@@ -12,6 +12,7 @@ function load(Zotero, prefs = { enabled: true }) {
         STATUS_DATE_KEYS: ["Read_Status_Date"],
       },
       "src/columns/rating.ts": { RATING_KEYS: ["Rating"] },
+      "src/columns/remark.ts": { REMARK_KEYS: ["Remark"] },
     },
   }).load("src/modules/exportPatch.ts");
 }
@@ -82,4 +83,36 @@ test("export wrappers retire per installation and never restore over a foreign h
   patch.installExportPatch();
   assert.equal(foreign().extra, "Rating: 2");
   assert.equal(target.itemToExportFormat().extra, "");
+});
+
+// The real key lists, so a field Zest adds later cannot be missed by a mock.
+function exportedExtra(extra, enabled = true) {
+  const target = { itemToExportFormat: () => ({ extra }) };
+  const Zotero = { Utilities: { Internal: target } };
+  const patch = createHarness({
+    globals: { Zotero },
+    mocks: {
+      "src/utils/prefs.ts": { getPref: () => enabled },
+      "src/utils/timers.ts": {},
+    },
+  }).load("src/modules/exportPatch.ts");
+  patch.installExportPatch();
+  return target.itemToExportFormat().extra;
+}
+
+for (const key of ["Remark", "remark", "简记"]) {
+  test(`a private remark stays out of exported references: ${key}`, () => {
+    const extra = `Publisher note\r\n${key}: weak controls, do not cite\r\n\r\nPMID: 1\n`;
+    assert.equal(exportedExtra(extra), "Publisher note\r\n\r\nPMID: 1\n");
+    assert.equal(exportedExtra(extra, false), extra);
+  });
+}
+
+test("every spelling of an owned line is stripped, other fields are not", () => {
+  assert.equal(
+    exportedExtra(
+      "rate: 4\nRead_Status: Read\nRating: 5\nRemark: a\nRead_Status_Date: 2026-01-01\n简记: b\nGSCC: 0000012\nCitations: 42 (Crossref) [2026-08-18]\nRemarkable: kept",
+    ),
+    "GSCC: 0000012\nCitations: 42 (Crossref) [2026-08-18]\nRemarkable: kept",
+  );
 });
