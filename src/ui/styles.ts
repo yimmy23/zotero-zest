@@ -462,7 +462,26 @@ export function registerStyles(win: Window) {
     .zest-info-feedback { display: block; color: var(--fill-secondary); font-size: calc(var(--zotero-font-size, 13px) * .923); }
     .zest-info-feedback:empty { display: none; }
     .zest-info-citation-feedback { flex: 1 0 100%; }
-    .zest-info-remark-feedback { grid-column: 2; }
+    .zest-info-line-feedback { grid-column: 2; }
+    .zest-info-question { min-height: 2.4em; }
+    .zest-info-notes { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+    .zest-info-notes.open { padding-top: 9px; border-top: 1px solid var(--fill-quinary); }
+    .zest-info-notes-title { font-weight: 600; }
+    .zest-info-notes-hint { margin: -4px 0 0; color: var(--fill-secondary); font-size: .85em; }
+    .zest-info-notes-field { display: flex; flex-direction: column; gap: 3px; margin: 0; }
+    .zest-info-notes-label { color: var(--fill-secondary); font-size: .85em; }
+    .zest-info-notes-uses, .zest-info-notes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .zest-info-notes-actions { justify-content: flex-end; }
+    .zest-info-notes-actions > .zest-info-feedback { flex: 1 1 8em; }
+    .zest-info-notes-open { align-self: flex-start; }
+    .zest-info-notes-use[aria-pressed=true], .zest-info-primary { background-color: var(--zest-accent); border-color: transparent; color: #fff; }
+    .zest-info-notes-use[aria-pressed=true]:not(:disabled):hover, .zest-info-primary:not(:disabled):hover { background-color: color-mix(in srgb, var(--zest-accent) 88%, #000); }
+    .zest-info-citedby { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+    .zest-info-citedby-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .zest-info-citedby-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+    .zest-info-citedby-text { line-height: 1.55; overflow-wrap: anywhere; }
+    .zest-info-citedby-source { appearance: none; margin: 2px 0 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: .85em; color: var(--fill-secondary); text-align: start; white-space: normal; overflow-wrap: anywhere; }
+    button.zest-info-citedby-source:hover { color: var(--zest-accent-strong); text-decoration: underline; }
     .zest-info:focus-visible,
     .zest-info :is(button, input, textarea, summary):focus-visible,
     .zest-annot-copy:focus-visible,

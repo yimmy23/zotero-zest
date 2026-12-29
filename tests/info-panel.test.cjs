@@ -54,6 +54,8 @@ function setup({
   authorParts = [],
   rating = 0,
   readingRecord,
+  status = () => ({ source: "none", status: "" }),
+  contexts = async () => ({ kind: "not-found" }),
   editable = true,
   betterBibTeX,
   updateCitations = async () => ({ status: "unchanged" }),
@@ -90,6 +92,7 @@ function setup({
   }).load("src/panes/infoCopy.ts");
   const textSelections = new Map();
   const ratingWrites = [];
+  const launched = [];
   const ratings = new Map();
   let fetchImplementation = async () => ({ kind: "missing" });
   let translationImplementation = async () => ({ kind: "error" });
@@ -226,6 +229,19 @@ function setup({
       this.libraryID = 1;
       this.key = `ITEM${id}`;
       this.fields = { title, DOI: `10.1234/${id}`, ...fields, ...overrides };
+      this.tags = [];
+    }
+    getTags() {
+      return this.tags.map((tag) => ({ tag }));
+    }
+    setTags(tags) {
+      this.tags = tags.map(({ tag }) => tag);
+    }
+    addTag(tag) {
+      this.tags.push(tag);
+    }
+    removeTag(tag) {
+      this.tags = this.tags.filter((other) => other !== tag);
     }
     isRegularItem() {
       return true;
@@ -262,6 +278,8 @@ function setup({
           },
         },
         BetterBibTeX: betterBibTeX,
+        locale: "zh-CN",
+        launchURL: (url) => launched.push(url),
         ItemPaneManager: {
           registerSection(value) {
             assert.equal(value.paneID, pane);
@@ -303,7 +321,10 @@ function setup({
         heatColor: () => "#66ADFF",
         heatOpacity: () => 1,
       },
-      "src/reading/status.ts": { effectiveStatus: () => ({ source: "none" }) },
+      "src/reading/status.ts": {
+        effectiveStatus: (item) => status(item),
+        statusLabel: (value) => value,
+      },
       "src/reading/statusMenu.ts": {},
       "src/columns/rating.ts": {
         getRating: (item) => ratings.get(item.id) ?? rating,
@@ -314,6 +335,9 @@ function setup({
         },
       },
       "src/columns/registry.ts": {},
+      "src/cite/contexts.ts": {
+        citationContexts: (...args) => contexts(...args),
+      },
       "src/rank/index.ts": {
         requestJournalRecord() {},
         getJournalRecord: () => journalRecord ?? { values: ranks },
@@ -449,6 +473,7 @@ function setup({
     clipboard,
     textSelections,
     ratingWrites,
+    launched,
     prefs,
     jobs,
     itemObservers,
@@ -1679,7 +1704,7 @@ test("multiline textarea remarks stay on one Extra line and cannot inject anothe
     "Rating: 2\r\nRemark: old note\r\nCustom_Field: leave unchanged\r\n";
   const s = setup({ pane: "reading", fields: { extra } });
   const props = s.show(1);
-  const input = findClass(props.body, "zest-info-input");
+  const input = findClass(props.body, "zest-info-remark");
   assert.equal(input.value, "old note");
   input.value =
     "Methods: first line\r\nRating: 5\rPMID: 999999\nRead_Status: read";
@@ -1704,7 +1729,7 @@ test("naturally wrapped textarea remarks preserve their single-line text and pun
       .trim();
   const s = setup({ pane: "reading", fields: { extra } });
   const props = s.show(1);
-  const input = findClass(props.body, "zest-info-input");
+  const input = findClass(props.body, "zest-info-remark");
   input.value = note;
   await input.listeners.change();
   assert.equal(input.value, note);
@@ -1750,19 +1775,19 @@ test("cached plain-text abstracts preserve literal tags, entities and comparison
 test("unsaved remark input survives same-item refresh without being written or leaking to another item", () => {
   const s = setup({ pane: "reading", fields: { extra: "Remark: saved note" } });
   const props = s.show(1);
-  const input = findClass(props.body, "zest-info-input");
+  const input = findClass(props.body, "zest-info-remark");
   assert.equal(typeof input.listeners.input, "function");
   input.value = "A draft still being edited: do not lose this.";
   input.listeners.input();
   s.panel.refreshInfoSections(1);
-  assert.equal(findClass(props.body, "zest-info-input").value, input.value);
+  assert.equal(findClass(props.body, "zest-info-remark").value, input.value);
   assert.equal(props.item.getField("extra"), "Remark: saved note");
   assert.deepEqual(s.writes, []);
   props.item = new s.Item(2, { extra: "Remark: another item's note" });
   s.section.onItemChange(props);
   s.section.onRender(props);
   assert.equal(
-    findClass(props.body, "zest-info-input").value,
+    findClass(props.body, "zest-info-remark").value,
     "another item's note",
   );
   assert.deepEqual(s.writes, []);
@@ -1989,14 +2014,14 @@ test("disabling and immediately reenabling abstracts cannot revive an old reques
 test("remark focus and selection survive a same-item repaint without stealing focus on other updates", () => {
   const s = setup({ pane: "reading", fields: { extra: "Remark: saved note" } });
   const props = s.show(1);
-  const input = findClass(props.body, "zest-info-input");
-  assert.equal(input.getAttribute("aria-label"), "column-remark");
+  const input = findClass(props.body, "zest-info-remark");
+  assert.equal(input.getAttribute("aria-label"), "notes-finding");
   input.value = "The draft is still being edited.";
   input.listeners.input();
   input.focus();
   input.setSelectionRange(4, 9, "backward");
   s.panel.refreshInfoSections(1);
-  const replacement = findClass(props.body, "zest-info-input");
+  const replacement = findClass(props.body, "zest-info-remark");
   assert.notEqual(replacement, input);
   assert.equal(s.doc.activeElement, replacement);
   assert.equal(replacement.value, input.value);
@@ -2013,7 +2038,7 @@ test("remark focus and selection survive a same-item repaint without stealing fo
   s.panel.refreshInfoSections(1);
   assert.notEqual(
     s.doc.activeElement,
-    findClass(props.body, "zest-info-input"),
+    findClass(props.body, "zest-info-remark"),
   );
   assert.deepEqual(s.writes, []);
   assert.deepEqual(s.logs, []);
@@ -2030,7 +2055,7 @@ test("a failed remark save retains its draft and error, then retries the same va
     if (attempts === 1) throw new Error("intentional test persistence failure");
     persisted = props.item.getField("extra");
   };
-  const input = findClass(props.body, "zest-info-input");
+  const input = findClass(props.body, "zest-info-remark");
   input.value = "Revised reading note: preserve this draft.";
   input.listeners.input();
   await input.listeners.change();
@@ -2041,7 +2066,7 @@ test("a failed remark save retains its draft and error, then retries the same va
   assert.equal(feedback.getAttribute("role"), "status");
   assert.equal(feedback.textContent, "info-remark-save-failed");
   s.panel.refreshInfoSections(1);
-  const retry = findClass(props.body, "zest-info-input");
+  const retry = findClass(props.body, "zest-info-remark");
   assert.equal(retry.value, input.value);
   feedback = findClass(props.body, "zest-info-remark-feedback");
   assert.equal(feedback.textContent, "info-remark-save-failed");
@@ -2057,7 +2082,7 @@ test("a failed remark save retains its draft and error, then retries the same va
   );
   assert.equal(feedback.textContent, "");
   s.panel.refreshInfoSections(1);
-  assert.equal(findClass(props.body, "zest-info-input").value, input.value);
+  assert.equal(findClass(props.body, "zest-info-remark").value, input.value);
   assert.equal(
     findClass(props.body, "zest-info-remark-feedback").textContent,
     "",
@@ -3116,7 +3141,7 @@ test("a failed rating save displays an accessible error and allows the same rati
   const feedback = () =>
     findClass(
       findClass(props.body, "zest-info-workspace"),
-      "zest-info-feedback",
+      "zest-info-rating-feedback",
     );
   assert.equal(feedback().getAttribute("role"), "status");
   assert.equal(feedback().textContent, "info-rating-save-failed");
@@ -3151,7 +3176,12 @@ test("a failed rating save displays an accessible error and allows the same rati
 test("reading heat buttons have page labels and one roving tab stop with Arrow, Home and End navigation", () => {
   const s = setup({
     pane: "reading",
-    readingRecord: { total: 180, pages: 6, primaryAtt: "ATT1" },
+    readingRecord: {
+      page: new Map(),
+      total: 180,
+      pages: 6,
+      primaryAtt: "ATT1",
+    },
   });
   const props = s.show(1);
   const segments = findClass(props.body, "zest-info-heat").children;
@@ -3266,4 +3296,204 @@ test("a late citation answer is not shown on the next item", async () => {
     findClass(props.body, "zest-info-citation-feedback").textContent,
     "",
   );
+});
+
+const noteButton = (props, text) =>
+  find(
+    props.body,
+    (node) => node.tag === "button" && node.textContent === text,
+  );
+
+test("the reading notes unfold in place once, when a paper has just been read", async () => {
+  let current = "In Progress";
+  const s = setup({
+    pane: "reading",
+    fields: { extra: "Rating: 4" },
+    status: () => ({ source: "manual", status: current }),
+  });
+  const props = s.show(1);
+  assert.equal(findClass(props.body, "zest-info-notes-hint"), undefined);
+  current = "Read";
+  s.panel.refreshInfoSections(1);
+  assert.ok(findClass(props.body, "zest-info-notes-hint"), "unfolded");
+  const finding = findClass(props.body, "zest-info-notes-finding");
+  finding.value = "Typed but not saved";
+  finding.listeners.input();
+  noteButton(props, "notes-later").listeners.click();
+  assert.equal(findClass(props.body, "zest-info-notes-hint"), undefined);
+  s.panel.refreshInfoSections(1);
+  assert.equal(
+    findClass(props.body, "zest-info-notes-hint"),
+    undefined,
+    "later means later",
+  );
+  assert.deepEqual(s.writes, []);
+  noteButton(props, "notes-open").listeners.click();
+  assert.equal(
+    findClass(props.body, "zest-info-notes-finding").value,
+    "Typed but not saved",
+  );
+  // moving to another paper and back keeps the text too
+  const first = props.item;
+  props.item = new s.Item(2);
+  s.section.onItemChange(props);
+  s.section.onRender(props);
+  props.item = first;
+  s.section.onItemChange(props);
+  s.section.onRender(props);
+  assert.equal(
+    findClass(props.body, "zest-info-notes-finding").value,
+    "Typed but not saved",
+  );
+  assert.deepEqual(s.logs, []);
+});
+
+test("papers read long ago, or already noted, do not unfold the notes", () => {
+  const read = () => ({ source: "manual", status: "Read" });
+  const dated = (days) =>
+    `Read_Status_Date: ${new Date(Date.now() - days * 86_400_000).toISOString()}`;
+  const open = (extra, options = {}) =>
+    !!findClass(
+      setup({
+        pane: "reading",
+        status: read,
+        fields: { extra },
+        ...options,
+      }).show(1).body,
+      "zest-info-notes-hint",
+    );
+  assert.equal(open(""), false);
+  assert.equal(open(dated(3)), false);
+  assert.equal(open(dated(0)), true);
+  assert.equal(open(`${dated(0)}\nRemark: noted`), false);
+  assert.equal(open(dated(0), { editable: false }), false);
+});
+
+test("reading notes are one save: two Extra lines and one use tag", async () => {
+  const s = setup({
+    pane: "reading",
+    fields: { extra: "Rating: 4\nOther: keep" },
+  });
+  const props = s.show(1);
+  props.item.tags = ["Topic", "Use/Background"];
+  noteButton(props, "notes-open").listeners.click();
+  const type = (name, value) => {
+    const input = findClass(props.body, name);
+    input.value = value;
+    input.listeners.input();
+  };
+  type("zest-info-notes-finding", "Median PFS\ndoubled");
+  type("zest-info-notes-value", "Supports the endpoint we chose");
+  assert.equal(
+    noteButton(props, "notes-use-background").getAttribute("aria-pressed"),
+    "true",
+    "a tag in the other language is recognised",
+  );
+  noteButton(props, "notes-use-method").listeners.click();
+  await noteButton(props, "notes-save").listeners.click();
+  assert.equal(
+    props.item.getField("extra"),
+    "Rating: 4\nOther: keep\nRemark: Median PFS doubled\nResearch_Value: Supports the endpoint we chose",
+  );
+  assert.deepEqual(props.item.tags, ["Topic", "用途/方法"]);
+  assert.equal(s.writes.filter((write) => write.save).length, 1);
+  assert.equal(findClass(props.body, "zest-info-notes-hint"), undefined);
+  assert.match(props.body.textContent, /Supports the endpoint we chose/);
+  // clearing the use alone is still saved
+  noteButton(props, "notes-open").listeners.click();
+  noteButton(props, "notes-use-method").listeners.click();
+  await noteButton(props, "notes-save").listeners.click();
+  assert.deepEqual(props.item.tags, ["Topic"]);
+  assert.equal(s.writes.filter((write) => write.save).length, 2);
+});
+
+test("a failed note save keeps the text, the old tags and the item as it was", async () => {
+  const s = setup({ pane: "reading", fields: { extra: "Rating: 4" } });
+  const props = s.show(1);
+  props.item.tags = ["用途/背景"];
+  props.item.saveTx = async () => {
+    throw new Error("intentional");
+  };
+  noteButton(props, "notes-open").listeners.click();
+  const finding = findClass(props.body, "zest-info-notes-finding");
+  finding.value = "Keep me";
+  finding.listeners.input();
+  noteButton(props, "notes-use-counterpoint").listeners.click();
+  await noteButton(props, "notes-save").listeners.click();
+  assert.match(props.body.textContent, /notes-save-failed/);
+  assert.equal(props.item.getField("extra"), "Rating: 4");
+  assert.deepEqual(props.item.tags, ["用途/背景"]);
+  assert.equal(
+    findClass(props.body, "zest-info-notes-finding").value,
+    "Keep me",
+  );
+});
+
+test("the research question is its own Extra line", async () => {
+  const s = setup({
+    pane: "reading",
+    fields: { extra: "研究问题: old\nRemark: kept" },
+  });
+  const props = s.show(1);
+  const input = findClass(props.body, "zest-info-question");
+  assert.equal(input.value, "old");
+  input.value = "Does it work\nin older patients?";
+  await input.listeners.change();
+  assert.equal(
+    props.item.getField("extra"),
+    "研究问题: Does it work in older patients?\nRemark: kept",
+  );
+});
+
+test("citing sentences are asked for on click only and shown as plain text", async () => {
+  const asked = [];
+  const contexts = Array.from({ length: 7 }, (_, i) => ({
+    text: `<b>Sentence ${i}</b>`,
+    title: `Paper ${i}`,
+    authors: "Li et al.",
+    year: 2024,
+    url: i ? `https://www.semanticscholar.org/paper/${i}` : "",
+  }));
+  const s = setup({
+    pane: "reading",
+    contexts: async (item) => {
+      asked.push(item.id);
+      return { kind: "ok", value: { papers: 40, more: false, contexts } };
+    },
+  });
+  const props = s.show(1);
+  assert.deepEqual(asked, []);
+  await findClass(props.body, "zest-info-citedby-ask").listeners.click();
+  assert.deepEqual(asked, [1]);
+  const quotes = () =>
+    findAll(props.body, (n) => n.classList?.contains("zest-info-citedby-text"));
+  assert.equal(quotes().length, 5);
+  assert.equal(quotes()[0].textContent, "<b>Sentence 0</b>");
+  noteButton(props, "citedby-all").listeners.click();
+  assert.equal(quotes().length, 7);
+  findAll(props.body, (n) =>
+    n.classList?.contains("zest-info-citedby-source"),
+  )[1].listeners.click();
+  assert.deepEqual(s.launched, ["https://www.semanticscholar.org/paper/1"]);
+  assert.deepEqual(s.writes, []);
+});
+
+test("a slow citing-sentence answer never lands on the next paper", async () => {
+  let finish;
+  const s = setup({
+    pane: "reading",
+    contexts: () => new Promise((resolve) => (finish = resolve)),
+  });
+  const props = s.show(1);
+  const pending = findClass(
+    props.body,
+    "zest-info-citedby-ask",
+  ).listeners.click();
+  assert.equal(findClass(props.body, "zest-info-citedby-ask").disabled, true);
+  props.item = new s.Item(2);
+  s.section.onItemChange(props);
+  s.section.onRender(props);
+  finish({ kind: "ok", value: { papers: 1, more: false, contexts: [] } });
+  await pending;
+  assert.equal(findClass(props.body, "zest-info-citedby-ask").disabled, false);
 });

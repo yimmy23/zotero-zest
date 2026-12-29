@@ -3,6 +3,7 @@ import { getLocaleID } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { clearTimeout } from "../utils/timers";
 import { itemIsEditable } from "../utils/items";
+import type { CitationContexts } from "../cite/contexts";
 import { installInfoCopy } from "./infoCopy";
 
 /**
@@ -38,12 +39,26 @@ export interface SectionState {
   affiliationsRequest?: object;
   affiliationsMessage?: string;
   affiliationsAttempted?: boolean;
-  remarkDraft?: string;
-  remarkMessage?: string;
+  /** unsaved text and save errors of the one-line editors, by field */
+  drafts?: Map<string, string>;
+  draftMessages?: Map<string, string>;
+  editors?: Map<string, HTMLTextAreaElement>;
+  /** caret of a focused editor, carried across one repaint */
+  editorFocus?: {
+    name: string;
+    start: number;
+    end: number;
+    direction: HTMLTextAreaElement["selectionDirection"];
+  };
+  /** effective status at the previous repaint of the same paper */
+  lastStatus?: string;
+  citedBy?: {
+    busy?: boolean;
+    message?: string;
+    value?: CitationContexts;
+    all?: boolean;
+  };
   ratingMessage?: string;
-  remarkEditor?: HTMLTextAreaElement;
-  /** caret of a focused remark editor, carried across one repaint */
-  remarkSelection?: [number, number, HTMLTextAreaElement["selectionDirection"]];
   openSections?: Map<string, boolean>;
   disposeCopy?: () => void;
 }
@@ -93,10 +108,13 @@ export function sectionState(props: any): SectionState | undefined {
     state.affiliationsRequest = undefined;
     state.affiliationsMessage = "";
     state.affiliationsAttempted = false;
-    state.remarkDraft = undefined;
-    state.remarkMessage = "";
+    state.drafts = undefined;
+    state.draftMessages = undefined;
+    state.editors = undefined;
+    state.editorFocus = undefined;
+    state.lastStatus = undefined;
+    state.citedBy = undefined;
     state.ratingMessage = "";
-    state.remarkEditor = undefined;
     // JCR is a compact pane preference; other disclosures belong to the item.
     const jcrExpanded = state.openSections?.get("jcr");
     state.openSections = new Map(
@@ -253,15 +271,16 @@ function renderPane(props: any, options: PaneOptions) {
   if (state) {
     cancelTopUp(state);
     disposeCopy(state);
-    const editor = state.remarkEditor;
-    state.remarkSelection =
-      editor && doc.activeElement === editor
-        ? [
-            editor.selectionStart ?? 0,
-            editor.selectionEnd ?? 0,
-            editor.selectionDirection ?? "none",
-          ]
-        : undefined;
+    state.editorFocus = undefined;
+    for (const [name, editor] of state.editors ?? [])
+      if (doc.activeElement === editor)
+        state.editorFocus = {
+          name,
+          start: editor.selectionStart ?? 0,
+          end: editor.selectionEnd ?? 0,
+          direction: editor.selectionDirection ?? "none",
+        };
+    state.editors = undefined;
   }
   body.textContent = "";
   body.classList.add("zest-info");

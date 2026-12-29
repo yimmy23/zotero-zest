@@ -8,12 +8,11 @@ import { HEAT_LEVELS } from "../ui/palette";
 import { effectiveStatus, statusLabel } from "../reading/status";
 import { openStatusMenu } from "../reading/statusMenu";
 import { getRating, setRating } from "../columns/rating";
-import { remarkOf, setRemark } from "../columns/remark";
-import {
-  itemIsEditable,
-  openAttachmentAt,
-  recordedAttachment,
-} from "../utils/items";
+import { questionOf, setQuestion } from "../reading/notes";
+import { openAttachmentAt, recordedAttachment } from "../utils/items";
+import { buildCitedBy } from "./citedBy";
+import { lineEditor, restoreEditor } from "./lineEditor";
+import { buildNotes } from "./notesForm";
 import {
   refreshInfoSections,
   registerPane,
@@ -24,9 +23,10 @@ import {
 } from "./paneState";
 
 /**
- * 阅读 / Reading: where am I with this paper. Reading time with the clickable
- * per-page heat, read status, rating and the remark. Reading time comes from
- * zest.sqlite; status, rating and remark are the user's own Extra lines.
+ * 阅读 / Reading: where am I with this paper. The question it is read
+ * for, reading time with the clickable per-page heat, read status, rating, the
+ * reading notes and, on request, how later papers cite it. Reading time comes
+ * from zest.sqlite; the rest are the user's own Extra lines and tags.
  */
 
 export function registerReadingSection() {
@@ -38,11 +38,22 @@ export function registerReadingSection() {
   });
 }
 
-function render({ doc, body, item, state, editable }: PaneContext) {
-  const selection = state?.remarkSelection;
+function render(context: PaneContext) {
+  const { doc, body, item, state, editable } = context;
   const workspace = doc.createElement("div");
   workspace.className = "zest-info-card zest-info-workspace";
   body.appendChild(workspace);
+
+  workspace.appendChild(
+    lineEditor(context, {
+      name: "question",
+      label: "reading-question",
+      placeholder: "reading-question-hint",
+      failed: "reading-question-save-failed",
+      value: questionOf(item),
+      save: (value) => setQuestion(item, value),
+    }),
+  );
 
   /* ---------- reading ---------- */
   const rec = readingStore.getForItem(item);
@@ -64,9 +75,18 @@ function render({ doc, body, item, state, editable }: PaneContext) {
   if (rec) {
     const strip = buildHeatStrip(doc, item, rec);
     if (strip) workspace.appendChild(strip);
+    const longest = longestPages(rec.page);
+    if (longest.length) {
+      const note = doc.createElement("span");
+      note.className = "zest-info-feedback zest-info-longest";
+      note.textContent = getString("info-reading-longest", {
+        args: { pages: longest.map((page) => page + 1).join(", ") },
+      });
+      workspace.appendChild(note);
+    }
   }
 
-  /* ---------- status / rating / remark ---------- */
+  /* ---------- status / rating / notes ---------- */
   const stateRow = row(doc, getString("info-status"));
   const stateControls = doc.createElement("div");
   stateControls.className = "zest-info-value zest-info-controls";
@@ -150,66 +170,32 @@ function render({ doc, body, item, state, editable }: PaneContext) {
   stateRow.appendChild(stateControls);
   workspace.appendChild(stateRow);
   const ratingFeedback = doc.createElement("span");
-  ratingFeedback.className = "zest-info-feedback";
+  ratingFeedback.className = "zest-info-feedback zest-info-rating-feedback";
   ratingFeedback.setAttribute("role", "status");
   ratingFeedback.textContent = state?.ratingMessage || "";
   workspace.appendChild(ratingFeedback);
 
-  const remarkRow = row(doc, getString("column-remark"));
-  const input = doc.createElement("textarea");
-  input.className = "zest-info-input";
-  input.rows = 2;
-  input.value = state?.remarkDraft ?? remarkOf(item);
-  input.placeholder = getString("remark-prompt");
-  input.setAttribute("aria-label", getString("column-remark"));
-  input.disabled = !editable;
-  if (state) state.remarkEditor = input;
-  const draftCurrent = () =>
-    !!state && sections.get(body) === state && state.itemID === item.id;
-  input.addEventListener("input", () => {
-    if (draftCurrent()) {
-      state!.remarkDraft = input.value;
-      state!.remarkMessage = "";
-      remarkFeedback.textContent = "";
-    }
-  });
-  const remarkFeedback = doc.createElement("span");
-  remarkFeedback.className = "zest-info-feedback zest-info-remark-feedback";
-  remarkFeedback.setAttribute("role", "status");
-  remarkFeedback.textContent = state?.remarkMessage || "";
-  input.addEventListener(
-    "change",
-    guard("info remark", async () => {
-      if (!editable || !itemIsEditable(item) || !draftCurrent()) return;
-      // The editor wraps visually, but Remark remains one owned Extra line.
-      input.value = input.value.replace(/\r\n?|\n/g, " ");
-      const value = input.value;
-      state!.remarkDraft = value;
-      try {
-        await setRemark(item, value);
-        if (draftCurrent() && state!.remarkDraft === value) {
-          state!.remarkDraft = undefined;
-          state!.remarkMessage = "";
-          remarkFeedback.textContent = "";
-        }
-      } catch (e) {
-        ztoolkit.log("[info] remark save failed", e);
-        if (draftCurrent() && state!.remarkDraft === value) {
-          state!.remarkMessage = getString("info-remark-save-failed");
-          remarkFeedback.textContent = state!.remarkMessage;
-          if (sectionVisible(body, state!, item)) refreshInfoSections(item.id);
-        }
-      }
-    }),
-  );
-  remarkRow.appendChild(input);
-  remarkRow.appendChild(remarkFeedback);
-  workspace.appendChild(remarkRow);
-  if (selection) {
-    input.focus?.({ preventScroll: true });
-    const [start, end, direction] = selection;
-    input.setSelectionRange?.(start, end, direction ?? undefined);
+  workspace.appendChild(buildNotes(context));
+  const citedBy = buildCitedBy(context);
+  if (citedBy) {
+    const card = doc.createElement("div");
+    card.className = "zest-info-card";
+    card.appendChild(citedBy);
+    body.appendChild(card);
   }
+  restoreEditor(state);
+}
+
+/** Up to three pages (0-based, in page order) that held the reader longest. */
+export function longestPages(pages: Map<number, number>): number[] {
+  const read = [...pages].filter(([page, s]) => page >= 0 && s >= 30);
+  // With so few pages read, "longest" would only repeat the strip.
+  if (read.length < 4) return [];
+  return read
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([page]) => page)
+    .sort((a, b) => a - b);
 }
 
 /** clickable per-page heat: each segment opens the reader at that page */
