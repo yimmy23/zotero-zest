@@ -1432,10 +1432,17 @@ function renderState(state: MatrixState, body: HTMLElement) {
     }
   }
 
-  let noteMade = { text: "", until: 0 };
+  // Saving a note refreshes the library view, before or after its outcome is
+  // known. Neither scan may drop the only sign of what happened.
+  let noteStatus = { text: "", until: 0 };
+  const sayNote = (text: string) => {
+    if (!state.active || state.disposed) return;
+    noteStatus = { text, until: Date.now() + 5000 };
+    status.textContent = text;
+  };
   async function makeNote(rows: MatrixRow[], lead = ""): Promise<boolean> {
     if (!current() || exporting || !rows.length) return false;
-    const feedback = ++state.feedback;
+    state.feedback++;
     if (!sameLibrary(rows)) {
       status.textContent = label("synthesis-note-libraries");
       return false;
@@ -1450,18 +1457,13 @@ function renderState(state: MatrixState, body: HTMLElement) {
         lead,
       );
       if (state.disposed) return true;
-      if (state.active && feedback === state.feedback) {
-        // The new note refreshes the library view, and that scan must not
-        // wipe the only sign that the note was made.
-        const text = label("synthesis-note-made", { count: rows.length });
-        noteMade = { text, until: Date.now() + 5000 };
-        status.textContent = text;
-      }
+      sayNote(label("synthesis-note-made", { count: rows.length }));
       await (state.host as any).ZoteroPane?.selectItem?.(note.id);
       if (!state.host.closed) state.host.focus();
       return true;
     } catch (e) {
-      report("synthesis-note-failed", e, feedback);
+      report("synthesis-note-failed", e);
+      sayNote(label("synthesis-note-failed"));
       return false;
     } finally {
       exporting = false;
@@ -1593,7 +1595,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     loadFailed = false;
     incomplete = false;
     rememberPosition();
-    status.textContent = Date.now() < noteMade.until ? noteMade.text : "";
+    status.textContent = Date.now() < noteStatus.until ? noteStatus.text : "";
     paint();
     try {
       if (state.host.closed) throw new Error("Source library window closed");

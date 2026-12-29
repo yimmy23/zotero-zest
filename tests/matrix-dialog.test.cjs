@@ -2503,7 +2503,12 @@ test("a Zotero note is made only from ticked passages of one library", async () 
         id: 77,
         libraryID: 1,
         addToCollection: (id) => filed.push(id),
-        async saveTx() {},
+        // Saving refreshes the library view before the note is reported.
+        async saveTx() {
+          app.host.refreshView();
+          win.flushTimers();
+          await settle();
+        },
       };
     },
   };
@@ -2527,11 +2532,14 @@ test("a Zotero note is made only from ticked passages of one library", async () 
   tick(marks[1], false);
   button.click();
   await settle();
+  await settle();
+  await settle();
   assert.deepEqual(made, [[1]]);
   assert.equal(app.selected, 77);
   assert.deepEqual(filed, [9]);
   // The new note refreshes the list; the confirmation must outlive that.
   app.host.refreshView();
+  win.flushTimers();
   await settle();
   assert.match(
     find(win, ".zest-matrix-status").textContent,

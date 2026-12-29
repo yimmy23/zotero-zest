@@ -302,6 +302,39 @@ if (matrixWin) {
     "synthesis.nativeNote",
     typeof Zotero.EditorInstance?.createNoteFromAnnotations === "function",
   );
+  {
+    // Saving the note refreshes the list; the confirmation must outlive it.
+    const library = Zotero.Libraries.userLibraryID;
+    const before = new Set(await Zotero.Items.getAllIDs(library));
+    const selected = win.ZoteroPane.getSelectedItems(true);
+    const status = d.querySelector(".zest-matrix-status");
+    const mark = d.querySelector(".zest-synth-mark .zest-matrix-pick-row");
+    mark?.click();
+    status.textContent = "";
+    d.querySelector(".zest-matrix-note")?.click();
+    let notes = [];
+    for (let i = 0; i < 40 && !notes.length; i++) {
+      await delay(100);
+      const added = (await Zotero.Items.getAllIDs(library)).filter(
+        (id) => !before.has(id),
+      );
+      notes = (await Zotero.Items.getAsync(added)).filter((item) =>
+        item.isNote(),
+      );
+    }
+    // Long enough for the list refresh, short of the message's own end.
+    await delay(1000);
+    check(
+      "synthesis.noteConfirmed",
+      notes.length === 1 && status.isConnected && !!status.textContent.trim(),
+      `${notes.length} notes, "${status.textContent}"`,
+    );
+    for (const note of notes) await note.eraseTx();
+    await win.ZoteroPane.selectItems(selected);
+    await delay(500);
+    const left = d.querySelector(".zest-synth-mark .zest-matrix-pick-row");
+    if (left?.checked) left.click();
+  }
   layoutButtons[1]?.click();
   Zotero.Prefs.set("extensions.zotero.zest.matrix.layout", layoutBefore, true);
   const rows = d.querySelectorAll(".zest-matrix-row").length;

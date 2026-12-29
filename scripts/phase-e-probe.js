@@ -733,7 +733,7 @@ try {
   );
   let pdfText;
   const attachment = (
-    await Zotero.Items.getAll(Zotero.Libraries.userLibraryID, true)
+    await Zotero.Items.getAll(Zotero.Libraries.userLibraryID, false)
   ).find(
     (item) =>
       item.parentItemID &&
