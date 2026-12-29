@@ -8,6 +8,7 @@ import { getString } from "../utils/locale";
 import type { PageID, WorkbenchContext, WorkbenchPage } from "./page";
 import { mountReadingPage } from "./readingPage";
 import { workbenchCSS } from "./styles";
+import { mountWorksPage } from "./worksPage";
 
 /**
  * The reading workbench: one window per main window, one tab per question.
@@ -31,6 +32,7 @@ const PAGES: ReadonlyArray<{
   end?: boolean;
   mount(win: Window, context: WorkbenchContext): WorkbenchPage;
 }> = [
+  { id: "works", title: "works-title", mount: mountWorksPage },
   { id: "reading", title: "workbench-reading", mount: mountReadingPage },
   {
     id: "synthesis",

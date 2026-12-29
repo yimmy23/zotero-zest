@@ -31,6 +31,11 @@ export function pageCSS(): string {
     .zest-page-subtitle { margin:4px 0 0; color:var(--zest-muted); font-size:.82rem; }
     .zest-page-empty { color:var(--zest-muted); font-size:.86rem; padding:28px 0; }
     .zest-page-status { min-height:1.5em; margin:8px 0 0; color:var(--zest-muted); font-size:.8rem; }
+    .zest-page-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .zest-page-toolbar select { max-width:320px; min-width:0; font:inherit; font-size:.84rem; }
+    .zest-page-note { color:var(--zest-muted); font-size:.8rem; }
+    .zest-page-toolbar > .zest-flat-btn { margin-inline-start:auto; }
+    .zest-card-facts { margin:8px 0 0; padding-inline-start:1.2em; font-size:.84rem; font-variant-numeric:tabular-nums; }
     .zest-cards { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
     .zest-card { background:var(--zest-surface); border:1px solid var(--zest-line); border-radius:8px; padding:14px 16px; min-width:0; }
     .zest-card-title { font-size:.94rem; font-weight:600; overflow-wrap:anywhere; }

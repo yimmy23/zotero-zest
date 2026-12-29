@@ -15,4 +15,4 @@ export interface WorkbenchPage {
   dispose(): void;
 }
 
-export type PageID = "reading" | "synthesis" | "stats";
+export type PageID = "works" | "reading" | "synthesis" | "stats";

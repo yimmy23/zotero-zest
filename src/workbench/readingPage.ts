@@ -3,9 +3,9 @@ import { remarkOf } from "../columns/remark";
 import { recentReading, resumeItem, type ResumeEntry } from "../reading/resume";
 import { formatDuration, pagesSeen, readingStore } from "../reading/store";
 import { isoDay } from "../reading/statistics";
-import { guard } from "../utils/guard";
 import { openAttachment, recordedAttachment } from "../utils/items";
 import { getString } from "../utils/locale";
+import { keepFocus, pageElements } from "./dom";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
 import { pageCSS } from "./styles";
 
@@ -18,16 +18,7 @@ export function mountReadingPage(
   let active = true;
   let dirty = false;
   let disposed = false;
-  const el = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    cls = "",
-    text = "",
-  ) => {
-    const node = doc.createElement(tag);
-    if (cls) node.className = cls;
-    if (text) node.textContent = text;
-    return node;
-  };
+  const { el, action, header } = pageElements(doc);
   const style = el("style");
   style.textContent = pageCSS();
   const root = el("main", "zest-page zest-page-reading");
@@ -42,17 +33,18 @@ export function mountReadingPage(
       return;
     }
     dirty = false;
-    const focus = doc.activeElement?.getAttribute("data-focus");
+    keepFocus(doc, paint);
+  }
+
+  function paint() {
     root.textContent = "";
     status.textContent = "";
-    const header = el("header", "zest-page-header");
-    const heading = el("div");
-    heading.append(
-      el("h1", "", getString("workbench-reading")),
-      el("p", "zest-page-subtitle", getString("workbench-reading-subtitle")),
+    root.append(
+      header(
+        getString("workbench-reading"),
+        getString("workbench-reading-subtitle"),
+      ),
     );
-    header.append(heading);
-    root.append(header);
     const entries = recentReading();
     if (!entries.length) {
       root.append(
@@ -69,8 +61,6 @@ export function mountReadingPage(
     const list = el("ol", "zest-cards");
     for (const entry of entries) list.append(card(entry));
     root.append(list, status);
-    if (focus)
-      doc.querySelector<HTMLElement>(`[data-focus="${focus}"]`)?.focus();
   }
 
   function card({ key, item, title, record }: ResumeEntry) {
@@ -107,7 +97,7 @@ export function mountReadingPage(
     );
     const actions = el("div", "zest-card-actions");
     actions.append(
-      button("stats-resume-locate", "", `locate-${item.id}`, async () => {
+      button("stats-resume-locate", `locate-${item.id}`, async () => {
         const target = resumeItem(key);
         const pane = (context.host as any).ZoteroPane;
         if (!target || context.host.closed || !pane) return false;
@@ -115,22 +105,17 @@ export function mountReadingPage(
         if (done === false) return false;
         context.host.focus();
       }),
-      button(
-        "workbench-reading-continue",
-        "zest-primary-btn",
-        `continue-${item.id}`,
-        async () => {
-          const target = resumeItem(key);
-          const attachment =
-            target &&
-            (target.isAttachment()
-              ? target
-              : recordedAttachment(target, record.primaryAtt));
-          if (!attachment || context.host.closed) return false;
-          await openAttachment(attachment);
-          context.host.focus();
-        },
-      ),
+      button("workbench-reading-continue", `continue-${item.id}`, async () => {
+        const target = resumeItem(key);
+        const attachment =
+          target &&
+          (target.isAttachment()
+            ? target
+            : recordedAttachment(target, record.primaryAtt));
+        if (!attachment || context.host.closed) return false;
+        await openAttachment(attachment);
+        context.host.focus();
+      }),
     );
     footer.append(actions);
     node.append(footer);
@@ -139,31 +124,22 @@ export function mountReadingPage(
 
   function button(
     id: "stats-resume-locate" | "workbench-reading-continue",
-    cls: string,
     focus: string,
     run: () => Promise<boolean | void>,
   ) {
-    const node = el("button", `zest-flat-btn ${cls}`.trim(), getString(id));
-    node.type = "button";
-    node.dataset.focus = focus;
-    node.addEventListener(
-      "click",
-      guard(`workbench ${id}`, async () => {
-        if (disposed || node.disabled) return;
-        node.disabled = true;
+    return action(getString(id), {
+      name: id,
+      focus,
+      primary: id === "workbench-reading-continue",
+      alive: () => !disposed,
+      run: () => {
         status.textContent = "";
-        let ok = false;
-        try {
-          ok = (await run()) !== false;
-        } catch (e) {
-          ztoolkit.log("[workbench] cannot open paper", e);
-        }
-        if (disposed) return;
-        node.disabled = false;
-        if (!ok) status.textContent = getString("stats-resume-unavailable");
-      }),
-    );
-    return node;
+        return run();
+      },
+      failed: () => {
+        status.textContent = getString("stats-resume-unavailable");
+      },
+    });
   }
 
   const unsubscribe = readingStore.onChange(() => {

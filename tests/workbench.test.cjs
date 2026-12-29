@@ -67,6 +67,7 @@ function setup({ frames = {}, broken } = {}) {
           matrix(win, { host: owner, source, library }),
       },
       "src/panes/statsDialog.ts": { mountStats: page("stats") },
+      "src/workbench/worksPage.ts": { mountWorksPage: page("works") },
       "src/workbench/readingPage.ts": { mountReadingPage: page("reading") },
     },
   });
@@ -130,6 +131,8 @@ test("arrow, Home and End keys move through the tabs with one tab stop", () => {
   press("synthesis", "End");
   assert.deepEqual(selected(win), ["zest-wb-tab-stats"]);
   press("stats", "ArrowRight");
+  assert.deepEqual(selected(win), ["zest-wb-tab-works"]);
+  press("works", "ArrowRight");
   assert.deepEqual(selected(win), ["zest-wb-tab-reading"]);
   assert.equal(press("reading", "a").defaultPrevented, false);
   const stops = win.document
@@ -182,7 +185,7 @@ test("a page that fails or never loads says so and can be retried", () => {
   app.openWorkbench(app.host);
   const { win } = app.opened[0];
   app.tick(win);
-  const message = win.document.querySelector(".zest-wb-message");
+  const message = win.document.querySelectorAll(".zest-wb-message")[1];
   assert.match(message.textContent, /workbench-load-failed/);
   assert.equal(win.document.querySelector("iframe"), null);
   tab(win, "stats").click();
@@ -202,7 +205,7 @@ test("a page that fails or never loads says so and can be retried", () => {
   assert.equal(stuck.logs.length, 0);
   stuck.tick(slow, 2_000);
   assert.match(
-    slow.document.querySelector(".zest-wb-message").textContent,
+    slow.document.querySelectorAll(".zest-wb-message")[1].textContent,
     /workbench-load-failed/,
   );
   assert.equal(slow.timers.size, 0, "a failed load leaves no timer");
