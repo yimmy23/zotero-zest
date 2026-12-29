@@ -24,6 +24,8 @@ declare namespace _ZoteroTypes {
       "column.annots.enable": boolean;
       "annots.style": string;
       "annots.color": string;
+      "matrix.layout": string;
+      "matrix.colorNames": string;
       "ui.accent": string;
       "stats.dailyGoalMinutes": number;
       "stats.weeklyGoalDays": number;

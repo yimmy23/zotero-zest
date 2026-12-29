@@ -731,3 +731,17 @@ works-no-identifier = 这个范围里的文献都没有 DOI，无法查询。
 works-throttled = OpenAlex 暂时限制了请求，请稍后再试。
 works-unreachable = 连不上 OpenAlex，请检查网络后重试。
 works-failed = 查询没有完成，请重试。
+
+# ---- evidence synthesis ----
+matrix-all-uses = 所有用处
+matrix-color-none = 无颜色
+synthesis-layout = 显示方式
+synthesis-layout-papers = 按文献对照
+synthesis-layout-list = 逐条浏览
+synthesis-range = 第 { $start }–{ $end } 篇，共 { $total } 篇
+synthesis-rename-tip = 给这种颜色起名，例如“方法”“结论”
+synthesis-note = 生成 Zotero 笔记
+synthesis-note-tip = 用勾选的标注生成一条独立笔记，保留引用和回到原文的链接
+synthesis-note-made = 已用 { $count } 条标注生成笔记。
+synthesis-note-failed = 没能生成笔记，请重试。
+synthesis-note-libraries = 一条笔记只能用同一个文库里的标注。

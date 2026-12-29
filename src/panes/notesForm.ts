@@ -1,15 +1,10 @@
 import { effectiveStatus } from "../reading/status";
-import {
-  notesOf,
-  saveNotes,
-  USES,
-  type PaperUse,
-  type ReadingNotes,
-} from "../reading/notes";
+import { notesOf, saveNotes, USES, type ReadingNotes } from "../reading/notes";
 import { setRemark } from "../columns/remark";
 import { getExtraLine } from "../utils/extra";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
+import { USE_LABELS } from "./useLabels";
 import { lineEditor, trackEditor } from "./lineEditor";
 import { refreshInfoSections, row, type PaneContext } from "./paneState";
 
@@ -24,14 +19,6 @@ const drafts = new Map<number, ReadingNotes>();
 /** what the reader chose for this paper in this session */
 const choices = new Map<number, "open" | "closed">();
 const JUST_READ = 30 * 60_000;
-
-const USE_LABELS = {
-  background: "notes-use-background",
-  method: "notes-use-method",
-  comparison: "notes-use-comparison",
-  counterpoint: "notes-use-counterpoint",
-  unused: "notes-use-unused",
-} as const satisfies Record<PaperUse, string>;
 
 function justRead(context: PaneContext, status: string): boolean {
   const { item, state } = context;

@@ -284,6 +284,23 @@ const matrixWin = await workbenchPage(win, "synthesis");
 await delay(2000);
 if (matrixWin) {
   const d = matrixWin.document;
+  // Papers side by side is the default view; the list checks follow it.
+  const layoutButtons = d.querySelectorAll(".zest-matrix-layout");
+  const layoutBefore = Zotero.Prefs.get("extensions.zest.matrix.layout", true);
+  layoutButtons[0]?.click();
+  check(
+    "synthesis.grid",
+    d.querySelectorAll(".zest-synth-row").length > 0 &&
+      d.querySelectorAll(".zest-synth-name").length > 0 &&
+      !!d.querySelector(".zest-synth-mark .zest-matrix-pick-row"),
+    `${d.querySelectorAll(".zest-synth-row").length} papers`,
+  );
+  check(
+    "synthesis.nativeNote",
+    typeof Zotero.EditorInstance?.createNoteFromAnnotations === "function",
+  );
+  layoutButtons[1]?.click();
+  Zotero.Prefs.set("extensions.zest.matrix.layout", layoutBefore, true);
   const rows = d.querySelectorAll(".zest-matrix-row").length;
   check("matrix.rows", rows > 0, `${rows} annotations`);
   const search = d.querySelector(".zest-matrix-search");

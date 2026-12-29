@@ -738,3 +738,17 @@ works-no-identifier = None of these papers has a DOI, so there is nothing to loo
 works-throttled = OpenAlex is limiting requests. Try again later.
 works-unreachable = Could not reach OpenAlex. Check your connection and try again.
 works-failed = The lookup did not finish. Please try again.
+
+# ---- evidence synthesis ----
+matrix-all-uses = All uses
+matrix-color-none = No color
+synthesis-layout = View
+synthesis-layout-papers = Paper by paper
+synthesis-layout-list = One by one
+synthesis-range = Papers { $start }–{ $end } of { $total }
+synthesis-rename-tip = Name this color, for example “Methods” or “Results”
+synthesis-note = Create Zotero note
+synthesis-note-tip = Makes a standalone note from the ticked annotations, with citations and links back to the source
+synthesis-note-made = Note created from { $count } annotations.
+synthesis-note-failed = Could not create the note. Please try again.
+synthesis-note-libraries = One note can only use annotations from the same library.

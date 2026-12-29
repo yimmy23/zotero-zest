@@ -2,7 +2,12 @@ import { config } from "../../package.json";
 import { activeHost, itemsViewOf, type LibraryHost } from "../host/library";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
+import { colorNames } from "../annots/colorNames";
+import { canCreateNote, createNoteFrom, sameLibrary } from "../annots/toNote";
+import { getPref, setPref } from "../utils/prefs";
 import { guard } from "../utils/guard";
+import { groupByPaper, renderGrid } from "./synthesisGrid";
+import { USE_LABELS } from "./useLabels";
 import { listen } from "../utils/listen";
 import { openAttachmentAt } from "../utils/items";
 import { iconLabelButton, type IconName } from "../ui/icons";
@@ -25,6 +30,7 @@ export { collectMatrix } from "../annots/matrixSource";
 export { matchesQuery, toCSV, toMarkdown } from "../annots/matrixModel";
 
 const PAGE_SIZE = 100;
+const PAPERS_PER_PAGE = 25;
 // These are Zotero.Notifier's data-changing events. UI-only redraw/index
 // notifications do not change the annotation snapshot.
 const MATRIX_INVALIDATION_EVENTS = new Set([
@@ -55,6 +61,7 @@ interface MatrixState {
   filters: Filters;
   scope: Scope;
   scopeChanged: boolean;
+  layout: "papers" | "list";
   page: number;
   generation: number;
   revision: number;
@@ -123,6 +130,7 @@ function createState(
     filters: emptyFilters(),
     scope: source ? "selected" : "view",
     scopeChanged: false,
+    layout: getPref("matrix.layout") === "papers" ? "papers" : "list",
     page: 0,
     generation: 0,
     revision: 0,
@@ -394,17 +402,6 @@ const TYPE_LABELS: Record<string, FluentMessageId> = {
 function typeLabel(type: string) {
   return label(TYPE_LABELS[type] || "matrix-col-text");
 }
-const COLOR_LABELS: Record<string, FluentMessageId> = {
-  "#ffd400": "matrix-color-yellow",
-  "#ff6666": "matrix-color-red",
-  "#5fb236": "matrix-color-green",
-  "#2ea8e5": "matrix-color-blue",
-  "#a28ae5": "matrix-color-purple",
-  "#e56eee": "matrix-color-magenta",
-  "#f19837": "matrix-color-orange",
-  "#aaaaaa": "matrix-color-gray",
-};
-
 /** A stable shell; filtering only replaces the bounded list, never the inputs. */
 function renderState(state: MatrixState, body: HTMLElement) {
   const win = state.win;
@@ -493,6 +490,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   );
   const picking = createPicking(doc, () => {
     if (!exporting) status.textContent = "";
+    grid?.syncNumbers();
     syncSummary();
   });
   picking.toggle.addEventListener(
@@ -508,7 +506,14 @@ function renderState(state: MatrixState, body: HTMLElement) {
   );
   exportMenu.append(exportHint, picking.preview, copyMD, md, csv);
   exports.append(exportSummary, exportMenu);
-  actions.append(refresh, exports);
+  const noteButton = button(
+    "synthesis-note",
+    "zest-matrix-note",
+    () => void makeNote(),
+  );
+  noteButton.title = label("synthesis-note-tip");
+  noteButton.hidden = !canCreateNote();
+  actions.append(refresh, exports, noteButton);
   header.append(heading, actions);
   root.append(header);
 
@@ -592,7 +597,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   const filterPanel = el("div", "zest-matrix-filters");
   filterPanel.id = "matrix-filters";
   filterPanel.hidden = true;
-  type Choice = "item" | "type" | "color" | "tag";
+  type Choice = "item" | "type" | "color" | "tag" | "use";
   const selects = new Map<Choice, HTMLSelectElement>();
   const optionSearch = new Map<Choice, HTMLInputElement>();
   for (const [key, id] of [
@@ -600,6 +605,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     ["type", "matrix-type"],
     ["color", "matrix-color"],
     ["tag", "matrix-col-tags"],
+    ["use", "notes-use"],
   ] as const) {
     const field = el("div", "zest-matrix-field");
     const select = el("select", `zest-flat-select zest-matrix-${key}`);
@@ -728,7 +734,28 @@ function renderState(state: MatrixState, body: HTMLElement) {
     },
   );
   cancelExport.hidden = true;
-  resultsBar.append(count, reset, picking.toggle, cancelExport);
+  const layouts = el("div", "zest-matrix-layouts");
+  layouts.setAttribute("role", "group");
+  layouts.setAttribute("aria-label", label("synthesis-layout"));
+  const layoutButtons = (["papers", "list"] as const).map((layout) => {
+    const choice = button(
+      `synthesis-layout-${layout}`,
+      "zest-matrix-layout",
+      () => {
+        if (state.layout === layout) return;
+        state.layout = layout;
+        setPref("matrix.layout", layout);
+        state.page = 0;
+        anchor = place = undefined;
+        // Picks survive the switch; without any, the list starts unticked.
+        if (layout === "list" && !picking.count) picking.setActive(false);
+        paint();
+      },
+    );
+    layouts.append(choice);
+    return [layout, choice] as const;
+  });
+  resultsBar.append(count, reset, picking.toggle, cancelExport, layouts);
   const applied = el("div", "zest-matrix-applied");
   root.append(resultsBar, applied);
   const status = el("p", "zest-matrix-status");
@@ -747,6 +774,9 @@ function renderState(state: MatrixState, body: HTMLElement) {
   pager.append(range, prev, next);
   root.append(pager);
   let visible: MatrixRow[] = [];
+  let grid: ReturnType<typeof renderGrid> | undefined;
+  /** where the side-by-side view was before a refresh emptied it */
+  let place: { page: number; top: number; left: number } | undefined;
   let previousScope: Scope | undefined;
   let previousItems: Set<number | Zotero.Item> | undefined;
   let exporting = false;
@@ -755,6 +785,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   let loadFailed = false;
   let incomplete = false;
   const pageSize = PAGE_SIZE;
+  const papersView = () => state.layout === "papers";
   let anchor:
     | {
         id: string;
@@ -768,6 +799,15 @@ function renderState(state: MatrixState, body: HTMLElement) {
     | undefined;
 
   function rememberPosition() {
+    if (papersView()) {
+      if (grid && !state.pendingPaint)
+        place ??= {
+          page: state.page,
+          top: list.scrollTop,
+          left: list.scrollLeft,
+        };
+      return;
+    }
     if (anchor || state.pendingPaint) return;
     const nodes = [...list.querySelectorAll<HTMLElement>(".zest-matrix-row")];
     if (!nodes.length) return;
@@ -845,8 +885,12 @@ function renderState(state: MatrixState, body: HTMLElement) {
     );
   }
 
+  /** Beside each other, passages can always be ticked; none means all. */
+  function pickedOnly() {
+    return picking.active && (state.layout === "list" || !!picking.count);
+  }
   function matchesForExport() {
-    return picking.active ? picking.rows : visible;
+    return pickedOnly() ? picking.rows : visible;
   }
   function syncSummary() {
     const length = matchesForExport().length;
@@ -858,10 +902,10 @@ function renderState(state: MatrixState, body: HTMLElement) {
     exportSummary.textContent =
       !current() || incomplete
         ? label("matrix-export")
-        : label(picking.active ? "matrix-pick-export" : "matrix-export-count", {
+        : label(pickedOnly() ? "matrix-pick-export" : "matrix-export-count", {
             count: length,
           });
-    if (!current() || incomplete || !picking.active) {
+    if (!current() || incomplete || !pickedOnly()) {
       picking.preview.hidden = true;
       picking.preview.textContent = "";
     }
@@ -869,7 +913,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
       ? label(loadFailed ? "matrix-unavailable" : "matrix-loading")
       : incomplete
         ? label("matrix-partial-hint")
-        : picking.active
+        : pickedOnly()
           ? picking.summarize(visible, exports.open)
           : label("matrix-export-hint", { count: length });
     syncActions();
@@ -886,6 +930,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
       md.disabled =
       copyMD.disabled =
         !current() || incomplete || exporting || !matchesForExport().length;
+    noteButton.disabled = !current() || exporting || !picking.count;
     picking.toggle.disabled =
       !current() || exporting || (!picking.active && !visible.length);
   }
@@ -953,6 +998,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
       type: "matrix-all-types",
       color: "matrix-all-colors",
       tag: "matrix-all-tags",
+      use: "matrix-all-uses",
     } as const;
     const select = selects.get(key)!;
     const input = optionSearch.get(key);
@@ -998,7 +1044,9 @@ function renderState(state: MatrixState, body: HTMLElement) {
       type: new Map(),
       color: new Map(),
       tag: new Map(),
+      use: new Map(),
     };
+    const nameOf = colorNames();
     for (const row of state.rows) {
       if (!options.item.has(row.itemIdentity))
         options.item.set(
@@ -1008,11 +1056,9 @@ function renderState(state: MatrixState, body: HTMLElement) {
       if (row.type && !options.type.has(row.type))
         options.type.set(row.type, typeLabel(row.type));
       if (row.color && !options.color.has(row.color))
-        options.color.set(
-          row.color,
-          COLOR_LABELS[row.color] ? label(COLOR_LABELS[row.color]) : row.color,
-        );
+        options.color.set(row.color, nameOf(row.color));
       for (const tag of row.tags) options.tag.set(tag, tag);
+      if (row.use) options.use.set(row.use, label(USE_LABELS[row.use]));
     }
     options.tag = new Map(
       [...options.tag.keys()].sort().map((tag) => [tag, tag]),
@@ -1049,15 +1095,20 @@ function renderState(state: MatrixState, body: HTMLElement) {
     win.clearTimeout(state.timer);
     if (state.disposed || !state.active) return;
     state.pendingPaint = false;
-    if (!restore) anchor = undefined;
+    if (!restore) anchor = place = undefined;
     visible = filterRows(state.rows, state.filters);
     const index = anchor
       ? visible.findIndex((row) => identity(row) === anchor!.id)
       : -1;
     state.page = anchor
       ? Math.floor((index < 0 ? anchor.index : index) / pageSize)
-      : 0;
+      : (place?.page ?? 0);
     paint();
+    if (place && papersView()) {
+      list.scrollTop = place.top;
+      list.scrollLeft = place.left;
+    }
+    place = undefined;
     // A temporarily unreadable anchor may return on retry. Only a complete
     // scan can tell us to fall back to a neighbour and announce the move.
     if (restore && !loadFailed && (!incomplete || index >= 0))
@@ -1068,9 +1119,14 @@ function renderState(state: MatrixState, body: HTMLElement) {
     const busy = state.dirty || state.loading;
     if (busy) rememberPosition();
     const f = state.filters;
-    const active = [f.item, f.type, f.color, f.tag, f.commentsOnly].filter(
-      Boolean,
-    ).length;
+    const active = [
+      f.item,
+      f.type,
+      f.color,
+      f.tag,
+      f.use,
+      f.commentsOnly,
+    ].filter(Boolean).length;
     const filterText = filterToggle.querySelector("span");
     if (filterText)
       filterText.textContent =
@@ -1103,9 +1159,20 @@ function renderState(state: MatrixState, body: HTMLElement) {
       input.disabled = busy || loadFailed;
     list.setAttribute("aria-busy", String(busy));
     list.textContent = "";
-    const pages = Math.max(1, Math.ceil(visible.length / pageSize));
+    grid = undefined;
+    for (const [layout, choice] of layoutButtons)
+      choice.setAttribute("aria-pressed", String(state.layout === layout));
+    if (papersView() && !busy && !picking.active) {
+      picking.setActive(true);
+      syncSummary();
+    }
+    picking.toggle.hidden = papersView();
+    const papers = papersView() ? groupByPaper(visible) : [];
+    const size = papersView() ? PAPERS_PER_PAGE : pageSize;
+    const total = papersView() ? papers.length : visible.length;
+    const pages = Math.max(1, Math.ceil(total / size));
     state.page = Math.max(0, Math.min(state.page, pages - 1));
-    const start = state.page * pageSize;
+    const start = state.page * size;
     if (busy || !visible.length) {
       const empty = el("div", "zest-matrix-empty");
       empty.append(
@@ -1141,6 +1208,21 @@ function renderState(state: MatrixState, body: HTMLElement) {
           ),
         );
       list.append(empty);
+    } else if (papersView()) {
+      grid = renderGrid(doc, papers.slice(start, start + size), {
+        colors: visible.map((row) => row.color),
+        picking,
+        typeLabel,
+        open: (row, source) => {
+          if (current() && source.isConnected) void navigate(row, source);
+        },
+        locate: (row) => void locate(row),
+        renamed: () => {
+          syncOptions();
+          paint();
+        },
+      });
+      list.append(grid.node);
     } else {
       const fragment = doc.createDocumentFragment();
       let previous: MatrixRow | undefined;
@@ -1151,11 +1233,14 @@ function renderState(state: MatrixState, body: HTMLElement) {
       list.append(fragment);
     }
     pager.hidden = busy || !visible.length;
-    range.textContent = label("matrix-range", {
-      start: visible.length ? start + 1 : 0,
-      end: Math.min(start + pageSize, visible.length),
-      total: visible.length,
-    });
+    range.textContent = label(
+      papersView() ? "synthesis-range" : "matrix-range",
+      {
+        start: total ? start + 1 : 0,
+        end: Math.min(start + size, total),
+        total,
+      },
+    );
     prev.disabled = state.page === 0;
     next.disabled = state.page + 1 >= pages;
   }
@@ -1307,6 +1392,51 @@ function renderState(state: MatrixState, body: HTMLElement) {
     content.append(foot);
     article.append(source, content);
     return article;
+  }
+
+  async function locate(row: MatrixRow) {
+    const feedback = ++state.feedback;
+    try {
+      const pane = (state.host as any).ZoteroPane;
+      if (state.host.closed || (await pane?.selectItem?.(row.itemID)) === false)
+        throw new Error("Item unavailable");
+      state.host.focus();
+    } catch (e) {
+      report("stats-resume-unavailable", e, feedback);
+    }
+  }
+
+  async function makeNote() {
+    if (!current() || exporting || !picking.count) return;
+    const rows = [...picking.rows];
+    const feedback = ++state.feedback;
+    if (!sameLibrary(rows)) {
+      status.textContent = label("synthesis-note-libraries");
+      return;
+    }
+    status.textContent = "";
+    exporting = true;
+    syncActions();
+    try {
+      const row = itemsViewOf(state.library())?.collectionTreeRow;
+      const note = await createNoteFrom(
+        rows,
+        row?.isCollection?.() ? row.ref : undefined,
+      );
+      if (state.disposed) return;
+      if (state.active && feedback === state.feedback)
+        status.textContent = label("synthesis-note-made", {
+          count: rows.length,
+        });
+      await (state.host as any).ZoteroPane?.selectItem?.(note.id);
+      if (!state.host.closed) state.host.focus();
+    } catch (e) {
+      report("synthesis-note-failed", e, feedback);
+    } finally {
+      exporting = false;
+      if (state.active && !state.disposed) syncActions();
+      else if (!state.disposed) state.pendingPaint = true;
+    }
   }
 
   async function navigate(row: MatrixRow, button: HTMLButtonElement) {

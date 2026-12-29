@@ -26,6 +26,8 @@ pref("column.textTags.enable", true);
 pref("column.annots.enable", false);
 pref("annots.style", "bar");
 pref("annots.color", "");
+pref("matrix.layout", "papers");
+pref("matrix.colorNames", "{}");
 
 // Reading heat (Reading column + optional title decoration)
 // Accent colour for every Zest surface (heat map and #tag badges have their

@@ -41,6 +41,7 @@ function setup({
   windows,
   manualLoads = false,
   realSource = false,
+  prefs = { "matrix.layout": "list", "matrix.colorNames": "{}" },
 } = {}) {
   const allWindows = windows || [windowFixture()];
   const queue = [...allWindows];
@@ -117,6 +118,11 @@ function setup({
           },
         },
       }),
+      "src/columns/remark.ts": { remarkOf: () => "" },
+      "src/utils/prefs.ts": {
+        getPref: (key) => prefs[key],
+        setPref: (key, value) => (prefs[key] = value),
+      },
       "src/utils/items.ts": {
         async openAttachmentAt(attachment, location) {
           navigations.push({ attachment, location });
@@ -2376,4 +2382,153 @@ test("empty reader and reader pop-out hints never offer an unavailable library s
   }
   mount.dispose();
   app.closeMatrix();
+});
+
+const papersSetup = (rows, prefs = {}) => {
+  const win = windowFixture();
+  const app = setup({
+    windows: [win],
+    rows,
+    prefs: { "matrix.layout": "papers", "matrix.colorNames": "{}", ...prefs },
+  });
+  app.host.focus = () => (app.focused = true);
+  app.host.ZoteroPane.selectItem = async (id) => (app.selected = id);
+  app.openMatrix(app.host);
+  return { win, app };
+};
+const inPaper = (id, index, values) =>
+  row(index, {
+    itemIdentity: `1/ITEM${id}`,
+    itemTitle: `Paper ${id}`,
+    itemID: id,
+    annotation: { id: index, libraryID: 1 },
+    ...values,
+  });
+const tick = (node, on = true) => {
+  const box = node.querySelector(".zest-matrix-pick-row");
+  box.checked = on;
+  box.dispatch("change");
+};
+
+test("papers stand side by side, one row each, with a column per colour in palette order", async () => {
+  const { win } = papersSetup([
+    inPaper(1, 1, { color: "#5fb236", remark: "Works in mice", use: "method" }),
+    inPaper(1, 2, { color: "#ffd400" }),
+    inPaper(2, 3, { color: "#5fb236" }),
+  ]);
+  await settle();
+  const lines = win.document.querySelectorAll(".zest-synth-row");
+  assert.equal(lines.length, 2);
+  assert.deepEqual(
+    Array.from(win.document.querySelectorAll(".zest-synth-name")).map(
+      (node) => node.textContent,
+    ),
+    ["matrix-color-yellow", "matrix-color-green"],
+  );
+  assert.equal(
+    lines[0].querySelector(".zest-synth-remark").textContent,
+    "Works in mice",
+  );
+  assert.equal(
+    lines[0].querySelector(".zest-synth-use").textContent,
+    "notes-use-method",
+  );
+  assert.equal(lines[1].querySelectorAll(".zest-synth-mark").length, 1);
+});
+
+test("ticked passages carry their number in the export; without ticks everything goes out", async () => {
+  const { win, app } = papersSetup([
+    inPaper(1, 1),
+    inPaper(2, 2),
+    inPaper(1, 3),
+  ]);
+  await settle();
+  const marks = () => win.document.querySelectorAll(".zest-synth-mark");
+  const numbers = () =>
+    Array.from(marks()).map(
+      (node) => node.querySelector(".zest-synth-number").textContent,
+    );
+  assert.deepEqual(numbers(), ["", "", ""]);
+  find(win, ".zest-matrix-copy-md").click();
+  await settle();
+  assert.match(app.copies[0], /annotation 1[\s\S]*annotation 2/);
+  assert.match(app.copies[0], /annotation 3/);
+  tick(marks()[2]);
+  tick(marks()[1]);
+  assert.equal(numbers().filter(Boolean).sort().join(), "1,2");
+  find(win, ".zest-matrix-copy-md").click();
+  await settle();
+  assert.doesNotMatch(app.copies[1], /annotation 1\b/);
+});
+
+test("a colour named by the reader is kept, and an empty name gives the colour its own back", async () => {
+  const prefs = { "matrix.layout": "papers", "matrix.colorNames": "{}" };
+  const win = windowFixture();
+  const app = setup({ windows: [win], prefs });
+  app.openMatrix(app.host);
+  await settle();
+  const rename = (value) => {
+    find(win, ".zest-synth-name").click();
+    const input = find(win, ".zest-synth-rename");
+    input.value = value;
+    input.dispatch("blur");
+  };
+  rename("  Methods  used ");
+  assert.equal(find(win, ".zest-synth-name").textContent, "Methods used");
+  assert.deepEqual(JSON.parse(prefs["matrix.colorNames"]), {
+    "#ffd400": "Methods used",
+  });
+  rename("");
+  assert.equal(
+    find(win, ".zest-synth-name").textContent,
+    "matrix-color-yellow",
+  );
+  assert.equal(prefs["matrix.colorNames"], "{}");
+});
+
+test("a Zotero note is made only from ticked passages of one library", async () => {
+  const { win, app } = papersSetup([
+    inPaper(1, 1),
+    inPaper(2, 2, { annotation: { id: 2, libraryID: 5 } }),
+  ]);
+  const made = [];
+  app.zotero.EditorInstance = {
+    async createNoteFromAnnotations(annotations) {
+      made.push(Array.from(annotations, (item) => item.id));
+      return { id: 77, libraryID: 1 };
+    },
+  };
+  await settle();
+  const button = find(win, ".zest-matrix-note");
+  assert.equal(button.disabled, true);
+  const marks = win.document.querySelectorAll(".zest-synth-mark");
+  tick(marks[0]);
+  tick(marks[1]);
+  button.click();
+  await settle();
+  assert.deepEqual(made, []);
+  assert.equal(
+    find(win, ".zest-matrix-status").textContent,
+    "synthesis-note-libraries",
+  );
+  tick(marks[1], false);
+  button.click();
+  await settle();
+  assert.deepEqual(made, [[1]]);
+  assert.equal(app.selected, 77);
+});
+
+test("the use filter keeps only papers with that use", async () => {
+  const { win } = papersSetup([
+    inPaper(1, 1, { use: "method" }),
+    inPaper(2, 2, { use: "background" }),
+    inPaper(3, 3),
+  ]);
+  await settle();
+  change(win, ".zest-matrix-use", "background");
+  const titles = win.document.querySelectorAll(".zest-synth-title");
+  assert.deepEqual(
+    Array.from(titles).map((node) => node.textContent),
+    ["Paper 2"],
+  );
 });

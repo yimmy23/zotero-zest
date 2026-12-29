@@ -98,7 +98,14 @@ export function createPicking(doc: Document, changed: () => void) {
         args: { count: rows.length, hidden },
       });
     },
-    addControl(meta: HTMLElement, row: MatrixRow) {
+    /** 1-based place in the exported text; 0 when not ticked */
+    numberOf(row: MatrixRow) {
+      const id = annotationID(row);
+      return keys.has(id)
+        ? rows.findIndex((entry) => annotationID(entry) === id) + 1
+        : 0;
+    },
+    addControl(meta: HTMLElement, row: MatrixRow, compact = false) {
       if (!active) return;
       const id = annotationID(row);
       const field = doc.createElement("label");
@@ -125,7 +132,8 @@ export function createPicking(doc: Document, changed: () => void) {
           changed();
         }),
       );
-      field.append(input, doc.createTextNode(text));
+      if (compact) field.title = text;
+      field.append(input, ...(compact ? [] : [doc.createTextNode(text)]));
       meta.append(field);
     },
   };

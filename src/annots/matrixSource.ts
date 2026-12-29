@@ -1,3 +1,5 @@
+import { remarkOf } from "../columns/remark";
+import { useOf } from "../reading/notes";
 import type { MatrixRow } from "./matrixModel";
 
 interface AttachmentScope {
@@ -172,11 +174,17 @@ function* scan(
     const attachment = scope.attachment;
     let annotations: Iterable<Zotero.Item>;
     let owner: Zotero.Item;
+    let kept: Pick<MatrixRow, "remark" | "use"> = {};
     try {
       if (attachment.deleted) continue;
       const parent = getItem(attachment.parentItemID as number);
       if (parent?.deleted) continue;
       owner = parent?.isRegularItem() ? parent : attachment;
+      if (owner !== attachment)
+        kept = {
+          remark: safely(() => remarkOf(owner), "") || undefined,
+          use: safely(() => useOf(owner), undefined),
+        };
       if (scope.all) {
         const values = attachment.getAnnotations();
         if (!Array.isArray(values)) {
@@ -237,6 +245,7 @@ function* scan(
           itemID: owner.id,
           itemIdentity: identity(owner),
           attachmentTitle,
+          ...kept,
           sourceURL: sourceURL(annotation, attachment, libraryScopes),
           searchText: [
             text,

@@ -1,4 +1,5 @@
 import type { CardAnnotation } from "../panes/annotSection";
+import type { PaperUse } from "../reading/notes";
 import { csvRow } from "../utils/csv";
 
 /** A read-only snapshot: filtering never looks up Zotero items again. */
@@ -9,6 +10,9 @@ export interface MatrixRow extends CardAnnotation {
   attachmentTitle: string;
   sourceURL: string;
   searchText: string;
+  /** the paper's own one-line finding and use, when the reader kept them */
+  remark?: string;
+  use?: PaperUse;
 }
 
 export interface Filters {
@@ -17,6 +21,7 @@ export interface Filters {
   tag: string;
   item: string;
   type: string;
+  use: string;
   commentsOnly: boolean;
   sort: "source" | "title";
 }
@@ -28,6 +33,7 @@ export function emptyFilters(): Filters {
     tag: "",
     item: "",
     type: "",
+    use: "",
     commentsOnly: false,
     sort: "source",
   };
@@ -124,6 +130,7 @@ export function filterRows(rows: MatrixRow[], filters: Filters): MatrixRow[] {
       (!filters.tag || row.tags.includes(filters.tag)) &&
       (!filters.item || row.itemIdentity === filters.item) &&
       (!filters.type || row.type === filters.type) &&
+      (!filters.use || row.use === filters.use) &&
       (!filters.commentsOnly || !!row.comment.trim()) &&
       matchesCompiled(searchText(row), query),
   );

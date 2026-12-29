@@ -54,6 +54,9 @@ function setup() {
       '{"type":"FragmentSelector","value":"epubcfi(/6/2!/4/2:0)"}',
   });
   const harness = createHarness({
+    mocks: {
+      "src/columns/remark.ts": { remarkOf: (item) => item.remark || "" },
+    },
     globals: {
       Date: { now: () => Date.now() },
       Zotero: {
