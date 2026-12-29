@@ -84,6 +84,19 @@ export function probeTabs(win: Window): boolean {
   return Array.isArray(T._tabs);
 }
 
+/**
+ * The tab behind the fixed Library button: the first library tab. Zotero 11 can
+ * open more of them (a collection in its own tab); those are ordinary rows.
+ * After a restart on a document, the type is "library-unloaded".
+ */
+function fixedLibraryTab<T extends { type: string }>(
+  tabs: readonly T[],
+): T | undefined {
+  return tabs.find(
+    (tab) => tab.type === "library" || tab.type === "library-unloaded",
+  );
+}
+
 export function isSidebarOpen(win: Window): boolean {
   return bars.has(win);
 }
@@ -193,9 +206,7 @@ export function showSidebar(win: Window) {
     "click",
     guard("tabs library", () => {
       if (!liveSidebar(win, library)) return;
-      const tab = (win as any).Zotero_Tabs._tabs.find(
-        (t: any) => t.type === "library",
-      );
+      const tab = fixedLibraryTab<any>((win as any).Zotero_Tabs._tabs);
       if (tab) selectTab(win, tab.id);
     }),
   );
@@ -524,7 +535,7 @@ export function renderList(win: Window, restoreFocus?: FocusSnapshot) {
   state.entries = [];
 
   const allTabs = readTabs(win);
-  const library = allTabs.find((tab) => tab.type === "library");
+  const library = fixedLibraryTab(allTabs);
   state.library.disabled = !library;
   state.library.setAttribute(
     "aria-current",
@@ -532,7 +543,7 @@ export function renderList(win: Window, restoreFocus?: FocusSnapshot) {
   );
   state.library.classList.toggle("selected", !!library?.selected);
   const tabs = allTabs
-    .filter((t) => t.type !== "library")
+    .filter((t) => t !== library)
     .filter((t) => !state.query || t.title.toLowerCase().includes(state.query));
   const all = groups();
   const grouped = new Map<string, TabInfo[]>();
@@ -819,11 +830,13 @@ function closeMany(win: Window, ids: string[], restoreFocus?: FocusSnapshot) {
 
 function closeOthers(win: Window, keepID: string, focused?: FocusSnapshot) {
   const T = (win as any).Zotero_Tabs;
+  const tabs: any[] = [...(T._tabs ?? [])];
+  const library = fixedLibraryTab(tabs);
   closeMany(
     win,
-    [...(T._tabs ?? [])]
-      .filter((tab: any) => tab.id !== keepID && tab.type !== "library")
-      .map((tab: any) => tab.id),
+    tabs
+      .filter((tab) => tab.id !== keepID && tab !== library)
+      .map((tab) => tab.id),
     focused,
   );
 }
@@ -833,11 +846,12 @@ function closeToTheRight(win: Window, fromID: string, focused?: FocusSnapshot) {
   const tabs = [...(T._tabs ?? [])];
   const index = tabs.findIndex((t: any) => t.id === fromID);
   if (index < 0) return;
+  const library = fixedLibraryTab<any>(tabs);
   closeMany(
     win,
     tabs
       .slice(index + 1)
-      .filter((tab: any) => tab.type !== "library")
+      .filter((tab: any) => tab !== library)
       .map((tab: any) => tab.id),
     focused,
   );
