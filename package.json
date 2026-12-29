@@ -2,7 +2,7 @@
   "name": "zotero-zest",
   "type": "module",
   "version": "1.7.2",
-  "description": "Zest — columns, tags, reading records, view groups, graph and vertical tabs for Zotero",
+  "description": "Zest — reading time, read status, ratings, journal ranks, nested tags, annotation matrices and library graphs for Zotero",
   "config": {
     "addonName": "Zest",
     "addonID": "zest@zotero-zest.app",
