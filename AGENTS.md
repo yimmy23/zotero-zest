@@ -40,7 +40,8 @@ src/
   core/                        config store, JSON caches, sqlite, HTTP, secrets
   ui/                          stylesheet + accent tokens, icon set, palette, batch runner
   utils/                       Extra lines, CSV, guard, prefs, timers, locale, item helpers
-addon/                         manifest, prefs.js, locales (en-US, zh-CN), preferences pane, dialog host
+addon/                         manifest, prefs.js, locales (every Zotero language), preferences pane,
+                               dialog host
 scripts/                       dev-eval.sh, dev-shot.py, phase-c/d/e probes,
                                upgrade-probe.js (destructive; upgrade ordering)
 assets/                        icon sources; NOT shipped (build packs addon/** only).
@@ -121,8 +122,10 @@ These are not style preferences. Breaking one is a bug even if everything still 
   hue anywhere else.
 - Strings live in `addon/locale/*/addon.ftl` (used from JS via `getString`) and `preferences.ftl` (used
   from the settings XHTML via `data-l10n-id`). XUL elements need Fluent **attribute** form
-  (`id =\n    .label = …`); a value-form message renders blank. Keep en-US and zh-CN in sync and add
-  new ids to `typings/i10n.d.ts`.
+  (`id =\n    .label = …`); a value-form message renders blank. Zest ships every interface language Zotero does; a new or changed
+  message goes into all of them (`tests/locales.test.cjs` checks ids, attributes and variables), and
+  new ids go into `typings/i10n.d.ts`. `sr-Latn-RS` is a transliteration of `sr-RS`: edit the Cyrillic
+  text first. Use count-neutral wording (`Items: { $count }`) where a language has several plurals.
 - Every private-API call is feature-probed and wrapped in `guard()`; a failed probe disables that
   feature and logs once.
 - Zotero fires a preference observer on an **exact** pref name — a prefix or branch registration never
