@@ -101,23 +101,5 @@ export function matrixCSS(): string {
       .zest-matrix { padding:16px 12px; }
       .zest-matrix-range { overflow-wrap:anywhere; }
     }
-    .zest-matrix.zest-matrix-embedded { padding:8px; min-height:0; max-width:none; overflow:auto; }
-    .zest-matrix-embedded .zest-matrix-heading { display:none; }
-    .zest-matrix-embedded .zest-matrix-header { margin-bottom:8px; gap:8px; }
-    .zest-matrix-embedded .zest-matrix-actions { gap:6px; }
-    .zest-matrix-embedded .zest-matrix-tools { padding:8px; }
-    .zest-matrix-embedded .zest-matrix-bar { gap:6px; }
-    .zest-matrix-embedded .zest-flat-btn { padding:5px 9px; }
-    .zest-matrix-embedded .zest-matrix-search { padding:8px; }
-    .zest-matrix-embedded .zest-matrix-results-bar { margin:10px 0 8px; gap:6px; }
-    .zest-matrix-embedded .zest-matrix-applied button { padding:4px 8px; }
-    .zest-matrix-embedded .zest-matrix-list { min-height:min(10rem,40vh); }
-    .zest-matrix-embedded .zest-matrix-row { padding:12px; gap:10px; }
-    .zest-matrix-embedded .zest-matrix-source { padding-bottom:8px; }
-    .zest-matrix-embedded .zest-matrix-item-title { padding:0; }
-    .zest-matrix-embedded .zest-matrix-text,.zest-matrix-embedded .zest-matrix-comment p { font-size:.86rem; line-height:1.7; }
-    .zest-matrix-embedded .zest-matrix-comment { padding:8px 10px; }
-    .zest-matrix-embedded .zest-matrix-pager { padding:10px 0 0; gap:6px; }
-    .zest-matrix-embedded .zest-matrix-empty { padding:24px 12px; }
   `;
 }

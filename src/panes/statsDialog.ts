@@ -4,78 +4,61 @@ import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
 import { getPref, setPref } from "../utils/prefs";
 import { readingStore, splitKey, type ItemReading } from "../reading/store";
-import { effectiveStatus } from "../reading/status";
-import { isTrackedItem } from "../utils/items";
 import {
   aggregateReadingStats,
-  aggregateReadingGoals,
   readingPeriod,
   readingGoals,
   addDays,
   isoDay,
   type StatsRange,
   type ReadingStats,
-  type ReadingGoalsStats,
   type PeriodStats,
 } from "../reading/statistics";
 import { icon } from "../ui/icons";
 import { statsCSS } from "./statsStyles";
 
-// A snapshot on open / explicit refresh: no tracker subscription or hidden
-// window work. All statistics and achievements are derived, never persisted.
-const dialogs = new Map<Window, { host: Window; close: () => void }>();
+// A snapshot when the page is shown or explicitly refreshed; nothing runs while
+// it is hidden. All statistics and achievements are derived, never persisted.
 type StatsState = {
-  embedded: boolean;
   active: boolean;
   dirty: boolean;
   range: StatsRange;
-  snapshot?: ReturnType<typeof standaloneSnapshot>;
-  compactGoalsSnapshot?: ReadingGoalsStats;
-  compactGoalSignature?: string;
+  snapshot?: ReturnType<typeof collectStats>;
+  goals?: string;
   loaded: boolean;
   unsubscribe?: () => void;
-  onOpenDetails?: () => void;
   root?: HTMLElement;
   style?: HTMLElement;
 };
 const states = new WeakMap<Window, StatsState>();
-const panelURL = `chrome://${config.addonRef}/content/panel.xhtml`;
 
-function createState(win: Window, embedded = false): StatsState {
+function createState(win: Window): StatsState {
   const previous = states.get(win);
   if (previous) disposeState(win, previous);
   const state: StatsState = {
-    embedded,
     active: true,
     dirty: true,
     range: 30,
     loaded: readingStore.loaded,
   };
   states.set(win, state);
-  if (embedded) {
-    state.unsubscribe = readingStore.onChange(() => {
-      if (states.get(win) !== state) return;
-      const wasLoaded = state.loaded;
-      state.loaded = readingStore.loaded;
-      state.dirty = true;
-      // Loading is the one live transition that must not leave a previously
-      // unavailable panel showing the permanent "not ready" state.
-      if (state.active && !wasLoaded && state.loaded) renderStats(win);
-    });
-  }
+  state.unsubscribe = readingStore.onChange(() => {
+    if (states.get(win) !== state) return;
+    const wasLoaded = state.loaded;
+    state.loaded = readingStore.loaded;
+    state.dirty = true;
+    // Loading is the one live transition that must not leave a previously
+    // unavailable page showing the permanent "not ready" state.
+    if (state.active && !wasLoaded && state.loaded) renderStats(win);
+  });
   return state;
 }
 
 function disposeState(win: Window, state: StatsState) {
   state.active = false;
-  state.dirty = false;
-  state.range = 30;
   state.snapshot = undefined;
-  state.compactGoalsSnapshot = undefined;
-  state.compactGoalSignature = undefined;
   state.unsubscribe?.();
   state.unsubscribe = undefined;
-  state.onOpenDetails = undefined;
   state.root?.remove();
   state.style?.remove();
   state.root = undefined;
@@ -83,10 +66,9 @@ function disposeState(win: Window, state: StatsState) {
   if (states.get(win) === state) states.delete(win);
 }
 
-/** Mount only after the sidebar's dedicated panel.xhtml frame is visible. */
-export function mountStats(win: Window, onOpenDetails?: () => void) {
-  const state = createState(win, true);
-  state.onOpenDetails = onOpenDetails || (() => openStatsDialog());
+/** The statistics page of the workbench, inside its own iframe. */
+export function mountStats(win: Window) {
+  const state = createState(win);
   const ownsState = () => states.get(win) === state && !win.closed;
   renderStats(win);
   return {
@@ -98,7 +80,7 @@ export function mountStats(win: Window, onOpenDetails?: () => void) {
     setActive(active: boolean) {
       if (!ownsState() || state.active === active) return;
       state.active = active;
-      if (active && compactNeedsRefresh(state)) renderStats(win);
+      if (active && needsRefresh(state)) renderStats(win);
     },
     dispose() {
       disposeState(win, state);
@@ -110,13 +92,12 @@ function goalSignature() {
   return `${getPref("stats.dailyGoalMinutes")}:${getPref("stats.weeklyGoalDays")}`;
 }
 
-function compactNeedsRefresh(state: StatsState) {
+function needsRefresh(state: StatsState) {
   return (
     state.dirty ||
-    !state.compactGoalsSnapshot ||
-    state.compactGoalsSnapshot.today !== isoDay(new Date()) ||
+    state.snapshot?.today !== isoDay(new Date()) ||
     state.loaded !== readingStore.loaded ||
-    state.compactGoalSignature !== goalSignature()
+    state.goals !== goalSignature()
   );
 }
 
@@ -139,144 +120,6 @@ export function collectStats(
       return { ...entry, title };
     }),
   };
-}
-
-function resumeItem(key: string) {
-  try {
-    const [libraryID, itemKey] = splitKey(key);
-    const library = Zotero.Libraries.get(libraryID);
-    if (!library || library.archived) return;
-    const item = Zotero.Items.getByLibraryAndKey(libraryID, itemKey);
-    if (
-      !item ||
-      !item.id ||
-      item.deleted ||
-      item.libraryID !== libraryID ||
-      item.key !== itemKey ||
-      !isTrackedItem(item) ||
-      effectiveStatus(item).status !== "In Progress"
-    )
-      return;
-    const title = String(item.getField("title") || "").trim();
-    if (title) return { id: item.id, title };
-  } catch {
-    // Removed libraries and unloaded items keep their historical time only.
-  }
-}
-
-/** Gather candidates in the existing history pass, independently of lifetime rank. */
-function standaloneSnapshot() {
-  const now = new Date();
-  const until = now.getTime() / 1000;
-  const limit = 32;
-  const recent: { key: string; lastRead: number }[] = [];
-  function* entries() {
-    for (const entry of readingStore.entries()) {
-      const [key, { lastRead, total }] = entry;
-      if (
-        Number.isSafeInteger(lastRead) &&
-        lastRead > 0 &&
-        lastRead <= until &&
-        Number.isFinite(total) &&
-        total > 0 &&
-        (recent.length < limit || lastRead >= recent[limit - 1].lastRead)
-      ) {
-        const i = recent.findIndex(
-          (other) =>
-            lastRead > other.lastRead ||
-            (lastRead === other.lastRead && key < other.key),
-        );
-        recent.splice(i < 0 ? recent.length : i, 0, { key, lastRead });
-        if (recent.length > limit) recent.pop();
-      }
-      yield entry;
-    }
-  }
-  const stats = collectStats(
-    now,
-    readingStore.loaded ? entries() : readingStore.entries(),
-  );
-  const resume = [];
-  for (const { key, lastRead } of recent) {
-    const item = resumeItem(key);
-    if (item) resume.push({ key, ...item, lastRead });
-    if (resume.length === 5) break;
-  }
-  return { ...stats, resume };
-}
-
-export function closeStatsDialog() {
-  // Include dialogs still loading their chrome host.
-  for (const dialog of dialogs.values()) dialog.close();
-  for (const win of (Services.wm as any).getEnumerator("") as any) {
-    try {
-      // Main item panes may now contain statistics too. Only a marked,
-      // standalone chrome host belongs to the statistics window lifecycle.
-      if (
-        !win?.closed &&
-        win?.location?.href === panelURL &&
-        win?.document?.querySelector?.(".zest-stats-standalone")
-      ) {
-        const state = states.get(win);
-        if (state) disposeState(win, state);
-        win.close();
-      }
-    } catch {
-      /* Already closing. */
-    }
-  }
-}
-
-export function openStatsDialog(parent?: Window) {
-  const url = panelURL;
-  const host = (parent || Zotero.getMainWindow()) as Window | null;
-  if (!host?.openDialog || host.closed) return;
-  for (const [dialog, entry] of dialogs) {
-    if (dialog.closed) {
-      entry.close();
-      continue;
-    }
-    if (entry.host !== host) continue;
-    if (
-      dialog.document.readyState === "complete" &&
-      dialog.location.href === url
-    )
-      renderStats(dialog);
-    dialog.focus();
-    return;
-  }
-  // A shared window name can make Gecko reuse a different library's dialog.
-  const win = host.openDialog(
-    url,
-    "",
-    "chrome,centerscreen,resizable,width=1060,height=800",
-  ) as Window | null;
-  if (!win) return;
-  const dispose = () => {
-    if (!dialogs.delete(win)) return;
-    host.removeEventListener?.("unload", close);
-    win.removeEventListener("load", render);
-    win.removeEventListener("unload", dispose);
-    const state = states.get(win);
-    if (state) disposeState(win, state);
-  };
-  const close = guard("stats:close", () => {
-    dispose();
-    if (!win.closed) win.close();
-  });
-  const render = guard("stats:load", () => {
-    if (!dialogs.has(win) || win.closed || win.location.href !== url) return;
-    win.removeEventListener("load", render);
-    // The initial about:blank document unloads before the actual host loads.
-    // Bind teardown only after that transition has completed.
-    win.addEventListener("unload", dispose, { once: true });
-    renderStats(win);
-  });
-  dialogs.set(win, { host, close });
-  host.addEventListener?.("unload", close, { once: true });
-  if (win.document.readyState === "complete" && win.location.href === url)
-    render();
-  else win.addEventListener("load", render);
 }
 
 function label(
@@ -366,11 +209,7 @@ export function renderStats(win: Window, refreshSnapshot = true) {
   body.textContent = "";
   state.style = element(doc, "style", "", statsCSS());
   body.append(state.style);
-  const root = element(
-    doc,
-    "main",
-    `zest-stats zest-stats-${state.embedded ? "embedded" : "standalone"}`,
-  );
+  const root = element(doc, "main", "zest-stats");
   state.root = root;
   const isCurrent = () =>
     states.get(win) === state &&
@@ -378,26 +217,12 @@ export function renderStats(win: Window, refreshSnapshot = true) {
     state.root === root &&
     !win.closed;
   body.append(root);
-  if (state.embedded) {
-    const stats =
-      (!refreshSnapshot && !state.dirty && state.compactGoalsSnapshot) ||
-      aggregateReadingGoals(readingStore.entries());
-    state.compactGoalsSnapshot = stats;
-    state.compactGoalSignature = goalSignature();
-    state.loaded = readingStore.loaded;
-    state.dirty = false;
-    root.append(buildCompactGoals(doc, stats, state, isCurrent));
-    if (focus)
-      doc.querySelector<HTMLElement>(`[data-focus="${focus}"]`)?.focus();
-    win.scrollTo(0, 0);
-    return;
-  }
-  const stats =
-    (!refreshSnapshot && !state.dirty && state.snapshot) ||
-    standaloneSnapshot();
+  const stats = (!refreshSnapshot && state.snapshot) || collectStats();
+  // Changing the range repaints the snapshot; a pending change stays pending.
+  if (stats !== state.snapshot) state.dirty = false;
   state.snapshot = stats;
+  state.goals = goalSignature();
   state.loaded = readingStore.loaded;
-  state.dirty = false;
   const range = state.range;
   const period = readingPeriod(stats, range);
   const header = element(doc, "header", "zest-stats-header");
@@ -431,8 +256,6 @@ export function renderStats(win: Window, refreshSnapshot = true) {
     root.append(element(doc, "p", "zest-stats-notice", label("stats-empty")));
   }
   root.append(buildGoals(doc, stats, win, isCurrent));
-  if (stats.resume.length)
-    root.append(buildResume(win, stats.resume, isCurrent));
   const cards = element(doc, "div", "zest-stats-summary");
   const summaries: [FluentMessageId, string][] = [
     ["stats-total", formatDuration(stats.totalSeconds)],
@@ -567,114 +390,6 @@ export function renderStats(win: Window, refreshSnapshot = true) {
   );
   if (focus) doc.querySelector<HTMLElement>(`[data-focus="${focus}"]`)?.focus();
   win.scrollTo(0, scroll);
-}
-
-function buildResume(
-  win: Window,
-  entries: ReturnType<typeof standaloneSnapshot>["resume"],
-  isCurrent: () => boolean,
-) {
-  const doc = win.document;
-  const panel = section(doc, label("stats-resume"), "zest-stats-resume");
-  const list = element(doc, "ol", "zest-resume-list");
-  const status = element(doc, "p", "zest-stats-note");
-  status.setAttribute("role", "status");
-  const host = dialogs.get(win)?.host || win.opener || Zotero.getMainWindow();
-  for (const entry of entries) {
-    const row = element(doc, "li");
-    const button = element(doc, "button", "zest-flat-btn zest-resume-locate");
-    button.type = "button";
-    button.dataset.focus = `resume-${entry.id}`;
-    const date = isoDay(new Date(entry.lastRead * 1000));
-    const stamp = element(
-      doc,
-      "time",
-      "",
-      label("stats-resume-last", { date }),
-    );
-    stamp.setAttribute("datetime", date);
-    button.append(
-      element(doc, "span", "zest-resume-title", entry.title),
-      stamp,
-      element(doc, "span", "zest-resume-action", label("stats-resume-locate")),
-    );
-    button.addEventListener(
-      "click",
-      guard("stats:resume", async () => {
-        if (!isCurrent() || button.disabled) return;
-        button.disabled = true;
-        status.textContent = "";
-        try {
-          const current = resumeItem(entry.key);
-          const pane = host?.ZoteroPane;
-          if (
-            !current ||
-            current.id !== entry.id ||
-            host.closed ||
-            typeof pane?.selectItem !== "function" ||
-            (await pane.selectItem(current.id)) === false
-          )
-            throw new Error("Unavailable reading target");
-          if (isCurrent()) host.focus?.();
-        } catch {
-          if (isCurrent())
-            status.textContent = label("stats-resume-unavailable");
-        } finally {
-          if (isCurrent()) button.disabled = false;
-        }
-      }),
-    );
-    row.append(button);
-    list.append(row);
-  }
-  panel.append(list, status);
-  return panel;
-}
-
-function buildCompactGoals(
-  doc: Document,
-  stats: ReadingGoalsStats,
-  state: StatsState,
-  isCurrent: () => boolean,
-) {
-  const goals = readingGoals(
-    stats,
-    getPref("stats.dailyGoalMinutes"),
-    getPref("stats.weeklyGoalDays"),
-  );
-  const button = element(doc, "button", "zest-stats-open-details");
-  button.type = "button";
-  button.dataset.focus = "open-details";
-  const descriptions = goals.rings.map((ring) => {
-    const current =
-      ring.id === "week-days"
-        ? label("stats-day-count", { days: ring.value })
-        : exactDuration(ring.value);
-    const target =
-      ring.id === "week-days"
-        ? label("stats-day-count", { days: ring.target })
-        : exactDuration(ring.target);
-    return `${label(`stats-ring-${ring.id}` as FluentMessageId)}: ${current} / ${target}`;
-  });
-  const action = getString("sidebar-open-window", "tooltiptext");
-  const description = !readingStore.loaded
-    ? label("stats-not-ready")
-    : descriptions.join("; ");
-  button.title = `${label("stats-title")} · ${action}\n${description}`;
-  button.setAttribute("aria-label", button.title);
-  const rings = buildRings(doc, goals);
-  if (!readingStore.loaded) {
-    rings.querySelector("strong")!.textContent = "—";
-    button.setAttribute("aria-busy", "true");
-  }
-  button.append(rings);
-  button.addEventListener(
-    "click",
-    guard("stats:open-details", () => {
-      if (isCurrent()) state.onOpenDetails?.();
-    }),
-  );
-  return button;
 }
 
 function buildRings(doc: Document, goals: ReturnType<typeof readingGoals>) {

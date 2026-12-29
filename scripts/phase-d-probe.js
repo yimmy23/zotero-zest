@@ -170,11 +170,17 @@ if (withPdf) {
 }
 
 /* ---------- 5. reading statistics ---------- */
-dev.stats.openStatsDialog(win);
-await delay(2500);
-const statsWin = [...Services.wm.getEnumerator(null)].find((w) =>
-  w.document?.querySelector?.(".zest-stats"),
-);
+async function workbenchPage(host, id) {
+  dev.workbench.openWorkbench(host, id);
+  for (let i = 0; i < 120; i++) {
+    const page = dev.workbench.pageWindow(host, id);
+    if (page) return page;
+    await Zotero.Promise.delay(50);
+  }
+  throw Error(`workbench page did not load: ${id}`);
+}
+const statsWin = await workbenchPage(win, "stats");
+await delay(500);
 if (statsWin) {
   const d = statsWin.document;
   const cells = d.querySelectorAll(".zest-cal-cell").length;
@@ -268,17 +274,14 @@ if (statsWin) {
       `window ${statsWin.innerWidth}px, content ${root.scrollWidth}/${root.clientWidth}px`,
     );
   }
-  statsWin.close();
+  dev.workbench.closeWorkbenches();
 } else {
   out.fail.push("stats.window");
 }
 
 /* ---------- 6. annotation matrix ---------- */
-dev.matrix.openMatrix(win);
-await delay(2500);
-const matrixWin = [...Services.wm.getEnumerator(null)].find((w) =>
-  w.document?.querySelector?.(".zest-matrix"),
-);
+const matrixWin = await workbenchPage(win, "synthesis");
+await delay(2000);
 if (matrixWin) {
   const d = matrixWin.document;
   const rows = d.querySelectorAll(".zest-matrix-row").length;
@@ -332,7 +335,7 @@ if (matrixWin) {
     }
     await delay(300);
   }
-  matrixWin.close();
+  dev.workbench.closeWorkbenches();
 } else {
   out.fail.push("matrix.window");
 }

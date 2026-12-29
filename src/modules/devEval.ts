@@ -55,7 +55,9 @@ import * as starTags from "../rating/starTags";
 import * as ratingImport from "../rating/tagImport";
 import * as ratingImportUI from "../panes/ratingImport";
 import * as matrix from "../panes/annotMatrix";
-import * as sidebarSections from "../panes/sidebarSections";
+import * as workbench from "../workbench/window";
+import * as paneState from "../panes/paneState";
+import * as resume from "../reading/resume";
 import * as reveal from "../views/reveal";
 import * as csv from "../utils/csv";
 import * as density from "../annots/density";
@@ -247,7 +249,9 @@ export function registerDevEval() {
             ratingImport,
             ratingImportUI,
             matrix,
-            sidebarSections,
+            workbench,
+            paneState,
+            resume,
             reveal,
             csv,
             density,

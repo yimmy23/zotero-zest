@@ -200,7 +200,7 @@ test("five named task groups retain every section once and activate keyboard-foc
       node.getAttribute("preference"),
     );
     const groups = doc.querySelectorAll(".zest-pref-nav-group");
-    assert.equal(headings.length, 16);
+    assert.equal(headings.length, 15);
     assert.equal(groups.length, 5);
     for (const group of groups) {
       const label = doc.getElementById(group.getAttribute("aria-labelledby"));
@@ -236,7 +236,7 @@ test("five named task groups retain every section once and activate keyboard-foc
     buildPrefNavigation(doc);
     assert.equal(
       doc.querySelectorAll(".zest-pref-jump").length,
-      16,
+      15,
       "reload does not duplicate navigation",
     );
     assert.deepEqual(doc.querySelectorAll("[preference]"), controls);

@@ -13,8 +13,7 @@ import {
 import { migrateLegacyUI } from "../reading/migrate";
 import { runBatch } from "../ui/batch";
 import { toggleTagTree } from "../tags/nestedTree";
-import { openStatsDialog } from "../panes/statsDialog";
-import { openMatrix } from "../panes/annotMatrix";
+import { openWorkbench } from "../workbench/window";
 import { openRatingImport } from "../panes/ratingImport";
 import { activeHost } from "../host/library";
 import { guard } from "../utils/guard";
@@ -336,19 +335,18 @@ export function registerMenus() {
           { menuType: "separator" },
           {
             menuType: "menuitem",
+            l10nID: getLocaleID("menu-workbench"),
+            onCommand: () => openWorkbench(),
+          },
+          {
+            menuType: "menuitem",
             l10nID: getLocaleID("menu-matrix"),
-            onCommand: () => {
-              const win = Zotero.getMainWindow();
-              if (win) openMatrix(win as unknown as Window);
-            },
+            onCommand: () => openWorkbench(undefined, "synthesis"),
           },
           {
             menuType: "menuitem",
             l10nID: getLocaleID("menu-stats"),
-            onCommand: () => {
-              const win = Zotero.getMainWindow();
-              if (win) openStatsDialog(win as unknown as Window);
-            },
+            onCommand: () => openWorkbench(undefined, "stats"),
           },
           {
             menuType: "menuitem",

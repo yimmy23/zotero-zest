@@ -1,15 +1,7 @@
-import { config } from "../../package.json";
-import { getString, getLocaleID } from "../utils/locale";
+import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { guard } from "../utils/guard";
-import { readingStore, formatDuration, pagesSeen } from "../reading/store";
-import { heatAlphas, heatLevel, hexToRgb } from "../reading/heat";
-import { heatColor, heatOpacity } from "../columns/reading";
-import { HEAT_LEVELS } from "../ui/palette";
-import { effectiveStatus, statusLabel } from "../reading/status";
-import { openStatusMenu } from "../reading/statusMenu";
-import { getRating, setRating } from "../columns/rating";
-import { remarkOf, setRemark } from "../columns/remark";
+import { hexToRgb } from "../reading/heat";
 import {
   getJournalRecord,
   requestJournalRecord,
@@ -19,17 +11,12 @@ import { displayFields, colorForRank, defaultRankColor } from "../rank/rank";
 import { rankFieldsForDisplay, rankValueDisplay } from "../rank/display";
 import { citationOf, updateCitations } from "../cite";
 import { venueOf } from "../rank/normalize";
-import {
-  bestAttachment,
-  itemIsEditable,
-  openAttachmentAt,
-} from "../utils/items";
 import { formatAuthors } from "../authors/pipeline";
 import { panelAuthorOptions } from "../columns/authors";
 import { cachedAuthorships, findCachedAuthor } from "../authors/authorIdentity";
 import { openAuthorMenu } from "../authors/authorMenu";
 import { ensureAuthorships } from "../authors/authorFetch";
-import { setTimeout, clearTimeout } from "../utils/timers";
+import { setTimeout } from "../utils/timers";
 import { getExtraBlock } from "../utils/extra";
 import { citationKeyOf } from "../utils/citationKey";
 import { iconButton } from "../ui/icons";
@@ -46,257 +33,37 @@ import {
 } from "./abstractSource";
 import { translateAbstract, translationProvider } from "./abstractTranslation";
 import { selectCoreAuthors } from "./coreAuthors";
-import { copyInfoText, installInfoCopy, selectedInfoText } from "./infoCopy";
+import { copyInfoText, selectedInfoText } from "./infoCopy";
 import { renderJournalMetrics } from "./journalMetrics";
+import {
+  cancelTopUp,
+  refreshInfoSections,
+  registerPane,
+  resetTranslation,
+  row,
+  sections,
+  sectionVisible,
+  type PaneContext,
+  type SectionState,
+} from "./paneState";
 
 /**
- * "Zest" item-pane section — the one place that answers "what is this paper,
- * and where am I with it": the title (with its translation when there is
- * one), expandable author details, venue with its rank badges, citation count,
- * reading time with the clickable per-page heat strip, read status, rating,
- * the remark and one structured abstract, with translation only on request.
+ * 判断依据 / Assessment: is this paper worth the time, and what is it. Title
+ * (with its translation when there is one), expandable author details, venue
+ * with its rank badges, citation count, one structured abstract translated
+ * only on request, and links out.
  *
- * Everything here is a view over data that already exists: reading time from
- * zest.sqlite, rating/status/remark from Extra, ranks and citations from the
- * caches the columns use, and title translations from Extra. Translation is
- * a custom text request, never an item-field rewrite. Rendering itself does
- * not fetch; optional background metadata work is explicitly preference-gated.
+ * Everything here is a view over data that already exists: ranks and citations
+ * from the caches the columns use, title translations from Extra. Rendering
+ * does not fetch; optional background metadata work is preference-gated.
  *
- * The maintainer's brief (2026-08-23): the panel is for understanding the
- * paper at a glance, so title and abstract belong here even though Zotero
- * shows the originals elsewhere — with the translation that makes them
- * readable, when one exists.
- *
- * Zotero shows the section in a reader tab's context pane as well (same
- * <item-details> element, item = the attachment's parent), so the status
- * picker here is reachable beside the PDF without Zest adding anything to the
- * reader itself.
+ * The maintainer's brief (2026-08-23): title and abstract belong here even
+ * though Zotero shows the originals elsewhere, with the translation that makes
+ * them readable when one exists.
  */
 
-let sectionID: string | false = false;
-let itemNotifierID: string | undefined;
-let notifierEpoch = 0;
-interface SectionState {
-  refresh: () => void;
-  setEnabled?: (enabled: boolean) => void;
-  item?: Zotero.Item;
-  itemID?: number;
-  timer?: number;
-  abstractKey?: string;
-  abstractBusy?: boolean;
-  abstractRequest?: object;
-  abstractMessage?: string;
-  translationKey?: string;
-  translationText?: string;
-  translationSource?: string;
-  translationVisible?: boolean;
-  translationBusy?: boolean;
-  translationRequest?: object;
-  translationMessage?: string;
-  citationRequest?: object;
-  citationMessage?: string;
-  affiliationsKey?: string;
-  affiliationsBusy?: boolean;
-  affiliationsRequest?: object;
-  affiliationsMessage?: string;
-  affiliationsAttempted?: boolean;
-  remarkDraft?: string;
-  remarkMessage?: string;
-  ratingMessage?: string;
-  remarkEditor?: HTMLTextAreaElement;
-  openSections?: Map<string, boolean>;
-  disposeCopy?: () => void;
-}
-const sections = new Map<HTMLElement, SectionState>();
-
-function resetTranslation(state: SectionState) {
-  state.translationKey = undefined;
-  state.translationText = undefined;
-  state.translationSource = undefined;
-  state.translationVisible = false;
-  state.translationBusy = false;
-  state.translationRequest = undefined;
-  state.translationMessage = "";
-}
-
-function cancelTopUp(state: SectionState) {
-  if (state.timer !== undefined) clearTimeout(state.timer);
-  state.timer = undefined;
-}
-
-function disposeCopy(state: SectionState) {
-  state.disposeCopy?.();
-  state.disposeCopy = undefined;
-}
-
-function sectionState(props: any): SectionState | undefined {
-  const body = props?.body as HTMLElement | undefined;
-  if (!body) return;
-  let state = sections.get(body);
-  if (!state && typeof props.refresh === "function") {
-    state = { refresh: props.refresh };
-    sections.set(body, state);
-  }
-  if (state && state.itemID !== props.item?.id) {
-    cancelTopUp(state);
-    disposeCopy(state);
-    state.itemID = props.item?.id;
-    state.abstractKey = undefined;
-    state.abstractBusy = false;
-    state.abstractRequest = undefined;
-    state.abstractMessage = "";
-    resetTranslation(state);
-    state.citationRequest = undefined;
-    state.citationMessage = "";
-    state.affiliationsKey = undefined;
-    state.affiliationsBusy = false;
-    state.affiliationsRequest = undefined;
-    state.affiliationsMessage = "";
-    state.affiliationsAttempted = false;
-    state.remarkDraft = undefined;
-    state.remarkMessage = "";
-    state.ratingMessage = "";
-    state.remarkEditor = undefined;
-    // JCR is a compact pane preference; other disclosures belong to the item.
-    const jcrExpanded = state.openSections?.get("jcr");
-    state.openSections = new Map(
-      jcrExpanded === undefined ? [] : [["jcr", jcrExpanded]],
-    );
-  }
-  if (state) {
-    state.item = props.item;
-    if (typeof props.setEnabled === "function")
-      state.setEnabled = props.setEnabled;
-  }
-  return state;
-}
-
 export function registerInfoSection() {
-  if (sectionID) return;
-  const manager = (Zotero as any).ItemPaneManager;
-  if (!manager?.registerSection) return;
-  const result = manager.registerSection({
-    paneID: "info",
-    pluginID: config.addonID,
-    header: {
-      l10nID: getLocaleID("info-section-header"),
-      l10nArgs: JSON.stringify({ count: 0 }),
-      icon: `chrome://${config.addonRef}/content/icons/info.svg`,
-    },
-    sidenav: {
-      l10nID: getLocaleID("info-section-sidenav"),
-      l10nArgs: JSON.stringify({ count: 0 }),
-      icon: `chrome://${config.addonRef}/content/icons/20/info.svg`,
-    },
-    onInit: (props: any) => {
-      try {
-        sectionState(props);
-      } catch (e) {
-        ztoolkit.log("[info] onInit failed", e);
-      }
-    },
-    onDestroy: (props: any) => {
-      try {
-        const state = sections.get(props?.body);
-        if (state) {
-          cancelTopUp(state);
-          disposeCopy(state);
-        }
-        sections.delete(props?.body);
-      } catch {
-        // window gone
-      }
-    },
-    // Zotero skips hidden panes in its render loop, so a section that hid
-    // itself inside onRender (attachment selected, multi-select) never renders
-    // again; visibility has to be decided here, where every item change lands
-    onItemChange: (props: any) => {
-      try {
-        sectionState(props);
-        props.setEnabled?.(wantsSection(props?.item));
-      } catch (e) {
-        ztoolkit.log("[info] item change failed", e);
-      }
-    },
-    onRender: (props: any) => {
-      try {
-        render(props);
-      } catch (e) {
-        ztoolkit.log("[info] render failed", e);
-      }
-    },
-  });
-  sectionID = typeof result === "string" ? result : false;
-  if (sectionID) {
-    const epoch = ++notifierEpoch;
-    try {
-      // Native custom sections cache renders by item ID, so a same-item field
-      // save needs the refresh callback supplied by ItemPaneManager.onInit.
-      itemNotifierID = Zotero.Notifier.registerObserver(
-        {
-          notify: (
-            event: string,
-            type: string,
-            ids: Array<number | string>,
-          ) => {
-            if (
-              epoch !== notifierEpoch ||
-              !addon.data.alive ||
-              event !== "modify" ||
-              type !== "item"
-            )
-              return;
-            for (const id of new Set(ids.map(Number))) {
-              if (Number.isSafeInteger(id) && id > 0) refreshInfoSections(id);
-            }
-          },
-        },
-        ["item"],
-        `${config.addonRef}-info-section`,
-      );
-    } catch (e) {
-      ztoolkit.log("[info] item observer registration failed", e);
-    }
-  }
-}
-
-export function unregisterInfoSection() {
-  notifierEpoch++;
-  if (itemNotifierID) {
-    try {
-      Zotero.Notifier.unregisterObserver(itemNotifierID);
-    } catch {
-      // notifier already shut down
-    }
-    itemNotifierID = undefined;
-  }
-  for (const state of sections.values()) {
-    cancelTopUp(state);
-    disposeCopy(state);
-  }
-  sections.clear();
-  if (!sectionID) return;
-  try {
-    (Zotero as any).ItemPaneManager?.unregisterSection?.(sectionID);
-  } catch (e) {
-    ztoolkit.log("[info] unregister failed", e);
-  }
-  sectionID = false;
-}
-
-function sectionVisible(
-  body: HTMLElement,
-  state: SectionState,
-  item: Zotero.Item,
-): boolean {
-  return (
-    addon.data.alive &&
-    sections.get(body) === state &&
-    state.itemID === item.id &&
-    wantsSection(item) &&
-    body.isConnected &&
-    body.getClientRects().length > 0
-  );
+  registerPane({ paneID: "info", l10n: "info-section", icon: "info", render });
 }
 
 const CITATION_MESSAGES = {
@@ -394,72 +161,13 @@ async function fetchAffiliations(
   }
 }
 
-export function refreshInfoSections(itemID?: number) {
-  for (const [body, state] of sections) {
-    if (itemID !== undefined && state.itemID !== itemID) continue;
-    cancelTopUp(state);
-    if (itemID !== undefined && !body.getClientRects().length) continue;
-    try {
-      // Hidden sections defer refresh until visible. Preference changes must
-      // restore visibility first, even if the selected item has not changed.
-      if (itemID === undefined) state.setEnabled?.(wantsSection(state.item));
-      state.refresh();
-    } catch {
-      // stale container
-    }
-  }
-}
-
-function wantsSection(item: unknown): boolean {
-  return (
-    !!getPref("info.enable") &&
-    item instanceof Zotero.Item &&
-    item.isRegularItem()
-  );
-}
-
-function row(doc: Document, label: string): HTMLElement {
-  const el = doc.createElement("div");
-  el.className = "zest-info-row";
-  const key = doc.createElement("span");
-  key.className = "zest-info-key zest-info-copyable";
-  key.textContent = label;
-  el.appendChild(key);
-  return el;
-}
-
-function render(props: any) {
-  const body: HTMLElement = props.body;
-  const doc: Document = props.doc || body.ownerDocument;
-  const item: Zotero.Item | undefined = props.item;
-  const state = sectionState(props);
-  const editor = state?.remarkEditor;
-  const restoreEditor = !!editor && doc.activeElement === editor;
-  const selection = restoreEditor
-    ? ([
-        editor.selectionStart ?? 0,
-        editor.selectionEnd ?? 0,
-        editor.selectionDirection ?? "none",
-      ] as const)
-    : undefined;
-  if (state) {
-    cancelTopUp(state);
-    disposeCopy(state);
-  }
+function render({ doc, body, item, state, editable }: PaneContext) {
   if (state && !getPref("info.abstract")) {
     state.abstractRequest = undefined;
     state.abstractBusy = false;
     state.abstractMessage = "";
     resetTranslation(state);
   }
-  body.textContent = "";
-  body.classList.add("zest-info");
-
-  if (!wantsSection(item) || !item) {
-    props.setEnabled?.(false);
-    return;
-  }
-  props.setEnabled?.(true);
   if (state && state.affiliationsKey !== String(item.getField("DOI") || "")) {
     state.affiliationsKey = String(item.getField("DOI") || "");
     state.affiliationsBusy = false;
@@ -467,9 +175,6 @@ function render(props: any) {
     state.affiliationsMessage = "";
     state.affiliationsAttempted = false;
   }
-  // group libraries and read-only feeds render the section, but every write
-  // would fail silently — show the values, disable the controls
-  const editable = props.editable !== false && itemIsEditable(item);
   const bibliography = doc.createElement("div");
   bibliography.className = "zest-info-card zest-info-bibliography";
   body.appendChild(bibliography);
@@ -878,176 +583,6 @@ function render(props: any) {
 
   if (getPref("info.abstract") && state) renderAbstract(doc, body, item, state);
 
-  const workspace = doc.createElement("div");
-  workspace.className = "zest-info-card zest-info-workspace";
-  const workspaceTitle = doc.createElement("div");
-  workspaceTitle.className = "zest-info-group-title zest-info-copyable";
-  workspaceTitle.textContent = getString("info-workspace");
-  workspace.appendChild(workspaceTitle);
-  body.appendChild(workspace);
-
-  /* ---------- reading ---------- */
-  const rec = readingStore.getForItem(item);
-  const readRow = row(doc, getString("info-reading"));
-  const readValue = doc.createElement("span");
-  readValue.className = "zest-info-value zest-info-copyable";
-  readValue.textContent = rec
-    ? getString("info-reading-value", {
-        args: {
-          time: formatDuration(rec.total),
-          pages: pagesSeen(rec, 1),
-          total: rec.pages || 0,
-        },
-      })
-    : getString("info-reading-none");
-  readRow.appendChild(readValue);
-  workspace.appendChild(readRow);
-
-  if (rec) {
-    const strip = buildHeatStrip(doc, item, rec);
-    if (strip) workspace.appendChild(strip);
-  }
-
-  /* ---------- status / rating / remark ---------- */
-  const stateRow = row(doc, getString("info-status"));
-  const stateControls = doc.createElement("div");
-  stateControls.className = "zest-info-value zest-info-controls";
-  const eff = effectiveStatus(item);
-  const statusBtn = doc.createElement("button");
-  statusBtn.type = "button";
-  statusBtn.className = `zest-info-btn zest-info-status${
-    eff.source === "auto" ? " zest-status-auto-text" : ""
-  }`;
-  statusBtn.textContent =
-    eff.source === "none"
-      ? getString("info-status-none")
-      : eff.source === "auto"
-        ? getString("status-auto-label", {
-            args: { status: statusLabel(eff.status) },
-          })
-        : statusLabel(eff.status);
-  statusBtn.title = getString("status-set-tip");
-  statusBtn.disabled = !editable;
-  statusBtn.addEventListener(
-    "click",
-    guard("info status", () => {
-      const win = doc.defaultView as Window | null;
-      if (!win) return;
-      openStatusMenu({
-        win,
-        items: [item],
-        anchor: statusBtn,
-        onDone: () => refreshInfoSections(item.id),
-      });
-    }),
-  );
-  stateControls.appendChild(statusBtn);
-
-  const stars = doc.createElement("span");
-  stars.className = editable ? "zest-info-stars" : "zest-info-stars disabled";
-  const rating = getRating(item) || 0;
-  // same symbols and colour as the Rating column — two places showing the same
-  // value must not disagree about what it looks like
-  const mark = (getPref("rating.mark") as string) || "★";
-  const option = (getPref("rating.option") as string) || mark;
-  const starColor = (getPref("rating.color") as string) || "";
-  if (starColor) stars.style.setProperty("--zest-star-color", starColor);
-  for (let i = 1; i <= 5; i++) {
-    const star = doc.createElement("button");
-    star.type = "button";
-    star.className = `zest-info-star${i <= rating ? " on" : ""}`;
-    star.textContent = i <= rating ? mark : option;
-    star.disabled = !editable;
-    star.setAttribute(
-      "aria-label",
-      getString("info-rating-set", {
-        args: { rating: i === rating ? i - 1 : i },
-      }),
-    );
-    star.setAttribute("aria-pressed", String(i === rating));
-    star.addEventListener(
-      "click",
-      guard("info rating", () => {
-        if (!editable) return;
-        if (state) state.ratingMessage = "";
-        void setRating(item, i === rating ? i - 1 : i)
-          .then(() => refreshInfoSections(item.id))
-          .catch((e) => {
-            ztoolkit.log("[info] rating save failed", e);
-            if (
-              state &&
-              sections.get(body) === state &&
-              state.itemID === item.id
-            ) {
-              state.ratingMessage = getString("info-rating-save-failed");
-              if (sectionVisible(body, state, item))
-                refreshInfoSections(item.id);
-            }
-          });
-      }),
-    );
-    stars.appendChild(star);
-  }
-  stateControls.appendChild(stars);
-  stateRow.appendChild(stateControls);
-  workspace.appendChild(stateRow);
-  const ratingFeedback = doc.createElement("span");
-  ratingFeedback.className = "zest-info-feedback";
-  ratingFeedback.setAttribute("role", "status");
-  ratingFeedback.textContent = state?.ratingMessage || "";
-  workspace.appendChild(ratingFeedback);
-
-  const remarkRow = row(doc, getString("column-remark"));
-  const input = doc.createElement("textarea");
-  input.className = "zest-info-input";
-  input.rows = 2;
-  input.value = state?.remarkDraft ?? remarkOf(item);
-  input.placeholder = getString("remark-prompt");
-  input.setAttribute("aria-label", getString("column-remark"));
-  input.disabled = !editable;
-  if (state) state.remarkEditor = input;
-  const draftCurrent = () =>
-    !!state && sections.get(body) === state && state.itemID === item.id;
-  input.addEventListener("input", () => {
-    if (draftCurrent()) {
-      state!.remarkDraft = input.value;
-      state!.remarkMessage = "";
-      remarkFeedback.textContent = "";
-    }
-  });
-  const remarkFeedback = doc.createElement("span");
-  remarkFeedback.className = "zest-info-feedback zest-info-remark-feedback";
-  remarkFeedback.setAttribute("role", "status");
-  remarkFeedback.textContent = state?.remarkMessage || "";
-  input.addEventListener(
-    "change",
-    guard("info remark", async () => {
-      if (!editable || !itemIsEditable(item) || !draftCurrent()) return;
-      // The editor wraps visually, but Remark remains one owned Extra line.
-      input.value = input.value.replace(/\r\n?|\n/g, " ");
-      const value = input.value;
-      state!.remarkDraft = value;
-      try {
-        await setRemark(item, value);
-        if (draftCurrent() && state!.remarkDraft === value) {
-          state!.remarkDraft = undefined;
-          state!.remarkMessage = "";
-          remarkFeedback.textContent = "";
-        }
-      } catch (e) {
-        ztoolkit.log("[info] remark save failed", e);
-        if (draftCurrent() && state!.remarkDraft === value) {
-          state!.remarkMessage = getString("info-remark-save-failed");
-          remarkFeedback.textContent = state!.remarkMessage;
-          if (sectionVisible(body, state!, item)) refreshInfoSections(item.id);
-        }
-      }
-    }),
-  );
-  remarkRow.appendChild(input);
-  remarkRow.appendChild(remarkFeedback);
-  workspace.appendChild(remarkRow);
-
   /* ---------- open in ---------- */
   const links = openLinks(item);
   if (links.length) {
@@ -1074,11 +609,6 @@ function render(props: any) {
     }
     r.appendChild(group);
     body.appendChild(r);
-  }
-  if (state) state.disposeCopy = installInfoCopy(body);
-  if (restoreEditor && selection) {
-    input.focus?.({ preventScroll: true });
-    input.setSelectionRange?.(...selection);
   }
 }
 
@@ -1359,6 +889,7 @@ function renderAbstract(
       refreshInfoSections(item.id);
       try {
         const result = await translateAbstract(primary, {
+          language: String(item.getField("language") || ""),
           shouldContinue: valid,
         });
         if (!valid()) return;
@@ -1432,88 +963,6 @@ function renderAbstract(
 
 /** Extra keys zotero-pdf-translate writes (read here, never written) */
 const TITLE_TRANSLATION_KEYS = ["titleTranslation"];
-
-/** clickable per-page heat: each segment opens the reader at that page */
-function buildHeatStrip(
-  doc: Document,
-  item: Zotero.Item,
-  rec: ReturnType<typeof readingStore.getForItem>,
-): HTMLElement | null {
-  if (!rec) return null;
-  const alphas = heatAlphas(rec, 60);
-  if (!alphas.length) return null;
-  const wrap = doc.createElement("div");
-  wrap.className = "zest-info-heat";
-  const rgb = hexToRgb(heatColor()) || [102, 173, 255];
-  const opacity = heatOpacity();
-  const pages = Math.max(rec.pages || 0, alphas.length);
-  alphas.forEach((t, i) => {
-    const seg = doc.createElement("button");
-    seg.type = "button";
-    seg.tabIndex = i === 0 ? 0 : -1;
-    seg.className = "zest-info-heat-seg";
-    const level = heatLevel(t);
-    const alpha = level ? HEAT_LEVELS[level - 1] * opacity : 0;
-    seg.style.backgroundColor = alpha
-      ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`
-      : "transparent";
-    const pageIndex = Math.round((i / alphas.length) * pages);
-    seg.title = getString("info-heat-tip", { args: { page: pageIndex + 1 } });
-    seg.setAttribute("aria-label", seg.title);
-    seg.addEventListener("keydown", (ev: KeyboardEvent) => {
-      const next =
-        ev.key === "ArrowRight"
-          ? i + 1
-          : ev.key === "ArrowLeft"
-            ? i - 1
-            : ev.key === "Home"
-              ? 0
-              : ev.key === "End"
-                ? alphas.length - 1
-                : -1;
-      if (next < 0 || next >= alphas.length) return;
-      ev.preventDefault();
-      const target = wrap.children[next] as HTMLButtonElement;
-      for (const child of Array.from(wrap.children))
-        (child as HTMLButtonElement).tabIndex = -1;
-      target.tabIndex = 0;
-      target.focus();
-    });
-    seg.addEventListener(
-      "click",
-      guard("info heat jump", () =>
-        openAtPage(item, pageIndex, rec.primaryAtt),
-      ),
-    );
-    wrap.appendChild(seg);
-  });
-  return wrap;
-}
-
-async function openAtPage(item: Zotero.Item, pageIndex: number, attKey = "") {
-  try {
-    // the heat belongs to ONE attachment — open that one, not whichever
-    // attachment happens to sort first
-    const attachment = attachmentFor(item, attKey);
-    if (!attachment) return;
-    await openAttachmentAt(attachment, { pageIndex });
-  } catch (e) {
-    ztoolkit.log("[info] open at page failed", e);
-  }
-}
-
-/** the attachment a reading record was measured on, else the best one */
-function attachmentFor(
-  item: Zotero.Item,
-  attKey: string,
-): Zotero.Item | undefined {
-  if (attKey) {
-    const id = Zotero.Items.getIDFromLibraryAndKey(item.libraryID, attKey);
-    const att = id ? Zotero.Items.get(id) : undefined;
-    if (att instanceof Zotero.Item) return att;
-  }
-  return bestAttachment(item);
-}
 
 /**
  * One row of places to open the paper. Identifier-based where there is one

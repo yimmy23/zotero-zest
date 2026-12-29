@@ -11,7 +11,6 @@ import {
   type LibraryHost,
   type LibraryViewElement,
 } from "./host/library";
-import { guard } from "./utils/guard";
 import { initLocale } from "./utils/locale";
 import { api } from "./api";
 import { startCitations, stopCitations } from "./cite";
@@ -74,19 +73,11 @@ import {
   registerAnnotSection,
   unregisterAnnotSection,
 } from "./panes/annotSection";
-import {
-  registerInfoSection,
-  unregisterInfoSection,
-  refreshInfoSections,
-} from "./panes/infoSection";
-import { closeStatsDialog } from "./panes/statsDialog";
-import { closeMatrix } from "./panes/annotMatrix";
+import { registerInfoSection } from "./panes/infoSection";
+import { registerReadingSection } from "./panes/readingSection";
+import { refreshInfoSections, unregisterPanes } from "./panes/paneState";
+import { closeWorkbenches } from "./workbench/window";
 import { closeRatingImport, closeAllRatingImports } from "./panes/ratingImport";
-import {
-  registerSidebarSections,
-  unregisterSidebarSections,
-  closeSidebarSectionsForWindow,
-} from "./panes/sidebarSections";
 import { stopAuthorshipFetches } from "./authors/authorFetch";
 import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";
@@ -178,12 +169,9 @@ function watchPluginSweep() {
           forgetRegistrations();
           unregisterColumns();
           registerAllColumns();
-          unregisterInfoSection();
+          unregisterPanes();
           unregisterAnnotSection();
-          unregisterSidebarSections();
-          registerInfoSection();
-          registerAnnotSection();
-          registerSidebarSections();
+          registerPanes();
           unregisterMenus();
           registerMenus();
           // The first upgrade from an older release can still run its unowned
@@ -298,11 +286,7 @@ async function onStartup() {
     if (!addon.data.alive) return;
     registerAllColumns();
   });
-  step("itemPane", () => {
-    registerInfoSection();
-    registerAnnotSection();
-    registerSidebarSections();
-  });
+  step("itemPane", registerPanes);
   // `Zotero.Zest.api` — the surface Better Notes templates, Actions & Tags
   // scripts and Tools ▸ Run JavaScript call. Published after the reading store
   // has loaded, so a caller never reads a half-filled record; it disappears
@@ -343,13 +327,6 @@ async function onStartup() {
       // the tag tree reads its prefs once, at mount — without these the settings-pane checkboxes only take effect
       // after a restart
       Zotero.Prefs.registerObserver(`${P}.ui.accent`, () => syncAccent(), true),
-      ...["stats", "matrix"].map((kind) =>
-        Zotero.Prefs.registerObserver(
-          `${P}.sidebar.${kind}`,
-          guard("sidebar preference", () => registerSidebarSections()),
-          true,
-        ),
-      ),
       Zotero.Prefs.registerObserver(
         `${P}.nestedTags.show`,
         () => {
@@ -507,6 +484,13 @@ async function bindLibraryView(host: LibraryHost): Promise<void> {
   installToolbarMenu(host);
 }
 
+/** Item-pane sections appear in the order they are registered. */
+function registerPanes() {
+  registerReadingSection();
+  registerAnnotSection();
+  registerInfoSection();
+}
+
 function onLibraryViewUnload(host: LibraryHost) {
   uninstallTagTree(host);
   uninstallToolbarMenu(host);
@@ -521,7 +505,6 @@ async function onMainWindowUnload(win: Window): Promise<void> {
   uninstallTagOptionsMenu(win);
   uninstallRevealGuard(win);
   for (const host of hostsOf(win)) onLibraryViewUnload(host);
-  closeSidebarSectionsForWindow(win);
   uninstallTitleDecor(win);
   unregisterStyles(win);
 }
@@ -555,10 +538,8 @@ async function onShutdown() {
     stopPluginSweep();
     readingTracker.stop();
     unregisterAnnotSection();
-    unregisterInfoSection();
-    unregisterSidebarSections();
-    closeStatsDialog();
-    closeMatrix();
+    unregisterPanes();
+    closeWorkbenches();
     closeAllRatingImports();
     uninstallAllTagTrees();
     uninstallAllTagOptionsMenus();

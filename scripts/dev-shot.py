@@ -2,6 +2,7 @@
 """Screenshot the DEV Zotero main window (or a CSS-selected element) to PNG.
 Usage: scripts/dev-shot.py out.png [css-selector] [--dark|--light] [--prefs]
 --prefs shoots the Settings window instead of the main window.
+--stats and --matrix shoot that page of an open workbench.
 --dark/--light force the theme via ui.systemUsesDarkTheme (dev profile only) for the shot,
 then restore the pref.
 """
@@ -38,5 +39,5 @@ ctx.drawWindow(win, x, y, w, h, 'rgb(255,255,255)');
 const dataURL = canvas.toDataURL('image/png');
 const bytes = Uint8Array.from(atob(dataURL.split(',')[1]), c => c.charCodeAt(0));
 await IOUtils.write(%s, bytes);
-""" % ("[...Services.wm.getEnumerator('zotero:pref')][0]" if prefs else ("[...Services.wm.getEnumerator(null)].find(w=>w.document&&w.document.querySelector('.zest-stats'))" if stats else ("[...Services.wm.getEnumerator(null)].find(w=>w.document&&w.document.querySelector('.zest-matrix'))" if matrix else "Zotero.getMainWindow()")), json.dumps(sel), json.dumps(out)) + post + "return 'saved '+w+'x'+h+' @'+scale;"
+""" % ("[...Services.wm.getEnumerator('zotero:pref')][0]" if prefs else ("dev.workbench.pageWindow(Zotero.getMainWindow(), 'stats')" if stats else ("dev.workbench.pageWindow(Zotero.getMainWindow(), 'synthesis')" if matrix else "Zotero.getMainWindow()")), json.dumps(sel), json.dumps(out)) + post + "return 'saved '+w+'x'+h+' @'+scale;"
 print(ev(code))

@@ -46,31 +46,75 @@ interface ColumnLike {
   sortDirection?: number;
 }
 
+export type LayoutID = "triage" | "reading" | "review";
+
 /**
- * The maintainer's working layout, captured from the production profile on
- * 2026-08-27. Only column content and order are prescribed: widths are fitted
- * to the list at the moment it is applied (see `recommendedWidths`) and are the
- * user's to change afterwards. Keep semantic keys here; Zotero's escaped plugin dataKeys are resolved only on apply.
+ * One layout per moment of reading: choosing what to read, reading, and going
+ * back to what was read. Only column content and order are prescribed: widths
+ * are fitted to the list when a layout is applied (see `recommendedWidths`) and
+ * are the user's to change afterwards. Semantic keys only; Zotero's escaped
+ * plugin dataKeys are resolved on apply.
  */
-export const RECOMMENDED_LAYOUT = {
-  columns: [
-    "title",
-    "remark",
-    "year",
-    "authors",
-    "reading",
-    "status",
-    "rating",
-    "publicationTitle",
-    "pubtags",
-    "if",
-    "citations",
-    "dateAdded",
-    "hasAttachment",
-  ],
-  sortField: "dateAdded",
-  sortDirection: -1 as const,
+export const LAYOUTS: Readonly<
+  Record<
+    LayoutID,
+    { columns: readonly string[]; sortField: string; sortDirection: 1 | -1 }
+  >
+> = {
+  triage: {
+    columns: [
+      "title",
+      "year",
+      "authors",
+      "publicationTitle",
+      "pubtags",
+      "if",
+      "citations",
+      "status",
+      "dateAdded",
+      "hasAttachment",
+    ],
+    sortField: "dateAdded",
+    sortDirection: -1,
+  },
+  reading: {
+    columns: [
+      "title",
+      "reading",
+      "status",
+      "rating",
+      "authors",
+      "year",
+      "hasAttachment",
+    ],
+    sortField: "reading",
+    sortDirection: -1,
+  },
+  review: {
+    columns: [
+      "title",
+      "remark",
+      "rating",
+      "status",
+      "authors",
+      "year",
+      "publicationTitle",
+      "citations",
+      "hasAttachment",
+    ],
+    sortField: "rating",
+    sortDirection: -1,
+  },
 };
+const LAYOUT_NAMES = {
+  triage: "views-layout-triage",
+  reading: "views-layout-reading",
+  review: "views-layout-review",
+} as const;
+
+export function layoutName(id: LayoutID): string {
+  return getString(LAYOUT_NAMES[id]);
+}
 
 /**
  * [narrowest useful, comfortable] px per recommended column except the title,
@@ -397,21 +441,17 @@ async function waitForColumns(
 }
 
 /**
- * The layout Zest is designed around, as one click.
- *
- * New users see a Zotero item list with none of the plugin's columns visible
- * (Zotero remembers per-column visibility, and a fresh column starts where the
- * user's saved layout left off), then wonder where the features went. This
- * applies the arrangement the panels and columns were designed to be read
- * together in — and because it goes through applyView, the previous layout is
- * one undo away (column header menu ▸ Zest views).
+ * Apply one of Zest's own layouts. It goes through applyView, so the previous
+ * layout is one undo away (column header menu ▸ Zest views).
  */
-export async function applyRecommendedLayout(
+export async function applyLayout(
   host: LibraryHost,
+  id: LayoutID,
 ): Promise<boolean> {
+  const layout = LAYOUTS[id];
   // never hardcode the plugin's dataKeys: Zotero escapes them
   // ("zest\\@zotero-zest\\.app-reading"), so ask the registry for the real one
-  const wanted = RECOMMENDED_LAYOUT.columns;
+  const wanted = layout.columns;
   const native = new Set([
     "title",
     "year",
@@ -433,7 +473,8 @@ export async function applyRecommendedLayout(
   const before = captureView(host, getString("views-previous"));
   const seededPref = `${config.prefsPrefix}.layout.seeded`;
   if (!Zotero.Prefs.get(seededPref, true)) {
-    for (const key of wanted) {
+    const all = Object.values(LAYOUTS).flatMap((l) => l.columns);
+    for (const key of new Set(all)) {
       if (native.has(key) || registeredDataKey(key)) continue;
       Zotero.Prefs.set(
         `${config.prefsPrefix}.column.${key}.enable`,
@@ -469,14 +510,20 @@ export async function applyRecommendedLayout(
       : Math.round(Number(current.get(dataKey)) || 0) || undefined;
     return { dataKey, ordinal, ...(width ? { width } : {}) };
   });
+  // a column that is switched off cannot be sorted by
+  const sortField = native.has(layout.sortField)
+    ? layout.sortField
+    : registeredDataKey(layout.sortField);
+  const sort = sortField
+    ? { sortField, sortDirection: layout.sortDirection }
+    : { sortField: "dateAdded", sortDirection: -1 };
   return applyView(
     host,
     {
-      id: "zest-recommended",
-      name: getString("views-recommended"),
+      id: `zest-${id}`,
+      name: layoutName(id),
       columns,
-      sortField: RECOMMENDED_LAYOUT.sortField,
-      sortDirection: RECOMMENDED_LAYOUT.sortDirection,
+      ...sort,
     },
     before,
   );
@@ -560,6 +607,17 @@ function buildMenu(win: Window, host: LibraryHost): Element {
   menu.setAttribute("label", getString("views-menu"));
   const popup = doc.createXULElement("menupopup");
   menu.appendChild(popup);
+
+  for (const id of Object.keys(LAYOUTS) as LayoutID[]) {
+    const mi = doc.createXULElement("menuitem");
+    mi.setAttribute("label", layoutName(id));
+    mi.addEventListener(
+      "command",
+      guard("apply layout", () => void applyLayout(host, id)),
+    );
+    popup.appendChild(mi);
+  }
+  popup.appendChild(doc.createXULElement("menuseparator"));
 
   const list = views();
   for (const view of list) {

@@ -86,3 +86,21 @@ export async function openAttachmentAt(
 ): Promise<boolean | undefined> {
   return await (Zotero as any).FileHandlers.open(attachment, { location });
 }
+
+/** open an attachment where Zotero last left it */
+export async function openAttachment(attachment: Zotero.Item) {
+  return await (Zotero as any).FileHandlers.open(attachment);
+}
+
+/** the attachment a reading record was measured on, else the best one */
+export function recordedAttachment(
+  item: Zotero.Item,
+  attKey?: string | null,
+): Zotero.Item | undefined {
+  if (attKey) {
+    const id = Zotero.Items.getIDFromLibraryAndKey(item.libraryID, attKey);
+    const att = id ? Zotero.Items.get(id) : undefined;
+    if (att instanceof Zotero.Item) return att;
+  }
+  return bestAttachment(item);
+}

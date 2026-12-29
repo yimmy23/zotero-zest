@@ -488,34 +488,46 @@ async function waitForMatrix(condition, step = "refresh") {
   }
 }
 
-/* ---------- matrix: real selection events and two independent dialogs ---------- */
+/* ---------- matrix: real selection events and two independent pages ---------- */
 {
   const pane = win.ZoteroPane;
   const view = pane.itemsView;
   const selectedIDs = () => pane.getSelectedItems().map((item) => item.id);
   const savedSelection = selectedIDs();
-  const dialogs = [];
-  // Private host identities prevent reusing (or closing) a pre-existing dialog.
-  // Both windows use the real library pane, without replacing any host methods.
-  async function openProbeMatrix(source) {
-    let dialog;
-    dev.matrix.openMatrix(
-      {
-        ZoteroPane: pane,
-        openDialog(...args) {
-          dialog = win.openDialog(...args);
-          dialogs.push(dialog);
-          return dialog;
-        },
-      },
-      source,
+  let pinnedFrame, pinnedPage;
+  async function openPinnedMatrix(source) {
+    pinnedFrame = doc.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
+    pinnedFrame.style.cssText =
+      "position:fixed;left:-10000px;width:800px;height:600px;border:0";
+    pinnedFrame.src = "chrome://zest/content/panel.xhtml";
+    doc.documentElement.append(pinnedFrame);
+    await waitForMatrix(
+      () =>
+        pinnedFrame.contentWindow?.location.href === pinnedFrame.src &&
+        pinnedFrame.contentDocument?.readyState === "complete",
+      "pinned frame load",
     );
-    await waitForMatrix(() => matrixIdle(dialog?.document), "dialog open");
-    return dialog;
+    pinnedPage = dev.matrix.mountMatrix(pinnedFrame.contentWindow, win, source);
+    await waitForMatrix(
+      () => matrixIdle(pinnedFrame.contentDocument),
+      "pinned matrix",
+    );
+    return pinnedFrame.contentWindow;
+  }
+  async function openLiveMatrix() {
+    dev.workbench.openWorkbench(win, "synthesis");
+    await waitForMatrix(
+      () =>
+        matrixIdle(
+          dev.workbench.pageWindow(win, "synthesis")?.document ?? null,
+        ),
+      "workbench page",
+    );
+    return dev.workbench.pageWindow(win, "synthesis");
   }
   let touchedSelection = false;
   try {
-    const pinned = await openProbeMatrix({
+    const pinned = await openPinnedMatrix({
       getItems: () => [matrixFixture(101)],
     });
     const pinnedDoc = pinned.document;
@@ -523,7 +535,7 @@ async function waitForMatrix(condition, step = "refresh") {
     pinnedDoc.querySelector(".zest-matrix-export summary").click();
     const last = pinnedDoc.querySelector(".zest-matrix-text");
     check(
-      "matrix.dialogFinalPageExportsAllMatches",
+      "matrix.pinnedFinalPageExportsAllMatches",
       pinnedDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
         last?.textContent === "Mark 101" &&
         matrixTotal(pinnedDoc, 101) &&
@@ -552,7 +564,7 @@ async function waitForMatrix(condition, step = "refresh") {
       papers.find((item) => item.id !== a.id);
     touchedSelection = true;
     await view.selectItems([a.id], true, true);
-    const live = await openProbeMatrix();
+    const live = await openLiveMatrix();
     const d = live.document;
     const scope = d.querySelector(".zest-matrix-scope");
     scope.value = "selected";
@@ -607,7 +619,7 @@ async function waitForMatrix(condition, step = "refresh") {
     await select(null, "clearedSelection");
     await select(a, "restoredSelection");
     check(
-      "matrix.pinnedDialogUnaffectedByLibrarySelection",
+      "matrix.pinnedPageUnaffectedByLibrarySelection",
       last?.isConnected &&
         matrixTotal(pinnedDoc, 101) &&
         pinnedDoc.querySelector(".zest-matrix-export").open,
@@ -615,8 +627,9 @@ async function waitForMatrix(condition, step = "refresh") {
   } catch (error) {
     check("matrix.selectionProbeCompleted", false, String(error));
   } finally {
-    for (const dialog of dialogs.reverse())
-      if (dialog && !dialog.closed) dialog.close();
+    dev.workbench.closeWorkbenches();
+    pinnedPage?.dispose();
+    pinnedFrame?.remove();
     if (touchedSelection) {
       if (savedSelection.length)
         await view.selectItems(savedSelection, true, true);
@@ -653,239 +666,48 @@ try {
     "stats.boundedTitleLookup",
     statsLookups === snapshot.topItems.length && statsLookups <= 12,
   );
-  const now = new Date();
-  const compact = dev.readingStats.aggregateReadingGoals(statsEntries, now);
-  const full = dev.readingStats.aggregateReadingStats(statsEntries, now);
-  check(
-    "stats.compactGoalsMatchFullSnapshot",
-    JSON.stringify(dev.readingStats.readingGoals(compact, 30, 5)) ===
-      JSON.stringify(dev.readingStats.readingGoals(full, 30, 5)),
-  );
-  let dayReads = 0;
-  const boundedDays = {
-    get() {
-      dayReads++;
-      return 60;
-    },
-    [Symbol.iterator]() {
-      throw Error("Compact rings must not traverse reading history");
-    },
-  };
-  const bounded = dev.readingStats.aggregateReadingGoals(
-    [["1/PERFONLY", { days: boundedDays }]],
-    now,
-  );
-  check(
-    "stats.compactUsesAtMostSevenDailyLookupsAndNoPages",
-    dayReads > 0 && dayReads <= 7 && bounded.byDay.size <= 7,
-  );
 } finally {
   Zotero.Items.getByLibraryAndKey = statsLookup;
 }
 
-/* ---------- sidebar: native registrations, explicit sources and safe teardown ---------- */
-// No section expansion, selection change, iframe mounting or real window close
-// here. Detached bodies exercise cheap lifecycle hooks only; the dedicated
-// sidebar-loading probe verifies visible startup with native callbacks withheld.
+/* ---------- item pane: three sections; the rest lives in the workbench ---------- */
 {
+  // Verified Zotero 10 getter: { updateID, options }, without registration writes.
+  const options = Zotero.ItemPaneManager?.customSectionData?.options ?? [];
+  const mine = options
+    .filter((option) => option.pluginID === "zest@zotero-zest.app")
+    .map((option) => option.paneID.replace(/^.*-/, ""));
+  check(
+    "panes.threeSectionsRegisteredOnce",
+    mine.length <= 3 &&
+      new Set(mine).size === mine.length &&
+      !options.some((option) => /-workspace-/.test(option.paneID)),
+    mine.join(", "),
+  );
+  dev.workbench.openWorkbench(win, "reading");
+  dev.workbench.openWorkbench(win, "reading");
   try {
-    // Verified Zotero 10 getter: { updateID, options }, without registration writes.
-    const options = Zotero.ItemPaneManager?.customSectionData?.options;
-    const kinds = ["stats", "matrix"];
-    const enabledKinds = kinds.filter(
-      (kind) => Zotero.Prefs.get(prefKey(`sidebar.${kind}`), true) !== false,
+    await waitForMatrix(
+      () => !!dev.workbench.pageWindow(win, "reading"),
+      "reading page",
     );
-    const sectionOptions = Array.isArray(options)
-      ? options.filter(
-          (option) =>
-            option.pluginID === "zest@zotero-zest.app" &&
-            kinds.some((kind) => option.paneID.endsWith(`-workspace-${kind}`)),
-        )
-      : [];
+    const bench = dev.workbench.pageWindow(win, "reading").parent;
     check(
-      "sidebar.nativeSectionRegistrationMatchesPreferences",
-      sectionOptions.length === enabledKinds.length &&
-        kinds.every(
-          (kind) =>
-            sectionOptions.filter((option) =>
-              option.paneID.endsWith(`-workspace-${kind}`),
-            ).length === (enabledKinds.includes(kind) ? 1 : 0),
-        ),
-    );
-    const iconNames = {
-      stats: "reading-stats",
-      matrix: "matrix",
-    };
-    check(
-      "sidebar.nativeIconsAndLazyHooks",
-      sectionOptions.length === enabledKinds.length &&
-        sectionOptions.every((option) => {
-          const kind = kinds.find((value) =>
-            option.paneID.endsWith(`-workspace-${value}`),
-          );
-          const name = iconNames[kind];
-          return (
-            option.header?.icon === `chrome://zest/content/icons/${name}.svg` &&
-            option.sidenav?.icon ===
-              `chrome://zest/content/icons/20/${name}.svg` &&
-            ["onAsyncRender", "onItemChange", "onToggle", "onDestroy"].every(
-              (hook) => typeof option[hook] === "function",
-            ) &&
-            option.sectionButtons?.some(
-              (button) =>
-                button.type === "zest-popout" &&
-                button.icon === "chrome://zest/content/icons/open-window.svg",
-            )
-          );
-        }),
-    );
-
-    const current =
-      matrixItems.find((item) => item.isRegularItem?.()) ||
-      matrixRows[0]?.attachment;
-    check("sidebar.currentItemFixtureAvailable", !!current);
-    if (current) {
-      for (const kind of ["stats", "matrix"]) {
-        const option = sectionOptions.find((entry) =>
-          entry.paneID.endsWith(`-workspace-${kind}`),
-        );
-        if (!option) continue;
-        const body = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
-        const props = { body, doc, item: current, tabType: "reader" };
-        const schedule = win.setTimeout;
-        let scheduled = 0;
-        win.setTimeout = function (...args) {
-          scheduled++;
-          return schedule.apply(this, args);
-        };
-        try {
-          option.onInit(props);
-          option.onItemChange(props);
-          option.onRender(props);
-          option.onToggle(props);
-          check(
-            `sidebar.${kind}HiddenShellDoesNotNeedAsyncRenderOrMountContent`,
-            body.querySelector(".zest-sidebar-shell")?.dataset.loadState ===
-              "loading" &&
-              !body.querySelector("iframe") &&
-              !body.hasAttribute("data-zest-sidebar-requested"),
-          );
-          check(
-            `sidebar.${kind}HiddenShellDoesNotScheduleReadinessPolling`,
-            scheduled === 0,
-          );
-        } finally {
-          win.setTimeout = schedule;
-          option.onDestroy({ body, doc });
-        }
-        check(
-          `sidebar.${kind}DetachedBodyTeardownClearsShell`,
-          !body.querySelector(".zest-sidebar-shell"),
-        );
-      }
-      const sourceView = [current];
-      let viewReads = 0;
-      let selectionReads = 0;
-      const sourceOwner = {
-        ZoteroPane: {
-          itemsView: {
-            getSortedItems() {
-              viewReads++;
-              return sourceView;
-            },
-          },
-          getSelectedItems() {
-            selectionReads++;
-            throw new Error("Sidebar must use its pane item, not selection");
-          },
-        },
-      };
-      const library = dev.sidebarSections.sidebarMatrixSource(
-        current,
-        "library",
-        sourceOwner,
-      );
-      const selected = library.getItems("selected");
-      check(
-        "sidebar.currentItemNotLibrarySelection",
-        library.allowViewScope === true &&
-          library.selectedLabel === "matrix-scope-current" &&
-          selected.length === 1 &&
-          selected[0] === current &&
-          viewReads === 0 &&
-          selectionReads === 0,
-      );
-      check(
-        "sidebar.libraryViewIsExplicit",
-        library.getItems("view") === sourceView &&
-          viewReads === 1 &&
-          selectionReads === 0,
-      );
-      const reader = dev.sidebarSections.sidebarMatrixSource(
-        current,
-        "reader",
-        sourceOwner,
-      );
-      const readerView = reader.getItems("view");
-      check(
-        "sidebar.readerNeverReadsBackgroundLibrary",
-        reader.allowViewScope === false &&
-          reader.getItems("selected")[0] === current &&
-          readerView.length === 1 &&
-          readerView[0] === current &&
-          viewReads === 1 &&
-          selectionReads === 0,
-      );
-      const readerOnlyOwner = {
-        get ZoteroPane() {
-          throw new Error("A reader window has no source library pane");
-        },
-      };
-      const readerOnly = dev.sidebarSections.sidebarMatrixSource(
-        current,
-        "reader",
-        readerOnlyOwner,
-      );
-      const emptyReader = dev.sidebarSections.sidebarMatrixSource(
-        undefined,
-        "reader",
-        readerOnlyOwner,
-      );
-      check(
-        "sidebar.readerSourceDoesNotRequireMainWindow",
-        readerOnly.getItems("selected")[0] === current &&
-          readerOnly.getItems("view")[0] === current &&
-          emptyReader.getItems("view").length === 0,
-      );
-    }
-
-    // Like the APP_SHUTDOWN guard below, pin the production close boundaries
-    // without invoking them against another probe's open dialogs. Functional
-    // main/iframe exclusion is tested with isolated owner doubles in unit tests.
-    const matrixClose = String(dev.matrix.closeMatrix);
-    const statsClose = String(dev.stats.closeStatsDialog);
-    check(
-      "sidebar.matrixCloseRequiresStandaloneHost",
-      /\.location\?\.href\s*===\s*HOST_URL\d*\b/.test(matrixClose) &&
-        /!\w+\.frameElement/.test(matrixClose) &&
-        matrixClose.includes('".zest-matrix"'),
+      "workbench.onePerMainWindow",
+      [...Services.wm.getEnumerator("")].filter((w) =>
+        w.document?.querySelector?.(".zest-workbench"),
+      ).length === 1,
     );
     check(
-      "sidebar.statsCloseRequiresStandaloneMarker",
-      /\.location\?\.href\s*===\s*panelURL\b/.test(statsClose) &&
-        statsClose.includes('".zest-stats-standalone"') &&
-        !statsClose.includes('".zest-stats"'),
+      "workbench.pagesLoadOnDemand",
+      bench.document.querySelectorAll("iframe").length === 1,
     );
-    check(
-      "sidebar.embeddingLifecycleExportsAvailable",
-      typeof dev.matrix.mountMatrix === "function" &&
-        typeof dev.stats.mountStats === "function" &&
-        typeof dev.sidebarSections.closeSidebarSectionsForWindow ===
-          "function" &&
-        typeof dev.sidebarSections.unregisterSidebarSections === "function",
-    );
+    dev.workbench.closeWorkbenches();
+    await delay(100);
+    check("workbench.closes", bench.closed);
   } catch (e) {
-    check("sidebar.invariantProbeCompleted", false, String(e));
+    check("workbench.completed", false, String(e));
+    dev.workbench.closeWorkbenches();
   }
 }
 
@@ -975,29 +797,15 @@ check(
   }
 }
 
-/* ---------- 0b. the recommended layout is the production default ---------- */
+/* ---------- 0b. three layouts, all built on the same reading columns ---------- */
 check(
-  "layout.recommendedMatchesProduction",
-  JSON.stringify(dev.viewGroups.RECOMMENDED_LAYOUT) ===
-    JSON.stringify({
-      columns: [
-        "title",
-        "remark",
-        "year",
-        "authors",
-        "reading",
-        "status",
-        "rating",
-        "publicationTitle",
-        "pubtags",
-        "if",
-        "citations",
-        "dateAdded",
-        "hasAttachment",
-      ],
-      sortField: "dateAdded",
-      sortDirection: -1,
-    }),
+  "layout.threeLayoutsShareTheReadingColumns",
+  Object.keys(dev.viewGroups.LAYOUTS).join() === "triage,reading,review" &&
+    Object.values(dev.viewGroups.LAYOUTS).every(({ columns }) =>
+      ["title", "year", "authors", "status"].every((key) =>
+        columns.includes(key),
+      ),
+    ),
 );
 
 /* ---------- 1. retired replacements stay gone, even with their old prefs on ---------- */
@@ -1379,15 +1187,21 @@ check(
   await delay(500);
 }
 
-/* ---------- 6d2. the recommended layout leaves the title readable --------- */
+/* ---------- 6d2. every layout leaves the title readable --------- */
 {
   const listWidth = doc.getElementById("zotero-items-tree")?.clientWidth;
-  await dev.viewGroups.applyRecommendedLayout(libraryHost);
-  await delay(900);
-  const cell = doc.querySelector("#zotero-items-tree .cell.title");
-  const width = cell?.getBoundingClientRect().width ?? 0;
-  check("layout.titleReadable", width >= 150, `${width} of ${listWidth} px`);
-  await dev.viewGroups.restorePreviousLayout(libraryHost);
+  for (const id of Object.keys(dev.viewGroups.LAYOUTS)) {
+    await dev.viewGroups.applyLayout(libraryHost, id);
+    await delay(900);
+    const cell = doc.querySelector("#zotero-items-tree .cell.title");
+    const width = cell?.getBoundingClientRect().width ?? 0;
+    check(
+      `layout.titleReadable.${id}`,
+      width >= 150,
+      `${width} of ${listWidth} px`,
+    );
+    await dev.viewGroups.restorePreviousLayout(libraryHost);
+  }
   await delay(500);
 }
 
@@ -3269,6 +3083,9 @@ check(
       windows.push(dialog);
       return dialog;
     },
+    addEventListener() {},
+    removeEventListener() {},
+    focus() {},
     ZoteroPane: { selectItem: (id) => located.push([name, id]) },
   });
   try {
@@ -3288,28 +3105,30 @@ check(
     await dev.status.setReadStatus(item, "In Progress");
     const a = owner("A"),
       b = owner("B");
-    dev.stats.openStatsDialog(a);
-    dev.stats.openStatsDialog(b);
-    const locate = (w) =>
-      w?.document.querySelector(`[data-focus="resume-${item.id}"]`);
+    dev.workbench.openWorkbench(a);
+    dev.workbench.openWorkbench(b);
+    const locate = (host) =>
+      dev.workbench
+        .pageWindow(host, "reading")
+        ?.document.querySelector(`[data-focus="locate-${item.id}"]`);
     await waitForMatrix(
-      () => windows.length === 2 && windows.every(locate),
-      "statistics windows",
+      () => windows.length === 2 && [a, b].every(locate),
+      "workbench windows",
     );
-    locate(windows[1]).click();
+    locate(b).click();
     await delay(50);
     check(
-      "stats.resumeUsesRequestingWindow",
+      "workbench.locateUsesItsOwnWindow",
       located.length === 1 &&
         located[0][0] === "B" &&
         located[0][1] === item.id,
     );
     windows[0].close();
     await delay(50);
-    dev.stats.openStatsDialog(b);
+    dev.workbench.openWorkbench(b);
     check(
-      "stats.closingOneKeepsOther",
-      windows.length === 2 && !!locate(windows[1]),
+      "workbench.closingOneKeepsOther",
+      windows.length === 2 && !!locate(b),
     );
   } catch (error) {
     check("statusAndStats.completed", false, String(error));

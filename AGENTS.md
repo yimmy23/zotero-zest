@@ -34,7 +34,11 @@ src/
   views/                       getItems filter pipeline, column views, reveal guard
   reader/                      the readerCustomThemes repair only — Zest adds nothing to the reader
                                (maintainer's call, 2026-08-23)
-  panes/                       item-pane sections, statistics window, annotation matrix
+  panes/                       item-pane sections: paneState (shared registration and per-pane state),
+                               readingSection 阅读, annotSection 标注, infoSection 判断依据;
+                               content of two workbench pages (annotMatrix, statsDialog)
+  workbench/                   window.ts: one workbench per main window, each page in its own
+                               panel.xhtml iframe, loaded when its tab is first shown; pages and CSS
   core/                        config store, JSON caches, sqlite, HTTP, secrets
   ui/                          stylesheet + accent tokens, icon set, palette, batch runner
   utils/                       Extra lines, CSV, guard, prefs, timers, locale, item helpers
@@ -102,7 +106,7 @@ These are not style preferences. Breaking one is a bug even if everything still 
    goes through `syncTagPanes`, which refetches; skip it and the pane returns showing stale tags.
 8. **One state per library view.** Zotero 11 can hold several library views in one window, or none.
    Filters, tree state, notices and the toolbar button are keyed by `LibraryHost` from
-   `host/library.ts`; sidebars and dialogs by window. Closing one must not disturb another, and a
+   `host/library.ts`; sidebars, the workbench and dialogs by window. Closing one must not disturb another, and a
    view in the background computes nothing. Do not read `ZoteroPane.itemsView` or Zotero's element
    IDs directly for per-view work.
 9. **No AI attribution** in commits, PRs or issues, and **no version bumps or releases** unless the

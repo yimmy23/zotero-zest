@@ -7,10 +7,10 @@ if (
 const host = Zotero.getMainWindow();
 if (
   [...Services.wm.getEnumerator("")].some((w) =>
-    w.document?.querySelector(".zest-stats-standalone"),
+    w.document?.querySelector(".zest-workbench"),
   )
 )
-  throw Error("Close existing dev statistics before this probe");
+  throw Error("Close the dev workbench before this probe");
 const report = { checks: [], screenshots: [] };
 const check = (name, value) => {
   if (!value) throw Error(name);
@@ -39,23 +39,25 @@ const records = Array.from({ length: 12 }, (_, i) => {
   }
   return [`1/ARTDEMO${i}`, { total: 4200, days, page: new Map([[0, 4200]]) }];
 });
-try {
-  dev.stats.openStatsDialog(host);
-  for (let i = 0; i < 60; i++) {
-    await delay(50);
-    win = [...Services.wm.getEnumerator("")].find((w) =>
-      w.document?.querySelector(".zest-stats-standalone"),
-    );
-    if (win) break;
+async function workbenchPage(host, id) {
+  dev.workbench.openWorkbench(host, id);
+  for (let i = 0; i < 120; i++) {
+    const page = dev.workbench.pageWindow(host, id);
+    if (page) return page;
+    await Zotero.Promise.delay(50);
   }
-  check("standalone opened", !!win);
+  throw Error(`workbench page did not load: ${id}`);
+}
+try {
+  win = await workbenchPage(host, "stats");
+  check("statistics page opened", !!win);
   for (const language of ["zh-CN", "en-US"]) {
     Services.locale.requestedLocales = [language];
     await delay(150);
     addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
     for (const theme of ["light", "dark"]) {
       Services.prefs.setIntPref(themeKey, theme === "dark" ? 1 : 0);
-      win.resizeTo(1060, 800);
+      win.parent.resizeTo(1060, 800);
       try {
         dev.readingStore.entries = () => records[Symbol.iterator]();
         dev.stats.renderStats(win);
@@ -129,7 +131,7 @@ try {
         ),
       );
       report.screenshots.push(path);
-      win.resizeTo(420, 800);
+      win.parent.resizeTo(420, 800);
       await delay(150);
       check(
         `${language} ${theme} narrow medals do not clip`,
@@ -147,7 +149,7 @@ try {
   return report;
 } finally {
   dev.readingStore.entries = oldEntries;
-  if (win && !win.closed) win.close();
+  dev.workbench.closeWorkbenches();
   Services.locale.requestedLocales = oldRequested;
   addon.data.locale.current = oldLocale;
   if (hadTheme) Services.prefs.setIntPref(themeKey, oldTheme);

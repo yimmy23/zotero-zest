@@ -19,6 +19,15 @@ const themeHad = Services.prefs.prefHasUserValue("ui.systemUsesDarkTheme");
 const oldTheme = Services.prefs.getIntPref("ui.systemUsesDarkTheme", 0);
 const nativeStyle = doc.documentElement.getAttribute("style");
 let matrixWin, demo;
+async function workbenchPage(host, id) {
+  dev.workbench.openWorkbench(host, id);
+  for (let i = 0; i < 120; i++) {
+    const page = dev.workbench.pageWindow(host, id);
+    if (page) return page;
+    await Zotero.Promise.delay(50);
+  }
+  throw Error(`workbench page did not load: ${id}`);
+}
 try {
   if (nativeStyle === null) doc.documentElement.removeAttribute("style");
   else doc.documentElement.setAttribute("style", nativeStyle);
@@ -127,60 +136,8 @@ try {
   }
   demo.remove();
   demo = null;
-  const nativePane = doc.querySelector("#zotero-pane");
-  const paneStyle = nativePane.getAttribute("style");
-  const frame = doc.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
-  frame.src = "about:blank";
-  doc.documentElement.appendChild(frame);
-  await delay(100);
-  const binding = dev.dialogTheme.bindSidebarTheme(
-    frame.contentWindow,
-    nativePane,
-  );
-  try {
-    check(
-      "theme.defaultFontMatchesNativePixels",
-      frame.contentDocument.documentElement.style.getPropertyValue(
-        "--zest-body-font",
-      ) === win.getComputedStyle(nativePane).fontSize,
-    );
-    nativePane.style.setProperty("--zotero-font-size", "20px");
-    nativePane.style.fontSize = "20px";
-    await delay(50);
-    check(
-      "theme.visibleNativeFontChange",
-      frame.contentDocument.documentElement.style.getPropertyValue(
-        "--zest-body-font",
-      ) === "20px",
-    );
-    binding.setActive(false);
-    nativePane.style.setProperty("--zotero-font-size", "18px");
-    nativePane.style.fontSize = "18px";
-    await delay(50);
-    check(
-      "theme.hiddenFrameDoesNotRefresh",
-      frame.contentDocument.documentElement.style.getPropertyValue(
-        "--zest-body-font",
-      ) === "20px",
-    );
-    binding.setActive(true);
-    check(
-      "theme.reactivationUsesCurrentFont",
-      frame.contentDocument.documentElement.style.getPropertyValue(
-        "--zest-body-font",
-      ) === "18px",
-    );
-  } finally {
-    binding.dispose();
-    frame.remove();
-    if (paneStyle === null) nativePane.removeAttribute("style");
-    else nativePane.setAttribute("style", paneStyle);
-  }
-  dev.matrix.openMatrix(win);
-  await delay(1800);
-  matrixWin = [...Services.wm.getEnumerator(null)].find((w) =>
-    w.document?.querySelector?.(".zest-matrix"),
-  );
+  matrixWin = await workbenchPage(win, "synthesis");
+  await delay(1500);
   const md = matrixWin.document,
     root = md.querySelector(".zest-matrix"),
     filters = md.querySelector(".zest-matrix-filters"),
@@ -209,7 +166,7 @@ try {
   for (const font of [14, 20]) {
     md.documentElement.style.setProperty("--zest-body-font", font + "px");
     for (const width of [420, 800]) {
-      matrixWin.resizeTo(width, 650);
+      matrixWin.parent.resizeTo(width, 650);
       await delay(150);
       check(
         `matrix.noHorizontalOverflow.${width}.${font}`,
@@ -225,7 +182,7 @@ try {
   check("ui.probeCompleted", false, String(e) + "\n" + e.stack);
 } finally {
   demo?.remove();
-  matrixWin?.close();
+  dev.workbench.closeWorkbenches();
   for (const [key, value] of saved) {
     if (value === undefined) Zotero.Prefs.clear(key, true);
     else Zotero.Prefs.set(key, value, true);

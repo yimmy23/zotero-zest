@@ -241,16 +241,9 @@ pref-column-remark =
     .label = Remark column — a one-line note kept in Extra
 pref-panel-hint = The reading strip in the panel is clickable: each segment opens the reader at that page.
 
-pref-group-sidebar = Sidebar tools
-pref-sidebar-stats =
-    .label = Show reading progress rings
-pref-sidebar-matrix =
-    .label = Show annotation matrix
-pref-sidebar-hint = Changes apply immediately. Hidden tools remain available from the Zest menu; click the reading rings for full statistics and achievements.
-
 pref-group-appearance = Appearance
 pref-accent-color = Accent colour
-pref-accent-hint = The accent colours the Read dot, impact factor marks and annotation bars. The statistics and annotation matrix windows keep a fixed palette. Blue is avoided by default because Zotero paints the selected row with the system selection blue.
+pref-accent-hint = The accent colours the Read dot, impact factor marks and annotation bars. The reading workbench keeps a fixed palette. Blue is avoided by default because Zotero paints the selected row with the system selection blue.
 pref-accent-apply =
     .label = Use for heat map and badges
 pref-accent-reset =

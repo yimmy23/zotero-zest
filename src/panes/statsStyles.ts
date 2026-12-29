@@ -52,17 +52,6 @@ export function statsCSS() {
     .zest-stats-notice { border-left:3px solid var(--zest-accent); background:var(--zest-fill); padding:10px 14px; font-size:.82rem; border-radius:0 7px 7px 0; }
     .zest-stats-panel { min-width:0; padding:24px; margin-top:18px; border:1px solid color-mix(in srgb,var(--zest-line) 65%,var(--zest-surface)); border-radius:16px; background:var(--zest-surface); box-shadow:var(--zest-shadow); }
     .zest-stats-charts { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr); gap:18px; }
-    .zest-resume-list { list-style:none; padding:0; margin:0; }
-    .zest-resume-list li + li { border-top:1px solid var(--zest-line); }
-    .zest-resume-locate { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px 16px; padding:10px 8px; text-align:start; border:0; }
-    .zest-resume-title { overflow-wrap:anywhere; }
-    .zest-resume-locate time { font-size:.75rem; color:var(--zest-muted); font-variant-numeric:tabular-nums; }
-    .zest-resume-action { color:var(--zest-accent); }
-    .zest-stats-resume .zest-stats-note:empty { display:none; }
-    @media(max-width:700px) {
-      .zest-resume-locate { display:flex; flex-wrap:wrap; justify-content:space-between; }
-      .zest-resume-title { flex-basis:100%; }
-    }
     .zest-trend-header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
     .zest-trend-header h2 { margin:0; }
     .zest-stats-ranges { display:inline-flex; gap:2px; padding:3px; background:var(--zest-fill); border-radius:9px; }
@@ -123,13 +112,5 @@ export function statsCSS() {
     @media(max-width:700px) { .zest-goals-layout { grid-template-columns:minmax(0,1fr); gap:16px; } .zest-rings { margin:auto; } }
     @media(max-width:560px) { .zest-stats { padding:16px; } .zest-stats-panel { padding:18px; } .zest-achievements { grid-template-columns:minmax(0,1fr); } .zest-stats-header { align-items:flex-start; } .zest-stats-card { padding:2px 12px; } .zest-stats-value { font-size:1.25rem; } .zest-goal-metrics { grid-template-columns:minmax(0,1fr); gap:18px; } .zest-goal-metric { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); column-gap:12px; } .zest-goal-line { display:contents; } .zest-goal-name { grid-column:1; grid-row:1; align-self:center; } .zest-goal-line strong,.zest-goal-metric progress,.zest-goal-detail { grid-column:2; } .zest-goal-amount { font-size:.94rem; } }
     @media(max-width:380px) { .zest-goal-week { gap:3px; } .zest-goal-day strong { width:26px; height:26px; } }
-    /* The sidebar is an entry point, not a second scrolling dashboard. */
-    .zest-stats-embedded { max-width:100%; padding:4px; display:flex; justify-content:center; }
-    .zest-stats-open-details { appearance:none; display:block; width:min(172px,100%); margin:0; padding:8px; border:1px solid transparent; border-radius:var(--zest-control-radius,8px); background:transparent; color:inherit; font:inherit; cursor:pointer; }
-    .zest-stats-open-details:hover { background:var(--zest-fill); border-color:var(--zest-line); }
-    .zest-stats-open-details:active { background:var(--zest-surface); }
-    .zest-stats-embedded .zest-rings { width:100%; height:auto; aspect-ratio:1; margin:0; }
-    .zest-stats-embedded .zest-rings-centre strong { font-size:1.05em; font-weight:550; line-height:1.3; letter-spacing:0; }
-    .zest-stats-embedded .zest-rings-centre .zest-stats-label { font-size:.75em; line-height:1.3; margin:0 0 3px; }
   `;
 }

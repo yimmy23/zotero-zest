@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import { activeHost, itemsViewOf, type LibraryHost } from "../host/library";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
@@ -23,8 +24,7 @@ import {
 export { collectMatrix } from "../annots/matrixSource";
 export { matchesQuery, toCSV, toMarkdown } from "../annots/matrixModel";
 
-const STANDALONE_PAGE_SIZE = 100;
-const EMBEDDED_PAGE_SIZE = 25;
+const PAGE_SIZE = 100;
 // These are Zotero.Notifier's data-changing events. UI-only redraw/index
 // notifications do not change the annotation snapshot.
 const MATRIX_INVALIDATION_EVENTS = new Set([
@@ -46,8 +46,8 @@ export interface MatrixSource {
 interface MatrixState {
   win: Window;
   host: Window;
+  library: () => LibraryHost | undefined;
   source?: MatrixSource;
-  embedded: boolean;
   active: boolean;
   dirty: boolean;
   pendingPaint: boolean;
@@ -66,14 +66,11 @@ interface MatrixState {
   viewListeners: Array<() => void>;
   disposed: boolean;
   loading: boolean;
-  load?: EventListener;
   unload?: EventListener;
-  visibility?: EventListener;
   refresh?: () => Promise<void>;
   repaint?: () => void;
 }
-const windows = new Map<Window, MatrixState>();
-// The clipboard is shared across matrix dialogs and sidebar frames.
+// The clipboard is shared across every open workbench.
 let clipboardRevision = 0;
 
 function label(id: FluentMessageId, args?: Record<string, string | number>) {
@@ -104,109 +101,27 @@ function dispose(state: MatrixState) {
     state.notifierID = undefined;
   }
   for (const off of state.viewListeners.splice(0)) off();
-  if (state.load) state.win.removeEventListener("load", state.load);
   if (state.unload) state.win.removeEventListener("unload", state.unload);
-  if (state.visibility)
-    state.win.document.removeEventListener(
-      "visibilitychange",
-      state.visibility,
-    );
   state.rows = [];
-  if (windows.get(state.win) === state) windows.delete(state.win);
-}
-
-export function closeMatrix() {
-  for (const state of windows.values()) {
-    dispose(state);
-    try {
-      state.win.close();
-    } catch {
-      /* Already closing. */
-    }
-  }
-  // Also recover windows left by an older plugin copy.
-  for (const win of (Services.wm as any).getEnumerator("") as any) {
-    try {
-      if (
-        win?.location?.href === HOST_URL &&
-        !win.frameElement &&
-        win.document?.querySelector?.(".zest-matrix")
-      )
-        win.close();
-    } catch {
-      /* Already closing. */
-    }
-  }
-}
-
-export function openMatrix(parent?: Window, source?: MatrixSource) {
-  const host = (parent || Zotero.getMainWindow()) as Window | null;
-  if (!host?.openDialog) return;
-  for (const state of windows.values()) {
-    if (state.win.closed) dispose(state);
-    else if (state.host === host) {
-      state.win.focus();
-      if (state.source !== source) {
-        state.source = source;
-        state.scope = source ? "selected" : "view";
-        state.scopeChanged = true;
-        render(state.win);
-      } else void state.refresh?.();
-      return;
-    }
-  }
-  // An empty name prevents another library window's dialog being reused.
-  const win = host.openDialog(
-    HOST_URL,
-    "",
-    "chrome,centerscreen,resizable,width=1100,height=780",
-  ) as Window | null;
-  if (!win) return;
-  const state = createState(win, host, source);
-  windows.set(win, state);
-  const load = guard("matrix load", () => {
-    if (
-      state.disposed ||
-      win.closed ||
-      win.location.href !== HOST_URL ||
-      !win.document.body
-    )
-      return;
-    win.removeEventListener("load", load);
-    state.load = undefined;
-    // about:blank unload must not cancel the actual dialog's first load.
-    state.unload = () => dispose(state);
-    win.addEventListener("unload", state.unload, { once: true });
-    state.active = !win.document.hidden;
-    state.visibility = guard("matrix visibility", () =>
-      setActive(state, !win.document.hidden),
-    );
-    win.document.addEventListener("visibilitychange", state.visibility);
-    render(win);
-  });
-  state.load = load;
-  if (win.document.readyState === "complete" && win.location.href === HOST_URL)
-    load();
-  else win.addEventListener("load", load);
 }
 
 function createState(
   win: Window,
   host: Window,
+  library: () => LibraryHost | undefined,
   source?: MatrixSource,
-  embedded = false,
 ): MatrixState {
   return {
     win,
     host,
+    library,
     source,
-    embedded,
     active: true,
     dirty: true,
     pendingPaint: false,
     rows: [],
     filters: emptyFilters(),
-    scope: embedded || source ? "selected" : "view",
+    scope: source ? "selected" : "view",
     scopeChanged: false,
     page: 0,
     generation: 0,
@@ -409,12 +324,11 @@ function watchItems(state: MatrixState) {
 
 function watchMatrix(state: MatrixState) {
   watchItems(state);
-  // Rendering is rare; resubscribing keeps the listeners matched to a source
-  // that openMatrix may have replaced.
+  // The library view behind the page can change, so subscribe afresh.
   for (const off of state.viewListeners.splice(0)) off();
   try {
     // Read lazily: a reader source must never inspect the hidden library.
-    const view = () => (state.host as any).ZoteroPane?.itemsView;
+    const view = () => itemsViewOf(state.library());
     // Zotero settles before these fire, and markDirty coalesces a burst into
     // one scan; hidden matrices only become dirty.
     const follow = (target: unknown, name: string, scope: Scope) => {
@@ -429,7 +343,7 @@ function watchMatrix(state: MatrixState) {
     // Reader sources are fixed to their current document, not the library.
     if (!state.source || state.source.allowViewScope)
       follow(view()?.onRefresh, "matrix view refresh", "view");
-    // A source pins "selected" to its own item (sidebar pushes changes itself);
+    // A source pins "selected" to its own item (its owner pushes changes itself);
     // only the plain library matrix reads the live selection.
     if (!state.source) follow(view()?.onSelect, "matrix selection", "selected");
   } catch (e) {
@@ -437,19 +351,28 @@ function watchMatrix(state: MatrixState) {
   }
 }
 
-/** Reuse the matrix inside a dedicated iframe, never the owner's document. */
-export function mountMatrix(win: Window, host: Window, source: MatrixSource) {
+/**
+ * The annotation matrix as a page of the workbench, inside its own iframe.
+ * Without a source it reads the library view the workbench belongs to.
+ */
+export function mountMatrix(
+  win: Window,
+  host: Window,
+  source?: MatrixSource,
+  library: () => LibraryHost | undefined = () => activeHost(host),
+) {
   if (win === host || win.location.href !== HOST_URL || !win.document.body)
     throw new Error("Matrix embedding requires a loaded panel iframe");
-  const state = createState(win, host, source, true);
+  const state = createState(win, host, library, source);
   state.unload = () => dispose(state);
   win.addEventListener("unload", state.unload, { once: true });
   renderState(state, win.document.body);
   return {
-    followsView: () => state.scope === "view",
     refresh() {
       if (state.disposed) return;
       state.scopeChanged = true;
+      // The workbench may now belong to another library view.
+      watchMatrix(state);
       markDirty(state);
       if (state.active && !state.loading) void state.refresh?.();
     },
@@ -483,12 +406,6 @@ const COLOR_LABELS: Record<string, FluentMessageId> = {
 };
 
 /** A stable shell; filtering only replaces the bounded list, never the inputs. */
-export function render(win: Window) {
-  const state = windows.get(win);
-  if (!state || state.disposed || !win.document.body) return;
-  renderState(state, win.document.body);
-}
-
 function renderState(state: MatrixState, body: HTMLElement) {
   const win = state.win;
   state.feedback++;
@@ -528,10 +445,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   body.textContent = "";
   const style = el("style");
   style.textContent = matrixCSS();
-  const root = el(
-    "main",
-    `zest-matrix${state.embedded ? " zest-matrix-embedded" : ""}`,
-  );
+  const root = el("main", "zest-matrix");
   body.append(style, root);
   const header = el("header", "zest-matrix-header");
   const heading = el("div", "zest-matrix-heading");
@@ -736,7 +650,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   const resultsBar = el("div", "zest-matrix-results-bar");
   const count = el("span", "zest-matrix-count");
   count.setAttribute("role", "status");
-  const retry = button("sidebar-retry", "zest-matrix-retry", () => {
+  const retry = button("workbench-retry", "zest-matrix-retry", () => {
     void reload();
     search.focus();
   });
@@ -840,7 +754,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   let cancelRequested = false;
   let loadFailed = false;
   let incomplete = false;
-  const pageSize = state.embedded ? EMBEDDED_PAGE_SIZE : STANDALONE_PAGE_SIZE;
+  const pageSize = PAGE_SIZE;
   let anchor:
     | {
         id: string;
@@ -1525,11 +1439,11 @@ function renderState(state: MatrixState, body: HTMLElement) {
       let items: Zotero.Item[] | undefined;
       if (state.source) items = state.source.getItems(state.scope);
       else {
-        const pane = (state.host as any).ZoteroPane;
+        const view = itemsViewOf(state.library());
         items =
           state.scope === "selected"
-            ? pane?.getSelectedItems?.()
-            : pane?.itemsView?.getSortedItems?.();
+            ? view?.getSelectedItems?.()
+            : view?.getSortedItems?.();
       }
       if (!Array.isArray(items)) throw new Error("Source view unavailable");
       // A library sort or redraw also fires onRefresh. Compare the actual

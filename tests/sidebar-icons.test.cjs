@@ -18,7 +18,7 @@ const icon = (size, name) =>
 for (const size of [16, 20]) {
   test(`${size}px sidebar strokes match the Refs native icon weight`, () => {
     const width = size === 16 ? 1 : 1.25;
-    for (const name of ["annots", "reading-stats", "matrix"]) {
+    for (const name of ["annots", "reading-stats"]) {
       const svg = icon(size, name);
       assert.match(svg, new RegExp(`stroke-width="${width}"`));
       assert.match(svg, /stroke="context-fill"/);
@@ -27,7 +27,5 @@ for (const size of [16, 20]) {
       assert.match(svg, /stroke-linejoin="miter"/);
       assert.doesNotMatch(svg, /\brx=|\bry=/);
     }
-    if (size === 16)
-      assert.match(icon(size, "open-window"), /stroke-width="1"/);
   });
 }

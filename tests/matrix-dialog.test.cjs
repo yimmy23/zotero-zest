@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
-const { events, windowFixture, PANEL_URL } = require("./dialog-fixture.cjs");
+const { events, windowFixture } = require("./dialog-fixture.cjs");
 
 const settle = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
@@ -75,6 +75,7 @@ function setup({
       ZoteroPane: {
         itemsView: {
           getSortedItems: () => host.viewItems,
+          getSelectedItems: () => host.selectedItems,
           onRefresh: {
             addListener: (listener) => viewListeners.add(listener),
             removeListener: (listener) => viewListeners.delete(listener),
@@ -84,7 +85,6 @@ function setup({
             removeListener: (listener) => selectListeners.delete(listener),
           },
         },
-        getSelectedItems: () => host.selectedItems,
       },
       openDialog(...args) {
         openCalls.push({ host, args });
@@ -172,8 +172,36 @@ function setup({
       },
     },
   });
+  const matrix = harness.load("src/panes/annotMatrix.ts");
+  // The workbench owns the window; these tests drive the page inside it.
+  const pages = new Map();
+  const openMatrix = (owner, source) => {
+    const page = pages.get(owner);
+    if (page && !page.win.closed) return page.mount.refresh();
+    const win = owner.openDialog();
+    const show = () => {
+      const open = pages.get(owner);
+      if (open) open.mount.setActive(!win.document.hidden);
+      else if (!win.document.hidden)
+        pages.set(owner, {
+          win,
+          mount: matrix.mountMatrix(win, owner, source),
+        });
+    };
+    win.document.addEventListener("visibilitychange", show);
+    show();
+  };
+  const closeMatrix = () => {
+    for (const { win, mount } of pages.values()) {
+      mount.dispose();
+      win.close();
+    }
+    pages.clear();
+  };
   return {
-    ...harness.load("src/panes/annotMatrix.ts"),
+    ...matrix,
+    openMatrix,
+    closeMatrix,
     host,
     newHost,
     allWindows,
@@ -214,27 +242,6 @@ const change = (win, selector, value) => {
   return input;
 };
 
-test("matrix waits past about:blank and renders exactly once after its real load", async () => {
-  const win = windowFixture({ url: "about:blank" });
-  const app = setup({ windows: [win] });
-  app.openMatrix(app.host);
-  assert.equal(app.openCalls[0].args[0], PANEL_URL);
-  assert.equal(app.openCalls[0].args[1], "");
-  assert.equal(app.loads.length, 0);
-  win.dispatch("load");
-  win.dispatch("unload");
-  assert.equal(app.loads.length, 0);
-  assert.equal(win.listeners.get("load").size, 1);
-  win.finishLoad();
-  await settle();
-  assert.equal(app.loads.length, 1);
-  assert.equal(rendered(win).length, 2);
-  assert.equal(win.listeners.get("load").size, 0);
-  win.dispatch("load");
-  assert.equal(app.loads.length, 1);
-  assert.equal(app.logs.length, 0);
-});
-
 test("a run of annotations from one paper names it once and stays labelled for readers", async () => {
   const win = windowFixture();
   const app = setup({ windows: [win] });
@@ -250,25 +257,6 @@ test("a run of annotations from one paper names it once and stays labelled for r
   assert.ok(own[0].querySelector(".zest-matrix-item-title"));
   assert.equal(own[1].querySelector(".zest-matrix-item-title"), null);
   assert.ok(own[1].classList.contains("zest-matrix-continued"));
-});
-
-test("closing a pending matrix removes its load listener and rejects captured late loads", async () => {
-  const win = windowFixture({
-    url: "about:blank",
-    readyState: "loading",
-    body: false,
-  });
-  const app = setup({ windows: [win] });
-  app.openMatrix(app.host);
-  const late = [...win.listeners.get("load").keys()][0];
-  app.closeMatrix();
-  assert.equal(win.closed, true);
-  assert.equal(win.listeners.get("load").size, 0);
-  win.finishLoad();
-  late();
-  await settle();
-  assert.equal(app.loads.length, 0);
-  assert.equal(rendered(win).length, 0);
 });
 
 test("each host has an independent matrix, source snapshot and search", async () => {
@@ -290,8 +278,6 @@ test("each host has an independent matrix, source snapshot and search", async ()
   assert.equal(find(second, ".zest-matrix-search").value, "");
   app.openMatrix(other);
   await settle();
-  assert.equal(app.openCalls.length, 2);
-  assert.equal(second.focusCount, 1);
   first.close();
   assert.equal(second.closed, false);
   assert.equal(
@@ -308,7 +294,7 @@ test("the library matrix follows the selection in Selected items only, and sourc
   const app = setup();
   app.openMatrix(app.host);
   await settle();
-  app.render(app.win);
+  app.openMatrix(app.host);
   await settle();
   assert.equal(app.host.selectListeners.size, 1);
   let loads = app.loads.length;
@@ -1515,30 +1501,29 @@ test("embedded matrices isolate the current reader source from the background li
     find(frame, ".zest-matrix-scope option").textContent,
     "matrix-scope-current",
   );
-  assert.ok(find(frame, ".zest-matrix-embedded"));
   assert.equal(app.logs.length, 0);
   mount.dispose();
   assert.equal(frame.closed, false);
   assert.equal(frame.listeners.get("unload").size, 0);
 });
 
-test("embedded matrices page 25 rows while export and totals stay full-snapshot", async () => {
-  const rows = Array.from({ length: 51 }, (_, i) => row(i + 1));
+test("matrices page 100 rows while export and totals stay full-snapshot", async () => {
+  const rows = Array.from({ length: 151 }, (_, i) => row(i + 1));
   const app = setup({ rows });
   const frame = windowFixture();
   app.mountMatrix(frame, app.host, {
     getItems: () => [{ rows }],
   });
   await settle();
-  assert.equal(rendered(frame).length, 25);
+  assert.equal(rendered(frame).length, 100);
   assert.ok(
-    find(frame, ".zest-matrix-count").textContent.includes('"total":51'),
+    find(frame, ".zest-matrix-count").textContent.includes('"total":151'),
   );
   find(frame, ".zest-matrix-next").click();
-  assert.equal(rendered(frame).length, 25);
-  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 26"));
+  assert.equal(rendered(frame).length, 51);
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 101"));
   find(frame, ".zest-matrix-copy-md").click();
-  assert.equal((app.copies[0].match(/^## Paper /gm) || []).length, 51);
+  assert.equal((app.copies[0].match(/^## Paper /gm) || []).length, 151);
 });
 
 test("mounting refuses the owner document or an unloaded or unrelated iframe", () => {
@@ -1700,7 +1685,7 @@ test("standalone matrices watch view and annotation changes once and fully detac
   const app = setup({ rows: [] });
   app.openMatrix(app.host);
   await settle();
-  app.render(app.win);
+  app.openMatrix(app.host);
   await settle();
   assert.equal(app.host.viewListeners.size, 1);
   assert.equal(app.observers.size, 1);
@@ -1734,9 +1719,6 @@ test("hidden standalone matrices defer collection and coalesce view and item cha
   await settle();
   assert.equal(app.loads.length, 0, "opening hidden does not scan");
   assert.equal(app.win.document.listeners.get("visibilitychange").size, 1);
-  const visibility = [
-    ...app.win.document.listeners.get("visibilitychange").keys(),
-  ][0];
   const initialWrites = app.win.document.writes;
   app.host.viewItems = [{ rows: [row(99)] }];
   app.host.refreshView();
@@ -1751,7 +1733,7 @@ test("hidden standalone matrices defer collection and coalesce view and item cha
   await settle();
   assert.equal(app.loads.length, 1);
   assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 99"));
-  app.render(app.win);
+  app.openMatrix(app.host);
   await settle();
   assert.equal(app.win.document.listeners.get("visibilitychange").size, 1);
   app.win.document.hidden = true;
@@ -1779,15 +1761,6 @@ test("hidden standalone matrices defer collection and coalesce view and item cha
   assert.equal(app.loads.length, loads + 1, "unchanged snapshots are reused");
 
   app.closeMatrix();
-  assert.equal(app.win.document.listeners.get("visibilitychange").size, 0);
-  app.win.document.hidden = true;
-  visibility();
-  app.host.refreshView();
-  app.win.document.hidden = false;
-  visibility();
-  app.win.flushTimers();
-  await settle();
-  assert.equal(app.loads.length, loads + 1);
 });
 
 test("hiding standalone cancels in-flight collection and pending search until restore", async () => {
@@ -1851,10 +1824,12 @@ test("changing a standalone source detaches view listeners and tolerates unavail
   app.openMatrix(app.host);
   await settle();
   assert.equal(app.host.viewListeners.size, 1);
+  app.closeMatrix();
   app.openMatrix(app.host, { getItems: () => [{ rows: [row(99)] }] });
   await settle();
   assert.equal(app.host.viewListeners.size, 0);
   assert.equal(app.observers.size, 1);
+  app.closeMatrix();
   delete app.host.ZoteroPane.itemsView.onRefresh;
   app.openMatrix(app.host);
   await settle();
@@ -1939,7 +1914,7 @@ test("matrix notifier dirties active snapshots, coalesces hidden events, and unr
 });
 
 test("unrelated item notifications do not reload or reset the embedded page", async () => {
-  const rows = Array.from({ length: 75 }, (_, i) => row(i + 1));
+  const rows = Array.from({ length: 175 }, (_, i) => row(i + 1));
   const app = setup({ rows });
   const frame = windowFixture();
   app.mountMatrix(frame, app.host, {
@@ -1947,7 +1922,7 @@ test("unrelated item notifications do not reload or reset the embedded page", as
   });
   await settle();
   find(frame, ".zest-matrix-next").click();
-  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 26"));
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 101"));
   app.items.set(999999, { id: 999999, parentItemID: 888888 });
   app.items.set(888888, { id: 888888, parentItemID: 777777 });
   app.items.set(777777, { id: 777777 });
@@ -1956,7 +1931,7 @@ test("unrelated item notifications do not reload or reset the embedded page", as
   frame.flushTimers();
   await settle();
   assert.equal(app.loads.length, 1);
-  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 26"));
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 101"));
 });
 
 test("unknown active modifies conservatively invalidate when lookup is unavailable", async () => {
@@ -2120,7 +2095,7 @@ test("hiding and resuming preserves matrix filters and page without recollection
   frame.flushTimers();
   find(frame, ".zest-matrix-next").click();
   const firstText = rendered(frame)[0].textContent;
-  assert.ok(firstText.includes("Unique annotation 26"));
+  assert.ok(firstText.includes("Unique annotation 101"));
   mount.setActive(false);
   const writes = frame.document.writes;
   mount.setActive(true);
@@ -2219,7 +2194,7 @@ test("matrix sidebar instances and standalone filters remain independent with fu
   assert.equal(app.win.closed, false);
 });
 
-test("pop-out keeps an explicit frozen current-item source and can return to normal library scope", async () => {
+test("an explicit source stays frozen across refreshes", async () => {
   const app = setup();
   const frozen = [{ rows: [row(950)] }];
   const requested = [];
@@ -2239,12 +2214,6 @@ test("pop-out keeps an explicit frozen current-item source and can return to nor
   assert.deepEqual(requested, ["selected", "selected"]);
   assert.ok(rendered(app.win)[0].textContent.includes("Unique annotation 950"));
   assert.equal(find(app.win, ".zest-matrix-scope").children.length, 1);
-  app.openMatrix(app.host);
-  await settle();
-  assert.equal(app.openCalls.length, 1);
-  assert.equal(find(app.win, ".zest-matrix-scope").value, "view");
-  assert.equal(find(app.win, ".zest-matrix-scope").children.length, 2);
-  assert.equal(app.loads[2].items, app.host.viewItems);
 });
 
 test("disposing an embedded matrix cancels late scans without closing or repainting the iframe", async () => {
@@ -2290,7 +2259,7 @@ test("a cancelled file picker while hidden does not repaint and restores actions
   assert.equal(frame.document.writes, writes);
   mount.setActive(true);
   assert.equal(find(frame, ".zest-matrix-copy-md").disabled, false);
-  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 26"));
+  assert.ok(rendered(frame)[0].textContent.includes("Unique annotation 101"));
   assert.equal(app.loads.length, 1);
   assert.equal(app.writes.length, 0);
 });

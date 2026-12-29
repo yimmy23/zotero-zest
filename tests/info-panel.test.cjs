@@ -57,6 +57,7 @@ function setup({
   editable = true,
   betterBibTeX,
   updateCitations = async () => ({ status: "unchanged" }),
+  pane = "info",
 } = {}) {
   const prefs = new Map([
     ["info.enable", true],
@@ -263,8 +264,9 @@ function setup({
         BetterBibTeX: betterBibTeX,
         ItemPaneManager: {
           registerSection(value) {
+            assert.equal(value.paneID, pane);
             section = value;
-            return "info";
+            return pane;
           },
           unregisterSection() {},
         },
@@ -397,7 +399,15 @@ function setup({
       },
     },
   });
-  const panel = harness.load("src/panes/infoSection.ts");
+  const shared = harness.load("src/panes/paneState.ts");
+  const panel = {
+    refreshInfoSections: shared.refreshInfoSections,
+    unregisterInfoSection: shared.unregisterPanes,
+    registerInfoSection:
+      pane === "reading"
+        ? harness.load("src/panes/readingSection.ts").registerReadingSection
+        : harness.load("src/panes/infoSection.ts").registerInfoSection,
+  };
   panel.registerInfoSection();
   function show(id, overrides = {}) {
     let enabled = true;
@@ -553,9 +563,10 @@ test("a long venue and all rank badges share one content column beside their lab
 });
 
 test("status controls wrap together and outbound links use a separate full-width group", () => {
+  const reading = setup({ title: "A study", pane: "reading" });
+  const stateRow = findRow(reading.show(1).body, "info-status");
   const s = setup({ title: "A study" });
   const props = s.show(1);
-  const stateRow = findRow(props.body, "info-status");
   assert.equal(stateRow.children.length, 2);
   assert.equal(
     stateRow.children[1].children.length,
@@ -923,7 +934,7 @@ test("Markdown code spans containing abstract keywords are not split into false 
   assert.deepEqual(s.logs, []);
 });
 
-test("a pending translation survives same-item repaint, retains the remark draft and suppresses duplicate clicks", async () => {
+test("a pending translation survives same-item repaint and suppresses duplicate clicks", async () => {
   const s = setup({
     abstract: true,
     fields: { abstractNote: "Original text" },
@@ -936,9 +947,6 @@ test("a pending translation survives same-item repaint, retains the remark draft
       }),
   );
   const props = s.show(1);
-  const editor = findClass(props.body, "zest-info-input");
-  editor.value = "Unsaved draft survives translation";
-  editor.listeners.input();
   const oldButton = findClass(props.body, "zest-abstract-translate");
   const pending = oldButton.listeners.click();
   assert.equal(s.translationRequests.length, 1);
@@ -949,7 +957,6 @@ test("a pending translation survives same-item repaint, retains the remark draft
   assert.equal(s.translationRequests[0].options.shouldContinue(), true);
   await button.listeners.click();
   assert.equal(s.translationRequests.length, 1);
-  assert.equal(findClass(props.body, "zest-info-input").value, editor.value);
   finish({ kind: "ok", text: "译文", provider: "Test Translator" });
   await pending;
   assert.equal(
@@ -960,7 +967,6 @@ test("a pending translation survives same-item repaint, retains the remark draft
     findClass(props.body, "zest-info-abstract-text").textContent,
     "译文",
   );
-  assert.equal(findClass(props.body, "zest-info-input").value, editor.value);
   assert.deepEqual(s.writes, []);
   assert.deepEqual(s.logs, []);
 });
@@ -1530,12 +1536,15 @@ test("stale JCR toggle events and another pane cannot change the current disclos
   assert.deepEqual(s.logs, []);
 });
 
-test("bibliography, abstract, reading workspace and outbound links remain in reading order", () => {
+test("assessment and reading live in their own sections", () => {
   const s = setup({ abstract: true, title: "A study", venue: "A Journal" });
   const props = s.show(1);
   const bibliography = findClass(props.body, "zest-info-bibliography");
   const abstract = findClass(props.body, "zest-info-abstract");
-  const workspace = findClass(props.body, "zest-info-workspace");
+  assert.equal(findClass(props.body, "zest-info-workspace"), undefined);
+  const reading = setup({ pane: "reading" }).show(1).body;
+  const workspace = findClass(reading, "zest-info-workspace");
+  assert.equal(findClass(reading, "zest-info-bibliography"), undefined);
   const links = findClass(props.body, "zest-info-open");
   assert.ok(bibliography && abstract && workspace && links);
   assert.ok(findRow(bibliography, "info-title"));
@@ -1544,7 +1553,7 @@ test("bibliography, abstract, reading workspace and outbound links remain in rea
   assert.ok(findRow(workspace, "info-reading"));
   assert.ok(findRow(workspace, "info-status"));
   assert.equal(findClass(workspace, "zest-info-input").tag, "textarea");
-  const indexes = [bibliography, abstract, workspace, links].map((node) =>
+  const indexes = [bibliography, abstract, links].map((node) =>
     props.body.children.indexOf(node),
   );
   assert.ok(
@@ -1668,7 +1677,7 @@ test("expanded abstract previews survive same-item refresh and reset after chang
 test("multiline textarea remarks stay on one Extra line and cannot inject another field", async () => {
   const extra =
     "Rating: 2\r\nRemark: old note\r\nCustom_Field: leave unchanged\r\n";
-  const s = setup({ fields: { extra } });
+  const s = setup({ pane: "reading", fields: { extra } });
   const props = s.show(1);
   const input = findClass(props.body, "zest-info-input");
   assert.equal(input.value, "old note");
@@ -1693,7 +1702,7 @@ test("naturally wrapped textarea remarks preserve their single-line text and pun
     "KEYNOTE-671: This is a long reading note with punctuation, a hazard ratio of 0.58, and a comparison: treatment versus control. "
       .repeat(4)
       .trim();
-  const s = setup({ fields: { extra } });
+  const s = setup({ pane: "reading", fields: { extra } });
   const props = s.show(1);
   const input = findClass(props.body, "zest-info-input");
   input.value = note;
@@ -1739,7 +1748,7 @@ test("cached plain-text abstracts preserve literal tags, entities and comparison
 });
 
 test("unsaved remark input survives same-item refresh without being written or leaking to another item", () => {
-  const s = setup({ fields: { extra: "Remark: saved note" } });
+  const s = setup({ pane: "reading", fields: { extra: "Remark: saved note" } });
   const props = s.show(1);
   const input = findClass(props.body, "zest-info-input");
   assert.equal(typeof input.listeners.input, "function");
@@ -1978,7 +1987,7 @@ test("disabling and immediately reenabling abstracts cannot revive an old reques
 });
 
 test("remark focus and selection survive a same-item repaint without stealing focus on other updates", () => {
-  const s = setup({ fields: { extra: "Remark: saved note" } });
+  const s = setup({ pane: "reading", fields: { extra: "Remark: saved note" } });
   const props = s.show(1);
   const input = findClass(props.body, "zest-info-input");
   assert.equal(input.getAttribute("aria-label"), "column-remark");
@@ -2012,7 +2021,7 @@ test("remark focus and selection survive a same-item repaint without stealing fo
 
 test("a failed remark save retains its draft and error, then retries the same value successfully", async () => {
   const original = "Rating: 2\nRemark: saved note\nCustom_Field: unchanged";
-  const s = setup({ fields: { extra: original } });
+  const s = setup({ pane: "reading", fields: { extra: original } });
   const props = s.show(1);
   let attempts = 0;
   let persisted = original;
@@ -2186,9 +2195,10 @@ test("copyable text markers preserve field boundaries and never mark edit contro
       findClass(props.body, name).classList.contains("zest-info-copyable"),
       name,
     );
+  const reading = setup({ pane: "reading" }).show(1).body;
   for (const name of ["zest-info-input", "zest-info-status", "zest-info-star"])
     assert.equal(
-      findClass(props.body, name).classList.contains("zest-info-copyable"),
+      findClass(reading, name).classList.contains("zest-info-copyable"),
       false,
       name,
     );
@@ -3056,7 +3066,7 @@ test("a three-institution preview represents both first and corresponding roles 
 });
 
 test("rating buttons expose current selection and action labels and keep read-only items inert", async () => {
-  const s = setup({ rating: 3 });
+  const s = setup({ pane: "reading", rating: 3 });
   const props = s.show(1);
   let stars = findClass(props.body, "zest-info-stars").children;
   assert.equal(stars.length, 5);
@@ -3093,7 +3103,7 @@ test("rating buttons expose current selection and action labels and keep read-on
 });
 
 test("a failed rating save displays an accessible error and allows the same rating to be retried without an unhandled rejection", async () => {
-  const s = setup({ rating: 2 });
+  const s = setup({ pane: "reading", rating: 2 });
   let attempts = 0;
   s.setRatingImplementation(async () => {
     if (++attempts === 1) throw new Error("intentional test rating failure");
@@ -3140,6 +3150,7 @@ test("a failed rating save displays an accessible error and allows the same rati
 
 test("reading heat buttons have page labels and one roving tab stop with Arrow, Home and End navigation", () => {
   const s = setup({
+    pane: "reading",
     readingRecord: { total: 180, pages: 6, primaryAtt: "ATT1" },
   });
   const props = s.show(1);

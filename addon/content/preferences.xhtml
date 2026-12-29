@@ -83,6 +83,224 @@
       </html:section>
     </html:nav>
   </html:header>
+  <groupbox data-zest-pref-task="reading">
+    <label><html:h2 data-l10n-id="pref-group-panel"></html:h2></label>
+    <checkbox
+      preference="info.enable"
+      data-l10n-id="pref-info-enable"
+      native="true"
+    />
+    <checkbox
+      preference="info.abstract"
+      data-l10n-id="pref-info-abstract"
+      native="true"
+    />
+    <checkbox
+      preference="info.affiliations.autoFetch"
+      data-l10n-id="pref-info-affiliations-auto"
+      native="true"
+    />
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-info-affiliations-hint"
+    ></description>
+    <checkbox
+      preference="column.remark.enable"
+      data-l10n-id="pref-column-remark"
+      native="true"
+    />
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-panel-hint"
+    ></description>
+  </groupbox>
+
+  <groupbox data-zest-pref-task="reading">
+    <label><html:h2 data-l10n-id="pref-group-tracker"></html:h2></label>
+    <checkbox
+      preference="tracker.enable"
+      data-l10n-id="pref-tracker-enable"
+      native="true"
+    />
+    <hbox align="center">
+      <html:label
+        data-l10n-id="pref-tracker-idle"
+        id="zest-pref-tracker-idle-label"
+        for="zest-pref-tracker-idle"
+      ></html:label>
+      <html:input
+        type="number"
+        min="10"
+        max="3600"
+        preference="tracker.idleSeconds"
+        aria-labelledby="zest-pref-tracker-idle-label"
+        id="zest-pref-tracker-idle"
+      ></html:input>
+    </hbox>
+    <checkbox
+      preference="status.derive"
+      data-l10n-id="pref-status-derive"
+      native="true"
+    />
+    <checkbox
+      preference="statusAuto.enable"
+      data-l10n-id="pref-statusauto-enable"
+      native="true"
+    />
+    <checkbox
+      preference="statusAuto.markEmpty"
+      data-l10n-id="pref-statusauto-markempty"
+      native="true"
+      style="margin-inline-start: 20px"
+    />
+    <hbox align="center">
+      <html:label
+        data-l10n-id="pref-statusauto-threshold"
+        id="zest-pref-statusauto-threshold-label"
+        for="zest-pref-statusauto-threshold"
+      ></html:label>
+      <html:input
+        type="number"
+        min="10"
+        max="100"
+        preference="statusAuto.readThreshold"
+        aria-labelledby="zest-pref-statusauto-threshold-label zest-pref-statusauto-threshold-unit"
+        id="zest-pref-statusauto-threshold"
+      ></html:input>
+      <html:label
+        data-l10n-id="pref-statusauto-threshold-unit"
+        id="zest-pref-statusauto-threshold-unit"
+        for="zest-pref-statusauto-threshold"
+      ></html:label>
+      <html:label
+        data-l10n-id="pref-statusauto-minminutes"
+        style="margin-inline-start: 12px"
+        id="zest-pref-statusauto-minminutes-label"
+        for="zest-pref-statusauto-minminutes"
+      ></html:label>
+      <html:input
+        type="number"
+        min="0"
+        max="600"
+        preference="statusAuto.minMinutes"
+        aria-labelledby="zest-pref-statusauto-minminutes-label zest-pref-statusauto-minminutes-unit"
+        id="zest-pref-statusauto-minminutes"
+      ></html:input>
+      <html:label
+        data-l10n-id="pref-statusauto-minminutes-unit"
+        id="zest-pref-statusauto-minminutes-unit"
+        for="zest-pref-statusauto-minminutes"
+      ></html:label>
+    </hbox>
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-tracker-storage-hint"
+    ></description>
+  </groupbox>
+
+  <groupbox data-zest-pref-task="reading">
+    <label><html:h2 data-l10n-id="pref-group-heat"></html:h2></label>
+    <checkbox
+      preference="titleDecor.heat"
+      data-l10n-id="pref-titledecor-heat"
+      native="true"
+    />
+    <checkbox
+      preference="titleDecor.unreadBold"
+      data-l10n-id="pref-titledecor-unread"
+      native="true"
+    />
+    <checkbox
+      preference="titleDecor.unreadIncludesEmpty"
+      data-l10n-id="pref-titledecor-unread-empty"
+      native="true"
+      style="margin-inline-start: 20px"
+    />
+    <hbox align="center">
+      <html:label
+        data-l10n-id="pref-heat-color"
+        id="zest-pref-heat-color-label"
+        for="zest-pref-heat-color"
+      ></html:label>
+      <html:input
+        type="color"
+        preference="heat.color"
+        aria-labelledby="zest-pref-heat-color-label"
+        id="zest-pref-heat-color"
+      ></html:input>
+      <html:label
+        data-l10n-id="pref-heat-opacity"
+        style="margin-inline-start: 12px"
+        id="zest-pref-heat-opacity-label"
+        for="zest-pref-heat-opacity"
+      ></html:label>
+      <html:input
+        type="number"
+        min="0.1"
+        max="1"
+        step="0.05"
+        preference="heat.opacity"
+        aria-labelledby="zest-pref-heat-opacity-label"
+        id="zest-pref-heat-opacity"
+      ></html:input>
+    </hbox>
+  </groupbox>
+
+  <groupbox data-zest-pref-task="reading">
+    <label><html:h2 data-l10n-id="pref-group-annots"></html:h2></label>
+    <checkbox
+      preference="column.annots.enable"
+      data-l10n-id="pref-column-annots"
+      native="true"
+    />
+    <hbox align="center">
+      <html:label
+        data-l10n-id="pref-annots-style"
+        id="zest-pref-annots-style-label"
+      ></html:label>
+      <menulist
+        preference="annots.style"
+        native="true"
+        aria-labelledby="zest-pref-annots-style-label"
+        id="zest-pref-annots-style"
+      >
+        <menupopup>
+          <menuitem value="bar" data-l10n-id="pref-annots-style-bar" />
+          <menuitem value="stack" data-l10n-id="pref-annots-style-stack" />
+          <menuitem value="circle" data-l10n-id="pref-annots-style-circle" />
+        </menupopup>
+      </menulist>
+      <html:label
+        data-l10n-id="pref-annots-color"
+        style="margin-inline-start: 12px"
+        id="zest-pref-annots-color-label"
+        for="zest-pref-annots-color"
+      ></html:label>
+      <html:input
+        type="color"
+        preference="annots.color"
+        class="zest-pref-autocolor"
+        aria-labelledby="zest-pref-annots-color-label"
+        id="zest-pref-annots-color"
+      ></html:input>
+      <button
+        data-l10n-id="pref-color-auto"
+        data-zest-pref="annots.color"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('color-auto', {
+            window,
+            pref: 'annots.color',
+          })
+        "
+        native="true"
+      />
+    </hbox>
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-annots-hint"
+    ></description>
+  </groupbox>
+
   <groupbox data-zest-pref-task="workspace">
     <label><html:h2 data-l10n-id="pref-group-columns"></html:h2></label>
     <checkbox
@@ -259,217 +477,13 @@
     />
   </groupbox>
 
-  <groupbox data-zest-pref-task="appearance">
-    <label><html:h2 data-l10n-id="pref-group-appearance"></html:h2></label>
+  <groupbox data-zest-pref-task="workspace">
+    <label><html:h2 data-l10n-id="pref-group-views"></html:h2></label>
+    <vbox id="zest-pref-views" class="zest-pref-list"></vbox>
     <description
       class="zest-pref-hint"
-      data-l10n-id="pref-accent-hint"
+      data-l10n-id="pref-views-hint"
     ></description>
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-accent-color"
-        id="zest-pref-accent-color-label"
-        for="zest-pref-accent-color"
-      ></html:label>
-      <html:input
-        type="color"
-        preference="ui.accent"
-        aria-labelledby="zest-pref-accent-color-label"
-        id="zest-pref-accent-color"
-      ></html:input>
-      <html:div
-        id="zest-pref-accent-presets"
-        class="zest-pref-swatches"
-      ></html:div>
-    </hbox>
-    <hbox align="center">
-      <button
-        id="zest-pref-accent-apply"
-        data-l10n-id="pref-accent-apply"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('accent-apply', {
-            window,
-          })
-        "
-        native="true"
-      />
-      <button
-        id="zest-pref-accent-reset"
-        data-l10n-id="pref-accent-reset"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('accent-reset', {
-            window,
-          })
-        "
-        native="true"
-      />
-    </hbox>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-accent-apply-hint"
-    ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="reading">
-    <label><html:h2 data-l10n-id="pref-group-heat"></html:h2></label>
-    <checkbox
-      preference="titleDecor.heat"
-      data-l10n-id="pref-titledecor-heat"
-      native="true"
-    />
-    <checkbox
-      preference="titleDecor.unreadBold"
-      data-l10n-id="pref-titledecor-unread"
-      native="true"
-    />
-    <checkbox
-      preference="titleDecor.unreadIncludesEmpty"
-      data-l10n-id="pref-titledecor-unread-empty"
-      native="true"
-      style="margin-inline-start: 20px"
-    />
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-heat-color"
-        id="zest-pref-heat-color-label"
-        for="zest-pref-heat-color"
-      ></html:label>
-      <html:input
-        type="color"
-        preference="heat.color"
-        aria-labelledby="zest-pref-heat-color-label"
-        id="zest-pref-heat-color"
-      ></html:input>
-      <html:label
-        data-l10n-id="pref-heat-opacity"
-        style="margin-inline-start: 12px"
-        id="zest-pref-heat-opacity-label"
-        for="zest-pref-heat-opacity"
-      ></html:label>
-      <html:input
-        type="number"
-        min="0.1"
-        max="1"
-        step="0.05"
-        preference="heat.opacity"
-        aria-labelledby="zest-pref-heat-opacity-label"
-        id="zest-pref-heat-opacity"
-      ></html:input>
-    </hbox>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="reading">
-    <label><html:h2 data-l10n-id="pref-group-tracker"></html:h2></label>
-    <checkbox
-      preference="tracker.enable"
-      data-l10n-id="pref-tracker-enable"
-      native="true"
-    />
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-tracker-idle"
-        id="zest-pref-tracker-idle-label"
-        for="zest-pref-tracker-idle"
-      ></html:label>
-      <html:input
-        type="number"
-        min="10"
-        max="3600"
-        preference="tracker.idleSeconds"
-        aria-labelledby="zest-pref-tracker-idle-label"
-        id="zest-pref-tracker-idle"
-      ></html:input>
-    </hbox>
-    <checkbox
-      preference="status.derive"
-      data-l10n-id="pref-status-derive"
-      native="true"
-    />
-    <checkbox
-      preference="statusAuto.enable"
-      data-l10n-id="pref-statusauto-enable"
-      native="true"
-    />
-    <checkbox
-      preference="statusAuto.markEmpty"
-      data-l10n-id="pref-statusauto-markempty"
-      native="true"
-      style="margin-inline-start: 20px"
-    />
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-statusauto-threshold"
-        id="zest-pref-statusauto-threshold-label"
-        for="zest-pref-statusauto-threshold"
-      ></html:label>
-      <html:input
-        type="number"
-        min="10"
-        max="100"
-        preference="statusAuto.readThreshold"
-        aria-labelledby="zest-pref-statusauto-threshold-label zest-pref-statusauto-threshold-unit"
-        id="zest-pref-statusauto-threshold"
-      ></html:input>
-      <html:label
-        data-l10n-id="pref-statusauto-threshold-unit"
-        id="zest-pref-statusauto-threshold-unit"
-        for="zest-pref-statusauto-threshold"
-      ></html:label>
-      <html:label
-        data-l10n-id="pref-statusauto-minminutes"
-        style="margin-inline-start: 12px"
-        id="zest-pref-statusauto-minminutes-label"
-        for="zest-pref-statusauto-minminutes"
-      ></html:label>
-      <html:input
-        type="number"
-        min="0"
-        max="600"
-        preference="statusAuto.minMinutes"
-        aria-labelledby="zest-pref-statusauto-minminutes-label zest-pref-statusauto-minminutes-unit"
-        id="zest-pref-statusauto-minminutes"
-      ></html:input>
-      <html:label
-        data-l10n-id="pref-statusauto-minminutes-unit"
-        id="zest-pref-statusauto-minminutes-unit"
-        for="zest-pref-statusauto-minminutes"
-      ></html:label>
-    </hbox>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-tracker-storage-hint"
-    ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="advanced">
-    <label><html:h2 data-l10n-id="pref-group-data"></html:h2></label>
-    <hbox align="center">
-      <button
-        data-l10n-id="pref-btn-migrate"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('migrate', { window })
-        "
-      />
-      <button
-        data-l10n-id="pref-btn-export-json"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('export-json', { window })
-        "
-      />
-      <button
-        data-l10n-id="pref-btn-export-csv"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('export-csv', { window })
-        "
-      />
-      <button
-        data-l10n-id="pref-btn-import"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('import', { window })
-        "
-      />
-    </hbox>
-    <description class="zest-pref-hint" id="zest-pref-dbpath"></description>
   </groupbox>
 
   <groupbox data-zest-pref-task="workspace">
@@ -533,6 +547,84 @@
     <description
       class="zest-pref-hint"
       data-l10n-id="pref-nested-hint"
+    ></description>
+  </groupbox>
+
+  <groupbox data-zest-pref-task="bibliography">
+    <label><html:h2 data-l10n-id="pref-group-citations"></html:h2></label>
+    <checkbox
+      preference="column.citations.enable"
+      data-l10n-id="pref-column-citations"
+      native="true"
+    />
+    <checkbox
+      preference="cite.useCrossref"
+      data-l10n-id="pref-cite-crossref"
+      native="true"
+    />
+    <checkbox
+      preference="cite.useOpenAlex"
+      data-l10n-id="pref-cite-openalex"
+      native="true"
+    />
+    <checkbox
+      preference="cite.useSemanticScholar"
+      data-l10n-id="pref-cite-s2"
+      native="true"
+    />
+    <hbox align="center">
+      <html:label
+        data-l10n-id="pref-s2key-label"
+        id="zest-pref-s2key-label"
+        for="zest-pref-s2key"
+      ></html:label>
+      <html:input
+        type="password"
+        id="zest-pref-s2key"
+        class="zest-pref-key"
+        style="flex: 1"
+        aria-labelledby="zest-pref-s2key-label"
+      ></html:input>
+      <button
+        data-l10n-id="pref-key-save"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('s2key-save', { window })
+        "
+      />
+      <button
+        data-l10n-id="pref-key-test"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('s2key-test', { window })
+        "
+      />
+    </hbox>
+    <description
+      id="zest-pref-s2keystatus"
+      class="zest-pref-hint"
+    ></description>
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-s2key-hint"
+    ></description>
+    <hbox align="center">
+      <html:label
+        data-l10n-id="pref-cite-stale"
+        id="zest-pref-cite-stale-label"
+        for="zest-pref-cite-stale"
+      ></html:label>
+      <html:input
+        type="number"
+        min="1"
+        max="3650"
+        style="width: 6em"
+        preference="cite.staleDays"
+        aria-labelledby="zest-pref-cite-stale-label"
+        id="zest-pref-cite-stale"
+      ></html:input>
+    </hbox>
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-cite-hint"
     ></description>
   </groupbox>
 
@@ -793,135 +885,6 @@
     ></description>
   </groupbox>
 
-  <groupbox data-zest-pref-task="advanced">
-    <label><html:h2 data-l10n-id="pref-group-datasets"></html:h2></label>
-    <hbox align="center">
-      <button
-        data-l10n-id="pref-dataset-import"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('dataset-import', {
-            window,
-          })
-        "
-      />
-    </hbox>
-    <hbox align="center">
-      <button
-        id="zest-pref-showjcr"
-        data-l10n-id="pref-showjcr-download"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('dataset-showjcr', {
-            window,
-          })
-        "
-      />
-    </hbox>
-    <description
-      id="zest-pref-showjcr-status"
-      role="status"
-      aria-live="polite"
-      class="zest-pref-hint"
-    ></description>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-showjcr-hint"
-    ></description>
-    <vbox id="zest-pref-datasets" class="zest-pref-list"></vbox>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-datasets-hint"
-    ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="reading">
-    <label><html:h2 data-l10n-id="pref-group-annots"></html:h2></label>
-    <checkbox
-      preference="column.annots.enable"
-      data-l10n-id="pref-column-annots"
-      native="true"
-    />
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-annots-style"
-        id="zest-pref-annots-style-label"
-      ></html:label>
-      <menulist
-        preference="annots.style"
-        native="true"
-        aria-labelledby="zest-pref-annots-style-label"
-        id="zest-pref-annots-style"
-      >
-        <menupopup>
-          <menuitem value="bar" data-l10n-id="pref-annots-style-bar" />
-          <menuitem value="stack" data-l10n-id="pref-annots-style-stack" />
-          <menuitem value="circle" data-l10n-id="pref-annots-style-circle" />
-        </menupopup>
-      </menulist>
-      <html:label
-        data-l10n-id="pref-annots-color"
-        style="margin-inline-start: 12px"
-        id="zest-pref-annots-color-label"
-        for="zest-pref-annots-color"
-      ></html:label>
-      <html:input
-        type="color"
-        preference="annots.color"
-        class="zest-pref-autocolor"
-        aria-labelledby="zest-pref-annots-color-label"
-        id="zest-pref-annots-color"
-      ></html:input>
-      <button
-        data-l10n-id="pref-color-auto"
-        data-zest-pref="annots.color"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('color-auto', {
-            window,
-            pref: 'annots.color',
-          })
-        "
-        native="true"
-      />
-    </hbox>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-annots-hint"
-    ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="workspace">
-    <label><html:h2 data-l10n-id="pref-group-views"></html:h2></label>
-    <vbox id="zest-pref-views" class="zest-pref-list"></vbox>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-views-hint"
-    ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="advanced">
-    <label><html:h2 data-l10n-id="pref-group-config"></html:h2></label>
-    <hbox align="center">
-      <button
-        data-l10n-id="pref-config-export"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('config-export', {
-            window,
-          })
-        "
-      />
-      <button
-        data-l10n-id="pref-config-import"
-        oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('config-import', {
-            window,
-          })
-        "
-      />
-    </hbox>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-config-hint"
-    ></description>
-  </groupbox>
   <groupbox data-zest-pref-task="bibliography">
     <label><html:h2 data-l10n-id="pref-group-authors"></html:h2></label>
     <checkbox
@@ -1090,131 +1053,151 @@
     ></description>
   </groupbox>
 
-  <groupbox data-zest-pref-task="bibliography">
-    <label><html:h2 data-l10n-id="pref-group-citations"></html:h2></label>
-    <checkbox
-      preference="column.citations.enable"
-      data-l10n-id="pref-column-citations"
-      native="true"
-    />
-    <checkbox
-      preference="cite.useCrossref"
-      data-l10n-id="pref-cite-crossref"
-      native="true"
-    />
-    <checkbox
-      preference="cite.useOpenAlex"
-      data-l10n-id="pref-cite-openalex"
-      native="true"
-    />
-    <checkbox
-      preference="cite.useSemanticScholar"
-      data-l10n-id="pref-cite-s2"
-      native="true"
-    />
+  <groupbox data-zest-pref-task="appearance">
+    <label><html:h2 data-l10n-id="pref-group-appearance"></html:h2></label>
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-accent-hint"
+    ></description>
     <hbox align="center">
       <html:label
-        data-l10n-id="pref-s2key-label"
-        id="zest-pref-s2key-label"
-        for="zest-pref-s2key"
+        data-l10n-id="pref-accent-color"
+        id="zest-pref-accent-color-label"
+        for="zest-pref-accent-color"
       ></html:label>
       <html:input
-        type="password"
-        id="zest-pref-s2key"
-        class="zest-pref-key"
-        style="flex: 1"
-        aria-labelledby="zest-pref-s2key-label"
+        type="color"
+        preference="ui.accent"
+        aria-labelledby="zest-pref-accent-color-label"
+        id="zest-pref-accent-color"
       ></html:input>
+      <html:div
+        id="zest-pref-accent-presets"
+        class="zest-pref-swatches"
+      ></html:div>
+    </hbox>
+    <hbox align="center">
       <button
-        data-l10n-id="pref-key-save"
+        id="zest-pref-accent-apply"
+        data-l10n-id="pref-accent-apply"
         oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('s2key-save', { window })
+          Zotero.__addonInstance__.hooks.onPrefsEvent('accent-apply', {
+            window,
+          })
+        "
+        native="true"
+      />
+      <button
+        id="zest-pref-accent-reset"
+        data-l10n-id="pref-accent-reset"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('accent-reset', {
+            window,
+          })
+        "
+        native="true"
+      />
+    </hbox>
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-accent-apply-hint"
+    ></description>
+  </groupbox>
+
+  <groupbox data-zest-pref-task="advanced">
+    <label><html:h2 data-l10n-id="pref-group-data"></html:h2></label>
+    <hbox align="center">
+      <button
+        data-l10n-id="pref-btn-migrate"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('migrate', { window })
         "
       />
       <button
-        data-l10n-id="pref-key-test"
+        data-l10n-id="pref-btn-export-json"
         oncommand="
-          Zotero.__addonInstance__.hooks.onPrefsEvent('s2key-test', { window })
+          Zotero.__addonInstance__.hooks.onPrefsEvent('export-json', { window })
+        "
+      />
+      <button
+        data-l10n-id="pref-btn-export-csv"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('export-csv', { window })
+        "
+      />
+      <button
+        data-l10n-id="pref-btn-import"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('import', { window })
+        "
+      />
+    </hbox>
+    <description class="zest-pref-hint" id="zest-pref-dbpath"></description>
+  </groupbox>
+
+  <groupbox data-zest-pref-task="advanced">
+    <label><html:h2 data-l10n-id="pref-group-config"></html:h2></label>
+    <hbox align="center">
+      <button
+        data-l10n-id="pref-config-export"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('config-export', {
+            window,
+          })
+        "
+      />
+      <button
+        data-l10n-id="pref-config-import"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('config-import', {
+            window,
+          })
         "
       />
     </hbox>
     <description
-      id="zest-pref-s2keystatus"
       class="zest-pref-hint"
+      data-l10n-id="pref-config-hint"
     ></description>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-s2key-hint"
-    ></description>
+  </groupbox>
+
+  <groupbox data-zest-pref-task="advanced">
+    <label><html:h2 data-l10n-id="pref-group-datasets"></html:h2></label>
     <hbox align="center">
-      <html:label
-        data-l10n-id="pref-cite-stale"
-        id="zest-pref-cite-stale-label"
-        for="zest-pref-cite-stale"
-      ></html:label>
-      <html:input
-        type="number"
-        min="1"
-        max="3650"
-        style="width: 6em"
-        preference="cite.staleDays"
-        aria-labelledby="zest-pref-cite-stale-label"
-        id="zest-pref-cite-stale"
-      ></html:input>
+      <button
+        data-l10n-id="pref-dataset-import"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('dataset-import', {
+            window,
+          })
+        "
+      />
+    </hbox>
+    <hbox align="center">
+      <button
+        id="zest-pref-showjcr"
+        data-l10n-id="pref-showjcr-download"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('dataset-showjcr', {
+            window,
+          })
+        "
+      />
     </hbox>
     <description
+      id="zest-pref-showjcr-status"
+      role="status"
+      aria-live="polite"
       class="zest-pref-hint"
-      data-l10n-id="pref-cite-hint"
     ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="bibliography">
-    <label><html:h2 data-l10n-id="pref-group-panel"></html:h2></label>
-    <checkbox
-      preference="info.enable"
-      data-l10n-id="pref-info-enable"
-      native="true"
-    />
-    <checkbox
-      preference="info.abstract"
-      data-l10n-id="pref-info-abstract"
-      native="true"
-    />
-    <checkbox
-      preference="info.affiliations.autoFetch"
-      data-l10n-id="pref-info-affiliations-auto"
-      native="true"
-    />
     <description
       class="zest-pref-hint"
-      data-l10n-id="pref-info-affiliations-hint"
+      data-l10n-id="pref-showjcr-hint"
     ></description>
-    <checkbox
-      preference="column.remark.enable"
-      data-l10n-id="pref-column-remark"
-      native="true"
-    />
+    <vbox id="zest-pref-datasets" class="zest-pref-list"></vbox>
     <description
       class="zest-pref-hint"
-      data-l10n-id="pref-panel-hint"
-    ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="workspace">
-    <label><html:h2 data-l10n-id="pref-group-sidebar"></html:h2></label>
-    <checkbox
-      preference="sidebar.stats"
-      data-l10n-id="pref-sidebar-stats"
-      native="true"
-    />
-    <checkbox
-      preference="sidebar.matrix"
-      data-l10n-id="pref-sidebar-matrix"
-      native="true"
-    />
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-sidebar-hint"
+      data-l10n-id="pref-datasets-hint"
     ></description>
   </groupbox>
 

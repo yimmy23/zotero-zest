@@ -130,5 +130,3 @@ pref("info.affiliations.autoFetch", false);
 pref("info.abstract", true);
 
 // Optional item-pane tools; hiding them never disables their standalone menus.
-pref("sidebar.stats", true);
-pref("sidebar.matrix", true);

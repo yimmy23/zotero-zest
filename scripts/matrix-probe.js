@@ -144,8 +144,17 @@ async function shot(name, dark) {
   );
   report.screenshots.push(path);
 }
+async function workbenchPage(host, id) {
+  dev.workbench.openWorkbench(host, id);
+  for (let i = 0; i < 120; i++) {
+    const page = dev.workbench.pageWindow(host, id);
+    if (page) return page;
+    await Zotero.Promise.delay(50);
+  }
+  throw Error(`workbench page did not load: ${id}`);
+}
 try {
-  dev.matrix.closeMatrix();
+  dev.workbench.closeWorkbenches();
   // Capture text at the native API boundary; do not disturb the system clipboard.
   Zotero.Utilities.Internal.copyTextToClipboard = (text) => copies.push(text);
   pane.itemsView.getSortedItems = () => view;
@@ -157,14 +166,8 @@ try {
   await delay(150);
   addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
   const start = Date.now();
-  dev.matrix.openMatrix(host);
-  for (let i = 0; i < 100 && !w; i++) {
-    await delay(50);
-    w = [...Services.wm.getEnumerator("")].find((w) =>
-      w.document?.querySelector(".zest-matrix"),
-    );
-  }
-  check("dialog loaded", !!w);
+  w = await workbenchPage(host, "synthesis");
+  check("page loaded", !!w);
   d = w.document;
   await settled();
   report.timings.collectAndRenderMs = Date.now() - start;
@@ -246,7 +249,10 @@ try {
     Services.locale.requestedLocales = [lang];
     await delay(120);
     addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
-    dev.matrix.render(w);
+    // Labels are read when the page is built, so build it again.
+    dev.workbench.closeWorkbenches();
+    w = await workbenchPage(host, "synthesis");
+    d = w.document;
     await settled();
     // Exercise labels updated after initial render, not just static translations.
     d.querySelector(".zest-matrix-refresh").click();
@@ -277,7 +283,7 @@ try {
     );
     d.querySelector(".zest-matrix-previous").click();
     for (const width of [360, 480, 720, 1100]) {
-      w.resizeTo(width, 800);
+      w.parent.resizeTo(width, 800);
       d.documentElement.style.fontSize = "20px";
       await delay(120);
       check(
@@ -345,12 +351,13 @@ try {
   await shot("empty", false);
   view = [...parents];
   d.querySelector(".zest-matrix-refresh").click();
-  dev.matrix.closeMatrix();
+  const bench = w.parent;
+  dev.workbench.closeWorkbenches();
   await delay(200);
-  check("close cancels pending collection", w.closed);
+  check("close cancels pending collection", bench.closed);
   return report;
 } finally {
-  dev.matrix.closeMatrix();
+  dev.workbench.closeWorkbenches();
   pane.itemsView.getSortedItems = oldView;
   pane.getSelectedItems = oldSelection;
   Zotero.Items.get = oldLookup;

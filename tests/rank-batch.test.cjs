@@ -45,7 +45,7 @@ function fixture() {
         "../host/library",
       ]),
       "../tags/nestedTree": { isTreeShown: () => false },
-      "../views/viewGroups": {},
+      "../views/viewGroups": { LAYOUTS: {} },
       "../utils/prefs": {
         getPref: (key) => prefs[key],
         setPref: (key, value) => {

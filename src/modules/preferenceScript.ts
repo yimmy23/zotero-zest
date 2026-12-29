@@ -15,7 +15,7 @@ import {
   removeDataset,
 } from "../rank/sources/localDataset";
 import { downloadShowJCR } from "../rank/sources/showjcrDownload";
-import { refreshInfoSections } from "../panes/infoSection";
+import { refreshInfoSections } from "../panes/paneState";
 import { clearRankCache } from "../rank";
 import { fetchEasyScholar } from "../rank/sources/easyscholar";
 import { http } from "../core/http";

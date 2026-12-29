@@ -24,7 +24,7 @@ import {
   venueColumn,
 } from "./pubTags";
 import { startRankService, stopRankService } from "../rank";
-import { refreshInfoSections } from "../panes/infoSection";
+import { refreshInfoSections } from "../panes/paneState";
 import { loadDatasets } from "../rank/sources/localDataset";
 import { startAnnotationWatch, stopAnnotationWatch } from "../annots/density";
 import {

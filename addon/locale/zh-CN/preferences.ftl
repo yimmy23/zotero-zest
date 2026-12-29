@@ -241,16 +241,9 @@ pref-column-remark =
     .label = 简记列——一行备注，保存在 Extra 字段
 pref-panel-hint = 面板里的阅读热力条可以点击：点哪一段就在阅读器里打开对应页码。
 
-pref-group-sidebar = 侧边栏工具
-pref-sidebar-stats =
-    .label = 显示阅读统计圆环
-pref-sidebar-matrix =
-    .label = 显示标注矩阵
-pref-sidebar-hint = 即时生效。关闭后仍可从 Zest 菜单打开对应功能；点击阅读圆环可查看完整统计与成就。
-
 pref-group-appearance = 外观
 pref-accent-color = 主色
-pref-accent-hint = 主色用于「已读」圆点、影响因子标记和标注分布图。阅读统计与标注矩阵窗口使用固定配色。默认避开蓝色：Zotero 选中行用的就是系统选区蓝。
+pref-accent-hint = 主色用于「已读」圆点、影响因子标记和标注分布图。阅读工作台使用固定配色。默认避开蓝色：Zotero 选中行用的就是系统选区蓝。
 pref-accent-apply =
     .label = 同时用于热力图与徽章
 pref-accent-reset =

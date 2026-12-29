@@ -16,15 +16,14 @@ const oldRequested = [...Services.locale.requestedLocales];
 const hadTheme = Services.prefs.prefHasUserValue("ui.systemUsesDarkTheme");
 const oldTheme = Services.prefs.getIntPref("ui.systemUsesDarkTheme", 0);
 let matrix, stats, frame, embedded;
-async function windowFor(selector) {
-  for (let i = 0; i < 80; i++) {
-    const win = [...Services.wm.getEnumerator("")].find((w) =>
-      w.document?.querySelector(selector),
-    );
-    if (win) return win;
-    await delay(50);
+async function workbenchPage(host, id) {
+  dev.workbench.openWorkbench(host, id);
+  for (let i = 0; i < 120; i++) {
+    const page = dev.workbench.pageWindow(host, id);
+    if (page) return page;
+    await Zotero.Promise.delay(50);
   }
-  throw Error("window did not open: " + selector);
+  throw Error(`workbench page did not load: ${id}`);
 }
 async function settled(win = matrix) {
   for (let i = 0; i < 80; i++) {
@@ -40,7 +39,7 @@ async function settled(win = matrix) {
 }
 function popupWindow(win) {
   // Gecko creates HTML-select popups in the owning chrome window, including
-  // when the select itself lives in a sidebar iframe.
+  // when the select itself lives in an iframe.
   return win.browsingContext.topChromeWindow;
 }
 async function openPopup(win, select, name) {
@@ -116,19 +115,17 @@ async function closePopup(win, select, popup, name) {
   );
 }
 try {
-  dev.stats.closeStatsDialog();
-  dev.matrix.openMatrix(host);
-  matrix = await windowFor(".zest-matrix");
-  await settled();
   for (const lang of ["zh-CN", "en-US"]) {
     Services.locale.requestedLocales = [lang];
     addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
-    dev.matrix.render(matrix);
+    // Labels are read when the page is built, so build it again.
+    dev.workbench.closeWorkbenches();
+    matrix = await workbenchPage(host, "synthesis");
     await settled();
     for (const dark of [false, true]) {
       Services.prefs.setIntPref("ui.systemUsesDarkTheme", dark ? 1 : 0);
       for (const width of [360, 1100]) {
-        matrix.resizeTo(width, 800);
+        matrix.parent.resizeTo(width, 800);
         const doc = matrix.document;
         doc.documentElement.style.fontSize = "20px";
         const filters = doc.querySelector(".zest-matrix-filters");
@@ -174,8 +171,8 @@ try {
       }
     }
   }
-  // The issue was reported in the sidebar. A standalone-only popup check
-  // misses Gecko's different chrome owner for HTML iframe documents.
+  // Gecko gives HTML iframe documents of the main window another chrome owner
+  // than those of a dialog, so check that arrangement too.
   frame = host.document.createElementNS(
     "http://www.w3.org/1999/xhtml",
     "iframe",
@@ -277,8 +274,7 @@ try {
   embedded = undefined;
   frame.remove();
   frame = undefined;
-  dev.stats.openStatsDialog(host);
-  stats = await windowFor(".zest-stats");
+  stats = await workbenchPage(host, "stats");
   for (const dark of [false, true]) {
     Services.prefs.setIntPref("ui.systemUsesDarkTheme", dark ? 1 : 0);
     const selects = [
@@ -301,8 +297,7 @@ try {
 } finally {
   embedded?.dispose();
   frame?.remove();
-  matrix?.close();
-  stats?.close();
+  dev.workbench.closeWorkbenches();
   Services.locale.requestedLocales = oldRequested;
   addon.data.locale.current = oldLocale;
   if (hadTheme) Services.prefs.setIntPref("ui.systemUsesDarkTheme", oldTheme);

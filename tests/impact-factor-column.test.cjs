@@ -180,7 +180,7 @@ test("IF preferences invalidate rows and re-sort only windows sorted on the IF c
       "src/rank/index.ts": { startRankService() {} },
       "src/rank/sources/localDataset.ts": { loadDatasets: async () => {} },
       "src/annots/density.ts": { startAnnotationWatch() {} },
-      "src/panes/infoSection.ts": { refreshInfoSections() {} },
+      "src/panes/paneState.ts": { refreshInfoSections() {} },
       "src/columns/titleDecor.ts": {},
     },
   });

@@ -32,6 +32,15 @@ let ratingWin;
 let statsWin;
 const hadTheme = Services.prefs.prefHasUserValue("ui.systemUsesDarkTheme");
 const oldTheme = Services.prefs.getIntPref("ui.systemUsesDarkTheme", 0);
+async function workbenchPage(host, id) {
+  dev.workbench.openWorkbench(host, id);
+  for (let i = 0; i < 120; i++) {
+    const page = dev.workbench.pageWindow(host, id);
+    if (page) return page;
+    await Zotero.Promise.delay(50);
+  }
+  throw Error(`workbench page did not load: ${id}`);
+}
 try {
   const pane = Zotero.PreferencePanes.pluginPanes.find(
     (p) => p.pluginID === "zest@zotero-zest.app",
@@ -78,11 +87,8 @@ try {
     !!win.document.querySelector(".zest-info-citation-key"),
   );
 
-  dev.stats.openStatsDialog(win);
-  await delay(1500);
-  statsWin = [...Services.wm.getEnumerator(null)].find((w) =>
-    w.document?.querySelector?.(".zest-stats"),
-  );
+  statsWin = await workbenchPage(win, "stats");
+  await delay(500);
   rounded(
     "readingStats.rounded",
     statsWin.document.querySelectorAll("button, summary"),
@@ -126,7 +132,7 @@ try {
     if (prefsStyle === null) root.removeAttribute("style");
     else root.setAttribute("style", prefsStyle);
   }
-  statsWin?.close();
+  dev.workbench.closeWorkbenches();
   dev.ratingImportUI.closeRatingImport(win);
   if (hadTheme) Services.prefs.setIntPref("ui.systemUsesDarkTheme", oldTheme);
   else Services.prefs.clearUserPref("ui.systemUsesDarkTheme");

@@ -7,14 +7,18 @@ import {
 } from "../host/library";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
-import { openStatsDialog } from "../panes/statsDialog";
-import { openMatrix } from "../panes/annotMatrix";
+import { openWorkbench } from "../workbench/window";
 import {
   openZestPreferences,
   refreshJournalsFor,
   selectedRegularItems,
 } from "../modules/menus";
-import { applyRecommendedLayout } from "../views/viewGroups";
+import {
+  applyLayout,
+  layoutName,
+  LAYOUTS,
+  type LayoutID,
+} from "../views/viewGroups";
 import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
 import { getPref, setPref } from "../utils/prefs";
 
@@ -90,16 +94,23 @@ export function installToolbarMenu(host: LibraryHost) {
     "popupshowing",
     guard("zest menu build", () => {
       popup.textContent = "";
-      addItem(doc, popup, getString("menu-stats", "label"), () =>
-        openStatsDialog(win),
+      addItem(doc, popup, getString("menu-workbench", "label"), () =>
+        openWorkbench(win, undefined, host),
       );
       addItem(doc, popup, getString("menu-matrix", "label"), () =>
-        openMatrix(win),
+        openWorkbench(win, "synthesis", host),
+      );
+      addItem(doc, popup, getString("menu-stats", "label"), () =>
+        openWorkbench(win, "stats", host),
       );
       popup.appendChild(doc.createXULElement("menuseparator"));
-      addItem(doc, popup, getString("menu-layout", "label"), () =>
-        applyRecommendedLayout(host),
-      );
+      const layouts = doc.createXULElement("menu");
+      layouts.setAttribute("label", getString("menu-layout", "label"));
+      const layoutPopup = doc.createXULElement("menupopup");
+      layouts.appendChild(layoutPopup);
+      for (const id of Object.keys(LAYOUTS) as LayoutID[])
+        addItem(doc, layoutPopup, layoutName(id), () => applyLayout(host, id));
+      popup.appendChild(layouts);
       addItem(
         doc,
         popup,
