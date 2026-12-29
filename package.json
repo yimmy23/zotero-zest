@@ -1,7 +1,7 @@
 {
   "name": "zotero-zest",
   "type": "module",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "description": "Zest — reading time, read status, ratings, journal ranks, nested tags, annotation matrices and library graphs for Zotero",
   "config": {
     "addonName": "Zest",
