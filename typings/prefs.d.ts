@@ -24,6 +24,18 @@ declare namespace _ZoteroTypes {
       "column.annots.enable": boolean;
       "annots.style": string;
       "annots.color": string;
+      "ai.enable": boolean;
+      "ai.service": string;
+      "ai.model.openai": string;
+      "ai.model.claude": string;
+      "ai.model.deepseek": string;
+      "ai.model.ollama": string;
+      "ai.model.lmstudio": string;
+      "ai.model.chatgpt": string;
+      "ai.token.client": string;
+      "ai.token.host": string;
+      "ai.url.ollama": string;
+      "ai.url.lmstudio": string;
       "matrix.layout": string;
       "matrix.colorNames": string;
       "ui.accent": string;

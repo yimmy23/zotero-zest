@@ -1,3 +1,6 @@
+import { chatgptAccount, signIn, signOut } from "../ai/chatgpt";
+import { AIError, listModels } from "../ai/client";
+import { currentService, modelOf } from "../ai/service";
 import { zestDB } from "../core/db";
 import { migrateLegacyUI } from "../reading/migrate";
 import {
@@ -70,6 +73,7 @@ export async function registerPrefsScripts(_window: Window) {
     // cosmetic
   }
   await refreshKeyField();
+  syncAIFields();
   buildAccentPresets();
   // Zotero binds the controls to their prefs after this load handler, and an
   // empty colour pref lands as #000000 — show the effective colour once that
@@ -215,10 +219,22 @@ function doc(): Document | undefined {
   }
 }
 
-/** the two API keys the settings pane can hold, and where each one lives */
+/** the API keys the settings pane can hold, and where each one lives */
 const KEY_FIELDS = {
   easyscholar: { input: IDS.key, status: IDS.keyStatus },
   semanticscholar: { input: IDS.s2Key, status: IDS.s2KeyStatus },
+  openai: {
+    input: "zest-pref-ai-openai-key",
+    status: "zest-pref-ai-openai-keystatus",
+  },
+  claude: {
+    input: "zest-pref-ai-claude-key",
+    status: "zest-pref-ai-claude-keystatus",
+  },
+  deepseek: {
+    input: "zest-pref-ai-deepseek-key",
+    status: "zest-pref-ai-deepseek-keystatus",
+  },
 } as const;
 
 type KeyField = keyof typeof KEY_FIELDS;
@@ -301,7 +317,7 @@ async function refreshKeyField(name?: KeyField) {
  * line (no modal: a dialog from inside the settings pane is disruptive, and
  * the line is where the key state is described anyway).
  */
-async function testKey(name: KeyField) {
+async function testKey(name: "easyscholar" | "semanticscholar") {
   const d = doc();
   const status = d?.getElementById(KEY_FIELDS[name].status);
   if (!status) return;
@@ -606,6 +622,72 @@ async function saveKey(name: KeyField = "easyscholar") {
   );
 }
 
+/* ---------- AI ---------- */
+
+function aiStatus(text: string) {
+  const status = doc()?.getElementById("zest-pref-ai-status");
+  if (status) status.textContent = text;
+}
+
+const aiFailure = (e: unknown) =>
+  e instanceof AIError
+    ? `${getString(`ai-error-${e.kind}`)} ${e.detail}`.trim()
+    : getString("ai-error-server");
+
+/** Only the chosen service's fields are shown. */
+function syncAIFields() {
+  const d = doc();
+  if (!d) return;
+  const service = currentService();
+  for (const node of d.querySelectorAll<HTMLElement>("[data-ai-service]"))
+    node.hidden = !node
+      .getAttribute("data-ai-service")!
+      .split(" ")
+      .includes(service);
+  aiStatus("");
+  if (service === "chatgpt")
+    void chatgptAccount().then((account) => {
+      if (currentService() === "chatgpt")
+        aiStatus(
+          account
+            ? getString("ai-signed-in", { args: { account } })
+            : getString("ai-error-signin"),
+        );
+    });
+}
+
+/** Lists the service's models: proves key and address without using any quota. */
+async function testAI() {
+  const service = currentService();
+  if (service === "paste") return;
+  aiStatus(getString("pref-key-testing"));
+  try {
+    const models = await listModels(service);
+    if (currentService() !== service) return;
+    const chosen = modelOf(service);
+    aiStatus(
+      !models.length || (chosen && !models.includes(chosen))
+        ? getString("ai-test-no-model", {
+            args: { models: models.slice(0, 12).join(", ") || "–" },
+          })
+        : getString("ai-test-ok", {
+            args: { models: models.slice(0, 12).join(", ") },
+          }),
+    );
+  } catch (e) {
+    if (currentService() === service) aiStatus(aiFailure(e));
+  }
+}
+
+async function connectChatGPT() {
+  aiStatus(getString("ai-signing-in"));
+  try {
+    aiStatus(getString("ai-signed-in", { args: { account: await signIn() } }));
+  } catch (e) {
+    aiStatus(aiFailure(e));
+  }
+}
+
 export async function onPrefsCommand(
   type: string,
   data: { [key: string]: any } = {},
@@ -670,6 +752,28 @@ export async function onPrefsCommand(
       syncAccent();
       refreshAllRows();
       buildAccentPresets();
+      break;
+    case "ai-service":
+      // Zotero writes the preference from the same event; look after it did.
+      setTimeout(() => syncAIFields(), 0);
+      break;
+    case "ai-key-save-openai":
+    case "ai-key-save-claude":
+    case "ai-key-save-deepseek":
+      await saveKey(type.slice("ai-key-save-".length) as KeyField);
+      break;
+    case "ai-test":
+      await testAI();
+      break;
+    case "ai-signin":
+      await connectChatGPT();
+      break;
+    case "ai-signout":
+      aiStatus(
+        getString(
+          (await signOut()) ? "ai-signed-out" : "ai-signed-out-unconfirmed",
+        ),
+      );
       break;
     case "rank-clear":
       clearRankCache();

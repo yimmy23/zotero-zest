@@ -301,6 +301,323 @@
     ></description>
   </groupbox>
 
+  <groupbox data-zest-pref-task="reading">
+    <label><html:h2 data-l10n-id="pref-group-ai"></html:h2></label>
+    <checkbox
+      preference="ai.enable"
+      data-l10n-id="pref-ai-enable"
+      native="true"
+    />
+    <description
+      class="zest-pref-hint"
+      data-l10n-id="pref-ai-hint"
+    ></description>
+    <hbox align="center">
+      <html:label
+        data-l10n-id="pref-ai-service"
+        id="zest-pref-ai-service-label"
+      ></html:label>
+      <menulist
+        preference="ai.service"
+        native="true"
+        aria-labelledby="zest-pref-ai-service-label"
+        id="zest-pref-ai-service"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-service', { window })
+        "
+      >
+        <menupopup>
+          <menuitem value="paste" data-l10n-id="pref-ai-service-paste" />
+          <menuitem value="chatgpt" data-l10n-id="pref-ai-service-chatgpt" />
+          <menuitem value="openai" data-l10n-id="pref-ai-service-openai" />
+          <menuitem value="claude" data-l10n-id="pref-ai-service-claude" />
+          <menuitem value="deepseek" data-l10n-id="pref-ai-service-deepseek" />
+          <menuitem value="ollama" data-l10n-id="pref-ai-service-ollama" />
+          <menuitem value="lmstudio" data-l10n-id="pref-ai-service-lmstudio" />
+        </menupopup>
+      </menulist>
+    </hbox>
+    <description
+      class="zest-pref-hint"
+      data-ai-service="paste"
+      data-l10n-id="pref-ai-paste-hint"
+    ></description>
+    <hbox align="center" data-ai-service="chatgpt">
+      <button
+        data-l10n-id="pref-ai-signin"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-signin', { window })
+        "
+      />
+      <button
+        data-l10n-id="pref-ai-signout"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-signout', { window })
+        "
+      />
+    </hbox>
+    <description
+      class="zest-pref-hint"
+      data-ai-service="chatgpt"
+      data-l10n-id="pref-ai-chatgpt-hint"
+    ></description>
+    <hbox align="center" data-ai-service="openai">
+      <html:label
+        data-l10n-id="pref-ai-key"
+        id="zest-pref-ai-openai-key-label"
+        for="zest-pref-ai-openai-key"
+      ></html:label>
+      <html:input
+        type="password"
+        id="zest-pref-ai-openai-key"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-openai-key-label"
+        class="zest-pref-key"
+      ></html:input>
+      <button
+        data-l10n-id="pref-key-save"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-key-save-openai', {
+            window,
+          })
+        "
+      />
+    </hbox>
+    <description
+      id="zest-pref-ai-openai-keystatus"
+      class="zest-pref-hint"
+      data-ai-service="openai"
+    ></description>
+    <description
+      class="zest-pref-hint"
+      data-ai-service="openai"
+      data-l10n-id="pref-ai-openai-hint"
+    ></description>
+    <hbox align="center" data-ai-service="claude">
+      <html:label
+        data-l10n-id="pref-ai-key"
+        id="zest-pref-ai-claude-key-label"
+        for="zest-pref-ai-claude-key"
+      ></html:label>
+      <html:input
+        type="password"
+        id="zest-pref-ai-claude-key"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-claude-key-label"
+        class="zest-pref-key"
+      ></html:input>
+      <button
+        data-l10n-id="pref-key-save"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-key-save-claude', {
+            window,
+          })
+        "
+      />
+    </hbox>
+    <description
+      id="zest-pref-ai-claude-keystatus"
+      class="zest-pref-hint"
+      data-ai-service="claude"
+    ></description>
+    <description
+      class="zest-pref-hint"
+      data-ai-service="claude"
+      data-l10n-id="pref-ai-claude-hint"
+    ></description>
+    <hbox align="center" data-ai-service="deepseek">
+      <html:label
+        data-l10n-id="pref-ai-key"
+        id="zest-pref-ai-deepseek-key-label"
+        for="zest-pref-ai-deepseek-key"
+      ></html:label>
+      <html:input
+        type="password"
+        id="zest-pref-ai-deepseek-key"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-deepseek-key-label"
+        class="zest-pref-key"
+      ></html:input>
+      <button
+        data-l10n-id="pref-key-save"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-key-save-deepseek', {
+            window,
+          })
+        "
+      />
+    </hbox>
+    <description
+      id="zest-pref-ai-deepseek-keystatus"
+      class="zest-pref-hint"
+      data-ai-service="deepseek"
+    ></description>
+    <description
+      class="zest-pref-hint"
+      data-ai-service="deepseek"
+      data-l10n-id="pref-ai-deepseek-hint"
+    ></description>
+    <hbox align="center" data-ai-service="ollama">
+      <html:label
+        data-l10n-id="pref-ai-address"
+        id="zest-pref-ai-ollama-url-label"
+        for="zest-pref-ai-ollama-url"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-ollama-url"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-ollama-url-label"
+        preference="ai.url.ollama"
+      ></html:input>
+    </hbox>
+    <hbox align="center" data-ai-service="lmstudio">
+      <html:label
+        data-l10n-id="pref-ai-address"
+        id="zest-pref-ai-lmstudio-url-label"
+        for="zest-pref-ai-lmstudio-url"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-lmstudio-url"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-lmstudio-url-label"
+        preference="ai.url.lmstudio"
+      ></html:input>
+    </hbox>
+    <hbox align="center" data-ai-service="chatgpt">
+      <html:label
+        data-l10n-id="pref-ai-model"
+        id="zest-pref-ai-chatgpt-model-label"
+        for="zest-pref-ai-chatgpt-model"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-chatgpt-model"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-chatgpt-model-label"
+        preference="ai.model.chatgpt"
+      ></html:input>
+      <button
+        data-l10n-id="pref-ai-test"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-test', { window })
+        "
+      />
+    </hbox>
+    <hbox align="center" data-ai-service="openai">
+      <html:label
+        data-l10n-id="pref-ai-model"
+        id="zest-pref-ai-openai-model-label"
+        for="zest-pref-ai-openai-model"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-openai-model"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-openai-model-label"
+        preference="ai.model.openai"
+      ></html:input>
+      <button
+        data-l10n-id="pref-ai-test"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-test', { window })
+        "
+      />
+    </hbox>
+    <hbox align="center" data-ai-service="claude">
+      <html:label
+        data-l10n-id="pref-ai-model"
+        id="zest-pref-ai-claude-model-label"
+        for="zest-pref-ai-claude-model"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-claude-model"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-claude-model-label"
+        preference="ai.model.claude"
+      ></html:input>
+      <button
+        data-l10n-id="pref-ai-test"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-test', { window })
+        "
+      />
+    </hbox>
+    <hbox align="center" data-ai-service="deepseek">
+      <html:label
+        data-l10n-id="pref-ai-model"
+        id="zest-pref-ai-deepseek-model-label"
+        for="zest-pref-ai-deepseek-model"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-deepseek-model"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-deepseek-model-label"
+        preference="ai.model.deepseek"
+      ></html:input>
+      <button
+        data-l10n-id="pref-ai-test"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-test', { window })
+        "
+      />
+    </hbox>
+    <hbox align="center" data-ai-service="ollama">
+      <html:label
+        data-l10n-id="pref-ai-model"
+        id="zest-pref-ai-ollama-model-label"
+        for="zest-pref-ai-ollama-model"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-ollama-model"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-ollama-model-label"
+        preference="ai.model.ollama"
+      ></html:input>
+      <button
+        data-l10n-id="pref-ai-test"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-test', { window })
+        "
+      />
+    </hbox>
+    <hbox align="center" data-ai-service="lmstudio">
+      <html:label
+        data-l10n-id="pref-ai-model"
+        id="zest-pref-ai-lmstudio-model-label"
+        for="zest-pref-ai-lmstudio-model"
+      ></html:label>
+      <html:input
+        type="text"
+        id="zest-pref-ai-lmstudio-model"
+        style="flex: 1"
+        aria-labelledby="zest-pref-ai-lmstudio-model-label"
+        preference="ai.model.lmstudio"
+      ></html:input>
+      <button
+        data-l10n-id="pref-ai-test"
+        oncommand="
+          Zotero.__addonInstance__.hooks.onPrefsEvent('ai-test', { window })
+        "
+      />
+    </hbox>
+    <description
+      class="zest-pref-hint"
+      data-ai-service="chatgpt ollama lmstudio"
+      data-l10n-id="pref-ai-model-hint"
+    ></description>
+    <description
+      id="zest-pref-ai-status"
+      role="status"
+      aria-live="polite"
+      class="zest-pref-hint"
+    ></description>
+  </groupbox>
+
   <groupbox data-zest-pref-task="workspace">
     <label><html:h2 data-l10n-id="pref-group-columns"></html:h2></label>
     <checkbox

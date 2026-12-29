@@ -6,6 +6,9 @@ import { colorNames } from "../annots/colorNames";
 import { canCreateNote, createNoteFrom, sameLibrary } from "../annots/toNote";
 import { getPref, setPref } from "../utils/prefs";
 import { guard } from "../utils/guard";
+import { newSession, stopSession, type AISession } from "../ai/card";
+import { aiEnabled } from "../ai/service";
+import { buildComparison, type Compared } from "./aiSynthesis";
 import { groupByPaper, renderGrid } from "./synthesisGrid";
 import { USE_LABELS } from "./useLabels";
 import { listen } from "../utils/listen";
@@ -62,6 +65,7 @@ interface MatrixState {
   scope: Scope;
   scopeChanged: boolean;
   layout: "papers" | "list";
+  comparison?: AISession<Compared>;
   page: number;
   generation: number;
   revision: number;
@@ -98,6 +102,7 @@ function cancelPending(state: MatrixState) {
 function dispose(state: MatrixState) {
   if (state.disposed) return;
   state.disposed = true;
+  if (state.comparison) stopSession(state.comparison);
   cancelPending(state);
   if (state.notifierID !== undefined) {
     try {
@@ -509,7 +514,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   const noteButton = button(
     "synthesis-note",
     "zest-matrix-note",
-    () => void makeNote(),
+    () => void makeNote([...picking.rows]),
   );
   noteButton.title = label("synthesis-note-tip");
   noteButton.hidden = !canCreateNote();
@@ -761,6 +766,21 @@ function renderState(state: MatrixState, body: HTMLElement) {
   const status = el("p", "zest-matrix-status");
   status.setAttribute("role", "status");
   root.append(status);
+  // One comparison per page, kept while its rows come and go.
+  const comparison = newSession<Compared>();
+  state.comparison = comparison;
+  const ai = el("section", "zest-matrix-ai");
+  ai.setAttribute("aria-label", label("ai-compare"));
+  ai.append(
+    buildComparison(doc, comparison, {
+      picked: () => (current() ? picking.rows : []),
+      open: (row, source) => {
+        if (current() && source.isConnected) void navigate(row, source);
+      },
+      save: (text, rows) => makeNote(rows, text),
+    }),
+  );
+  root.append(ai);
   const list = el("section", "zest-matrix-list");
   list.setAttribute("aria-label", label("matrix-col-text"));
   root.append(list);
@@ -1167,6 +1187,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
       syncSummary();
     }
     picking.toggle.hidden = papersView();
+    ai.hidden = !papersView() || !aiEnabled();
     const papers = papersView() ? groupByPaper(visible) : [];
     const size = papersView() ? PAPERS_PER_PAGE : pageSize;
     const total = papersView() ? papers.length : visible.length;
@@ -1406,13 +1427,12 @@ function renderState(state: MatrixState, body: HTMLElement) {
     }
   }
 
-  async function makeNote() {
-    if (!current() || exporting || !picking.count) return;
-    const rows = [...picking.rows];
+  async function makeNote(rows: MatrixRow[], lead = ""): Promise<boolean> {
+    if (!current() || exporting || !rows.length) return false;
     const feedback = ++state.feedback;
     if (!sameLibrary(rows)) {
       status.textContent = label("synthesis-note-libraries");
-      return;
+      return false;
     }
     status.textContent = "";
     exporting = true;
@@ -1422,16 +1442,19 @@ function renderState(state: MatrixState, body: HTMLElement) {
       const note = await createNoteFrom(
         rows,
         row?.isCollection?.() ? row.ref : undefined,
+        lead,
       );
-      if (state.disposed) return;
+      if (state.disposed) return true;
       if (state.active && feedback === state.feedback)
         status.textContent = label("synthesis-note-made", {
           count: rows.length,
         });
       await (state.host as any).ZoteroPane?.selectItem?.(note.id);
       if (!state.host.closed) state.host.focus();
+      return true;
     } catch (e) {
       report("synthesis-note-failed", e, feedback);
+      return false;
     } finally {
       exporting = false;
       if (state.active && !state.disposed) syncActions();

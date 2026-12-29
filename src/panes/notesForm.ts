@@ -1,6 +1,7 @@
 import { effectiveStatus } from "../reading/status";
 import { notesOf, saveNotes, USES, type ReadingNotes } from "../reading/notes";
 import { setRemark } from "../columns/remark";
+import { buildOmissions } from "./aiReading";
 import { getExtraLine } from "../utils/extra";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
@@ -93,10 +94,12 @@ export function buildNotes(context: PaneContext): HTMLElement {
 }
 
 function buildForm(
-  { doc, item, state }: PaneContext,
+  context: PaneContext,
   wrap: HTMLElement,
   draft: ReadingNotes,
 ) {
+  const { doc, item, state } = context;
+  const inputs = new Map<string, HTMLTextAreaElement>();
   const heading = doc.createElement("div");
   heading.className = "zest-info-notes-title";
   heading.textContent = getString("notes-title");
@@ -119,10 +122,22 @@ function buildForm(
       draft[field] = input.value;
       feedback.textContent = "";
     });
+    inputs.set(field, input);
     trackEditor(state, `notes-${field}`, input);
     label.append(name, input);
     wrap.appendChild(label);
   }
+  const omissions = buildOmissions(
+    context,
+    () => draft,
+    (point) => {
+      const input = inputs.get("finding")!;
+      draft.finding = [draft.finding.trim(), point].filter(Boolean).join(" ");
+      input.value = draft.finding;
+      input.focus();
+    },
+  );
+  if (omissions) wrap.appendChild(omissions);
   const uses = doc.createElement("div");
   uses.className = "zest-info-notes-uses";
   uses.setAttribute("role", "group");

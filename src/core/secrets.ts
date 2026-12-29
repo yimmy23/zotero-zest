@@ -16,7 +16,14 @@ import { getPref, setPref } from "../utils/prefs";
 
 const ORIGIN = `chrome://${config.addonRef}`;
 
-export type SecretName = "easyscholar" | "semanticscholar" | "openalex";
+export type SecretName =
+  | "easyscholar"
+  | "semanticscholar"
+  | "openalex"
+  | "openai"
+  | "claude"
+  | "deepseek"
+  | "chatgpt";
 export type SecretStorage = "login-manager" | "prefs" | "clear-pending";
 
 const writes = new Map<SecretName, Promise<SecretStorage>>();

@@ -500,6 +500,42 @@ async function rawRequest(
   }
 }
 
+const MAX_REPLY_BYTES = 4 * 1024 * 1024;
+
+/**
+ * One request that carries a credential and may take minutes: no retry, no
+ * cache, no log line, no redirect that could take the key elsewhere. The caller
+ * reads the status and the body itself; a transport failure is status 0.
+ */
+export async function sendPrivately(
+  method: "GET" | "POST",
+  url: string,
+  options: {
+    headers?: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+  } = {},
+): Promise<{ status: number; text: string }> {
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: options.headers,
+      body: options.body,
+      signal: options.signal,
+      redirect: "error",
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+    const text = await res.text();
+    return text.length > MAX_REPLY_BYTES
+      ? { status: 0, text: "" }
+      : { status: res.status, text };
+  } catch {
+    return { status: 0, text: "" };
+  }
+}
+
 export const http = new Http();
 
 /**

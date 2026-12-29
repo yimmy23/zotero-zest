@@ -22,13 +22,29 @@ export const sameLibrary = (rows: MatrixRow[]) =>
 export async function createNoteFrom(
   rows: MatrixRow[],
   collection?: Zotero.Collection,
+  /** the reader's own text, placed above the quotations */
+  lead = "",
 ): Promise<Zotero.Item> {
   const create = creator();
   if (!create) throw new Error("Zotero cannot create annotation notes");
   const note = await create(rows.map((row) => row.annotation!));
-  if (collection && collection.libraryID === note.libraryID) {
-    note.addToCollection(collection.id);
-    await note.saveTx();
-  }
+  const filed = !!collection && collection.libraryID === note.libraryID;
+  if (filed) note.addToCollection(collection.id);
+  if (lead.trim()) note.setNote(withLead(note.getNote(), lead));
+  if (filed || lead.trim()) await note.saveTx();
   return note;
+}
+
+/** Zotero wraps a note in one div that carries its citations: go inside it. */
+export function withLead(html: string, lead: string): string {
+  const paragraphs = lead
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map(
+      (line) =>
+        `<p>${line.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`,
+    )
+    .join("\n");
+  const [open = ""] = /^\s*<div\b(?:"[^"]*"|'[^']*'|[^>"'])*>/.exec(html) ?? [];
+  return `${open}${paragraphs}\n${html.slice(open.length)}`;
 }

@@ -286,7 +286,10 @@ if (matrixWin) {
   const d = matrixWin.document;
   // Papers side by side is the default view; the list checks follow it.
   const layoutButtons = d.querySelectorAll(".zest-matrix-layout");
-  const layoutBefore = Zotero.Prefs.get("extensions.zest.matrix.layout", true);
+  const layoutBefore = Zotero.Prefs.get(
+    "extensions.zotero.zest.matrix.layout",
+    true,
+  );
   layoutButtons[0]?.click();
   check(
     "synthesis.grid",
@@ -300,7 +303,7 @@ if (matrixWin) {
     typeof Zotero.EditorInstance?.createNoteFromAnnotations === "function",
   );
   layoutButtons[1]?.click();
-  Zotero.Prefs.set("extensions.zest.matrix.layout", layoutBefore, true);
+  Zotero.Prefs.set("extensions.zotero.zest.matrix.layout", layoutBefore, true);
   const rows = d.querySelectorAll(".zest-matrix-row").length;
   check("matrix.rows", rows > 0, `${rows} annotations`);
   const search = d.querySelector(".zest-matrix-search");

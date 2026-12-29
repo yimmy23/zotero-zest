@@ -26,6 +26,18 @@ pref("column.textTags.enable", true);
 pref("column.annots.enable", false);
 pref("annots.style", "bar");
 pref("annots.color", "");
+pref("ai.enable", false);
+pref("ai.service", "paste");
+pref("ai.model.openai", "gpt-6.2-sol");
+pref("ai.model.claude", "claude-opus-5-6");
+pref("ai.model.deepseek", "deepseek-v4-pro");
+pref("ai.model.ollama", "");
+pref("ai.model.lmstudio", "");
+pref("ai.model.chatgpt", "");
+pref("ai.token.client", "");
+pref("ai.token.host", "");
+pref("ai.url.ollama", "http://localhost:11434");
+pref("ai.url.lmstudio", "http://localhost:1234");
 pref("matrix.layout", "papers");
 pref("matrix.colorNames", "{}");
 

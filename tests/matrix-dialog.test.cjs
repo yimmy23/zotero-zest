@@ -118,6 +118,10 @@ function setup({
           },
         },
       }),
+      "src/utils/timers.ts": {
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+      },
       "src/columns/remark.ts": { remarkOf: () => "" },
       "src/utils/prefs.ts": {
         getPref: (key) => prefs[key],

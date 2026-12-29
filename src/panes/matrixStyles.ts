@@ -1,8 +1,9 @@
+import { AI_CSS } from "../ui/aiStyles";
 import { dialogThemeCSS } from "../ui/dialogTheme";
 import { ICON_CSS } from "../ui/icons";
 
 export function matrixCSS(): string {
-  return `${dialogThemeCSS()} ${ICON_CSS}
+  return `${dialogThemeCSS()} ${AI_CSS} ${ICON_CSS}
     .zest-matrix, .zest-matrix * { user-select:text; -moz-user-select:text; }
     button,select,summary { user-select:none !important; }
     .zest-matrix { max-width:1240px; margin:auto; padding:26px 30px; line-height:1.5; height:100vh; min-height:540px; display:flex; flex-direction:column; }
@@ -47,10 +48,17 @@ export function matrixCSS(): string {
     .zest-matrix-status { color:var(--zest-accent); font-size:.8rem; margin:0 0 10px; overflow-wrap:anywhere; }
     .zest-matrix-status:empty { display:none; }
     .zest-matrix-list { border:1px solid var(--zest-line); border-radius:8px; background:var(--zest-surface); box-shadow:var(--zest-shadow); flex:1; min-height:160px; overflow:auto; scrollbar-width:thin; }
+    .zest-matrix-ai { background:var(--zest-surface); border:1px solid var(--zest-line); border-radius:8px; padding:12px 14px; margin-bottom:10px; max-height:46vh; overflow:auto; font-size:.84rem; flex:none; }
+    .zest-matrix-ai .zest-ai-confirm { border:0; padding:0; }
+    .zest-matrix-ai[hidden] { display:none; }
+    .zest-ai-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px 22px; }
+    .zest-ai-columns h3 { margin:0 0 8px; font-size:.84rem; font-weight:600; }
+    .zest-ai-rewrite > summary { margin-bottom:8px; }
+    .zest-ai-rewrite > .zest-ai-btn { margin-top:8px; }
     .zest-matrix-layouts { display:flex; gap:2px; padding:2px; border-radius:7px; background:var(--zest-fill); }
     .zest-matrix-layout { border:0; padding:3px 10px; font-size:.78rem; background:transparent; }
     .zest-matrix-layout[aria-pressed=true] { background:var(--zest-surface); box-shadow:0 0 0 1px var(--zest-line); font-weight:600; }
-    .zest-matrix-note:not(:disabled) { background-color:var(--zest-accent); border-color:transparent; color:#fff; }
+    .zest-matrix-note:not(:disabled) { background-color:var(--zest-accent); border-color:transparent; color:var(--zest-on-accent); }
     .zest-synth { border-collapse:separate; border-spacing:0; width:100%; font-size:.82rem; }
     .zest-synth th { text-align:start; font-weight:inherit; }
     .zest-synth thead th { position:sticky; top:0; z-index:1; background:var(--zest-surface); border-bottom:1px solid var(--zest-line); padding:9px 12px; font-weight:600; min-width:190px; }

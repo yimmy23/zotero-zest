@@ -55,6 +55,10 @@ import * as starTags from "../rating/starTags";
 import * as ratingImport from "../rating/tagImport";
 import * as ratingImportUI from "../panes/ratingImport";
 import * as matrix from "../panes/annotMatrix";
+import * as aiClient from "../ai/client";
+import * as aiService from "../ai/service";
+import * as aiTasks from "../ai/tasks";
+import * as pageText from "../reading/pageText";
 import * as workbench from "../workbench/window";
 import * as paneState from "../panes/paneState";
 import * as resume from "../reading/resume";
@@ -190,6 +194,10 @@ export function registerDevEval() {
             tagRename,
             toolbarMenu,
             exportPatch,
+            aiClient,
+            aiService,
+            aiTasks,
+            pageText,
             columns,
             registry,
             migrate,

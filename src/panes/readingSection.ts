@@ -10,6 +10,7 @@ import { openStatusMenu } from "../reading/statusMenu";
 import { getRating, setRating } from "../columns/rating";
 import { questionOf, setQuestion } from "../reading/notes";
 import { openAttachmentAt, recordedAttachment } from "../utils/items";
+import { buildLocate } from "./aiReading";
 import { buildCitedBy } from "./citedBy";
 import { lineEditor, restoreEditor } from "./lineEditor";
 import { buildNotes } from "./notesForm";
@@ -54,6 +55,9 @@ function render(context: PaneContext) {
       save: (value) => setQuestion(item, value),
     }),
   );
+
+  const locate = buildLocate(context);
+  if (locate) workspace.appendChild(locate);
 
   /* ---------- reading ---------- */
   const rec = readingStore.getForItem(item);

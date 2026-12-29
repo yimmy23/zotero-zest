@@ -76,6 +76,8 @@ import {
 import { registerInfoSection } from "./panes/infoSection";
 import { registerReadingSection } from "./panes/readingSection";
 import { refreshInfoSections, unregisterPanes } from "./panes/paneState";
+import { cancelSignIn } from "./ai/chatgpt";
+import { forgetAIReading } from "./panes/aiReading";
 import { closeWorkbenches } from "./workbench/window";
 import { closeRatingImport, closeAllRatingImports } from "./panes/ratingImport";
 import { stopAuthorshipFetches } from "./authors/authorFetch";
@@ -376,6 +378,8 @@ async function onStartup() {
         "info.abstract",
         "info.affiliations.autoFetch",
         "if.field",
+        "ai.enable",
+        "ai.service",
       ].map((p) =>
         Zotero.Prefs.registerObserver(
           `${P}.${p}`,
@@ -540,6 +544,8 @@ async function onShutdown() {
     unregisterAnnotSection();
     unregisterPanes();
     closeWorkbenches();
+    cancelSignIn();
+    forgetAIReading();
     closeAllRatingImports();
     uninstallAllTagTrees();
     uninstallAllTagOptionsMenus();

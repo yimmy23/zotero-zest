@@ -44,7 +44,7 @@ export function pageCSS(): string {
     .zest-card-footer { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin-top:10px; font-size:.78rem; color:var(--zest-muted); font-variant-numeric:tabular-nums; }
     .zest-card-actions { display:flex; gap:8px; margin-inline-start:auto; }
     .zest-card-footer progress { width:120px; height:6px; accent-color:var(--zest-accent); }
-    .zest-primary-btn { background-color:var(--zest-accent); border-color:transparent; color:#fff; }
+    .zest-primary-btn { background-color:var(--zest-accent); border-color:transparent; color:var(--zest-on-accent); }
     .zest-primary-btn:hover { background-color:color-mix(in srgb,var(--zest-accent) 88%,#000); }
   `;
 }

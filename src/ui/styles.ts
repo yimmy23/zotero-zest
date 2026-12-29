@@ -1,3 +1,4 @@
+import { AI_CSS } from "./aiStyles";
 import { config } from "../../package.json";
 import { getPref } from "../utils/prefs";
 import { createDOMOwnership } from "../utils/domOwnership";
@@ -88,6 +89,9 @@ export function registerStyles(win: Window) {
        colour picker. */
     :root {
       --zest-control-radius: 8px;
+      /* text on a filled accent button: black or white, by how light the
+         accent the user picked is */
+      --zest-on-accent: lab(from var(--zest-accent) calc((62 - l) * 100) 0 0);
       --zest-accent: ${ACCENT_FALLBACK};
       /* one step away from the background: mixing toward the theme's TEXT
          colour darkens it in the light theme and lightens it in the dark one,
@@ -101,6 +105,7 @@ export function registerStyles(win: Window) {
       --zest-accent-wash-strong: color-mix(in srgb, var(--zest-accent) 42%, transparent);
     }
 
+    ${AI_CSS}
     /* ---------- item-tree cells ---------- */
     .virtualized-table .cell.zest-cell { display: flex; align-items: center; position: relative; overflow: hidden; }
     .virtualized-table .cell.zest-cell > .cell-text { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -474,7 +479,7 @@ export function registerStyles(win: Window) {
     .zest-info-notes-actions { justify-content: flex-end; }
     .zest-info-notes-actions > .zest-info-feedback { flex: 1 1 8em; }
     .zest-info-notes-open { align-self: flex-start; }
-    .zest-info-notes-use[aria-pressed=true], .zest-info-primary { background-color: var(--zest-accent); border-color: transparent; color: #fff; }
+    .zest-info-notes-use[aria-pressed=true], .zest-info-primary { background-color: var(--zest-accent); border-color: transparent; color: var(--zest-on-accent); }
     .zest-info-notes-use[aria-pressed=true]:not(:disabled):hover, .zest-info-primary:not(:disabled):hover { background-color: color-mix(in srgb, var(--zest-accent) 88%, #000); }
     .zest-info-citedby { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
     .zest-info-citedby-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
