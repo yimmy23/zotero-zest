@@ -4,11 +4,9 @@ import { guard } from "../utils/guard";
 import { getPref } from "../utils/prefs";
 import { mountMatrix, openMatrix, type MatrixSource } from "./annotMatrix";
 import { mountStats, openStatsDialog } from "./statsDialog";
-import { showGraphPane } from "../graph/pane";
-import { mountSidebarGraph } from "./sidebarGraph";
 import { bindSidebarTheme } from "../ui/dialogTheme";
 
-type Kind = "stats" | "matrix" | "graph";
+type Kind = "stats" | "matrix";
 interface Controller {
   followsView?(): boolean;
   refresh(): void;
@@ -22,10 +20,6 @@ interface Props {
   tabType?: string;
   setEnabled?: (enabled: boolean) => void;
   setSectionSummary?: (summary: string) => void;
-  setSectionButtonStatus?: (
-    type: string,
-    status: { disabled?: boolean },
-  ) => void;
 }
 interface State {
   kind: Kind;
@@ -41,7 +35,6 @@ interface State {
   failed: boolean;
   shell?: HTMLElement;
   content?: HTMLElement;
-  note?: HTMLElement;
   status?: HTMLElement;
   frame?: HTMLIFrameElement;
   controller?: Controller;
@@ -65,7 +58,6 @@ const states = new Map<HTMLElement, State>();
 const icons: Record<Kind, string> = {
   stats: "reading-stats",
   matrix: "matrix",
-  graph: "local-graph",
 };
 
 /** Explicit context source: a reader must never borrow the hidden library selection. */
@@ -99,12 +91,11 @@ function supports(item?: Zotero.Item) {
 function open(state: State) {
   if (state.disposed || !state.enabled) return;
   if (state.kind === "stats") openStatsDialog(state.win);
-  else if (state.kind === "matrix")
+  else
     openMatrix(
       state.win,
       sidebarMatrixSource(state.item, state.tabType, state.win),
     );
-  else if ((state.win as any).ZoteroPane) showGraphPane(state.win);
 }
 function dispose(state: State) {
   if (state.disposed) return;
@@ -185,66 +176,23 @@ function renderShell(state: State) {
   const style = doc.createElement("style");
   style.textContent = `
     .zest-sidebar-shell { position:relative; min-width:0; color:var(--fill-primary); }
-    .zest-sidebar-scope { font-size:.92em; color:var(--fill-secondary); line-height:1.5; margin:0 0 8px; overflow-wrap:anywhere; }
     .zest-sidebar-content { min-width:0; }
     .zest-sidebar-shell[data-kind=stats] .zest-sidebar-content { height:190px; }
     .zest-sidebar-shell[data-kind=matrix] .zest-sidebar-content { height:clamp(360px,72vh,700px); }
-    .zest-sidebar-shell[data-kind=graph] .zest-sidebar-content { min-height:calc(clamp(260px,44vh,420px) + 104px); }
     .zest-sidebar-frame { display:block; width:100%; height:100%; border:0; border-radius:8px; background:transparent; }
     .zest-sidebar-message { position:absolute; margin:0; padding:8px; color:var(--fill-secondary); font-size:.92em; pointer-events:none; }
-    .zest-sidebar-message[hidden],.zest-sidebar-scope[hidden] { display:none; }
+    .zest-sidebar-message[hidden] { display:none; }
     .zest-sidebar-retry { appearance:none; font:inherit; color:var(--fill-primary); background:var(--fill-quinary); padding:5px 10px; margin-top:38px; border:0; border-radius:6px; }
   `;
-  const note = doc.createElement("p");
-  note.className = "zest-sidebar-scope";
   const status = doc.createElement("p");
   status.className = "zest-sidebar-message";
   status.textContent = getString("sidebar-loading");
   status.setAttribute("role", "status");
   const content = doc.createElement("div");
   content.className = "zest-sidebar-content";
-  shell.append(style, note, status, content);
+  shell.append(style, status, content);
   state.body.append(shell);
-  Object.assign(state, { shell, note, status, content });
-  updateScope(state);
-}
-function updateScope(state: State) {
-  if (!state.note) return;
-  state.note.hidden = state.kind !== "graph";
-  state.note.textContent = getString(
-    state.kind === "stats"
-      ? "sidebar-stats-scope"
-      : state.tabType === "reader"
-        ? "sidebar-graph-item"
-        : "sidebar-graph-view",
-  );
-}
-function graphSource(state: State) {
-  const current = state.item?.isRegularItem?.() ? state.item : undefined;
-  const rows = sidebarMatrixSource(current, state.tabType, state.win).getItems(
-    "view",
-  );
-  const items = rows.filter((item) => item?.isRegularItem?.() && !item.deleted);
-  if (state.tabType === "reader" && current) {
-    for (const key of current.relatedItems || []) {
-      const item = Zotero.Items.getByLibraryAndKey(current.libraryID, key);
-      if (
-        item &&
-        item.isRegularItem() &&
-        !item.deleted &&
-        !items.some((row) => row.id === item.id)
-      )
-        items.push(item);
-    }
-  }
-  if (current && !items.some((item) => item.id === current.id))
-    items.push(current);
-  return {
-    items,
-    itemID: current?.id,
-    host: state.win,
-    followView: state.tabType !== "reader",
-  };
+  Object.assign(state, { shell, status, content });
 }
 function stopLoadTimers(state: State) {
   if (state.timeout !== undefined) state.win.clearTimeout(state.timeout);
@@ -313,14 +261,6 @@ function ensureContent(state: State) {
     return;
   renderShell(state);
   try {
-    if (state.kind === "graph") {
-      state.controller = mountSidebarGraph(state.content!, () =>
-        graphSource(state),
-      );
-      state.status!.hidden = true;
-      state.shell!.dataset.loadState = "ready";
-      return;
-    }
     if (state.frame) {
       state.load?.();
       startDeadline(state);
@@ -466,7 +406,7 @@ function scheduleReadyCheck(state: State) {
 export function registerSidebarSections() {
   const manager = (Zotero as any).ItemPaneManager;
   if (typeof manager?.registerSection !== "function") return;
-  for (const kind of ["stats", "matrix", "graph"] as const) {
+  for (const kind of ["stats", "matrix"] as const) {
     if (getPref(`sidebar.${kind}`) === false) {
       for (const state of states.values())
         if (state.kind === kind) dispose(state);
@@ -495,9 +435,7 @@ export function registerSidebarSections() {
         {
           type: "zest-popout",
           icon: `chrome://${config.addonRef}/content/icons/open-window.svg`,
-          l10nID: getLocaleID(
-            kind === "graph" ? "sidebar-open-graph" : "sidebar-open-window",
-          ),
+          l10nID: getLocaleID("sidebar-open-window"),
           onClick: guard("sidebar popout", (props: Props) =>
             open(getState(props, kind)),
           ),
@@ -519,9 +457,6 @@ export function registerSidebarSections() {
         // A retained native body can skip onRender after a fast off/on. Restore
         // its cheap shell first: an empty, zero-height body cannot intersect.
         if (state.enabled) renderShell(state);
-        props.setSectionButtonStatus?.("zest-popout", {
-          disabled: kind === "graph" && !(state.win as any).ZoteroPane,
-        });
         // Cancel a previous item's scan before exposing this item's context.
         if (contextChanged && kind === "matrix" && state.controller) {
           clearContent(state);
@@ -537,7 +472,6 @@ export function registerSidebarSections() {
           state.controller.setActive(false);
           state.controller.refresh();
         }
-        updateScope(state);
         sync(state);
         return true;
       }),

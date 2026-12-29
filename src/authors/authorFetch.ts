@@ -10,7 +10,7 @@ import {
 } from "./authorIdentity";
 
 /**
- * Top-up for the per-item OpenAlex authorship cache the author graph keys
+ * Top-up for the per-item OpenAlex authorship cache author identities key
  * on. The citations pipeline saves authorships whenever its source chain
  * reaches OpenAlex; this fetches them for the scope items it never reached.
  * Bounded per call, misses backed off for six hours, and the loop stops
@@ -33,7 +33,7 @@ export interface AuthorshipProgress {
 export interface AuthorshipFetchOptions {
   /** Background rendering must explicitly opt into network access. */
   automatic?: boolean;
-  /** The item panel needs roles and full institutions, not only graph identities. */
+  /** The item panel needs roles and full institutions, not only identities. */
   details?: boolean;
   /** The caller's pane/item is still current. */
   shouldContinue?: () => boolean;
@@ -146,7 +146,7 @@ export async function ensureAuthorships(
     try {
       result = await fetchAuthorships(doi, itemValid);
     } catch (e) {
-      ztoolkit.log("[graph] authorship fetch failed", e);
+      ztoolkit.log("[authors] authorship fetch failed", e);
       backOffUpgrade();
       errors++;
       stoppedEarly = true;

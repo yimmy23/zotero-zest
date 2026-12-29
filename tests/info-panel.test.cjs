@@ -4,7 +4,7 @@ const { setImmediate } = require("node:timers/promises");
 const { createHarness } = require("./helpers.cjs");
 const { nameTokens, matchAuthorships } = createHarness({
   mocks: { "src/core/storage.ts": { cache: {} } },
-}).load("src/graph/authorIdentity.ts");
+}).load("src/authors/authorIdentity.ts");
 
 function find(root, predicate) {
   if (predicate(root)) return root;
@@ -342,7 +342,7 @@ function setup({
         }),
       },
       "src/columns/authors.ts": { panelAuthorOptions: () => ({}) },
-      "src/graph/authorIdentity.ts": {
+      "src/authors/authorIdentity.ts": {
         cachedAuthorships: (item) => authorshipCache.get(item.id),
         findCachedAuthor: () => undefined,
         nameTokens,
@@ -362,7 +362,7 @@ function setup({
           };
         },
       },
-      "src/graph/authorFetch.ts": {
+      "src/authors/authorFetch.ts": {
         async ensureAuthorships(items, options) {
           requests.push({ items, options });
           return authorshipImplementation(items, options);

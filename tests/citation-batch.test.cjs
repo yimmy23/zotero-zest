@@ -40,13 +40,11 @@ function fixture({ confirmed = true, outcomes } = {}) {
     "reading/exportImport",
     "reading/migrate",
     "columns/rating",
-    "graph/pane",
     "tags/nestedTree",
     "panes/statsDialog",
     "panes/annotMatrix",
     "panes/ratingImport",
     "utils/guard",
-    "tabs/sidebar",
     "columns/authors",
     "rank/index",
   ])
@@ -69,7 +67,7 @@ function fixture({ confirmed = true, outcomes } = {}) {
       },
     },
     "src/core/secrets.ts": { getSecret: async () => "" },
-    "src/graph/authorIdentity.ts": { compactAuthorships: () => null },
+    "src/authors/authorIdentity.ts": { compactAuthorships: () => null },
     "src/core/http.ts": {
       politeParam: () => "",
       http: {

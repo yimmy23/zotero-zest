@@ -18,61 +18,8 @@ function pref(name, value) {
 const themeHad = Services.prefs.prefHasUserValue("ui.systemUsesDarkTheme");
 const oldTheme = Services.prefs.getIntPref("ui.systemUsesDarkTheme", 0);
 const nativeStyle = doc.documentElement.getAttribute("style");
-const graphWasVisible = dev.graphPane.isGraphVisible(win);
 let matrixWin, demo;
 try {
-  pref("graph.visible", graphWasVisible);
-  dev.graphPane.hideGraphPane(win, false);
-  pref("graph.mode", "author");
-  pref("graph.height", 160);
-  dev.graphPane.showGraphPane(win);
-  await delay(500);
-  const pane = doc.querySelector(".zest-graph-pane"),
-    options = pane.querySelector("details"),
-    body = options.querySelector(".zest-graph-options-body"),
-    summary = options.querySelector("summary");
-  check(
-    "graph.closedOptionsHaveNoLayout",
-    !options.open && body.getClientRects().length === 0,
-  );
-  for (const font of [13, 20]) {
-    doc.documentElement.style.setProperty("--zotero-font-size", font + "px");
-    for (const width of [320, 420]) {
-      pane.style.setProperty("--zotero-font-size", font + "px");
-      pane.style.width = width + "px";
-      pane.style.maxWidth = width + "px";
-      options.open = true;
-      await delay(50);
-      const r = body.getBoundingClientRect(),
-        p = pane.getBoundingClientRect();
-      check(
-        `graph.optionsContained.${width}.${font}`,
-        r.bottom <= p.bottom + 1 &&
-          r.right <= p.right + 1 &&
-          r.left >= p.left - 1 &&
-          body.scrollWidth <= body.clientWidth + 1,
-        `${Math.round(r.width)}x${Math.round(r.height)}, scroll ${body.scrollHeight}`,
-      );
-      const last = body.querySelector(".zest-graph-fit");
-      last.focus();
-      last.scrollIntoView({ block: "nearest" });
-      check(
-        `graph.lastActionReachable.${width}.${font}`,
-        doc.activeElement === last &&
-          last.getBoundingClientRect().bottom <= p.bottom + 1,
-      );
-      options.dispatchEvent(
-        new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-      check(
-        `graph.escapeRestoresSummary.${width}.${font}`,
-        !options.open &&
-          doc.activeElement === summary &&
-          body.getClientRects().length === 0,
-      );
-    }
-  }
-  dev.graphPane.hideGraphPane(win, false);
   if (nativeStyle === null) doc.documentElement.removeAttribute("style");
   else doc.documentElement.setAttribute("style", nativeStyle);
   const items = win.ZoteroPane.itemsView
@@ -279,7 +226,6 @@ try {
 } finally {
   demo?.remove();
   matrixWin?.close();
-  dev.graphPane.hideGraphPane(win, false);
   for (const [key, value] of saved) {
     if (value === undefined) Zotero.Prefs.clear(key, true);
     else Zotero.Prefs.set(key, value, true);
@@ -288,6 +234,5 @@ try {
   else doc.documentElement.setAttribute("style", nativeStyle);
   if (themeHad) Services.prefs.setIntPref("ui.systemUsesDarkTheme", oldTheme);
   else Services.prefs.clearUserPref("ui.systemUsesDarkTheme");
-  if (graphWasVisible) dev.graphPane.showGraphPane(win);
 }
 return JSON.stringify(out, null, 2);

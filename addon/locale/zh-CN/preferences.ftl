@@ -165,41 +165,12 @@ pref-annots-hint = 默认关闭——开启后首次排序会扫描每一个附�
 pref-group-views = 视图组
 pref-views-hint = 视图的保存与应用均在列表头右键菜单的「Zest 视图」中进行。
 
-pref-group-graph = 图谱
-pref-graph-visible =
-    .label = 在条目列表下方显示图谱面板
-pref-graph-mode = 模式
-pref-graph-mode-mixed =
-    .label = 综合
-pref-graph-mode-related =
-    .label = 相关条目
-pref-graph-mode-author =
-    .label = 作者
-pref-graph-mode-tag =
-    .label = 标签
-pref-graph-mode-collection =
-    .label = 分类
-pref-graph-height = 面板高度（像素）
-pref-graph-maxnodes = 最大节点数
-
-pref-group-collections = 分类计数
-pref-collections-enable =
-    .label = 在分类旁显示条目数量
-pref-collections-mode = 计数方式
-pref-collections-mode-0 =
-    .label = 本分类下的条目
-pref-collections-mode-1 =
-    .label = 含子分类
-pref-collections-mode-2 =
-    .label = 两者都显示
-
 pref-group-config = 配置
 pref-config-export =
     .label = 导出配置…
 pref-config-import =
     .label = 导入配置…
 pref-config-hint = 配置包包含偏好设置、视图、标签规则与数据集元数据，但绝不含 API 密钥。
-
 
 pref-group-authors = 作者列
 pref-column-authors =
@@ -275,20 +246,11 @@ pref-sidebar-stats =
     .label = 显示阅读统计圆环
 pref-sidebar-matrix =
     .label = 显示标注矩阵
-pref-sidebar-graph =
-    .label = 显示文库关系图
 pref-sidebar-hint = 即时生效。关闭后仍可从 Zest 菜单打开对应功能；点击阅读圆环可查看完整统计与成就。
-pref-group-tabs = 垂直标签页
-pref-tabs-sidebar =
-    .label = 显示垂直标签页侧栏
-pref-tabs-hidenative =
-    .label = 显示侧栏时隐藏 Zotero 自带的标签栏
-pref-tabs-width = 侧栏宽度
-pref-tabs-hint = 标签分组按条目记忆，重启后仍在。若将来 Zotero 改动标签内部实现，侧栏会自动停用并恢复原生标签栏。
 
 pref-group-appearance = 外观
 pref-accent-color = 主色
-pref-accent-hint = 主色用于「已读」圆点、影响因子标记、标注分布图和图谱。阅读统计与标注矩阵窗口使用固定配色。默认避开蓝色：Zotero 选中行用的就是系统选区蓝。
+pref-accent-hint = 主色用于「已读」圆点、影响因子标记和标注分布图。阅读统计与标注矩阵窗口使用固定配色。默认避开蓝色：Zotero 选中行用的就是系统选区蓝。
 pref-accent-apply =
     .label = 同时用于热力图与徽章
 pref-accent-reset =

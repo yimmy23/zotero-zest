@@ -48,7 +48,7 @@ export function installRevealGuard(win: Window) {
   const pane = (win as any).ZoteroPane;
   if (!pane || typeof pane.selectItems !== "function") return;
   // unwind only wrappers whose copy has retired; a live copy's wrapper
-  // stays (same rule as itemFilter / collectionCounts)
+  // stays (same rule as itemFilter)
   const base = wrapGuard.stripStale(pane.selectItems);
   pane.selectItems = base;
 

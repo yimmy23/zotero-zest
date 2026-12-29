@@ -118,10 +118,9 @@ async function show(kind) {
   const content = await until(kind + " content", () =>
     section.querySelector(".zest-sidebar-content"),
   );
-  const frame =
-    kind === "graph"
-      ? null
-      : await until(kind + " frame", () => section.querySelector("iframe"));
+  const frame = await until(kind + " frame", () =>
+    section.querySelector("iframe"),
+  );
   if (frame)
     await until(
       kind + " loaded frame",
@@ -136,12 +135,7 @@ async function show(kind) {
     kind === "matrix"
       ? d.querySelector(".zest-matrix-list")?.getAttribute("aria-busy") ===
         "false"
-      : kind === "stats"
-        ? d.querySelector(".zest-stats")
-        : content.querySelector(".zest-sidebar-graph-canvas svg") &&
-          content
-            .querySelector(".zest-sidebar-graph-canvas")
-            ?.getAttribute("aria-busy") === "false";
+      : d.querySelector(".zest-stats");
   await until(kind + " render", ready);
   await delay(150);
   return { kind, section, content, frame, win, d, ready };
@@ -191,7 +185,7 @@ try {
     await delay(120);
     addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
     await resetSections();
-    for (const kind of ["matrix", "stats", "graph"]) {
+    for (const kind of ["matrix", "stats"]) {
       const ui = await show(kind),
         chinese = locale === "zh-CN";
       // Frames are recreated with their sections, so no dead-document restore handles.
@@ -239,18 +233,6 @@ try {
             ".zest-achievements,.zest-stats-charts,.zest-stats-summary,.zest-goal-controls",
           ),
         );
-      } else {
-        const modes = ui.content.querySelector("select");
-        for (const mode of ["author", "tag", "collection", "related"]) {
-          change(host, modes, mode);
-          await until("graph mode " + mode, ui.ready);
-          check(locale + " graph mode " + mode, modes.value === mode);
-        }
-        check(
-          locale + " graph action language",
-          q(ui.content, ".zest-sidebar-graph-open").textContent ===
-            (chinese ? "打开文献" : "Open paper"),
-        );
       }
       for (const theme of ["light", "dark"]) {
         Services.prefs.setIntPref(
@@ -295,23 +277,6 @@ try {
               name + " no nested vertical scroll",
               ui.d.documentElement.scrollHeight <=
                 ui.d.documentElement.clientHeight + 1,
-            );
-          }
-          if (kind === "graph") {
-            const bar = q(ui.content, ".zest-sidebar-graph-bar");
-            const controls = [...bar.children].map((node) =>
-              node.getBoundingClientRect(),
-            );
-            check(
-              name + " toolbar controls do not overlap",
-              controls.every(
-                (rect, i) => !i || rect.left >= controls[i - 1].right + 5,
-              ),
-            );
-            check(
-              name + " one custom select arrow",
-              host.getComputedStyle(bar.querySelector("select")).appearance ===
-                "none",
             );
           }
           if (kind === "matrix") {

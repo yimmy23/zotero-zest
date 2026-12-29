@@ -1,4 +1,4 @@
-/** Cooperative work shared by graph construction and library author lookups. */
+/** Cooperative work for library-wide author lookups. */
 export interface WorkOptions {
   shouldContinue?: () => boolean;
   /** Elapsed-time budget; a single Zotero accessor is the smallest work unit. */
@@ -10,7 +10,7 @@ export interface WorkOptions {
 
 export class WorkCancelled extends Error {
   constructor() {
-    super("Graph work cancelled");
+    super("Work cancelled");
     this.name = "WorkCancelled";
   }
 }

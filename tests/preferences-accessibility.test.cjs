@@ -96,8 +96,8 @@ test("all authored inputs and menus have unique IDs and associated bilingual lab
       ...doc.querySelectorAll("select"),
       ...doc.querySelectorAll("textarea"),
     ];
-    assert.equal(doc.querySelectorAll("input").length, 33);
-    assert.equal(doc.querySelectorAll("menulist").length, 11);
+    assert.equal(doc.querySelectorAll("input").length, 30);
+    assert.equal(doc.querySelectorAll("menulist").length, 9);
     for (const control of controls) {
       const id = control.getAttribute("id");
       assert.ok(id, `${control.tagName} needs an id`);
@@ -200,7 +200,7 @@ test("five named task groups retain every section once and activate keyboard-foc
       node.getAttribute("preference"),
     );
     const groups = doc.querySelectorAll(".zest-pref-nav-group");
-    assert.equal(headings.length, 19);
+    assert.equal(headings.length, 16);
     assert.equal(groups.length, 5);
     for (const group of groups) {
       const label = doc.getElementById(group.getAttribute("aria-labelledby"));
@@ -236,7 +236,7 @@ test("five named task groups retain every section once and activate keyboard-foc
     buildPrefNavigation(doc);
     assert.equal(
       doc.querySelectorAll(".zest-pref-jump").length,
-      19,
+      16,
       "reload does not duplicate navigation",
     );
     assert.deepEqual(doc.querySelectorAll("[preference]"), controls);

@@ -2,7 +2,7 @@
   "name": "zotero-zest",
   "type": "module",
   "version": "1.7.4",
-  "description": "Zest — reading time, read status, ratings, journal ranks, nested tags, annotation matrices and library graphs for Zotero",
+  "description": "Zest — reading time, read status, ratings, journal ranks, nested tags and annotation matrices for Zotero",
   "config": {
     "addonName": "Zest",
     "addonID": "zest@zotero-zest.app",
@@ -34,11 +34,9 @@
     "update-deps": "npm update --save"
   },
   "dependencies": {
-    "d3-force": "^3.0.0",
     "zotero-plugin-toolkit": "^5.2.0"
   },
   "devDependencies": {
-    "@types/d3-force": "^3.0.10",
     "@types/node": "^24.10.0",
     "@zotero-plugin/eslint-config": "^0.6.7",
     "eslint": "^9.39.2",

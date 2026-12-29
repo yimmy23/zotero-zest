@@ -26,9 +26,9 @@ import {
 } from "../utils/items";
 import { formatAuthors } from "../authors/pipeline";
 import { panelAuthorOptions } from "../columns/authors";
-import { cachedAuthorships, findCachedAuthor } from "../graph/authorIdentity";
+import { cachedAuthorships, findCachedAuthor } from "../authors/authorIdentity";
 import { openAuthorMenu } from "../authors/authorMenu";
-import { ensureAuthorships } from "../graph/authorFetch";
+import { ensureAuthorships } from "../authors/authorFetch";
 import { setTimeout, clearTimeout } from "../utils/timers";
 import { getExtraBlock } from "../utils/extra";
 import { citationKeyOf } from "../utils/citationKey";
@@ -680,7 +680,7 @@ function render(props: any) {
 
   /* ---------- affiliations (OpenAlex authorship cache) ----------
      Zotero stores no creator affiliation, so this is the cached OpenAlex
-     data the author graph keys on. Nothing is fetched while rendering —
+     data author identities key on. Nothing is fetched while rendering —
      a missing record only queues the bounded background top-up. */
   {
     const insts = core.institutions;

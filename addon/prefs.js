@@ -62,14 +62,6 @@ pref("statusAuto.markEmpty", false);
 // Strip Read_Status / Read_Status_Date / Rating / Remark lines from exported Extra
 pref("extra.stripOnExport", true);
 
-// Graph pane (item-list bottom panel)
-pref("graph.visible", false);
-pref("graph.mode", "related");
-pref("graph.authorRoles", "firstlast");
-pref("graph.minShared", 2);
-pref("graph.height", 400);
-pref("graph.maxNodes", 250);
-
 // Nested tag tree
 pref("nestedTags.show", false);
 pref("nestedTags.tab", "tree");
@@ -102,10 +94,6 @@ pref("if.field", "sciif");
 pref("if.standardOnly", false);
 // percentile (IF above the JCR percentile marker) | none (number only)
 pref("if.style", "percentile");
-
-// Collection counts (off by default — Zotero deliberately hides these)
-pref("collectionCounts.enable", false);
-pref("collectionCounts.mode", 0);
 
 // Author columns (all off by default; Zotero's own Creator column stays)
 pref("column.authors.enable", false);
@@ -144,9 +132,3 @@ pref("info.abstract", true);
 // Optional item-pane tools; hiding them never disables their standalone menus.
 pref("sidebar.stats", true);
 pref("sidebar.matrix", true);
-pref("sidebar.graph", true);
-
-// Vertical tab manager (off by default — it changes a window people know)
-pref("tabs.sidebar", false);
-pref("tabs.width", 200);
-pref("tabs.hideNative", false);

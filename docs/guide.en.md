@@ -14,10 +14,8 @@ Install the plugin using the [README instructions](../README.en.md#install).
 5. [Use the information panel and abstracts](#abstracts)
 6. [Find, compare and export annotations](#annotations)
 7. [Organise tags and save column views](#tags-views)
-8. [Explore library relations](#graph)
-9. [Use vertical tabs](#tabs)
-10. [Export, import and back up data](#data)
-11. [Frequently asked questions](#faq)
+8. [Export, import and back up data](#data)
+9. [Frequently asked questions](#faq)
 
 <a id="layout"></a>
 
@@ -46,7 +44,6 @@ The **Z** menu provides these shortcuts:
 
 | Menu entry                                               | Action                                         |
 | -------------------------------------------------------- | ---------------------------------------------- |
-| Library relations                                        | Show or hide the graph below the item list     |
 | Reading statistics…                                      | Check reading goals and find unfinished papers |
 | Annotation matrix…                                       | Compare annotations across papers              |
 | Apply the Zest column layout                             | Apply the recommended item-list layout         |
@@ -55,7 +52,7 @@ The **Z** menu provides these shortcuts:
 | Automatically look up journal data online while browsing | Toggle automatic lookups, off by default       |
 | Zest Settings…                                           | Open Zest preferences                          |
 
-**Tools → Zest** also provides the main tools, vertical tabs and reading-data
+**Tools → Zest** also provides the main tools and reading-data
 import/export. Settings are grouped under **Reading**, **Bibliographic details**,
 **Workspace**, **Appearance**, and **Data and advanced**.
 
@@ -557,123 +554,21 @@ The same menu can update or delete a view and restore the layout from before
 the latest switch. Views are column layouts; switching one does not move items
 between collections.
 
-<a id="graph"></a>
-
-## 8. Explore library relations
-
-1. Select a paper and choose **Z → Library relations**. Use **Focus** for
-   connections to that paper or **Overview** for groups across the current list.
-2. Open the relationship menu at the top right. Choose **Item links**,
-   **Authors**, **Tags**, **Collections** or **Combined**. The same menu
-   includes appearance settings, **Re-analyse** and **Fit view**.
-3. Open **Connections** to browse papers and groups. Right-click a paper
-   to open it or choose **Centre on this item**.
-4. Drag nodes or the background and use **Ctrl/⌘ + scroll** to zoom.
-   Choose **Fit view** to bring the whole graph back into view.
-
-**Combined** prioritises saved links, then ranks matches by shared tags
-and authors. Less common tags and authors carry more weight within the
-current list. Collections only provide context. Solid lines indicate saved
-links, dashed lines shared tags and dotted lines author matches. Select a
-line to see all the reasons for a match. In the combined overview,
-**Simplify** and **Expand** keep the same papers, positions and zoom level.
-Dense groups still have a link limit when expanded. When there are many
-additional links, only the main connections stay visible while you zoom or
-drag. The other links return in batches when you stop.
-
-In **Combined** and **Item links** overviews with at least 20 papers,
-Zest groups the displayed papers using the connections in the selected
-mode. Combined gives less weight to common tags and authors. Groups can
-change with the scope and node limit. Papers in a group may cover different
-topics.
-
-- Larger groups show a representative tag, author or paper and the number
-  of papers in the group. Select a heading to zoom in. The footer explains
-  the name. Open **Connections** to browse the group.
-- Zooming in reveals paper labels alongside headings and then just paper
-  labels. The number of labels depends on available space.
-- Select a node to keep its direct connections highlighted. In Combined,
-  select a link to inspect the evidence for that pair. Press **Esc**, click
-  blank space or use the back button to return one level. **Fit view**
-  restores the full graph.
-
-**Item links** uses Zotero's **Related** field. If the list contains
-several papers but the graph has no saved links to show, click
-**Try Combined** to switch modes.
-
-In **Authors** and
-**Combined**, the default includes the first and last authors by position.
-You can switch to all authors. Position alone does not identify the
-corresponding author. For **Authors**, **Tags** or **Collections**, choose
-a minimum of **2** (default), **3** or **5** papers sharing each attribute.
-Zest checks the full list before applying the default limit of **250 nodes**,
-including papers and groups.
-
-For example, if you choose **Tags ≥5** and the most common tag appears on
-four papers, the graph explains the gap and keeps your threshold. Click
-**Lower to ≥3 items** to include tags shared by three or more papers.
-If there are no connections, try a different relationship or a wider scope.
-
-The compact graph follows library filters in the library sidebar. In the
-reader, it uses the current paper and its local related items. The sidebar
-threshold is fixed at **2**. The central paper can remain visible without
-any qualifying connections. Select a paper node and click **Open paper**.
-Use the graph below the library list to adjust the threshold or get more
-space. Both graphs use local relationships and do not search for papers
-outside the library.
-
-### Author identities and manual completion
-
-Author graphs use item metadata and previously cached OpenAlex identities.
-Opening, restoring or re-analysing a graph does not itself fetch missing author
-identities.
-
-In **Authors** mode, open the relationship menu and click
-**Complete author identities** to request missing identities from OpenAlex for
-the current scope. Each click considers up to 30 papers. The progress message
-reports requests and updates; rate limits may require trying again later.
-
-**First + last** means positions in the creator list, not confirmed
-corresponding authors. Unresolved names are grouped heuristically. For a sparse
-graph, try **All authors**, lower the shared-item threshold or include more
-papers in the library view.
-
-<a id="tabs"></a>
-
-## 9. Use vertical tabs
-
-1. Choose **Tools → Zest → Vertical tabs**, or enable the sidebar in
-   **Zest Settings → Vertical tabs**. It is off by default.
-2. Use the fixed **Library** entry to return to the library and the document
-   entries to switch readers.
-3. Use **Filter tabs** to narrow the list. Right-click a document for closing,
-   library location and grouping actions.
-4. Open **Sessions and options → Save this set of tabs…** to save a set, and
-   **Reopen a saved set** to restore it later.
-
-Groups are remembered per item. You can drag tabs to reorder them and use the
-context menu to move them to a group. Arrow keys and **Home/End** move keyboard
-focus between tabs; **Enter** or **Space** activates the focused tab.
-
-**Hide Zotero's own tab bar** is a separate option. Closing the Zest sidebar
-restores the native tab bar. Saving a set of tabs records references to
-documents; it does not back up their attachments.
-
 <a id="data"></a>
 
-## 10. Export, import and back up data
+## 8. Export, import and back up data
 
 Zest separates reading records, item fields and configuration:
 
-| Data                                                              | Storage and transfer                                                                     |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Reading time, page and date records                               | `zest.sqlite` in the Zotero data directory; use reading JSON/CSV export and import       |
-| Stored status, rating, remark and Zest citation count             | Item `Extra`; can sync through Zotero                                                    |
-| Citation key                                                      | Read from its existing provider; Zest does not create another copy                       |
-| Column views, tag rules, tab groups/sessions and dataset metadata | `zest-config.json`; use configuration export and import                                  |
-| Imported journal rows                                             | `zest-datasets/<id>.json`; retain original files for re-import or back up this directory |
-| Derived lookup cache                                              | `zest-cache.json`; not a replacement for source datasets or a library backup             |
-| API keys                                                          | Normally the login manager; excluded from configuration export                           |
+| Data                                                  | Storage and transfer                                                                     |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Reading time, page and date records                   | `zest.sqlite` in the Zotero data directory; use reading JSON/CSV export and import       |
+| Stored status, rating, remark and Zest citation count | Item `Extra`; can sync through Zotero                                                    |
+| Citation key                                          | Read from its existing provider; Zest does not create another copy                       |
+| Column views, tag rules and dataset metadata          | `zest-config.json`; use configuration export and import                                  |
+| Imported journal rows                                 | `zest-datasets/<id>.json`; retain original files for re-import or back up this directory |
+| Derived lookup cache                                  | `zest-cache.json`; not a replacement for source datasets or a library backup             |
+| API keys                                              | Normally the login manager; excluded from configuration export                           |
 
 ### Move reading records
 
@@ -702,17 +597,16 @@ confirmation and retains rating and status in `Extra`.
 
 Use **Zest Settings → Configuration → Export configuration…**, then
 **Import configuration…** on the destination setup. The bundle includes
-preferences, views, tag rules, tab groups/sessions and dataset metadata. It
+preferences, views, tag rules and dataset metadata. It
 does **not** include reading records, actual journal-dataset rows or API keys.
 
 Transfer reading data separately, re-import your original journal datasets,
-and configure API keys again. Session references also need the corresponding
-items and attachments to exist; a configuration bundle is not a Zotero library
+and configure API keys again. A configuration bundle is not a Zotero library
 backup.
 
 <a id="faq"></a>
 
-## 11. Frequently asked questions
+## 9. Frequently asked questions
 
 ### Why are some columns missing?
 
@@ -757,12 +651,11 @@ the idle threshold has elapsed. Leaving a reader open in the background does
 not count as active reading. A Zotero last-read stamp can still produce a
 derived status even when Zest has no recorded time.
 
-### Why do annotations or graph nodes seem missing?
+### Why do annotations seem missing?
 
 Check the current scope and filters. The matrix may be limited to selected
 items or one paper; Annotation Finder also follows selected annotation-tag
-branches. Graphs omit relationships below the shared-item threshold and may
-trim large views. Clear filters or broaden the current view before refreshing.
+branches. Clear filters or broaden the current view before refreshing.
 
 ### Does Zest sync all its data?
 

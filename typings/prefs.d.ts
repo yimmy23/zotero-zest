@@ -45,12 +45,6 @@ declare namespace _ZoteroTypes {
       "network.cacheTTLHours": number;
       "statusAuto.markEmpty": boolean;
       "extra.stripOnExport": boolean;
-      "graph.visible": boolean;
-      "graph.mode": string;
-      "graph.authorRoles": string;
-      "graph.minShared": number;
-      "graph.height": number;
-      "graph.maxNodes": number;
       "nestedTags.show": boolean;
       "nestedTags.tab": string;
       "nestedTags.linkSymbol": string;
@@ -74,8 +68,6 @@ declare namespace _ZoteroTypes {
       "if.field": string;
       "if.standardOnly": boolean;
       "if.style": string;
-      "collectionCounts.enable": boolean;
-      "collectionCounts.mode": number;
       "column.authors.enable": boolean;
       "column.firstAuthor.enable": boolean;
       "column.lastAuthor.enable": boolean;
@@ -102,10 +94,6 @@ declare namespace _ZoteroTypes {
       "info.abstract": boolean;
       "sidebar.stats": boolean;
       "sidebar.matrix": boolean;
-      "sidebar.graph": boolean;
-      "tabs.sidebar": boolean;
-      "tabs.width": number;
-      "tabs.hideNative": boolean;
     };
   }
 }

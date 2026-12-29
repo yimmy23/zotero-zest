@@ -15,7 +15,7 @@ if (!details || !nav || !dev.sidebarSections || !dev.stats)
 const fixture = Zotero.Items.get(1);
 if (!fixture?.isRegularItem() || fixture.deleted)
   throw Error("Verified isolated fixture 1 unavailable");
-const kinds = ["stats", "matrix", "graph"],
+const kinds = ["stats", "matrix"],
   prefix = "extensions.zotero.zest.sidebar.",
   report = { ok: [], notes: [] },
   delay = (ms) => Zotero.Promise.delay(ms),
@@ -107,8 +107,6 @@ const encode = (value) =>
   readingBefore = encode([...dev.readingStore.entries()]);
 const set = (kind, value) => Zotero.Prefs.set(prefix + kind, value, true);
 function contentReady(kind, section) {
-  if (kind === "graph")
-    return section?.querySelector(".zest-sidebar-graph-canvas svg");
   const inner = section?.querySelector("iframe")?.contentDocument;
   return kind === "stats"
     ? inner?.querySelector(".zest-stats-open-details")
@@ -138,10 +136,9 @@ async function show(kind, waitForContent = true) {
   section
     .querySelector(".zest-sidebar-content")
     ?.scrollIntoView({ block: "start", behavior: "instant" });
-  const frame =
-    kind === "graph"
-      ? null
-      : await until(kind + " iframe", () => section.querySelector("iframe"));
+  const frame = await until(kind + " iframe", () =>
+    section.querySelector("iframe"),
+  );
   if (waitForContent)
     await until(kind + " visible content", () => contentReady(kind, section));
   return { section, frame };

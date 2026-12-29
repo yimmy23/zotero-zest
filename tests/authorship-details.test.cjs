@@ -62,8 +62,8 @@ function fixture(request = async () => success()) {
   return {
     item,
     cache,
-    api: h.load("src/graph/authorIdentity.ts"),
-    fetch: h.load("src/graph/authorFetch.ts").ensureAuthorships,
+    api: h.load("src/authors/authorIdentity.ts"),
+    fetch: h.load("src/authors/authorFetch.ts").ensureAuthorships,
     calls: () => calls,
   };
 }
@@ -144,7 +144,7 @@ test("raw affiliation fallback preserves each full string and bounds malformed i
   );
 });
 
-test("details mode upgrades legacy records exactly once; graph mode keeps old cheap cache reads", async () => {
+test("details mode upgrades legacy records exactly once; identity-only mode keeps old cheap cache reads", async () => {
   const h = fixture();
   h.cache.set("oaAuthors", "1/ITEM", legacy);
   assert.equal(await h.fetch([h.item]), false);

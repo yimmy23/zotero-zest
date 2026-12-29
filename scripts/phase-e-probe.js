@@ -690,7 +690,7 @@ try {
   try {
     // Verified Zotero 10 getter: { updateID, options }, without registration writes.
     const options = Zotero.ItemPaneManager?.customSectionData?.options;
-    const kinds = ["stats", "matrix", "graph"];
+    const kinds = ["stats", "matrix"];
     const enabledKinds = kinds.filter(
       (kind) => Zotero.Prefs.get(prefKey(`sidebar.${kind}`), true) !== false,
     );
@@ -714,7 +714,6 @@ try {
     const iconNames = {
       stats: "reading-stats",
       matrix: "matrix",
-      graph: "local-graph",
     };
     check(
       "sidebar.nativeIconsAndLazyHooks",
@@ -1000,37 +999,20 @@ check(
     }),
 );
 
-/* ---------- 1. collection counts never suppress selection events ---------- */
-setPref("collectionCounts.enable", true);
-setPref("collectionCounts.mode", 2);
-await delay(2600);
-const cv = win.ZoteroPane.collectionsView;
-check("counts.badges", doc.querySelectorAll(".zest-count").length > 0);
+/* ---------- 1. retired replacements stay gone, even with their old prefs on ---------- */
+for (const name of [
+  "collectionCounts.enable",
+  "tabs.sidebar",
+  "tabs.hideNative",
+  "graph.visible",
+])
+  setPref(name, true);
+await delay(800);
 check(
-  "counts.selectionNotSuppressed",
-  cv.selection?.selectEventsSuppressed === false,
-  String(cv.selection?.selectEventsSuppressed),
+  "retired.nativeTabsAndCollectionsUntouched",
+  !doc.querySelector(".zest-count, #zest-tabbar, #zest-graph-pane") &&
+    !doc.documentElement.classList.contains("zest-hide-native-tabs"),
 );
-const collectionRows = [...Array(cv.rowCount).keys()].filter((i) =>
-  cv.getRow(i)?.isCollection?.(),
-);
-if (collectionRows.length) {
-  const seen = [];
-  for (const row of collectionRows.slice(0, 2)) {
-    cv.selection.select(row);
-    await delay(1200);
-    seen.push({
-      name: cv.getRow(row)?.ref?.name,
-      rows: win.ZoteroPane.itemsView?.rowCount ?? -1,
-      suppressed: cv.selection?.selectEventsSuppressed,
-    });
-  }
-  check(
-    "counts.collectionClickStillLoads",
-    seen.every((s) => s.suppressed === false && s.rows >= 0),
-    JSON.stringify(seen),
-  );
-}
 
 /* ---------- 2. reveal wins over a Zest filter ---------- */
 check("reveal.guardInstalled", dev.reveal.revealGuardInstalled(win));
@@ -2187,7 +2169,6 @@ check(
     setPref("info.abstract", true);
     setPref("info.affiliations.autoFetch", false);
     setPref("rank.autoFetch", false);
-    setPref("graph.mode", "related");
     setPref("authors.order", "given-family");
     setPref("authors.given", "full");
     setPref("authors.markLast", true);
@@ -2912,104 +2893,6 @@ check(
   }
 }
 
-/* ---------- graph controls: layout and keyboard interaction ---------- */
-{
-  const wasVisible = dev.graphPane.isGraphVisible(win);
-  setPref("graph.mode", "related");
-  const first = await mk({ title: "phase-e graph keyboard first" });
-  const second = await mk({ title: "phase-e graph keyboard second" });
-  trash.push(first, second);
-  first.addRelatedItem(second);
-  await first.saveTx();
-  await dev.reveal.clearZestFilters(win);
-  await win.ZoteroPane.selectItem(first.id);
-  dev.graphPane.hideGraphPane(win);
-  dev.graphPane.showGraphPane(win);
-  await delay(1200);
-  const pane = doc.querySelector(".zest-graph-pane");
-  check(
-    "graph.statusHasOwnRow",
-    !!pane?.querySelector(".zest-graph-footer .zest-graph-status"),
-  );
-  check(
-    "graph.savedLinksNeedNoFallback",
-    pane?.querySelector(".zest-graph-try-mixed")?.hidden === true,
-  );
-  const scopeButtons = pane?.querySelectorAll(".zest-graph-range button");
-  check(
-    "graph.scopeIsLocalAndAccessible",
-    scopeButtons?.length === 2 &&
-      scopeButtons[1].getAttribute("aria-pressed") === "true",
-  );
-  const modes = pane?.querySelector(".zest-graph-modes");
-  check(
-    "graph.combinedIsOptIn",
-    modes?.children.length === 5 &&
-      modes.children[0].getAttribute("aria-pressed") === "true" &&
-      modes.children[4].getAttribute("aria-pressed") === "false",
-  );
-  const fitButton = pane?.querySelector(".zest-graph-fit");
-  check("graph.fitViewControl", !!fitButton?.textContent && !!fitButton?.title);
-  fitButton?.click();
-  check(
-    "graph.selectedModeAccessible",
-    modes?.querySelectorAll('[aria-pressed="true"]').length === 1,
-  );
-  const activeMode = modes?.querySelector('[aria-pressed="true"]');
-  const inactiveMode = modes?.querySelector('[aria-pressed="false"]');
-  check(
-    "graph.segmentedControlsHaveOwnSpacing",
-    !!activeMode &&
-      !!inactiveMode &&
-      win.getComputedStyle(activeMode).margin === "0px" &&
-      win.getComputedStyle(activeMode).backgroundColor !==
-        win.getComputedStyle(inactiveMode).backgroundColor,
-  );
-  const nodes = [...(pane?.querySelectorAll(".zest-graph-node") || [])];
-  check(
-    "graph.singleKeyboardEntry",
-    nodes.length > 1 &&
-      nodes.filter((node) => node.getAttribute("tabindex") === "0").length ===
-        1,
-  );
-  const initial = nodes.find((node) => node.getAttribute("tabindex") === "0");
-  initial?.focus({ preventScroll: true });
-  initial?.dispatchEvent(
-    new win.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
-  );
-  check(
-    "graph.keyboardMovesFocus",
-    !!initial &&
-      doc.activeElement !== initial &&
-      nodes.includes(doc.activeElement),
-  );
-  const selected = doc.activeElement;
-  selected?.dispatchEvent(
-    new win.KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-  const back = pane?.querySelector(".zest-graph-back");
-  check(
-    "graph.keyboardPinsNeighborhood",
-    selected?.getAttribute("aria-pressed") === "true" && back?.hidden === false,
-  );
-  selected?.dispatchEvent(
-    new win.KeyboardEvent("keydown", {
-      key: "Escape",
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-  check(
-    "graph.escapeRestoresOverview",
-    selected?.getAttribute("aria-pressed") === "false" && back?.hidden === true,
-  );
-  if (!wasVisible) dev.graphPane.hideGraphPane(win);
-}
-
 /* ---------- real sqlite: failed imports do not poison a retry ---------- */
 {
   setPref("tracker.enable", false);
@@ -3232,7 +3115,7 @@ check(
   );
 }
 
-/* ---------- hidden graph work stops even when items have no creators ---------- */
+/* ---------- author work stops even when items have no creators ---------- */
 {
   let reads = 0,
     cancelled = false;
@@ -3250,21 +3133,7 @@ check(
   } catch (error) {
     cancelled = error.name === "WorkCancelled";
   }
-  check("graph.creatorlessScanYieldsAndCancels", cancelled && reads === 1);
-  let graphReads = 0;
-  await dev.graphBuild.buildGraph(
-    [
-      {
-        isRegularItem() {
-          graphReads++;
-          return true;
-        },
-      },
-    ],
-    "author",
-    { maxNodes: 250, shouldContinue: () => false },
-  );
-  check("graph.cancelledBuildDoesNotReadItems", graphReads === 0);
+  check("authors.creatorlessScanYieldsAndCancels", cancelled && reads === 1);
 }
 
 /* ---------- Phase B: whole-file atomicity, tag branches and parsing ---------- */

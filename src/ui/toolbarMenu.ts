@@ -1,11 +1,6 @@
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
-import {
-  isGraphVisible,
-  toggleGraphPane,
-  onGraphVisibilityChange,
-} from "../graph/pane";
 import { openStatsDialog } from "../panes/statsDialog";
 import { openMatrix } from "../panes/annotMatrix";
 import {
@@ -22,7 +17,7 @@ import { getPref, setPref } from "../utils/prefs";
  *
  * Everything Zest opens as a window or a panel used to live in Tools ▸ Zest,
  * which is three clicks away from the item list where you actually are. The
- * button drops a short menu: graph, reading statistics, annotation matrix, the
+ * button drops a short menu: reading statistics, annotation matrix, the
  * recommended column layout, settings.
  *
  * The icon is the 20px line mark, drawn in Zotero's own toolbar idiom (1.25
@@ -55,7 +50,6 @@ function addItem(
 }
 
 export function installToolbarMenu(win: Window) {
-  onGraphVisibilityChange(syncToolbarMenus);
   if (toolbarMenuInstalled(win)) return;
   const doc = win.document;
   doc.getElementById(BUTTON_ID)?.remove(); // leftover from a hot reload
@@ -82,21 +76,12 @@ export function installToolbarMenu(win: Window) {
 
   const popup = doc.createXULElement("menupopup");
   popup.id = `${BUTTON_ID}-popup`;
-  // rebuilt on every open: the graph's checkbox state and the labels have to
-  // be current, and the menu is small enough that rebuilding is free
+  // rebuilt on every open: checkbox states and labels have to be
+  // current, and the menu is small enough that rebuilding is free
   popup.addEventListener(
     "popupshowing",
     guard("zest menu build", () => {
       popup.textContent = "";
-      addItem(
-        doc,
-        popup,
-        getString("menu-graph", "label"),
-        () => toggleGraphPane(win),
-        {
-          checked: isGraphVisible(win),
-        },
-      );
       addItem(doc, popup, getString("menu-stats", "label"), () =>
         openStatsDialog(win),
       );
@@ -147,20 +132,6 @@ export function installToolbarMenu(win: Window) {
   const spacer = toolbar.querySelector("spacer");
   toolbar.insertBefore(button, spacer);
   buttons.set(win, button);
-}
-
-/** the graph can be toggled from elsewhere; keep the pressed state honest */
-export function syncToolbarMenus() {
-  for (const [win, button] of buttons) {
-    try {
-      (button as HTMLElement).classList.toggle(
-        "zest-tb-on",
-        isGraphVisible(win),
-      );
-    } catch {
-      // window gone
-    }
-  }
 }
 
 export function uninstallToolbarMenu(win: Window) {

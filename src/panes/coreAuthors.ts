@@ -2,7 +2,7 @@ import {
   matchAuthorships,
   type AuthorshipCreator as CreatorName,
   type CachedAuthorship,
-} from "../graph/authorIdentity";
+} from "../authors/authorIdentity";
 
 export interface CoreAuthor {
   index: number;

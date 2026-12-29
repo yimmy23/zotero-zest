@@ -2,8 +2,8 @@ import { cache } from "../core/storage";
 import { runSync, runSliced, sortSteps, type WorkOptions } from "./work";
 
 /**
- * Author identity for the graph's author mode: decides which creator
- * occurrences are the same person BEFORE the bipartite graph is built.
+ * Author identity for the author filter and core authors: decides which creator
+ * occurrences are the same person.
  * The old key was surname + first initial, which fused every "Wang, L*"
  * in a Chinese-heavy library into one node.
  *
@@ -19,8 +19,8 @@ import { runSync, runSliced, sortSteps, type WorkOptions } from "./work";
  *
  * Layer 2 — OpenAlex author IDs cached per item (saved by the citations
  * fetch when its chain reaches OpenAlex, topped up by ./authorFetch when
- * the author graph is built). A shared ID merges clusters regardless of
- * spelling and carries the institution into the node's tooltip.
+ * the item panel asks for it). A shared ID merges clusters regardless of
+ * spelling and carries the institution along.
  *
  * This module reads the cache only — no network.
  */
@@ -103,7 +103,7 @@ function institutions(raw: unknown): NonNullable<CachedAuthorship["af"]> {
   return out;
 }
 
-/** Preserve role evidence and full institutions while keeping old graph hints. */
+/** Preserve role evidence and full institutions while keeping old hints. */
 export function compactAuthorships(
   raw: unknown,
   doi?: string,

@@ -12,13 +12,11 @@ import {
 } from "../reading/exportImport";
 import { migrateLegacyUI } from "../reading/migrate";
 import { runBatch } from "../ui/batch";
-import { toggleGraphPane } from "../graph/pane";
 import { toggleTagTree } from "../tags/nestedTree";
 import { openStatsDialog } from "../panes/statsDialog";
 import { openMatrix } from "../panes/annotMatrix";
 import { openRatingImport } from "../panes/ratingImport";
 import { guard } from "../utils/guard";
-import { toggleSidebar } from "../tabs/sidebar";
 import { importBetterAuthors } from "../columns/authors";
 import {
   journalRequestKeyOf,
@@ -337,14 +335,6 @@ export function registerMenus() {
           { menuType: "separator" },
           {
             menuType: "menuitem",
-            l10nID: getLocaleID("menu-tabs"),
-            onCommand: () => {
-              const win = Zotero.getMainWindow();
-              if (win) toggleSidebar(win as unknown as Window);
-            },
-          },
-          {
-            menuType: "menuitem",
             l10nID: getLocaleID("menu-matrix"),
             onCommand: () => {
               const win = Zotero.getMainWindow();
@@ -365,14 +355,6 @@ export function registerMenus() {
             onCommand: () => {
               const win = Zotero.getMainWindow();
               if (win) toggleTagTree(win as unknown as Window);
-            },
-          },
-          {
-            menuType: "menuitem",
-            l10nID: getLocaleID("menu-graph"),
-            onCommand: () => {
-              const win = Zotero.getMainWindow();
-              if (win) toggleGraphPane(win as unknown as Window);
             },
           },
           { menuType: "separator" },

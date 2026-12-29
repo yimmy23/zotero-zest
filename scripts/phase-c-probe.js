@@ -234,30 +234,6 @@ if (canViews) {
   );
 }
 
-// ---------- 7. collection counts ----------
-Zotero.Prefs.set("extensions.zotero.zest.collectionCounts.enable", true, true);
-await delay(1800);
-const badges = [...doc.querySelectorAll(".zest-count")].map(
-  (b) => b.textContent,
-);
-Zotero.Prefs.set("extensions.zotero.zest.collectionCounts.enable", false, true);
-await delay(1800);
-check(
-  "collectionCounts",
-  doc.querySelectorAll(".zest-count").length === 0,
-  badges.length
-    ? `badges: ${badges.join(", ")}`
-    : "no collections in this profile",
-);
-
-// ---------- 8. graph ----------
-dev.graphPane.showGraphPane(win);
-await delay(2500);
-const nodes = doc.querySelectorAll(".zest-graph-canvas circle").length;
-check("graph.render", nodes > 0, `${nodes} nodes`);
-dev.graphPane.hideGraphPane(win);
-check("graph.teardown", !doc.getElementById("zest-graph-pane"));
-
 // ---------- 9. reader: Zest registers nothing there ----------
 const listeners = (Zotero.Reader._registeredListeners || []).filter((l) =>
   String(l.pluginID || "").includes("zest"),

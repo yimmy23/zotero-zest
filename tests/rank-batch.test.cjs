@@ -41,10 +41,6 @@ function fixture() {
   const h = createHarness({
     mocks: {
       ...unrelatedImports("src/modules/menus.ts", ["../utils/guard"]),
-      "../graph/pane": {
-        onGraphVisibilityChange() {},
-        isGraphVisible: () => false,
-      },
       "../tags/nestedTree": { isTreeShown: () => false },
       "../views/viewGroups": {},
       "../utils/prefs": {

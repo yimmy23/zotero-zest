@@ -165,41 +165,12 @@ pref-annots-hint = Off by default — the first sort after enabling scans every 
 pref-group-views = Column Views
 pref-views-hint = Views are saved and applied from the column header's right-click menu (Zest views).
 
-pref-group-graph = Graph
-pref-graph-visible =
-    .label = Show the graph panel below the item list
-pref-graph-mode = Mode
-pref-graph-mode-mixed =
-    .label = Combined
-pref-graph-mode-related =
-    .label = Related items
-pref-graph-mode-author =
-    .label = Authors
-pref-graph-mode-tag =
-    .label = Tags
-pref-graph-mode-collection =
-    .label = Collections
-pref-graph-height = Panel height (px)
-pref-graph-maxnodes = Max nodes
-
-pref-group-collections = Collection Counts
-pref-collections-enable =
-    .label = Show item counts next to collections
-pref-collections-mode = Count
-pref-collections-mode-0 =
-    .label = Items in this collection
-pref-collections-mode-1 =
-    .label = Including subcollections
-pref-collections-mode-2 =
-    .label = Both
-
 pref-group-config = Configuration
 pref-config-export =
     .label = Export configuration…
 pref-config-import =
     .label = Import configuration…
 pref-config-hint = The bundle carries preferences, views, tag rules, and dataset metadata — never API keys.
-
 
 pref-group-authors = Author columns
 pref-column-authors =
@@ -275,20 +246,11 @@ pref-sidebar-stats =
     .label = Show reading progress rings
 pref-sidebar-matrix =
     .label = Show annotation matrix
-pref-sidebar-graph =
-    .label = Show library relationship graph
 pref-sidebar-hint = Changes apply immediately. Hidden tools remain available from the Zest menu; click the reading rings for full statistics and achievements.
-pref-group-tabs = Vertical tabs
-pref-tabs-sidebar =
-    .label = Show the vertical tab sidebar
-pref-tabs-hidenative =
-    .label = Hide Zotero's own tab bar while the sidebar is shown
-pref-tabs-width = Sidebar width
-pref-tabs-hint = Tab groups are remembered per item, so they survive restarts. If a future Zotero changes its tab internals, the sidebar disables itself and Zotero's own tab bar comes back.
 
 pref-group-appearance = Appearance
 pref-accent-color = Accent colour
-pref-accent-hint = The accent colours the Read dot, impact factor marks, annotation bars and the graph. The statistics and annotation matrix windows keep a fixed palette. Blue is avoided by default because Zotero paints the selected row with the system selection blue.
+pref-accent-hint = The accent colours the Read dot, impact factor marks and annotation bars. The statistics and annotation matrix windows keep a fixed palette. Blue is avoided by default because Zotero paints the selected row with the system selection blue.
 pref-accent-apply =
     .label = Use for heat map and badges
 pref-accent-reset =

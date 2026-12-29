@@ -6,8 +6,7 @@ Reading records, literature details and organisation tools for Zotero.
 
 Zest is an open-source plugin for **Zotero 10 and 11**. It brings reading time,
 status, ratings and journal data into the item list, gathers literature details,
-citation keys and abstracts in the sidebar, and adds annotation matrices,
-library relationship graphs and reading statistics.
+citation keys and abstracts in the sidebar, and adds annotation matrices and reading statistics.
 
 [Download](https://github.com/yimmy23/zotero-zest/releases/latest) ·
 [User guide](docs/guide.en.md) ·
@@ -30,11 +29,9 @@ layout. Menus and appearance may differ in the current version.
 | Journal data                | Uses local datasets, easyScholar and OpenAlex; prefers XinRui with historical CAS as a fallback in the default ranking slot |
 | Citations and annotations   | Refresh citation counts, save filters for the session and export annotations across pages to Markdown or CSV                |
 | Reading statistics          | Resume recent reads and follow goals, trends, a yearly heat map and reading milestones                                      |
-| Library relations           | Explore groups or focus on one paper and inspect the reasons for each match                                                 |
 | Tags and layouts            | Nested tags, saved column views and configurable author columns                                                             |
-| Vertical tabs               | A fixed Library entry, document groups and saved sets of tabs                                                               |
 
-Features can be enabled as needed. Nested tags, vertical tabs and automatic
+Features can be enabled as needed. Nested tags and automatic
 journal lookups are off by default. Reading tracking and the Zest information
 panel are on by default.
 
@@ -79,9 +76,7 @@ Manually set statuses, ratings and remarks are kept in each item's `Extra`
 field and can sync with Zotero items. Citation keys are read from existing
 values; Zest does not generate or edit them.
 
-Automatic journal and affiliation lookups are off by default. Restoring an
-author graph uses local data and cached identities; fetching missing identities
-requires a separate action. Abstract lookup, translation and citation updates
+Automatic journal and affiliation lookups are off by default. Abstract lookup, translation and citation updates
 also have manual controls.
 
 The guide's [data section](docs/guide.en.md#data) explains the separate backups

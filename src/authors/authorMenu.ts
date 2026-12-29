@@ -7,16 +7,16 @@ import {
   setItemFilter,
 } from "../views/itemFilter";
 import { hideFilterNotice, showFilterNotice } from "../views/filterNotice";
-import { buildAuthorResolverAsync } from "../graph/authorIdentity";
-import type { AuthorResolver } from "../graph/authorIdentity";
-import type { AuthorLookupRef } from "../graph/authorIdentity";
+import { buildAuthorResolverAsync } from "./authorIdentity";
+import type { AuthorResolver } from "./authorIdentity";
+import type { AuthorLookupRef } from "./authorIdentity";
 
 /**
  * The one author menu every surface opens: clicking a name in the Zest
- * panel's author line, or an author node in the graph. Two families of
+ * panel's author line. Two families of
  * actions on the same person:
  *   - filter the LIBRARY down to their items — identity comes from the same
- *     clustering the author graph uses (Wang Lei stays separate from
+ *     clustering the core-author list uses (Wang Lei stays separate from
  *     Wang Li), not from a string search;
  *   - online lookups (Google Scholar, PubMed, OpenAlex, Semantic Scholar) —
  *     with a cached OpenAlex id the OpenAlex entry opens the author's
@@ -396,7 +396,7 @@ export function appendAuthorMenuItems(
 
 const POPUPSET_ID = "zest-popupset";
 
-/** standalone popup (panel author names); graph reuses its own popup */
+/** standalone popup (panel author names) */
 export function openAuthorMenu(
   win: Window,
   ref: AuthorRef,

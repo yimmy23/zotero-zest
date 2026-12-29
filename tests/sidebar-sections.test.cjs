@@ -248,13 +248,6 @@ function setup({ managerAvailable = true, prefs = {} } = {}) {
         },
         openStatsDialog: (host) => popouts.push({ kind: "stats", host }),
       },
-      "src/graph/pane.ts": {
-        showGraphPane: (host) => popouts.push({ kind: "graph", host }),
-      },
-      "src/panes/sidebarGraph.ts": {
-        mountSidebarGraph: (body, source) =>
-          controller("graph", body.ownerDocument.defaultView, body, source),
-      },
     },
     globals: {
       Zotero: {
@@ -323,15 +316,15 @@ function setup({ managerAvailable = true, prefs = {} } = {}) {
   };
 }
 
-test("registers three independent native sidebar sections with header, navigation and pop-out icons", () => {
+test("registers two independent native sidebar sections with header, navigation and pop-out icons", () => {
   const app = setup();
-  assert.equal(app.registrations.length, 3);
+  assert.equal(app.registrations.length, 2);
   assert.deepEqual(
     app.registrations.map((entry) => entry.paneID),
-    ["workspace-stats", "workspace-matrix", "workspace-graph"],
+    ["workspace-stats", "workspace-matrix"],
   );
-  const icons = ["reading-stats", "matrix", "local-graph"];
-  for (let i = 0; i < 3; i++) {
+  const icons = ["reading-stats", "matrix"];
+  for (let i = 0; i < 2; i++) {
     const entry = app.registrations[i];
     assert.equal(entry.pluginID, "zest@zotero-zest.app");
     assert.equal(
@@ -346,17 +339,11 @@ test("registers three independent native sidebar sections with header, navigatio
       entry.sectionButtons[0].icon,
       "chrome://zest/content/icons/open-window.svg",
     );
-    assert.match(
-      entry.header.l10nID,
-      /^zest-sidebar-(stats|matrix|graph)-header$/,
-    );
-    assert.match(
-      entry.sidenav.l10nID,
-      /^zest-sidebar-(stats|matrix|graph)-sidenav$/,
-    );
+    assert.match(entry.header.l10nID, /^zest-sidebar-(stats|matrix)-header$/);
+    assert.match(entry.sidenav.l10nID, /^zest-sidebar-(stats|matrix)-sidenav$/);
   }
   app.registerSidebarSections();
-  assert.equal(app.registrations.length, 3, "registration is idempotent");
+  assert.equal(app.registrations.length, 2, "registration is idempotent");
   assert.equal(setup({ managerAvailable: false }).registrations.length, 0);
 });
 
@@ -409,7 +396,7 @@ test("visible intersection starts the iframe even when the first native async re
 });
 
 test("visible initialization recovery stays lazy while collapsed, hidden, disabled or unsupported", () => {
-  for (const kind of ["stats", "matrix", "graph"]) {
+  for (const kind of ["stats", "matrix"]) {
     for (const gate of ["collapsed", "hidden", "unsupported", "preference"]) {
       const app = setup();
       const state = app.panel(kind);
@@ -479,7 +466,7 @@ test("readiness checks preserve one visible-only 10s deadline and explicit retry
       .getAttribute("data-load-state"),
     "failed",
   );
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     state.props.item = item(100 + i);
     state.definition.onItemChange(state.props);
     state.definition.onAsyncRender(state.props);
@@ -823,12 +810,6 @@ test("stats and matrix use isolated iframe documents and preserve native owner c
   for (const mounted of app.mounted) assert.notEqual(mounted.win, win);
   assert.equal(sentinel.parentElement, win.document.body);
   assert.equal(sentinel.textContent, "Native Zotero fields");
-  assert.equal(
-    stats.body.querySelector(".zest-sidebar-scope").textContent,
-    "sidebar-stats-scope",
-  );
-  assert.equal(matrix.body.querySelector(".zest-sidebar-scope").hidden, true);
-  assert.equal(stats.body.querySelector(".zest-sidebar-scope").hidden, true);
   assert.equal(stats.body.querySelector(".zest-sidebar-message").hidden, true);
   assert.equal(matrix.body.querySelector(".zest-sidebar-message").hidden, true);
 });
@@ -859,14 +840,14 @@ test("sidebar preferences independently unregister and dispose panels in every w
   assert.equal(app.removed.length, 1, "repeated sync is idempotent");
   app.prefs["sidebar.stats"] = true;
   app.registerSidebarSections();
-  assert.equal(app.registrations.length, 4);
-  assert.equal(app.registrations[3].paneID, "workspace-stats");
+  assert.equal(app.registrations.length, 3);
+  assert.equal(app.registrations[2].paneID, "workspace-stats");
   assert.equal(mountedMatrix.disposed, false);
 });
 
 test("disabled sidebar tools do not register on startup or after an upgrade sweep", () => {
   const app = setup({
-    prefs: { "sidebar.stats": false, "sidebar.graph": false },
+    prefs: { "sidebar.stats": false },
   });
   assert.deepEqual(
     app.registrations.map((entry) => entry.paneID),
@@ -906,7 +887,7 @@ test("rapid off/on resumes a retained native body even if Zotero skips cached re
 });
 
 test("a never-visible retained body restores its cheap shell before async render without mounting while hidden", () => {
-  for (const kind of ["stats", "matrix", "graph"]) {
+  for (const kind of ["stats", "matrix"]) {
     for (const hidden of [false, true]) {
       const app = setup();
       const panel = app.panel(kind);
@@ -1090,52 +1071,6 @@ test("off-screen async render does no mounting and works without IntersectionObs
   assert.equal(app.mounted[0].kind, "stats");
 });
 
-test("reader graph includes the current paper and its valid relations without inspecting the library", () => {
-  const app = setup();
-  const current = item(5, {
-    relatedItems: ["ITEM6", "ITEM6", "ITEM7", "ITEM8", "MISSING"],
-  });
-  const related = item(6);
-  app.knownItems.set("1/ITEM6", related);
-  app.knownItems.set("1/ITEM7", item(7, { deleted: true }));
-  app.knownItems.set("1/ITEM8", item(8, { type: "attachment" }));
-  const state = app.begin(app.panel("graph", ownerWindow(), current, "reader"));
-  assert.equal(state.win.framesCreated.length, 0);
-  assert.equal(app.mounted.length, 1);
-  const source = app.mounted[0].snapshots[0];
-  assert.deepEqual(
-    Array.from(source.items, (value) => value.id),
-    [5, 6],
-  );
-  assert.equal(source.itemID, current.id);
-  assert.equal(source.host, state.win);
-  assert.equal(state.win.viewReads, 0);
-  assert.equal(state.win.selectionReads, 0);
-  assert.equal(
-    state.body.querySelector(".zest-sidebar-scope").textContent,
-    "sidebar-graph-item",
-  );
-});
-
-test("library graph uses visible regular items, excludes deleted children and retains the current paper", () => {
-  const app = setup();
-  const win = ownerWindow();
-  win.view = [
-    item(10),
-    item(11, { deleted: true }),
-    item(12, { type: "attachment" }),
-  ];
-  const current = item(15);
-  app.begin(app.panel("graph", win, current));
-  const source = app.mounted[0].snapshots[0];
-  assert.deepEqual(
-    Array.from(source.items, (value) => value.id),
-    [10, 15],
-  );
-  assert.equal(source.itemID, current.id);
-  assert.equal(win.viewReads, 1);
-});
-
 test("native pop-out buttons use the owning window and freeze the current matrix item", () => {
   const app = setup();
   const win = ownerWindow();
@@ -1148,19 +1083,10 @@ test("native pop-out buttons use the owning window and freeze the current matrix
   assert.equal(opened.host, win);
   assert.equal(opened.source.allowViewScope, false);
   assert.equal(opened.source.getItems("selected")[0], original);
-  for (const kind of ["stats", "graph"]) {
-    const state = app.begin(app.panel(kind, win));
-    state.definition.sectionButtons[0].onClick(state.props);
-    assert.equal(app.popouts.at(-1).kind, kind);
-    assert.equal(app.popouts.at(-1).host, win);
-  }
-  const reader = app.begin(
-    app.panel("graph", ownerWindow({ reader: true }), item(3), "reader"),
-  );
-  assert.equal(reader.buttonStatus.at(-1).disabled, true);
-  const count = app.popouts.length;
-  reader.definition.sectionButtons[0].onClick(reader.props);
-  assert.equal(app.popouts.length, count);
+  const state = app.begin(app.panel("stats", win));
+  state.definition.sectionButtons[0].onClick(state.props);
+  assert.equal(app.popouts.at(-1).kind, "stats");
+  assert.equal(app.popouts.at(-1).host, win);
 });
 
 test("context changes update a matrix's reader versus library scope capability", () => {
@@ -1195,12 +1121,12 @@ test("destroy cancels pending iframe callbacks and unregister cleans listeners w
   late();
   assert.equal(app.mounted.length, 0);
   app.unregisterSidebarSections();
-  assert.equal(app.removed.length, 3);
+  assert.equal(app.removed.length, 2);
   app.unregisterSidebarSections();
-  assert.equal(app.removed.length, 3);
+  assert.equal(app.removed.length, 2);
   assert.equal(state.win.closeCount, 0);
   app.registerSidebarSections();
-  assert.equal(app.registrations.length, 6);
+  assert.equal(app.registrations.length, 4);
 });
 
 test("per-window teardown leaves other sidebar controllers and native content untouched", () => {

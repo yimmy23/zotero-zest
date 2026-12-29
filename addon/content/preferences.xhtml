@@ -897,94 +897,6 @@
     ></description>
   </groupbox>
 
-  <groupbox data-zest-pref-task="workspace">
-    <label><html:h2 data-l10n-id="pref-group-graph"></html:h2></label>
-    <checkbox
-      preference="graph.visible"
-      data-l10n-id="pref-graph-visible"
-      native="true"
-    />
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-graph-mode"
-        id="zest-pref-graph-mode-label"
-      ></html:label>
-      <menulist
-        preference="graph.mode"
-        native="true"
-        aria-labelledby="zest-pref-graph-mode-label"
-        id="zest-pref-graph-mode"
-      >
-        <menupopup>
-          <menuitem value="related" data-l10n-id="pref-graph-mode-related" />
-          <menuitem value="mixed" data-l10n-id="pref-graph-mode-mixed" />
-          <menuitem value="author" data-l10n-id="pref-graph-mode-author" />
-          <menuitem value="tag" data-l10n-id="pref-graph-mode-tag" />
-          <menuitem
-            value="collection"
-            data-l10n-id="pref-graph-mode-collection"
-          />
-        </menupopup>
-      </menulist>
-    </hbox>
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-graph-height"
-        id="zest-pref-graph-height-label"
-        for="zest-pref-graph-height"
-      ></html:label>
-      <html:input
-        type="number"
-        min="160"
-        max="900"
-        preference="graph.height"
-        aria-labelledby="zest-pref-graph-height-label"
-        id="zest-pref-graph-height"
-      ></html:input>
-      <html:label
-        data-l10n-id="pref-graph-maxnodes"
-        style="margin-inline-start: 12px"
-        id="zest-pref-graph-maxnodes-label"
-        for="zest-pref-graph-maxnodes"
-      ></html:label>
-      <html:input
-        type="number"
-        min="30"
-        max="1200"
-        preference="graph.maxNodes"
-        aria-labelledby="zest-pref-graph-maxnodes-label"
-        id="zest-pref-graph-maxnodes"
-      ></html:input>
-    </hbox>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="workspace">
-    <label><html:h2 data-l10n-id="pref-group-collections"></html:h2></label>
-    <checkbox
-      preference="collectionCounts.enable"
-      data-l10n-id="pref-collections-enable"
-      native="true"
-    />
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-collections-mode"
-        id="zest-pref-collections-mode-label"
-      ></html:label>
-      <menulist
-        preference="collectionCounts.mode"
-        native="true"
-        aria-labelledby="zest-pref-collections-mode-label"
-        id="zest-pref-collections-mode"
-      >
-        <menupopup>
-          <menuitem value="0" data-l10n-id="pref-collections-mode-0" />
-          <menuitem value="1" data-l10n-id="pref-collections-mode-1" />
-          <menuitem value="2" data-l10n-id="pref-collections-mode-2" />
-        </menupopup>
-      </menulist>
-    </hbox>
-  </groupbox>
-
   <groupbox data-zest-pref-task="advanced">
     <label><html:h2 data-l10n-id="pref-group-config"></html:h2></label>
     <hbox align="center">
@@ -1300,48 +1212,9 @@
       data-l10n-id="pref-sidebar-matrix"
       native="true"
     />
-    <checkbox
-      preference="sidebar.graph"
-      data-l10n-id="pref-sidebar-graph"
-      native="true"
-    />
     <description
       class="zest-pref-hint"
       data-l10n-id="pref-sidebar-hint"
-    ></description>
-  </groupbox>
-
-  <groupbox data-zest-pref-task="workspace">
-    <label><html:h2 data-l10n-id="pref-group-tabs"></html:h2></label>
-    <checkbox
-      preference="tabs.sidebar"
-      data-l10n-id="pref-tabs-sidebar"
-      native="true"
-    />
-    <checkbox
-      preference="tabs.hideNative"
-      data-l10n-id="pref-tabs-hidenative"
-      native="true"
-    />
-    <hbox align="center">
-      <html:label
-        data-l10n-id="pref-tabs-width"
-        id="zest-pref-tabs-width-label"
-        for="zest-pref-tabs-width"
-      ></html:label>
-      <html:input
-        type="number"
-        min="160"
-        max="480"
-        style="width: 6em"
-        preference="tabs.width"
-        aria-labelledby="zest-pref-tabs-width-label"
-        id="zest-pref-tabs-width"
-      ></html:input>
-    </hbox>
-    <description
-      class="zest-pref-hint"
-      data-l10n-id="pref-tabs-hint"
     ></description>
   </groupbox>
 

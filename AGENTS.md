@@ -19,7 +19,10 @@ src/
                                Actions & Tags scripts and Run JavaScript. Never throws, never
                                returns an internal type, never writes
   columns/                     every item-tree column + registry helpers + title decoration
-  authors/pipeline.ts          resolveRoles → normalize → select → format → decorate
+  authors/                     pipeline.ts (resolveRoles → normalize → select → format → decorate),
+                               authorIdentity (name clustering + cached OpenAlex ids),
+                               authorFetch (bounded authorship top-up), authorMenu (library
+                               filter + online search)
   cite/                        citation counts: Extra format, sources (Crossref/OpenAlex/S2)
   rank/                        journal ranks: local dataset → easyScholar → OpenAlex, cache, Map rewrite
   reading/                     tracker, store (zest.sqlite), heat, read status (manual layer in
@@ -27,16 +30,10 @@ src/
                                last-read stamp), the status picker popup, automation, import/export
   annots/density.ts            annotation summaries for the column and the panel cards
   tags/                        nested tag tree, scope pass, rules, tag context menu
-  views/                       getItems filter pipeline, column views, collection counts, reveal guard
+  views/                       getItems filter pipeline, column views, reveal guard
   reader/                      the readerCustomThemes repair only — Zest adds nothing to the reader
                                (maintainer's call, 2026-08-23)
   panes/                       item-pane sections, statistics window, annotation matrix
-  tabs/                        vertical tab sidebar + groups/sessions model
-  graph/                       d3-force panel + author identity (authorIdentity: name
-                               clustering + cached OpenAlex ids; authorFetch: bounded
-                               authorship top-up); authors/authorMenu.ts is the click menu
-                               (library filter + online search) both the panel and the
-                               graph open
   core/                        config store, JSON caches, sqlite, HTTP, secrets
   ui/                          stylesheet + accent tokens, icon set, palette, batch runner
   utils/                       Extra lines, CSV, guard, prefs, timers, locale, item helpers
@@ -56,7 +53,7 @@ users download. Design sources live in `assets/`.
 These are not style preferences. Breaking one is a bug even if everything still compiles.
 
 1. **Zest extends Zotero; it never degrades it.** Anything that replaces a native surface (nested tag
-   tree, vertical tabs, collection counts) is off by default, reversible, and disables itself when
+   tree) is off by default, reversible, and disables itself when
    its feature probe fails. Title decoration only adds to the Title cell (heat, bold) and ships on;
    it is still reversible and probe-gated. **Zest does not duplicate what Zotero 10 already ships**:
    no reader colour presets, no Creator-column copy, no item-type filter, nothing
@@ -83,8 +80,7 @@ These are not style preferences. Breaking one is a bug even if everything still 
    shutdown observer). An in-place upgrade overlaps the outgoing copy's async teardown with the
    incoming copy's startup, so `hooks.ts` watches `Zotero.Plugins` and re-registers everything when
    the sweep hits a copy that is still alive. Every install has an uninstall that
-   puts back the prototype method, the DOM, the stylesheet, the menus, the native tag selector and the
-   native tab bar — verified per window and on plugin shutdown. A prototype hook goes back **only
+   puts back the prototype method, the DOM, the stylesheet, the menus and the native tag selector — verified per window and on plugin shutdown. A prototype hook goes back **only
    while our own wrapper is still the function on the prototype**: another plugin, or the incoming
    copy during an upgrade, may have wrapped on top of us, and restoring the original there would
    delete their hook. When that happens, leave the chain in place and switch our own wrapper off
@@ -152,7 +148,7 @@ npx tsc --noEmit -p . && npx eslint src --max-warnings=0
 npm run build                               # .scaffold/build/zest.xpi
 
 scripts/dev-eval.sh 'return Zotero.version' # run arbitrary JS inside the dev instance
-scripts/dev-eval.sh -f scripts/phase-c-probe.js   # tags · ranks · views · graph · reader
+scripts/dev-eval.sh -f scripts/phase-c-probe.js   # tags · ranks · views · reader
 scripts/dev-eval.sh -f scripts/phase-d-probe.js   # authors · citations · panels · stats · matrix · tabs
 scripts/dev-eval.sh -f scripts/phase-e-probe.js   # the audit regression suite
 scripts/dev-eval.sh -f scripts/reading-schema-probe.js # reading DB migration and rollback

@@ -76,7 +76,7 @@ function fixture(options = {}) {
           await options.refresh?.(win);
         },
       },
-      "src/graph/authorIdentity.ts": {
+      "src/authors/authorIdentity.ts": {
         buildAuthorResolverAsync: async (items) => {
           builds.push(items);
           return options.build ? options.build(items) : resolver;

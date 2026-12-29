@@ -25,17 +25,7 @@ import {
   syncAccent,
 } from "./ui/styles";
 import {
-  restoreGraphPane,
-  hideGraphPane,
-  showGraphPane,
-  isGraphVisible,
-  refreshGraphPanes,
-  applyGraphHeight,
-  uninstallGraphPanes,
-} from "./graph/pane";
-import {
   installToolbarMenu,
-  syncToolbarMenus,
   uninstallToolbarMenu,
   uninstallAllToolbarMenus,
 } from "./ui/toolbarMenu";
@@ -67,23 +57,7 @@ import {
   uninstallViewShortcuts,
   uninstallAllViewShortcuts,
 } from "./views/viewGroups";
-import {
-  installCollectionCounts,
-  uninstallCollectionCounts,
-  uninstallAllCollectionCounts,
-  syncCollectionCounts,
-  sweepBadgesIn as sweepCollectionBadgesIn,
-} from "./views/collectionCounts";
 import { repairEmptyThemeSetting } from "./reader/themes";
-import {
-  restoreSidebar,
-  showSidebar,
-  hideSidebar,
-  isSidebarOpen,
-  syncNativeBarVisibility,
-  applySidebarWidth,
-  uninstallSidebars,
-} from "./tabs/sidebar";
 import {
   registerAnnotSection,
   unregisterAnnotSection,
@@ -101,7 +75,7 @@ import {
   unregisterSidebarSections,
   closeSidebarSectionsForWindow,
 } from "./panes/sidebarSections";
-import { stopAuthorshipFetches } from "./graph/authorFetch";
+import { stopAuthorshipFetches } from "./authors/authorFetch";
 import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";
 import { getPref } from "./utils/prefs";
@@ -209,11 +183,6 @@ function watchPluginSweep() {
             installToolbarMenu(w);
           }
           syncTagPanes();
-          syncNativeBarVisibility();
-          // Older releases schedule an unconditional badge sweep at 600 ms.
-          Zotero.Promise.delay(700).then(() => {
-            if (addon.data.alive) syncCollectionCounts();
-          });
           void Zotero.PreferencePanes.register({
             pluginID: config.addonID,
             src: rootURI + "content/preferences.xhtml",
@@ -359,44 +328,15 @@ async function onStartup() {
         () => readingTracker.running && readingTracker.restartTimer(),
         true,
       ),
-      Zotero.Prefs.registerObserver(
-        `${P}.collectionCounts.enable`,
-        () => syncCollectionCounts(),
-        true,
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.collectionCounts.mode`,
-        () => syncCollectionCounts(),
-        true,
-      ),
-      // the tab sidebar, the tag tree and the graph read their prefs once, at
-      // mount — without these the settings-pane checkboxes only take effect
+      // the tag tree reads its prefs once, at mount — without these the settings-pane checkboxes only take effect
       // after a restart
       Zotero.Prefs.registerObserver(`${P}.ui.accent`, () => syncAccent(), true),
-      ...["stats", "matrix", "graph"].map((kind) =>
+      ...["stats", "matrix"].map((kind) =>
         Zotero.Prefs.registerObserver(
           `${P}.sidebar.${kind}`,
           guard("sidebar preference", () => registerSidebarSections()),
           true,
         ),
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.tabs.sidebar`,
-        () => {
-          const want = !!getPref("tabs.sidebar");
-          for (const win of Zotero.getMainWindows()) {
-            const w = win as unknown as Window;
-            if (want === isSidebarOpen(w)) continue;
-            if (want) showSidebar(w);
-            else hideSidebar(w, false);
-          }
-        },
-        true,
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.tabs.hideNative`,
-        () => syncNativeBarVisibility(),
-        true,
       ),
       Zotero.Prefs.registerObserver(
         `${P}.nestedTags.show`,
@@ -440,29 +380,6 @@ async function onStartup() {
           true,
         ),
       ),
-      ...[
-        "graph.mode",
-        "graph.maxNodes",
-        "graph.authorRoles",
-        "graph.minShared",
-      ].map((p) =>
-        Zotero.Prefs.registerObserver(
-          `${P}.${p}`,
-          () => refreshGraphPanes(),
-          true,
-        ),
-      ),
-      // a height change is a resize, not a rebuild
-      Zotero.Prefs.registerObserver(
-        `${P}.graph.height`,
-        () => applyGraphHeight(),
-        true,
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.tabs.width`,
-        () => applySidebarWidth(),
-        true,
-      ),
       // the panel reads these while rendering; a change repaints the open panes
       ...[
         "info.enable",
@@ -475,20 +392,6 @@ async function onStartup() {
           () => refreshInfoSections(),
           true,
         ),
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.graph.visible`,
-        () => {
-          const want = !!getPref("graph.visible");
-          for (const win of Zotero.getMainWindows()) {
-            const w = win as unknown as Window;
-            if (want === isGraphVisible(w)) continue;
-            if (want) showGraphPane(w);
-            else hideGraphPane(w, false);
-          }
-          syncToolbarMenus();
-        },
-        true,
       ),
       Zotero.Prefs.registerObserver(
         `${P}.tags.hideInTitle`,
@@ -531,8 +434,7 @@ async function whenItemTreeReady(): Promise<void> {
  * `onMainWindowLoad` fires while a second window is still building: its
  * `ZoteroPane.itemsView` / `collectionsView` are undefined for a moment, and
  * every binding that needs them used to bail out silently — so a second window
- * came up with no tag tree, no counts, no graph and no tab sidebar until the
- * user restarted Zotero.
+ * came up with no tag tree until the user restarted Zotero.
  */
 async function whenPaneReady(win: Window): Promise<boolean> {
   for (let i = 0; i < 60; i++) {
@@ -562,24 +464,17 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
   installTagTree(w);
   installTagOptionsMenu(w);
   installRevealGuard(w);
-  sweepCollectionBadgesIn(w);
-  installCollectionCounts(w);
-  restoreGraphPane(w);
   installToolbarMenu(w);
-  restoreSidebar(w);
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
   closeRatingImport(win);
-  uninstallCollectionCounts(win);
   uninstallViewMenu(win);
   uninstallViewShortcuts(win);
   uninstallTagTree(win);
   uninstallTagOptionsMenu(win);
   uninstallRevealGuard(win);
-  hideGraphPane(win, false);
   uninstallToolbarMenu(win);
-  hideSidebar(win, false);
   closeSidebarSectionsForWindow(win);
   clearWindowFilters(win);
   clearAuthorFilter(win);
@@ -625,13 +520,10 @@ async function onShutdown() {
     uninstallAllTagOptionsMenus();
     uninstallAllViewMenus();
     uninstallAllViewShortcuts();
-    uninstallAllCollectionCounts();
     uninstallAllRevealGuards();
     clearItemFilters();
     clearAllAuthorFilters();
-    uninstallGraphPanes();
     uninstallAllToolbarMenus();
-    uninstallSidebars();
     uninstallExportPatch();
     unregisterMenus();
     unregisterColumns();

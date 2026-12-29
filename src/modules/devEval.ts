@@ -25,10 +25,7 @@ import * as tagTree from "../tags/tree";
 import * as tagRules from "../tags/rules";
 import * as rankMap from "../rank/map";
 import * as rankNormalize from "../rank/normalize";
-import * as graphPane from "../graph/pane";
-import * as graphBuild from "../graph/build";
-import * as authorIdentity from "../graph/authorIdentity";
-import * as graphView from "../graph/view";
+import * as authorIdentity from "../authors/authorIdentity";
 import * as tagTreeUI from "../tags/nestedTree";
 import * as tagScope from "../tags/scope";
 import * as itemFilter from "../views/itemFilter";
@@ -58,15 +55,11 @@ import * as ratingImport from "../rating/tagImport";
 import * as ratingImportUI from "../panes/ratingImport";
 import * as matrix from "../panes/annotMatrix";
 import * as sidebarSections from "../panes/sidebarSections";
-import * as tabsSidebar from "../tabs/sidebar";
 import * as reveal from "../views/reveal";
 import * as csv from "../utils/csv";
 import * as density from "../annots/density";
-import * as counts from "../views/collectionCounts";
-import * as tabsModel from "../tabs/model";
 import * as remark from "../columns/remark";
 import * as viewGroups from "../views/viewGroups";
-import * as collectionCounts from "../views/collectionCounts";
 import * as readerThemes from "../reader/themes";
 import * as columns from "../columns";
 import * as registry from "../columns/registry";
@@ -223,10 +216,7 @@ export function registerDevEval() {
             tagRules,
             rankMap,
             rankNormalize,
-            graphPane,
-            graphBuild,
             authorIdentity,
-            graphView,
             tagTreeUI,
             tagScope,
             itemFilter,
@@ -256,15 +246,11 @@ export function registerDevEval() {
             ratingImportUI,
             matrix,
             sidebarSections,
-            tabsSidebar,
             reveal,
             csv,
             density,
-            counts,
-            tabsModel,
             remark,
             viewGroups,
-            collectionCounts,
             readerThemes,
           });
           if (typeof result !== "string") {
