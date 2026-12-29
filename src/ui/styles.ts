@@ -370,7 +370,6 @@ export function registerStyles(win: Window) {
        for #zotero-tb-add and friends, so the mark tracks the toolbar colour
        (light, dark, and the disabled/hover states) instead of being fixed. */
     .zest-tb-menu {
-      border-radius: var(--zest-control-radius);
       fill: currentColor;
       -moz-context-properties: fill, fill-opacity;
     }

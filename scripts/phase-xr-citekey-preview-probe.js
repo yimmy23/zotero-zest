@@ -56,7 +56,7 @@ for (const prefWindow of Services.wm.getEnumerator("zotero:pref"))
   prefWindow.close();
 await win.ZoteroPane.collectionsView.selectLibrary(item.libraryID);
 await win.ZoteroPane.selectItem(item.id);
-dev.infoSection.refreshInfoSections(item.id);
+dev.paneState.refreshInfoSections(item.id);
 await Zotero.Promise.delay(500);
 win.document
   .querySelector(".zest-info-bibliography")

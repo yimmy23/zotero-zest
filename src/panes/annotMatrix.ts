@@ -1,5 +1,10 @@
 import { config } from "../../package.json";
-import { activeHost, itemsViewOf, type LibraryHost } from "../host/library";
+import {
+  activeHost,
+  itemsViewOf,
+  selectedCollectionOf,
+  type LibraryHost,
+} from "../host/library";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { colorNames } from "../annots/colorNames";
@@ -1427,6 +1432,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     }
   }
 
+  let noteMade = { text: "", until: 0 };
   async function makeNote(rows: MatrixRow[], lead = ""): Promise<boolean> {
     if (!current() || exporting || !rows.length) return false;
     const feedback = ++state.feedback;
@@ -1438,17 +1444,19 @@ function renderState(state: MatrixState, body: HTMLElement) {
     exporting = true;
     syncActions();
     try {
-      const row = itemsViewOf(state.library())?.collectionTreeRow;
       const note = await createNoteFrom(
         rows,
-        row?.isCollection?.() ? row.ref : undefined,
+        selectedCollectionOf(state.library()),
         lead,
       );
       if (state.disposed) return true;
-      if (state.active && feedback === state.feedback)
-        status.textContent = label("synthesis-note-made", {
-          count: rows.length,
-        });
+      if (state.active && feedback === state.feedback) {
+        // The new note refreshes the library view, and that scan must not
+        // wipe the only sign that the note was made.
+        const text = label("synthesis-note-made", { count: rows.length });
+        noteMade = { text, until: Date.now() + 5000 };
+        status.textContent = text;
+      }
       await (state.host as any).ZoteroPane?.selectItem?.(note.id);
       if (!state.host.closed) state.host.focus();
       return true;
@@ -1585,7 +1593,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     loadFailed = false;
     incomplete = false;
     rememberPosition();
-    status.textContent = "";
+    status.textContent = Date.now() < noteMade.until ? noteMade.text : "";
     paint();
     try {
       if (state.host.closed) throw new Error("Source library window closed");

@@ -2499,9 +2499,18 @@ test("a Zotero note is made only from ticked passages of one library", async () 
   app.zotero.EditorInstance = {
     async createNoteFromAnnotations(annotations) {
       made.push(Array.from(annotations, (item) => item.id));
-      return { id: 77, libraryID: 1 };
+      return {
+        id: 77,
+        libraryID: 1,
+        addToCollection: (id) => filed.push(id),
+        async saveTx() {},
+      };
     },
   };
+  const filed = [];
+  app.host.ZoteroPane.itemsView.collectionTreeRows = [
+    { ref: { id: 9, libraryID: 1 }, isCollection: () => true },
+  ];
   await settle();
   const button = find(win, ".zest-matrix-note");
   assert.equal(button.disabled, true);
@@ -2520,6 +2529,14 @@ test("a Zotero note is made only from ticked passages of one library", async () 
   await settle();
   assert.deepEqual(made, [[1]]);
   assert.equal(app.selected, 77);
+  assert.deepEqual(filed, [9]);
+  // The new note refreshes the list; the confirmation must outlive that.
+  app.host.refreshView();
+  await settle();
+  assert.match(
+    find(win, ".zest-matrix-status").textContent,
+    /synthesis-note-made/,
+  );
 });
 
 test("the use filter keeps only papers with that use", async () => {

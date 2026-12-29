@@ -275,6 +275,8 @@ async function onStartup() {
   const storeReady = (async () => {
     await zestDB.init();
     await readingStore.load();
+    // The paper selected at startup may have rendered before its record.
+    if (addon.data.alive) refreshInfoSections();
   })();
   step("db", () => storeReady);
   startupSettled = Promise.allSettled([configReady, storeReady]);

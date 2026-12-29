@@ -434,6 +434,78 @@ test("nothing is sent before the reader confirms, and a changed service asks aga
   assert.match(box.textContent, /shown .*deepseek/);
 });
 
+test("one paper shown in two panes updates in both, whichever was drawn last", async () => {
+  const app = setup({
+    secrets: { openai: "k", deepseek: "k" },
+    reply: () => chat('{"a":1}'),
+  });
+  const { box, session, click } = card(app);
+  const { aiCard } = app.harness.load("src/ai/card.ts");
+  const other = aiCard(box.ownerDocument, session, {
+    button: "Locate",
+    prepare: async () => assert.fail("the clicked card prepares"),
+    show() {},
+  });
+  box.ownerDocument.body.append(other);
+  await click(".zest-ai-run");
+  assert.ok(box.querySelector(".zest-ai-confirm"));
+  assert.ok(other.querySelector(".zest-ai-confirm"));
+  // Drawn again after a settings change, the other pane names a new service.
+  // This one still shows the old name, so it has to ask again.
+  app.values["ai.service"] = "deepseek";
+  other.remove();
+  box.ownerDocument.body.append(
+    aiCard(box.ownerDocument, session, {
+      button: "Locate",
+      prepare: async () => undefined,
+      show() {},
+    }),
+  );
+  await click(".zest-ai-primary");
+  assert.equal(app.calls.length, 0);
+  assert.match(box.textContent, /ai-service-deepseek/);
+  assert.equal(session.cards.has(other), false);
+});
+
+test("page text comes from Zotero's PDF worker and keeps page numbers", async () => {
+  const long = "word ".repeat(120);
+  let reply = { text: `${long}\f\f${long}\f`, totalPages: 3 };
+  const pdf = {
+    id: 5,
+    attachmentContentType: "application/pdf",
+    isFileAttachment: () => true,
+    fileExists: async () => true,
+  };
+  const { readPages } = createHarness({
+    mocks: {
+      "src/utils/locale.ts": { getString: (id) => id },
+      "src/utils/items.ts": { openAttachmentAt: async () => true },
+      "src/ai/card.ts": { AIStop: class extends Error {} },
+    },
+    globals: {
+      Zotero: {
+        Reader: { _readers: [] },
+        Items: { get: (ids) => (Array.isArray(ids) ? [pdf] : pdf) },
+        PDFWorker: {
+          async getFullText(id, pages) {
+            assert.deepEqual([id, pages], [5, null]);
+            return reply;
+          },
+        },
+      },
+    },
+  }).load("src/reading/pageText.ts");
+  const item = { getAttachments: () => [5] };
+  const { attachment, pages } = await readPages(item);
+  assert.equal(attachment, pdf);
+  assert.deepEqual(
+    Array.from(pages, (page) => page.index),
+    [0, 2],
+  );
+  reply = { text: "stamp", totalPages: 1 };
+  await assert.rejects(readPages(item), /ai-no-text/);
+});
+
 test("a failed request returns to the confirmation and logs no content", async () => {
   const app = setup({
     secrets: { openai: "sk-secret" },

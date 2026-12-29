@@ -122,6 +122,20 @@ test("Zotero 11 lists loaded views only, and a window may have none", () => {
   assert.equal(h.itemsViewOf(h.activeHost(empty.win)), undefined);
 });
 
+test("the selected collection is read per view, and only when it stands alone", () => {
+  const { win, views } = zotero11Window(2);
+  const h = harness([win]).load("src/host/library.ts");
+  const row = (id) => ({ ref: { id }, isCollection: () => true });
+  // Removed in Zotero 11: touching it must not be needed.
+  win.ZoteroPane.getSelectedLibraryID = () => assert.fail("removed API");
+  views[0].itemsView.collectionTreeRows = [row(1)];
+  views[1].itemsView.collectionTreeRows = [row(2), row(3)];
+  assert.equal(h.selectedCollectionOf(views[0]).id, 1);
+  assert.equal(h.selectedCollectionOf(views[1]), undefined);
+  assert.equal(h.selectedRowsOf(views[1]).length, 2);
+  assert.equal(h.selectedRowsOf(undefined).length, 0);
+});
+
 test("a background view never answers with the active view's parts", () => {
   const { win, views } = zotero11Window(2);
   const h = harness([win]).load("src/host/library.ts");

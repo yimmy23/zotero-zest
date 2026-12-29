@@ -91,6 +91,27 @@ export const collectionsViewOf = (host?: LibraryHost) =>
 export const tagSelectorOf = (host?: LibraryHost) =>
   host && part(host, "tagSelector");
 
+/**
+ * What is selected in this view's collections list. Zotero 10 and 11 allow
+ * several rows, so the singular `collectionTreeRow` no longer exists.
+ */
+export function selectedRowsOf(host?: LibraryHost): any[] {
+  const rows = itemsViewOf(host)?.collectionTreeRows;
+  if (Array.isArray(rows) && rows.length) return rows;
+  if (!host || !isActiveHost(host)) return [];
+  return (windowOf(host) as any)?.ZoteroPane?.getCollectionTreeRows?.() ?? [];
+}
+
+/** the selected collection, when it is the only thing selected */
+export function selectedCollectionOf(
+  host?: LibraryHost,
+): Zotero.Collection | undefined {
+  const rows = selectedRowsOf(host);
+  return rows.length === 1 && rows[0].isCollection?.()
+    ? rows[0].ref
+    : undefined;
+}
+
 /** one of Zotero's own elements, looked up by its base ID inside this view */
 export function hostElement(host: LibraryHost, id: string): HTMLElement | null {
   return isView(host)

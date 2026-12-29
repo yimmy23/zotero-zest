@@ -30,9 +30,8 @@ export interface AISession<T> {
   message?: string;
   pasted?: string;
   controller?: AbortController;
-  /** service, model and address the reader saw on the confirmation */
-  confirmed?: string;
-  paint?: () => void;
+  /** every card showing this session: the library pane and a reader's pane */
+  cards?: Map<HTMLElement, () => void>;
 }
 
 export interface AICardOptions<T> {
@@ -64,7 +63,7 @@ export const newSession = <T>(): AISession<T> => ({ phase: "idle" });
 /** The page or pane is going away: end the request, keep nothing painting. */
 export function stopSession(session: AISession<any>) {
   session.controller?.abort();
-  session.paint = undefined;
+  session.cards?.clear();
 }
 
 /** A reason the reader can read as it is. */
@@ -77,6 +76,8 @@ export function aiCard<T>(
 ): HTMLElement {
   const box = doc.createElement("div");
   box.className = "zest-ai";
+  /** service, model and address this card showed on its confirmation */
+  let confirmed: string | undefined;
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     cls: string,
@@ -95,7 +96,9 @@ export function aiCard<T>(
   };
   const move = (next: Partial<AISession<T>>) => {
     Object.assign(session, next);
-    session.paint?.();
+    for (const [card, repaint] of [...(session.cards ?? [])])
+      if (card.isConnected) repaint();
+      else session.cards!.delete(card);
   };
   const fail = (e: unknown) => {
     if (e instanceof AIError && e.kind === "cancelled") return "";
@@ -123,7 +126,7 @@ export function aiCard<T>(
     const service = currentService();
     if (session.phase !== "confirm" || !prepared || service === "paste") return;
     // Settings changed since: show where it would go now, and ask again.
-    if (target(service).name !== session.confirmed) return move({});
+    if (target(service).name !== confirmed) return move({});
     const controller = new (
       (Zotero.getMainWindow() as any).AbortController as typeof AbortController
     )();
@@ -176,7 +179,7 @@ export function aiCard<T>(
       );
     } else {
       const { name, local } = target(service);
-      session.confirmed = name;
+      confirmed = name;
       // A "local" service can be given an address elsewhere: say what it is.
       const here =
         !!local && /^(localhost|127\.|\[::1\])/.test(new URL(local).host);
@@ -288,7 +291,7 @@ export function aiCard<T>(
     status.setAttribute("role", "status");
     box.append(status);
   }
-  session.paint = paint;
+  (session.cards ??= new Map()).set(box, paint);
   paint();
   return box;
 }

@@ -1,6 +1,11 @@
 import type { FluentMessageId } from "../../typings/i10n";
 import { api } from "../api";
-import { itemsViewOf, type LibraryHost } from "../host/library";
+import {
+  itemsViewOf,
+  selectedCollectionOf,
+  selectedRowsOf,
+  type LibraryHost,
+} from "../host/library";
 import { effectiveStatus, statusLabel } from "../reading/status";
 import { isoDay } from "../reading/statistics";
 import { guard } from "../utils/guard";
@@ -60,20 +65,11 @@ export function mountWorksPage(
   doc.body!.append(style, root);
   const alive = () => !disposed;
 
-  const row = () => {
-    const host = context.library();
-    return host && itemsViewOf(host)?.collectionTreeRow;
-  };
   function currentScope(): Scope | undefined {
-    const selected = row();
+    const host = context.library();
     const libraryID =
-      selected?.ref?.libraryID ??
-      (context.host as any).ZoteroPane?.getSelectedLibraryID?.();
-    if (!libraryID) return undefined;
-    return {
-      libraryID,
-      collection: selected?.isCollection?.() ? selected.ref : undefined,
-    };
+      selectedRowsOf(host)[0]?.ref?.libraryID ?? Zotero.Libraries.userLibraryID;
+    return { libraryID, collection: selectedCollectionOf(host) };
   }
   const keyOf = (value: Scope) =>
     value.collection ? `${value.libraryID}/${value.collection.key}` : "";

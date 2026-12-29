@@ -70,6 +70,13 @@ check(
       );
     }),
 );
+const aiRows = [...root.querySelectorAll("[data-ai-service]")];
+check(
+  "preferences.onlyChosenAIServiceShown",
+  aiRows.some((row) => row.hidden) &&
+    aiRows.every((row) => !row.hidden || !row.getClientRects().length),
+  `${aiRows.filter((row) => row.getClientRects().length).length}/${aiRows.length} rows`,
+);
 const originalStyle = root.getAttribute("style");
 try {
   root.style.maxWidth = "420px";

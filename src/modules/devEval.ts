@@ -59,6 +59,7 @@ import * as aiChatGPT from "../ai/chatgpt";
 import * as aiClient from "../ai/client";
 import * as aiService from "../ai/service";
 import * as aiTasks from "../ai/tasks";
+import * as aiCard from "../ai/card";
 import * as pageText from "../reading/pageText";
 import * as workbench from "../workbench/window";
 import * as paneState from "../panes/paneState";
@@ -199,6 +200,7 @@ export function registerDevEval() {
             aiClient,
             aiService,
             aiTasks,
+            aiCard,
             pageText,
             columns,
             registry,

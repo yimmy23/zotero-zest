@@ -89,7 +89,7 @@ try {
   };
   const paint = async (values = record.values) => {
     dev.cache.set("rank", cacheKey, { ...record, values });
-    dev.infoSection.refreshInfoSections(item.id);
+    dev.paneState.refreshInfoSections(item.id);
     await delay();
   };
   dev.cache.set("rank", cacheKey, record);
@@ -205,14 +205,14 @@ try {
   await delay(250);
   const oldRender = button();
   item.setField("citationKey", "Wang2025NSCLC_Updated");
-  dev.infoSection.refreshInfoSections(item.id);
+  dev.paneState.refreshInfoSections(item.id);
   await delay();
   oldRender?.click();
   check("oldRenderButtonIsInert", copies.length === 1);
   button()?.click();
   check("editedKeyCopiesCurrentValue", copies[1] === "Wang2025NSCLC_Updated");
   item.setField("citationKey", "");
-  dev.infoSection.refreshInfoSections(item.id);
+  dev.paneState.refreshInfoSections(item.id);
   await delay();
   check(
     "legacyExtraFallbackStaysReadOnly",
@@ -223,7 +223,7 @@ try {
   );
   const longKey = "Wang2025NSCLC_" + "Long_Unbroken_Key_".repeat(10);
   item.setField("citationKey", longKey);
-  dev.infoSection.refreshInfoSections(item.id);
+  dev.paneState.refreshInfoSections(item.id);
   await delay();
   const container = body();
   const originalWidth = container.style.cssText;

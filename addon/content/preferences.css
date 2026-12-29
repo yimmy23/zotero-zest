@@ -110,6 +110,10 @@
   outline-offset: 4px;
   border-radius: 2px;
 }
+/* The row layout below must not bring back rows hidden for other services. */
+#zest-prefs [hidden] {
+  display: none !important;
+}
 /* Only authored setting rows: native buttons and checkboxes contain their
    own light-DOM hboxes whose sizing and alignment belong to Zotero. */
 #zest-prefs > groupbox > hbox {

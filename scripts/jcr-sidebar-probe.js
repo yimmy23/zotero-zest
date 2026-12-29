@@ -149,7 +149,7 @@ try {
     `${metrics.clientWidth}/${metrics.scrollWidth}`,
   );
   metrics.style.cssText = before;
-  dev.infoSection.refreshInfoSections(items[0].id);
+  dev.paneState.refreshInfoSections(items[0].id);
   await pause(200);
   check("expandedAfterRefresh", visible()?.open === true);
   metrics = await select(items[1], "ONCOLOGY");
@@ -163,7 +163,7 @@ try {
     Services.locale.requestedLocales = [lang];
     await pause(300);
     addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
-    dev.infoSection.refreshInfoSections(items[0].id);
+    dev.paneState.refreshInfoSections(items[0].id);
     await pause(200);
     metrics = visible();
     const summary = metrics.querySelector("summary").textContent;

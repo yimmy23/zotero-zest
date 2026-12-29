@@ -16,6 +16,10 @@ const css = fs.readFileSync(
 );
 const scriptPath = "src/modules/preferenceScript.ts";
 
+test("the row layout cannot bring back rows hidden for other services", () => {
+  assert.match(css, /#zest-prefs \[hidden\] \{\s*display: none !important;/);
+});
+
 function messages(locale) {
   return Object.fromEntries(
     Array.from(

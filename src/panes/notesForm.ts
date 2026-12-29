@@ -60,7 +60,7 @@ export function buildNotes(context: PaneContext): HTMLElement {
     lineEditor(context, {
       name: "remark",
       label: "notes-finding",
-      placeholder: "remark-prompt",
+      placeholder: "notes-finding-hint",
       failed: "info-remark-save-failed",
       value: saved.finding,
       save: (value) => setRemark(item, value),
@@ -83,10 +83,16 @@ export function buildNotes(context: PaneContext): HTMLElement {
     wrap.appendChild(line);
   }
   if (editable) {
-    const open = button(doc, getString("notes-open"), () => {
-      choices.set(item.id, "open");
-      refreshInfoSections(item.id);
-    });
+    const open = button(
+      doc,
+      getString(
+        saved.finding || saved.value || saved.use ? "notes-edit" : "notes-open",
+      ),
+      () => {
+        choices.set(item.id, "open");
+        refreshInfoSections(item.id);
+      },
+    );
     open.classList.add("zest-info-notes-open");
     wrap.appendChild(open);
   }

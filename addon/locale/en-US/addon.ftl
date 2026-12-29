@@ -691,6 +691,7 @@ notes-use-comparison = Comparison
 notes-use-counterpoint = Counterpoint
 notes-use-unused = Not used
 notes-open = Write reading notes
+notes-edit = Edit reading notes
 notes-later = Later
 notes-save = Save
 notes-save-failed = Not saved. Your text is kept; please try again.

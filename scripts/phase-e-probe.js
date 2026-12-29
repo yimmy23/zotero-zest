@@ -268,6 +268,9 @@ async function waitForMatrix(condition, step = "refresh") {
   throw new Error(`Matrix ${step} did not settle`);
 }
 
+// These checks follow single annotations; phase D covers the default grid.
+setPref("matrix.layout", "list");
+
 /* ---------- matrix: empty scopes do not advertise unusable choices ---------- */
 {
   const frame = doc.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
@@ -410,7 +413,7 @@ async function waitForMatrix(condition, step = "refresh") {
     await waitForMatrix(idle);
     check("matrix.retryRestoresExactPick", picked() && !find("retry"));
     find("pick").click();
-    sourceItems = [matrixFixture(26)];
+    sourceItems = [matrixFixture(101)];
     controller.refresh();
     await waitForMatrix(idle);
     find("next").click();
@@ -418,8 +421,8 @@ async function waitForMatrix(condition, step = "refresh") {
     check(
       "matrix.sidebarFinalPageExportsAllMatches",
       matrixDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
-        find("text")?.textContent === "Mark 26" &&
-        matrixTotal(matrixDoc, 26) &&
+        find("text")?.textContent === "Mark 101" &&
+        matrixTotal(matrixDoc, 101) &&
         matrixOutputs(matrixDoc, false),
     );
     for (const width of [320, 360, 380, 700, 701, 1100]) {
@@ -466,7 +469,7 @@ async function waitForMatrix(condition, step = "refresh") {
     input("");
     check(
       "matrix.openMenuRestoresCountWithoutWaitingForDebounce",
-      matrixTotal(matrixDoc, 26) && matrixOutputs(matrixDoc, false),
+      matrixTotal(matrixDoc, 101) && matrixOutputs(matrixDoc, false),
     );
     find("copy-md").focus();
     find("copy-md").dispatchEvent(
@@ -715,6 +718,61 @@ try {
     dev.aiChatGPT.cancelSignIn();
     Zotero.Prefs.set(root + "url.lmstudio", address, true);
     Zotero.Prefs.set(root + "model.lmstudio", model, true);
+  }
+}
+
+/* ---------- native reads behind the workbench and the AI material ---------- */
+{
+  const rows = dev.library.selectedRowsOf(libraryHost);
+  check(
+    "library.selectedRowsReadable",
+    rows.length > 0 &&
+      Number.isInteger(rows[0].ref?.libraryID) &&
+      typeof rows[0].isCollection === "function",
+    `${rows.length} rows`,
+  );
+  let pdfText;
+  const attachment = (
+    await Zotero.Items.getAll(Zotero.Libraries.userLibraryID, true)
+  ).find(
+    (item) =>
+      item.parentItemID &&
+      item.attachmentContentType === "application/pdf" &&
+      item.isFileAttachment(),
+  );
+  if (attachment && (await attachment.fileExists()))
+    pdfText = await Zotero.PDFWorker.getFullText(attachment.id, null);
+  check(
+    "ai.nativePageText",
+    !!pdfText &&
+      typeof pdfText.text === "string" &&
+      pdfText.text.replace(/\f\s*$/, "").split("\f").length <=
+        pdfText.totalPages,
+    pdfText
+      ? `${pdfText.totalPages} pages`
+      : "no PDF in the development library",
+  );
+  if (pdfText) {
+    const outcome = await dev.pageText.readPages(attachment.parentItem).then(
+      ({ pages }) => (pages.length ? "pages" : "none"),
+      (e) => (e instanceof dev.aiCard.AIStop ? "scan" : String(e)),
+    );
+    check("ai.readPages", ["pages", "scan"].includes(outcome), outcome);
+  }
+  dev.workbench.openWorkbench(win, "works");
+  try {
+    await waitForMatrix(
+      () =>
+        !!dev.workbench
+          .pageWindow(win, "works")
+          ?.document.querySelector(".zest-page-works select"),
+      "foundational works page",
+    );
+    check("workbench.worksPageRenders", true);
+  } catch (e) {
+    check("workbench.worksPageRenders", false, String(e));
+  } finally {
+    dev.workbench.closeWorkbenches();
   }
 }
 
@@ -1939,7 +1997,9 @@ check(
     const link = doc.querySelector(".zest-info-link");
     const linkStyle = link && win.getComputedStyle(link);
     const visibleInfo = [...doc.querySelectorAll(".zest-info")].find(
-      (el) => el.getClientRects().length,
+      (el) =>
+        el.getClientRects().length &&
+        el.querySelector(".zest-info-bibliography"),
     );
     const keyRow = visibleInfo?.querySelector(".zest-info-citation-key");
     const keyValue = keyRow?.querySelector(".zest-info-citation-key-value");
@@ -1970,7 +2030,7 @@ check(
     } finally {
       Zotero.Utilities.Internal.copyTextToClipboard = clipboard;
     }
-    const rounded = [button, link, keyCopy, doc.getElementById("zest-tb-menu")];
+    const rounded = [button, link, keyCopy];
     const radius = parseFloat(
       win
         .getComputedStyle(doc.documentElement)
@@ -1996,6 +2056,20 @@ check(
         }),
       `radius=${radius}; controls=${rounded.filter(Boolean).length}`,
     );
+    const ours = doc.getElementById("zest-tb-menu");
+    const native = ours?.parentElement?.querySelector(
+      "toolbarbutton.zotero-tb-button:not(#zest-tb-menu)",
+    );
+    check(
+      "ui.toolbarButtonMatchesNativeCorners",
+      !!native &&
+        corners.every(
+          (corner) =>
+            win.getComputedStyle(ours)[corner] ===
+            win.getComputedStyle(native)[corner],
+        ),
+      ours && win.getComputedStyle(ours).borderTopLeftRadius,
+    );
     check(
       "info.linkSpacingAndSubtleBorder",
       linkStyle?.margin === "0px" &&
@@ -2015,9 +2089,9 @@ check(
     check(
       "info.affiliationsManualFetch",
       requests === 1 &&
-        doc
-          .querySelector(".zest-info")
-          ?.textContent.includes("Zest Probe Institute"),
+        [...doc.querySelectorAll(".zest-info")].some((el) =>
+          el.textContent.includes("Zest Probe Institute"),
+        ),
     );
     // Exercise Zotero's real item modify notification. Calling our refresh
     // helper here would mask a missing notifier subscription in the plugin.
@@ -2122,8 +2196,7 @@ check(
     ].join("\n");
     let item;
     let cacheKey;
-    let sizedBody;
-    let previousStyle;
+    const sized = [];
     const calls = [];
     let unexpectedRequests = 0;
     // Only these fixture URLs receive data. Every other request is cancelled,
@@ -2159,10 +2232,13 @@ check(
       unexpectedRequests++;
       return { kind: "cancelled", status: 0, value: null };
     };
-    const visibleBody = () =>
+    const visibleSection = (part) =>
       [...doc.querySelectorAll(".zest-info")].find(
-        (body) => body.getClientRects().length,
+        (body) => body.getClientRects().length && body.querySelector(part),
       );
+    // Assessment holds the paper; question, rating and notes are in Reading.
+    const visibleBody = () => visibleSection(".zest-info-bibliography");
+    const readingBody = () => visibleSection(".zest-info-workspace");
     try {
       // Scope this no-network API substitute to the fixture and restore the
       // exact plugin handle afterward. The real adapter still runs normally.
@@ -2305,7 +2381,7 @@ check(
       const expandedAuthors = authorEntries.every(
         (entry) => !entry.hidden && entry.getClientRects().length,
       );
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
       body = visibleBody();
       check(
@@ -2354,7 +2430,7 @@ check(
       const expandedInstitutions = institutionEntries.every(
         (entry) => !entry.hidden && entry.getClientRects().length,
       );
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
       body = visibleBody();
       check(
@@ -2406,7 +2482,7 @@ check(
         ),
       );
       await item.saveTx();
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(200);
       body = visibleBody();
       check(
@@ -2549,7 +2625,7 @@ check(
       const details = body?.querySelector(".zest-info-abstract");
       if (details) details.open = false;
       await delay(75);
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
       body = visibleBody();
       check(
@@ -2559,36 +2635,42 @@ check(
       const freshDetails = body?.querySelector(".zest-info-abstract");
       if (freshDetails) freshDetails.open = true;
       await delay(50);
-      sizedBody = body;
-      previousStyle = sizedBody?.getAttribute("style");
-      sizedBody?.style.setProperty("width", "320px", "important");
-      sizedBody?.style.setProperty("max-width", "320px", "important");
-      sizedBody?.style.setProperty("min-width", "0", "important");
-      sizedBody?.style.setProperty("box-sizing", "border-box", "important");
+      for (const node of [body, readingBody()]) {
+        if (!node) continue;
+        sized.push([node, node.getAttribute("style")]);
+        node.style.setProperty("width", "320px", "important");
+        node.style.setProperty("max-width", "320px", "important");
+        node.style.setProperty("min-width", "0", "important");
+        node.style.setProperty("box-sizing", "border-box", "important");
+      }
       await delay(75);
-      const bounds = sizedBody?.getBoundingClientRect();
-      const layoutNodes = [
-        ...(sizedBody?.querySelectorAll(
-          ".zest-info-card, .zest-info-row, .zest-info-input, .zest-info-links, .zest-info-link",
-        ) || []),
-      ];
-      const input = sizedBody?.querySelector(".zest-info-input");
+      const input = readingBody()?.querySelector(".zest-info-remark");
       check(
         "abstract.narrowCardsAndRemarkDoNotOverflow",
-        !!bounds &&
-          Math.abs(bounds.width - 320) <= 1 &&
-          sizedBody.scrollWidth <= sizedBody.clientWidth + 1 &&
+        sized.length === 2 &&
           input?.localName === "textarea" &&
-          layoutNodes.length > 4 &&
-          layoutNodes.every((node) => {
-            const rect = node.getBoundingClientRect();
+          sized.every(([node]) => {
+            const bounds = node.getBoundingClientRect();
+            const inner = [
+              ...node.querySelectorAll(
+                ".zest-info-card, .zest-info-row, .zest-info-input, .zest-info-links, .zest-info-link",
+              ),
+            ];
             return (
-              rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+              Math.abs(bounds.width - 320) <= 1 &&
+              node.scrollWidth <= node.clientWidth + 1 &&
+              inner.length > 2 &&
+              inner.every((child) => {
+                const rect = child.getBoundingClientRect();
+                return (
+                  rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+                );
+              })
             );
           }),
       );
       const metadataRows = [
-        ...(sizedBody?.querySelectorAll(".zest-info-metadata") || []),
+        ...(body?.querySelectorAll(".zest-info-metadata") || []),
       ];
       check(
         "info.metadataUsesFullWidth",
@@ -2610,7 +2692,9 @@ check(
             );
           }),
       );
-      const stars = [...(sizedBody?.querySelectorAll(".zest-info-star") || [])];
+      const stars = [
+        ...(readingBody()?.querySelectorAll(".zest-info-star") || []),
+      ];
       check(
         "info.accessibleRatingAndRemark",
         stars.length === 5 &&
@@ -2624,17 +2708,16 @@ check(
           !!input?.getAttribute("aria-label")?.trim(),
       );
       const regions = [
-        ...sizedBody.querySelectorAll(
-          ":scope > .zest-info-bibliography, :scope > .zest-info-abstract, :scope > .zest-info-workspace, :scope > .zest-info-open",
+        ...body.querySelectorAll(
+          ":scope > .zest-info-bibliography, :scope > .zest-info-abstract, :scope > .zest-info-open",
         ),
       ];
       check(
         "abstract.readingOrderAndPreviewBoundary",
-        regions.length === 4 &&
+        regions.length === 3 &&
           regions[0].classList.contains("zest-info-bibliography") &&
           regions[1].classList.contains("zest-info-abstract") &&
-          regions[2].classList.contains("zest-info-workspace") &&
-          regions[3].classList.contains("zest-info-open") &&
+          regions[2].classList.contains("zest-info-open") &&
           !body.querySelector(".zest-info-abstract-note") &&
           !body.querySelector(".zest-info-abstract-original") &&
           body.querySelectorAll(".zest-info-abstract-text").length === 1 &&
@@ -2657,10 +2740,10 @@ check(
         input?.selectionStart === 5 &&
         input.selectionEnd === 27 &&
         input.selectionDirection === "backward";
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
       body = visibleBody();
-      const refreshedInput = body?.querySelector(".zest-info-input");
+      const refreshedInput = readingBody()?.querySelector(".zest-info-remark");
       check(
         "info.remarkDraftSurvivesFocusedRefresh",
         hadFocusedDraft &&
@@ -2689,7 +2772,7 @@ check(
         ],
       }));
       dev.cache.set("oaAuthors", authorshipKey, ownershipRows);
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
       body = visibleBody();
       const collapseMetadata = () => {
@@ -2737,7 +2820,7 @@ check(
       ownershipRows[3].c = true;
       ownershipRows[3].af.push(shared);
       dev.cache.set("oaAuthors", authorshipKey, ownershipRows);
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
       body = visibleBody();
       check(
@@ -2755,9 +2838,9 @@ check(
       check("abstract.probeCompleted", false, String(e));
     } finally {
       try {
-        if (sizedBody?.isConnected) {
-          if (previousStyle === null) sizedBody.removeAttribute("style");
-          else sizedBody.setAttribute("style", previousStyle || "");
+        for (const [node, style] of sized) {
+          if (style === null) node.removeAttribute("style");
+          else node.setAttribute("style", style);
         }
         if (cacheKey) dev.cache.remove("abstracts", cacheKey);
         if (item) {

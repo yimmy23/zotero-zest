@@ -371,6 +371,7 @@ export type FluentMessageId =
   | 'migrate-report-line'
   | 'migrate-scanning'
   | 'migrate-title'
+  | 'notes-edit'
   | 'notes-finding'
   | 'notes-finding-hint'
   | 'notes-hint'

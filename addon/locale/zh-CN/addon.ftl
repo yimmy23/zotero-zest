@@ -684,6 +684,7 @@ notes-use-comparison = 对比
 notes-use-counterpoint = 反驳
 notes-use-unused = 不用
 notes-open = 写研读札记
+notes-edit = 修改研读札记
 notes-later = 以后再写
 notes-save = 保存
 notes-save-failed = 未保存成功，输入已保留，请重试。

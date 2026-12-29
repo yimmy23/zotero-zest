@@ -190,7 +190,7 @@ function page({ outcome, saved, dois = [] }) {
     focus() {},
     ZoteroPane: {
       itemsView: {
-        collectionTreeRow: { ref: collection, isCollection: () => true },
+        collectionTreeRows: [{ ref: collection, isCollection: () => true }],
         getSortedItems: () => papers,
       },
     },
