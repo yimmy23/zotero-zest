@@ -50,6 +50,15 @@ async function onMainWindowUnload({ window }, reason) {
   await addonInstance?.hooks.onMainWindowUnload(window);
 }
 
+// Zotero 11: a window can hold several library views, or none
+async function onLibraryViewLoad({ libraryView }) {
+  await addonInstance?.hooks.onLibraryViewLoad?.(libraryView);
+}
+
+async function onLibraryViewUnload({ libraryView }) {
+  await addonInstance?.hooks.onLibraryViewUnload?.(libraryView);
+}
+
 async function shutdown({ id, version, resourceURI, rootURI }, reason) {
   if (reason === APP_SHUTDOWN) {
     // Zotero awaits plugin shutdown before closing its own DB: flush and

@@ -1,4 +1,10 @@
 import { config } from "../../package.json";
+import {
+  hostElement,
+  siblingID,
+  windowOf,
+  type LibraryHost,
+} from "../host/library";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
 import { openStatsDialog } from "../panes/statsDialog";
@@ -29,7 +35,7 @@ import { getPref, setPref } from "../utils/prefs";
  */
 
 const BUTTON_ID = `${config.addonRef}-tb-menu`;
-const buttons = new Map<Window, Element>();
+const buttons = new Map<LibraryHost, Element>();
 
 function addItem(
   doc: Document,
@@ -49,19 +55,21 @@ function addItem(
   return item;
 }
 
-export function installToolbarMenu(win: Window) {
-  if (toolbarMenuInstalled(win)) return;
+export function installToolbarMenu(host: LibraryHost) {
+  if (toolbarMenuInstalled(host)) return;
+  const win = windowOf(host);
   const doc = win.document;
-  doc.getElementById(BUTTON_ID)?.remove(); // leftover from a hot reload
-  const toolbar = doc.getElementById("zotero-items-toolbar");
+  const toolbar = hostElement(host, "zotero-items-toolbar");
   if (!toolbar) {
     ztoolkit.log("[toolbar] item toolbar not found — no Zest button");
     return;
   }
+  const id = siblingID(BUTTON_ID, toolbar, "zotero-items-toolbar");
+  doc.getElementById(id)?.remove(); // leftover from a hot reload
 
   const button = doc.createXULElement("toolbarbutton");
-  button.id = BUTTON_ID;
-  button.className = "zotero-tb-button";
+  button.id = id;
+  button.className = `zotero-tb-button ${BUTTON_ID}`;
   button.setAttribute("type", "menu");
   // Zotero's own menu buttons in this toolbar carry the drop marker; without it
   // the Zest button is the one that does not look clickable-into
@@ -75,7 +83,7 @@ export function installToolbarMenu(win: Window) {
   button.setAttribute("tooltiptext", config.addonName);
 
   const popup = doc.createXULElement("menupopup");
-  popup.id = `${BUTTON_ID}-popup`;
+  popup.id = `${id}-popup`;
   // rebuilt on every open: checkbox states and labels have to be
   // current, and the menu is small enough that rebuilding is free
   popup.addEventListener(
@@ -90,13 +98,13 @@ export function installToolbarMenu(win: Window) {
       );
       popup.appendChild(doc.createXULElement("menuseparator"));
       addItem(doc, popup, getString("menu-layout", "label"), () =>
-        applyRecommendedLayout(win),
+        applyRecommendedLayout(host),
       );
       addItem(
         doc,
         popup,
         getString("menu-tagtree", "label"),
-        () => toggleTagTree(win),
+        () => toggleTagTree(host),
         { checked: isTreeShown() },
       );
       popup.appendChild(doc.createXULElement("menuseparator"));
@@ -131,12 +139,12 @@ export function installToolbarMenu(win: Window) {
   // over to the search box
   const spacer = toolbar.querySelector("spacer");
   toolbar.insertBefore(button, spacer);
-  buttons.set(win, button);
+  buttons.set(host, button);
 }
 
-export function uninstallToolbarMenu(win: Window) {
-  const button = buttons.get(win);
-  buttons.delete(win);
+export function uninstallToolbarMenu(host: LibraryHost) {
+  const button = buttons.get(host);
+  buttons.delete(host);
   try {
     button?.remove();
     // The id may now belong to the incoming plugin copy. Only remove the
@@ -147,13 +155,14 @@ export function uninstallToolbarMenu(win: Window) {
 }
 
 export function uninstallAllToolbarMenus() {
-  for (const win of [...buttons.keys()]) uninstallToolbarMenu(win);
+  for (const host of [...buttons.keys()]) uninstallToolbarMenu(host);
 }
 
 /** exported for the probe */
-export function toolbarMenuInstalled(win: Window): boolean {
-  const button = buttons.get(win);
+export function toolbarMenuInstalled(host: LibraryHost): boolean {
+  const button = buttons.get(host);
   return (
-    !!button?.isConnected && win.document.getElementById(BUTTON_ID) === button
+    !!button?.isConnected &&
+    windowOf(host).document.getElementById(button.id) === button
   );
 }

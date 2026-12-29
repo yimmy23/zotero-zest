@@ -17,15 +17,22 @@
  * original function when the last filter is removed.
  */
 
+import {
+  allHosts,
+  hostOfCollectionsView,
+  itemsViewOf,
+  type LibraryHost,
+} from "../host/library";
+
 export type ItemFilter = (items: Zotero.Item[]) => Zotero.Item[];
 
 /**
- * Filters are per WINDOW: the prototype is shared by every main window, so a
- * tag selection made in one window must not silently filter another. A row
- * knows its window through `row.view._ownerDocument` (verified on 9.0.6 and
+ * Filters are per LIBRARY VIEW: the prototype is shared by all of them, so a
+ * tag selection made in one must not silently filter another. A row knows its
+ * window through `row.view._ownerDocument` (verified on 9.0.6 and
  * 10.0); when that cannot be resolved we filter nothing rather than guess.
  */
-const filters = new Map<Window, Map<string, ItemFilter>>();
+const filters = new Map<LibraryHost, Map<string, ItemFilter>>();
 let original:
   ((this: any, ...args: any[]) => Promise<Zotero.Item[]>) | undefined;
 let target: any;
@@ -44,10 +51,10 @@ function activeCount(): number {
   return n;
 }
 
-function windowOf(row: any): Window | undefined {
+function hostOfRow(row: any): LibraryHost | undefined {
   try {
-    const doc = row?.view?._ownerDocument;
-    return (doc?.defaultView as Window) || undefined;
+    const win = row?.view?._ownerDocument?.defaultView as Window | undefined;
+    return win ? hostOfCollectionsView(win, row.view) : undefined;
   } catch {
     return undefined;
   }
@@ -116,8 +123,8 @@ function install(): boolean {
       if (args[0]?.unfiltered || !activeCount() || !Array.isArray(items)) {
         return items;
       }
-      const win = windowOf(this);
-      const mine = win ? filters.get(win) : undefined;
+      const host = hostOfRow(this);
+      const mine = host ? filters.get(host) : undefined;
       if (!mine?.size) return items;
       // Search can return only a matching attachment/note/annotation, and the
       // native tree then reinstates its owner. Evaluate that owner even when
@@ -189,41 +196,41 @@ function uninstall() {
 }
 
 /**
- * Add/replace a named filter for ONE window (null removes it). Returns false
+ * Add/replace a named filter for ONE library view (null removes it). Returns false
  * when the pipeline is unavailable on this Zotero build.
  */
 export function setItemFilter(
-  win: Window,
+  host: LibraryHost,
   name: string,
   fn: ItemFilter | null,
 ): boolean {
   if (fn) {
     if (!install()) return false;
-    let mine = filters.get(win);
+    let mine = filters.get(host);
     if (!mine) {
       mine = new Map();
-      filters.set(win, mine);
+      filters.set(host, mine);
     }
     mine.set(name, fn);
   } else {
-    const mine = filters.get(win);
+    const mine = filters.get(host);
     mine?.delete(name);
-    if (mine && !mine.size) filters.delete(win);
+    if (mine && !mine.size) filters.delete(host);
     if (!activeCount()) uninstall();
   }
   return true;
 }
 
-export function activeItemFilters(win?: Window): string[] {
-  if (win) return [...(filters.get(win)?.keys() ?? [])];
+export function activeItemFilters(host?: LibraryHost): string[] {
+  if (host) return [...(filters.get(host)?.keys() ?? [])];
   const out: string[] = [];
   for (const m of filters.values()) out.push(...m.keys());
   return out;
 }
 
 /** drop every filter of one window (the window is closing) */
-export function clearWindowFilters(win: Window) {
-  if (filters.delete(win) && !activeCount()) uninstall();
+export function clearWindowFilters(host: LibraryHost) {
+  if (filters.delete(host) && !activeCount()) uninstall();
 }
 
 export function clearItemFilters() {
@@ -236,11 +243,10 @@ export function clearItemFilters() {
 }
 
 /** re-run the current view through the pipeline, keeping the selection */
-export async function refreshItemView(win?: Window) {
-  const wins = win ? [win] : (Zotero.getMainWindows() as unknown as Window[]);
-  for (const w of wins) {
+export async function refreshItemView(host?: LibraryHost) {
+  for (const target of host ? [host] : allHosts()) {
     try {
-      const iv = (w as any).ZoteroPane?.itemsView;
+      const iv = itemsViewOf(target);
       if (!iv) continue;
       await iv.refreshAndMaintainSelection();
     } catch (e) {

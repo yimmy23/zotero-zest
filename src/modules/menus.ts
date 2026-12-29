@@ -16,6 +16,7 @@ import { toggleTagTree } from "../tags/nestedTree";
 import { openStatsDialog } from "../panes/statsDialog";
 import { openMatrix } from "../panes/annotMatrix";
 import { openRatingImport } from "../panes/ratingImport";
+import { activeHost } from "../host/library";
 import { guard } from "../utils/guard";
 import { importBetterAuthors } from "../columns/authors";
 import {
@@ -354,7 +355,8 @@ export function registerMenus() {
             l10nID: getLocaleID("menu-tagtree"),
             onCommand: () => {
               const win = Zotero.getMainWindow();
-              if (win) toggleTagTree(win as unknown as Window);
+              const host = win && activeHost(win as unknown as Window);
+              if (host) toggleTagTree(host);
             },
           },
           { menuType: "separator" },

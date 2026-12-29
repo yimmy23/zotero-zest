@@ -15,6 +15,7 @@ const outputPath =
     : PathUtils.join(PathUtils.tempDir, "zest-jcr-sidebar-probe");
 await IOUtils.makeDirectory(outputPath, { ignoreExisting: true });
 const win = Zotero.getMainWindow(),
+  libraryHost = dev.library.activeHost(win),
   doc = win.document;
 const stored = new Map(),
   items = [];
@@ -100,7 +101,7 @@ try {
     await item.saveTx();
     items.push(item);
   }
-  await dev.reveal.clearZestFilters(win);
+  await dev.reveal.clearZestFilters(libraryHost);
   let metrics = await select(items[0], "IMMUNOLOGY");
   check("defaultCollapsed", metrics.open === false);
   check(

@@ -1,3 +1,4 @@
+import { hostsOf, itemsViewOf, whileDrawing } from "../host/library";
 import { getPref } from "../utils/prefs";
 import { readingStore } from "../reading/store";
 import { cachedHeat } from "../reading/heat";
@@ -191,7 +192,7 @@ function decorate(win: Window, tree: any, index: number, cell: any) {
 }
 
 function tryPatch(win: Window): boolean {
-  const view = (win as any).ZoteroPane?.itemsView;
+  const view = hostsOf(win).map(itemsViewOf).find(Boolean);
   if (!view) return false;
   const proto = Object.getPrototypeOf(view);
   if (!proto || typeof proto._renderCell !== "function") return false;
@@ -219,7 +220,9 @@ function tryPatch(win: Window): boolean {
     column: any,
     ...rest: any[]
   ) {
-    const cell = orig.call(this, index, data, column, ...rest);
+    const cell = whileDrawing(this, () =>
+      orig.call(this, index, data, column, ...rest),
+    );
     try {
       if (
         // set when we had to leave the chain in place (see uninstall)

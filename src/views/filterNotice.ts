@@ -1,5 +1,12 @@
 import { config } from "../../package.json";
 import { guard } from "../utils/guard";
+import {
+  hostElement,
+  itemsViewOf,
+  siblingID,
+  windowOf,
+  type LibraryHost,
+} from "../host/library";
 import { iconButton } from "../ui/icons";
 
 /**
@@ -9,7 +16,7 @@ import { iconButton } from "../ui/icons";
  */
 
 const NOTICE_ID = `${config.addonRef}-filter-notice`;
-const notices = new Map<Window, HTMLElement>();
+const notices = new Map<LibraryHost, HTMLElement>();
 
 export interface FilterNotice {
   text: string;
@@ -17,16 +24,20 @@ export interface FilterNotice {
   onClear: () => void;
 }
 
-/** false when this window has no item list to put it over */
-export function showFilterNotice(win: Window, notice: FilterNotice): boolean {
-  hideFilterNotice(win);
-  const doc = win.document;
-  const list = doc?.getElementById?.("zotero-items-pane");
+/** false when this view has no item list to put it over */
+export function showFilterNotice(
+  host: LibraryHost,
+  notice: FilterNotice,
+): boolean {
+  hideFilterNotice(host);
+  const list = hostElement(host, "zotero-items-pane");
+  const doc = windowOf(host).document;
   if (!doc || !list?.parentElement) return false;
+  const id = siblingID(NOTICE_ID, list, "zotero-items-pane");
   // a leftover of an outgoing copy during an in-place upgrade
-  doc.getElementById(NOTICE_ID)?.remove();
+  doc.getElementById(id)?.remove();
   const bar = doc.createElement("div");
-  bar.id = NOTICE_ID;
+  bar.id = id;
   bar.className = "zest-filter-notice";
   const text = doc.createElement("span");
   text.className = "zest-filter-notice-text";
@@ -50,18 +61,18 @@ export function showFilterNotice(win: Window, notice: FilterNotice): boolean {
       const focused = doc.activeElement === clear;
       notice.onClear();
       // the button is gone now; do not leave a keyboard user on the window
-      if (focused) (win as any).ZoteroPane?.itemsView?.focus?.();
+      if (focused) itemsViewOf(host)?.focus?.();
     }),
   );
   bar.append(text, clear);
   list.parentElement.insertBefore(bar, list);
-  notices.set(win, bar);
+  notices.set(host, bar);
   return true;
 }
 
-export function hideFilterNotice(win: Window) {
-  const bar = notices.get(win);
-  notices.delete(win);
+export function hideFilterNotice(host: LibraryHost) {
+  const bar = notices.get(host);
+  notices.delete(host);
   try {
     bar?.remove();
   } catch {

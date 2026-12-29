@@ -1,3 +1,4 @@
+import { activeHost } from "../host/library";
 import { config } from "../../package.json";
 import { getString, getLocaleID } from "../utils/locale";
 import { guard } from "../utils/guard";
@@ -214,7 +215,7 @@ function renderCards(props: any) {
   // first one's tree
   const win = (props.doc?.defaultView || body.ownerDocument?.defaultView) as
     Window | undefined;
-  const selection = selectedTagBranches(win);
+  const selection = selectedTagBranches(win && activeHost(win));
   const matches = compileTagBranches(selection);
   const shown = all.filter((a) => matches(a.tags));
 

@@ -1,3 +1,4 @@
+import { activeHost, itemsViewOf } from "../host/library";
 import { config } from "../../package.json";
 import { getString, getLocaleID } from "../utils/locale";
 import { guard } from "../utils/guard";
@@ -68,13 +69,13 @@ export function sidebarMatrixSource(
 ): MatrixSource {
   const allowViewScope =
     tabType !== "reader" &&
-    typeof (win as any).ZoteroPane?.itemsView?.getSortedItems === "function";
+    typeof itemsViewOf(activeHost(win))?.getSortedItems === "function";
   return {
     allowViewScope,
     selectedLabel: "matrix-scope-current",
     getItems: (scope) => {
       if (scope === "view" && allowViewScope) {
-        const rows = (win as any).ZoteroPane.itemsView.getSortedItems();
+        const rows = itemsViewOf(activeHost(win))?.getSortedItems();
         if (!Array.isArray(rows)) throw new Error("Library view unavailable");
         return rows;
       }

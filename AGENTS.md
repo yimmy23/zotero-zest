@@ -18,6 +18,7 @@ src/
   api.ts                       `Zotero.Zest.api` — read-only surface for Better Notes templates,
                                Actions & Tags scripts and Run JavaScript. Never throws, never
                                returns an internal type, never writes
+  host/library.ts              Zotero 10 window / Zotero 11 library views: lookup, active view, IDs
   columns/                     every item-tree column + registry helpers + title decoration
   authors/                     pipeline.ts (resolveRoles → normalize → select → format → decorate),
                                authorIdentity (name clustering + cached OpenAlex ids),
@@ -99,8 +100,11 @@ These are not style preferences. Breaking one is a bug even if everything still 
    while its master switch is off (`treeActive` in `tags/nestedTree.ts`). The other half of that deal
    is that everything which brings it back — a tab, the toolbar menu, Settings, a hand-edited pref —
    goes through `syncTagPanes`, which refetches; skip it and the pane returns showing stale tags.
-8. **One state per window.** Filters, tree state, sidebars and dialogs are keyed by window; closing one
-   window must not disturb another.
+8. **One state per library view.** Zotero 11 can hold several library views in one window, or none.
+   Filters, tree state, notices and the toolbar button are keyed by `LibraryHost` from
+   `host/library.ts`; sidebars and dialogs by window. Closing one must not disturb another, and a
+   view in the background computes nothing. Do not read `ZoteroPane.itemsView` or Zotero's element
+   IDs directly for per-view work.
 9. **No AI attribution** in commits, PRs or issues, and **no version bumps or releases** unless the
    maintainer asks for one.
 

@@ -275,7 +275,7 @@ export function registerStyles(win: Window) {
     /* ---------- nested tag tree ---------- */
     /* Zotero styles #zotero-tag-selector with display:flex, which beats the
        UA sheet's [hidden]{display:none} — so hiding it needs our own rule. */
-    #zotero-tag-selector[hidden] { display: none !important; }
+    :is(#zotero-tag-selector, .zotero-tag-selector)[hidden] { display: none !important; }
     .zest-tagtree { display:flex; flex-direction:column; min-height:0; min-width:0; flex:1 1 auto; overflow:hidden; color:var(--fill-primary); }
     .zest-tagtree, .zest-tagtree * { box-sizing:border-box; }
     .zest-tagtree[hidden], .zest-tagtree [hidden] { display:none; }
@@ -364,7 +364,7 @@ export function registerStyles(win: Window) {
        fill:currentColor + context-properties is exactly what Zotero does
        for #zotero-tb-add and friends, so the mark tracks the toolbar colour
        (light, dark, and the disabled/hover states) instead of being fixed. */
-    #zest-tb-menu {
+    .zest-tb-menu {
       border-radius: var(--zest-control-radius);
       fill: currentColor;
       -moz-context-properties: fill, fill-opacity;
@@ -566,8 +566,8 @@ export function registerStyles(win: Window) {
     .zest-filter-notice-clear:focus-visible { outline: 2px solid var(--color-focus-border, var(--fill-primary)); outline-offset: 1px; }
 
     /* Optional: hide swatches in the Title cell when the Tags column shows them */
-    :root.zest-hide-title-swatches #zotero-items-tree .cell.primary .tag-swatch,
-    :root.zest-hide-title-swatches #zotero-items-tree .cell.primary .colored-tag-swatches { display: none !important; }
+    :root.zest-hide-title-swatches :is(#zotero-items-tree, .zotero-items-tree) .cell.primary .tag-swatch,
+    :root.zest-hide-title-swatches :is(#zotero-items-tree, .zotero-items-tree) .cell.primary .colored-tag-swatches { display: none !important; }
   `;
   root.appendChild(style);
   styles.set(win, { node: style, root });

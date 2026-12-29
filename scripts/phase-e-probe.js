@@ -13,6 +13,7 @@ if (
   throw Error("Isolated development profile and data directory required");
 const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
+const libraryHost = dev.library.activeHost(win);
 const doc = win.document;
 const delay = (ms) => Zotero.Promise.delay(ms);
 const check = (name, cond, note) => {
@@ -1014,6 +1015,28 @@ check(
     !doc.documentElement.classList.contains("zest-hide-native-tabs"),
 );
 
+/* ---------- 1b. every library view of the window is served on its own ---------- */
+{
+  // Zotero 11: open a second library tab first to make this meaningful
+  const hosts = dev.library.hostsOf(win);
+  const name = "phase-e-views";
+  try {
+    dev.itemFilter.setItemFilter(libraryHost, name, (items) => items);
+    check(
+      "libraryViews.separateState",
+      hosts.length > 0 &&
+        hosts.every(
+          (host) =>
+            dev.toolbarMenu.toolbarMenuInstalled(host) &&
+            dev.itemFilter.activeItemFilters(host).includes(name) ===
+              (host === libraryHost),
+        ),
+    );
+  } finally {
+    dev.itemFilter.setItemFilter(libraryHost, name, null);
+  }
+}
+
 /* ---------- 2. reveal wins over a Zest filter ---------- */
 check("reveal.guardInstalled", dev.reveal.revealGuardInstalled(win));
 check("reveal.selectItemsWrapped", !!win.ZoteroPane.selectItems.__zestOriginal);
@@ -1151,7 +1174,7 @@ if (rows.length > 1) {
   if (focus) {
     focus.focus();
     const path = focus.getAttribute("data-tag");
-    await dev.tagTreeUI.refreshTagTree(win);
+    await dev.tagTreeUI.refreshTagTree(libraryHost);
     await delay(500);
     check(
       "tagtree.refreshPreservesFocus",
@@ -1220,7 +1243,7 @@ setPref("nestedTags.tab", "native");
 await delay(800);
 check(
   "tagpane.preferenceClearsSelection",
-  dev.tagTreeUI.selectedTagNames(win).length === 0,
+  dev.tagTreeUI.selectedTagNames(libraryHost).length === 0,
 );
 tabbed.addTag("#ZestTabGamma");
 await tabbed.saveTx();
@@ -1317,7 +1340,11 @@ check(
 {
   const p = Zotero.CollectionTreeRow.prototype;
   const zotOriginal = p.getItems.__zestOriginal || p.getItems;
-  dev.itemFilter.setItemFilter(win, "phase-e-foreign", (items) => items);
+  dev.itemFilter.setItemFilter(
+    libraryHost,
+    "phase-e-foreign",
+    (items) => items,
+  );
   await delay(300);
   const ours = p.getItems;
   const foreign = async function (...a) {
@@ -1325,7 +1352,7 @@ check(
   };
   foreign.__foreignMark = true;
   p.getItems = foreign;
-  dev.itemFilter.setItemFilter(win, "phase-e-foreign", null);
+  dev.itemFilter.setItemFilter(libraryHost, "phase-e-foreign", null);
   await delay(300);
   check("teardown.keepsForeignGetItems", !!p.getItems.__foreignMark);
   p.getItems = zotOriginal;
@@ -1355,12 +1382,12 @@ check(
 /* ---------- 6d2. the recommended layout leaves the title readable --------- */
 {
   const listWidth = doc.getElementById("zotero-items-tree")?.clientWidth;
-  await dev.viewGroups.applyRecommendedLayout(win);
+  await dev.viewGroups.applyRecommendedLayout(libraryHost);
   await delay(900);
   const cell = doc.querySelector("#zotero-items-tree .cell.title");
   const width = cell?.getBoundingClientRect().width ?? 0;
   check("layout.titleReadable", width >= 150, `${width} of ${listWidth} px`);
-  await dev.viewGroups.restorePreviousLayout(win);
+  await dev.viewGroups.restorePreviousLayout(libraryHost);
   await delay(500);
 }
 
@@ -2031,7 +2058,7 @@ check(
     };
   };
   try {
-    await dev.reveal.clearZestFilters(win);
+    await dev.reveal.clearZestFilters(libraryHost);
     await win.ZoteroPane.selectItem(item.id);
     await delay(900);
     setPref("info.enable", false);
@@ -2316,7 +2343,7 @@ check(
           af: [{ i: `I970000000${index + 1}`, n: a }],
         })),
       );
-      await dev.reveal.clearZestFilters(win);
+      await dev.reveal.clearZestFilters(libraryHost);
       await win.ZoteroPane.selectItem(item.id);
       await delay(900);
       let body = visibleBody();
@@ -3007,14 +3034,14 @@ check(
   const button = doc.getElementById("zest-tb-menu");
   try {
     button?.remove();
-    dev.toolbarMenu.installToolbarMenu(win);
+    dev.toolbarMenu.installToolbarMenu(libraryHost);
     check(
       "toolbar.repairsLegacySweep",
-      dev.toolbarMenu.toolbarMenuInstalled(win) &&
+      dev.toolbarMenu.toolbarMenuInstalled(libraryHost) &&
         doc.querySelectorAll("#zest-tb-menu").length === 1,
     );
   } finally {
-    dev.toolbarMenu.installToolbarMenu(win);
+    dev.toolbarMenu.installToolbarMenu(libraryHost);
   }
 }
 {

@@ -1,4 +1,16 @@
 import { config } from "../package.json";
+import {
+  collectionsViewOf,
+  hasLibraryViews,
+  hostClosed,
+  hostsOf,
+  isActiveHost,
+  itemsViewOf,
+  libraryViewCount,
+  windowOf,
+  type LibraryHost,
+  type LibraryViewElement,
+} from "./host/library";
 import { guard } from "./utils/guard";
 import { initLocale } from "./utils/locale";
 import { api } from "./api";
@@ -180,7 +192,7 @@ function watchPluginSweep() {
             const w = win as unknown as Window;
             registerStyles(w);
             applyRootFlags(w, !!getPref("tags.hideInTitle"));
-            installToolbarMenu(w);
+            for (const host of hostsOf(w)) installToolbarMenu(host);
           }
           syncTagPanes();
           void Zotero.PreferencePanes.register({
@@ -343,7 +355,8 @@ async function onStartup() {
         () => {
           const want = isTreeShown();
           for (const win of Zotero.getMainWindows()) {
-            setTreeShown(win as unknown as Window, want);
+            for (const host of hostsOf(win as unknown as Window))
+              setTreeShown(host, want);
           }
         },
         true,
@@ -415,12 +428,16 @@ async function onStartup() {
   addon.data.initialized = true;
 }
 
-/** Resolve when the main window's item tree (and its VirtualizedTable) exists, or after ~15 s. */
+/**
+ * Resolve when an item tree (and its VirtualizedTable) exists, or after ~15 s.
+ * A Zotero 11 window without any library tab has no tree to wait for.
+ */
 async function whenItemTreeReady(): Promise<void> {
   for (let i = 0; i < 60; i++) {
     try {
-      const win = Zotero.getMainWindow() as any;
-      if (win?.ZoteroPane?.itemsView?.tree) return;
+      const win = Zotero.getMainWindow() as unknown as Window | null;
+      if (win && hasLibraryViews(win) && !libraryViewCount(win)) return;
+      if (win && hostsOf(win).some((host) => itemsViewOf(host)?.tree)) return;
     } catch {
       // window not ready
     }
@@ -429,55 +446,82 @@ async function whenItemTreeReady(): Promise<void> {
 }
 
 /**
- * Resolve once THIS window's panes exist (or after ~15 s).
+ * Resolve once THIS library view's trees exist (or after ~15 s).
  *
- * `onMainWindowLoad` fires while a second window is still building: its
- * `ZoteroPane.itemsView` / `collectionsView` are undefined for a moment, and
- * every binding that needs them used to bail out silently — so a second window
- * came up with no tag tree until the user restarted Zotero.
+ * On Zotero 10 `onMainWindowLoad` fires while a second window is still
+ * building: its `ZoteroPane.itemsView` / `collectionsView` are undefined for a
+ * moment, and every binding that needs them used to bail out silently, so a
+ * second window came up with no tag tree until the user restarted Zotero.
  */
-async function whenPaneReady(win: Window): Promise<boolean> {
+async function whenViewReady(host: LibraryHost): Promise<boolean> {
   for (let i = 0; i < 60; i++) {
-    if (win.closed) return false;
+    if (hostClosed(host)) return false;
     try {
-      const pane = (win as any).ZoteroPane;
-      if (pane?.itemsView && pane?.collectionsView) return true;
+      if (itemsViewOf(host) && (collectionsViewOf(host) || !isActiveHost(host)))
+        return true;
     } catch {
       // still building
     }
     await Zotero.Promise.delay(250);
   }
-  return !win.closed;
+  return !hostClosed(host);
 }
 
+const windowSetup = new WeakMap<Window, Promise<void>>();
+
 async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  win.MozXULElement.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
   const w = win as unknown as Window;
-  registerStyles(w);
-  applyRootFlags(w, !!getPref("tags.hideInTitle"));
-  installTitleDecor(w);
-  installViewMenu(w);
-  installViewShortcuts(w);
-  // everything below reads ZoteroPane's trees
-  if (!(await whenPaneReady(w))) return;
+  const setup = (async () => {
+    win.MozXULElement.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
+    registerStyles(w);
+    applyRootFlags(w, !!getPref("tags.hideInTitle"));
+    installViewMenu(w);
+    installViewShortcuts(w);
+    installTagOptionsMenu(w);
+    installRevealGuard(w);
+  })();
+  windowSetup.set(w, setup);
+  await setup;
+  // Zotero 11 announces each library view on its own; the ones that were
+  // already open when the plugin started have to be picked up here.
+  await Promise.all(hostsOf(w).map(bindLibraryView));
+}
+
+/** Zotero 11: a library tab finished loading (or was loaded again) */
+async function onLibraryViewLoad(view: LibraryViewElement): Promise<void> {
+  // The startup pass over open windows picks up everything loaded so far.
   if (!addon.data.alive) return;
-  installTagTree(w);
-  installTagOptionsMenu(w);
-  installRevealGuard(w);
-  installToolbarMenu(w);
+  const setup = windowSetup.get(windowOf(view));
+  if (!setup) return;
+  await setup;
+  await bindLibraryView(view);
+}
+
+/** everything Zest adds to one library view; safe to repeat */
+async function bindLibraryView(host: LibraryHost): Promise<void> {
+  if (!(await whenViewReady(host))) return;
+  if (!addon.data.alive) return;
+  installTitleDecor(windowOf(host));
+  installRevealGuard(windowOf(host));
+  installTagTree(host);
+  installToolbarMenu(host);
+}
+
+function onLibraryViewUnload(host: LibraryHost) {
+  uninstallTagTree(host);
+  uninstallToolbarMenu(host);
+  clearAuthorFilter(host);
+  clearWindowFilters(host);
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
   closeRatingImport(win);
   uninstallViewMenu(win);
   uninstallViewShortcuts(win);
-  uninstallTagTree(win);
   uninstallTagOptionsMenu(win);
   uninstallRevealGuard(win);
-  uninstallToolbarMenu(win);
+  for (const host of hostsOf(win)) onLibraryViewUnload(host);
   closeSidebarSectionsForWindow(win);
-  clearWindowFilters(win);
-  clearAuthorFilter(win);
   uninstallTitleDecor(win);
   unregisterStyles(win);
 }
@@ -625,6 +669,8 @@ export default {
   onAppShutdown,
   onMainWindowLoad,
   onMainWindowUnload,
+  onLibraryViewLoad,
+  onLibraryViewUnload,
   onNotify,
   onPrefsEvent,
 };

@@ -26,6 +26,7 @@ import * as tagRules from "../tags/rules";
 import * as rankMap from "../rank/map";
 import * as rankNormalize from "../rank/normalize";
 import * as authorIdentity from "../authors/authorIdentity";
+import * as library from "../host/library";
 import * as tagTreeUI from "../tags/nestedTree";
 import * as tagScope from "../tags/scope";
 import * as itemFilter from "../views/itemFilter";
@@ -217,6 +218,7 @@ export function registerDevEval() {
             rankMap,
             rankNormalize,
             authorIdentity,
+            library,
             tagTreeUI,
             tagScope,
             itemFilter,

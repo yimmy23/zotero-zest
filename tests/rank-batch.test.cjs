@@ -40,7 +40,10 @@ function fixture() {
   }
   const h = createHarness({
     mocks: {
-      ...unrelatedImports("src/modules/menus.ts", ["../utils/guard"]),
+      ...unrelatedImports("src/modules/menus.ts", [
+        "../utils/guard",
+        "../host/library",
+      ]),
       "../tags/nestedTree": { isTreeShown: () => false },
       "../views/viewGroups": {},
       "../utils/prefs": {

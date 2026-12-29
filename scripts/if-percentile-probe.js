@@ -17,9 +17,10 @@ const check = (name, pass, note) => {
   if (note) out.notes.push(`${name}: ${note}`);
 };
 const win = Zotero.getMainWindow();
+const libraryHost = dev.library.activeHost(win);
 const doc = win.document;
 const pane = win.ZoteroPane;
-const layout = dev.viewGroups.captureView(win, "Before IF probe");
+const layout = dev.viewGroups.captureView(libraryHost, "Before IF probe");
 const prefs = new Map();
 const set = (name, value) => {
   const key = `extensions.zotero.zest.${name}`;
@@ -91,7 +92,7 @@ try {
     c.dataKey.endsWith("-if"),
   )?.dataKey;
   if (!ifKey) throw new Error("IF column did not register");
-  await dev.viewGroups.applyView(win, {
+  await dev.viewGroups.applyView(libraryHost, {
     id: "if-probe",
     name: "IF probe",
     columns: [
@@ -292,7 +293,7 @@ try {
       ),
   );
 } finally {
-  if (layout) await dev.viewGroups.applyView(win, layout);
+  if (layout) await dev.viewGroups.applyView(libraryHost, layout);
   for (const key of keys) dev.cache.remove("rank", key);
   for (const item of items) await item.eraseTx();
   if (collection) await collection.eraseTx();

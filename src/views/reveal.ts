@@ -3,6 +3,7 @@ import {
   clearWindowFilters,
   refreshItemView,
 } from "./itemFilter";
+import { activeHost, itemsViewOf, type LibraryHost } from "../host/library";
 import { createWrapGuard } from "../utils/wrap";
 import { clearSelection as clearTagSelection } from "../tags/nestedTree";
 import { clearAuthorFilter } from "../authors/authorMenu";
@@ -33,8 +34,8 @@ const wrapGuard = createWrapGuard("__zestRevealAlive");
 
 const wrapped = new Map<Window, Wrapped>();
 
-function isVisible(pane: any, itemIDs: number[]): boolean {
-  const view = pane?.itemsView;
+function isVisible(host: LibraryHost, itemIDs: number[]): boolean {
+  const view = itemsViewOf(host);
   if (!view?.getRowIndexByID) return true; // cannot tell — assume Zotero coped
   for (const id of itemIDs) {
     const row = view.getRowIndexByID(id);
@@ -57,9 +58,13 @@ export function installRevealGuard(win: Window) {
     const result = await original.apply(this, args);
     try {
       const ids = (args[0] as number[]) || [];
-      if (!ids.length || !activeItemFilters(win).length) return result;
-      if (isVisible(this, ids)) return result;
-      await clearZestFilters(win);
+      // Zotero 11 can be told which library view to reveal the item in
+      const host: LibraryHost | undefined =
+        args.find((arg) => arg?.libraryView)?.libraryView ?? activeHost(win);
+      if (!host || !ids.length || !activeItemFilters(host).length)
+        return result;
+      if (isVisible(host, ids)) return result;
+      await clearZestFilters(host);
       return await original.apply(this, args);
     } catch (e) {
       ztoolkit.log("[reveal] retry after clearing filters failed", e);
@@ -71,20 +76,20 @@ export function installRevealGuard(win: Window) {
   wrapped.set(win, { pane, original, wrapper });
 }
 
-/** clear every Zest filter in this window, UI state included */
-export async function clearZestFilters(win: Window) {
+/** clear every Zest filter in this library view, UI state included */
+export async function clearZestFilters(host: LibraryHost) {
   try {
-    clearTagSelection(win);
+    clearTagSelection(host);
   } catch (e) {
     ztoolkit.log("[reveal] clearing the tag selection failed", e);
   }
   try {
-    clearAuthorFilter(win);
+    clearAuthorFilter(host);
   } catch (e) {
     ztoolkit.log("[reveal] clearing the author filter failed", e);
   }
-  clearWindowFilters(win);
-  await refreshItemView(win);
+  clearWindowFilters(host);
+  await refreshItemView(host);
 }
 
 export function uninstallRevealGuard(win: Window) {

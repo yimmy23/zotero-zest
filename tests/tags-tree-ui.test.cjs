@@ -217,6 +217,7 @@ function fixture() {
       collect = fn;
     },
     notify: (type, ids) => handler.notify("modify", type, ids),
+    notifyEvent: (event, type, ids) => handler.notify(event, type, ids),
   };
 }
 const settle = async () => {
@@ -859,7 +860,8 @@ test("Tab crosses the pane whose native selector the tree has hidden", async () 
   f.clock.run(0);
   await settle();
   const within = (selector) => ({
-    closest: (query) => (query === selector ? {} : null),
+    closest: (query) =>
+      query === `:is(${selector}, .${selector.slice(1)})` ? {} : null,
   });
   // the DOM fixture has no closest(); the pane itself is not collapsed
   const root = w.document.getElementById("zest-tag-tree");
@@ -895,4 +897,71 @@ test("Tab crosses the pane whose native selector the tree has hidden", async () 
   f.api.uninstallTagTree(w);
   assert.equal(press(collections).defaultPrevented, false);
   assert.equal(w.listeners.get("keydown").size, 0);
+});
+
+test("a library view in the background recomputes nothing until it is selected", async () => {
+  const f = fixture();
+  const w = f.window();
+  await settle();
+  f.clock.run(0);
+  await settle();
+  f.api.uninstallTagTree(w);
+
+  // turn the window into a Zotero 11 one with this pane inside a view
+  const doc = w.document;
+  const view = (id) => {
+    const node = doc.createElement("library-view");
+    node.loaded = true;
+    node.libraryID = 1;
+    node.getElement = (base) => (id === "a" ? doc.getElementById(base) : null);
+    node.itemsView = { getSortedItems: () => f.rows.get(w) };
+    doc.body.append(node);
+    return node;
+  };
+  const a = view("a");
+  const b = view("b");
+  a.append(doc.getElementById("zotero-tag-selector-container"));
+  w.ZoteroPane = { libraryViews: [a, b], libraryView: a };
+  f.api.installTagTree(a);
+  f.clock.run(0);
+  await settle();
+  assert.ok(f.row(w, "Method"));
+
+  w.ZoteroPane.libraryView = b;
+  const before = f.collects;
+  f.scope(["#Fresh/Tag"]);
+  f.api.refreshAllTagTrees();
+  f.clock.run(0);
+  f.clock.run(300);
+  await settle();
+  assert.equal(f.collects, before, "nothing is counted behind another tab");
+
+  w.ZoteroPane.libraryView = a;
+  f.notifyEvent("select", "tab", ["zotero-pane"]);
+  f.clock.run(0);
+  f.clock.run(0);
+  await settle();
+  assert.ok(f.row(w, "Fresh"), "it catches up when it comes back");
+});
+
+test("Zotero 11 reads a boolean attribute by presence, so off means absent", async () => {
+  const f = fixture();
+  const w = f.window();
+  const doc = w.document;
+  doc.createXULElement = doc.createElement;
+  let handler;
+  doc.addEventListener = (_type, fn) => (handler = fn);
+  const popup = doc.createElement("menupopup");
+  popup.id = "tag-selector-view-settings-menu";
+  popup.querySelector = (selector) =>
+    popup.children.find((node) => `#${node.id}` === selector) || null;
+  doc.documentElement.append(popup);
+  f.api.installTagOptionsMenu(w);
+  const open = () => {
+    handler({ target: popup });
+    return popup.children.find((node) => node.id === "zest-tagtree-toggle");
+  };
+  assert.equal(open().getAttribute("checked"), "true");
+  f.prefs["nestedTags.show"] = false;
+  assert.equal(open().getAttribute("checked"), null);
 });

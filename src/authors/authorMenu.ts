@@ -1,4 +1,12 @@
 import { config } from "../../package.json";
+import {
+  activeHost,
+  collectionsViewOf,
+  hostClosed,
+  isActiveHost,
+  windowOf,
+  type LibraryHost,
+} from "../host/library";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
 import {
@@ -45,14 +53,15 @@ interface FilterRequest {
 }
 
 /** Includes pending requests, so clearing before the resolver settles works. */
-const requests = new Map<Window, FilterRequest>();
-const generations = new WeakMap<Window, number>();
+const requests = new Map<LibraryHost, FilterRequest>();
+const generations = new WeakMap<LibraryHost, number>();
 let stopped = false;
 
 /** Zotero 10 exposes plural selection APIs; older hosts have a singular one. */
-function collectionScope(win: Window): string | undefined {
+function collectionScope(host: LibraryHost): string | undefined {
   try {
-    const zp = (win as any).ZoteroPane;
+    if (!isActiveHost(host)) return requests.get(host)?.scope;
+    const zp = (windowOf(host) as any).ZoteroPane;
     const rows = zp?.getCollectionTreeRows
       ? zp.getCollectionTreeRows()
       : [zp?.getCollectionTreeRow?.()];
@@ -65,46 +74,46 @@ function collectionScope(win: Window): string | undefined {
   }
 }
 
-function currentRequest(win: Window, request: FilterRequest): boolean {
+function currentRequest(host: LibraryHost, request: FilterRequest): boolean {
   if (
-    requests.get(win) !== request ||
-    generations.get(win) !== request.generation
+    requests.get(host) !== request ||
+    generations.get(host) !== request.generation
   )
     return false;
-  if (stopped || !addon.data.alive || win.closed) {
-    clearAuthorFilter(win);
+  if (stopped || !addon.data.alive || hostClosed(host)) {
+    clearAuthorFilter(host);
     return false;
   }
-  const scope = collectionScope(win);
+  const scope = collectionScope(host);
   if (scope !== undefined && scope !== request.scope) {
     if (scope === request.expectedScope) {
       request.scope = scope;
       request.expectedScope = undefined;
     } else {
-      clearAuthorFilter(win);
+      clearAuthorFilter(host);
       return false;
     }
   }
   return true;
 }
 
-function beginRequest(win: Window): FilterRequest {
-  clearAuthorFilter(win);
+function beginRequest(host: LibraryHost): FilterRequest {
+  clearAuthorFilter(host);
   const request: FilterRequest = {
-    generation: generations.get(win)!,
-    scope: collectionScope(win),
-    unload: () => clearAuthorFilter(win),
+    generation: generations.get(host)!,
+    scope: collectionScope(host),
+    unload: () => clearAuthorFilter(host),
   };
-  requests.set(win, request);
-  win.addEventListener?.("unload", request.unload);
+  requests.set(host, request);
+  windowOf(host).addEventListener?.("unload", request.unload);
   try {
-    const target = (win as any).ZoteroPane?.collectionsView?.onSelect;
+    const target = collectionsViewOf(host)?.onSelect;
     if (target?.addListener) {
       const listener = guard("author filter auto-clear", () => {
         // Suppress only a known transition to our library root. A user
         // collection switch cancels immediately, including while resolving.
-        if (collectionScope(win) === undefined) clearAuthorFilter(win);
-        else currentRequest(win, request);
+        if (collectionScope(host) === undefined) clearAuthorFilter(host);
+        else currentRequest(host, request);
       });
       request.target = target;
       request.listener = listener;
@@ -119,7 +128,7 @@ function beginRequest(win: Window): FilterRequest {
 /** every window's filter and watcher — plugin shutdown */
 export function clearAllAuthorFilters() {
   stopped = true;
-  for (const win of [...requests.keys()]) clearAuthorFilter(win);
+  for (const host of [...requests.keys()]) clearAuthorFilter(host);
   cacheRevision++;
   resolverCache.clear();
   resolverBuilds.clear();
@@ -133,31 +142,32 @@ export function clearAllAuthorFilters() {
   }
 }
 
-export function clearAuthorFilter(win: Window) {
-  generations.set(win, (generations.get(win) ?? 0) + 1);
-  hideFilterNotice(win);
-  const w = requests.get(win);
+export function clearAuthorFilter(host: LibraryHost) {
+  generations.set(host, (generations.get(host) ?? 0) + 1);
+  hideFilterNotice(host);
+  const w = requests.get(host);
   if (w) {
-    requests.delete(win);
+    requests.delete(host);
     try {
       w.target?.removeListener?.(w.listener);
     } catch {
       // ignore
     }
-    win.removeEventListener?.("unload", w.unload);
+    windowOf(host)?.removeEventListener?.("unload", w.unload);
   }
-  if (activeItemFilters(win).includes(FILTER_NAME)) {
-    setItemFilter(win, FILTER_NAME, null);
-    if (!stopped && addon.data.alive && !win.closed) void refreshItemView(win);
+  if (activeItemFilters(host).includes(FILTER_NAME)) {
+    setItemFilter(host, FILTER_NAME, null);
+    if (!stopped && addon.data.alive && !hostClosed(host))
+      void refreshItemView(host);
   }
 }
 
-function notice(win: Window, text: string): boolean {
+function notice(host: LibraryHost, text: string): boolean {
   try {
-    return showFilterNotice(win, {
+    return showFilterNotice(host, {
       text,
       clearLabel: getString("author-menu-clear"),
-      onClear: () => clearAuthorFilter(win),
+      onClear: () => clearAuthorFilter(host),
     });
   } catch (e) {
     ztoolkit.log("[author] notice failed", e);
@@ -234,8 +244,8 @@ async function libraryResolver(
     addon.data.alive &&
     revision === cacheRevision &&
     [...requests].some(
-      ([win, request]) =>
-        request.libraryID === libraryID && currentRequest(win, request),
+      ([host, request]) =>
+        request.libraryID === libraryID && currentRequest(host, request),
     );
   const build = (async () => {
     const all = (await Zotero.Items.getAll(
@@ -263,12 +273,12 @@ async function libraryResolver(
 
 /** Show this author's whole library; 0 means no match, cancelled or failed. */
 export async function applyAuthorFilter(
-  win: Window,
+  host: LibraryHost,
   ref: AuthorRef,
 ): Promise<number> {
-  if (stopped || !addon.data.alive || win.closed) return 0;
-  const request = beginRequest(win);
-  const zp = (win as any).ZoteroPane;
+  if (stopped || !addon.data.alive || hostClosed(host)) return 0;
+  const request = beginRequest(host);
+  const zp = (windowOf(host) as any).ZoteroPane;
   // Zotero 10 replaced getSelectedLibraryID() with the plural form
   let libraryID: number = Zotero.Libraries.userLibraryID;
   try {
@@ -281,18 +291,18 @@ export async function applyAuthorFilter(
     request.libraryID = libraryID;
     // resolving a large library takes a moment; say so where the result lands
     notice(
-      win,
+      host,
       getString("author-filter-loading", { args: { name: ref.label } }),
     );
     const resolver = await libraryResolver(libraryID);
-    if (!currentRequest(win, request)) return 0;
+    if (!currentRequest(host, request)) return 0;
     if (!resolver) {
-      clearAuthorFilter(win);
+      clearAuthorFilter(host);
       return 0;
     }
     const ids = resolver.memberItemIDs(ref);
     if (!ids.size) {
-      clearAuthorFilter(win);
+      clearAuthorFilter(host);
       toast(getString("author-filter-none", { args: { name: ref.label } }));
       return 0;
     }
@@ -300,31 +310,31 @@ export async function applyAuthorFilter(
     // never an arbitrary one-second period of unrelated collection changes.
     request.expectedScope = `L${libraryID}`;
     try {
-      await zp?.collectionsView?.selectLibrary?.(libraryID);
-      if (!currentRequest(win, request)) return 0;
+      await collectionsViewOf(host)?.selectLibrary?.(libraryID);
+      if (!currentRequest(host, request)) return 0;
       await Zotero.Promise.delay(300);
-      if (!currentRequest(win, request)) return 0;
+      if (!currentRequest(host, request)) return 0;
     } catch {
-      if (!currentRequest(win, request)) return 0;
+      if (!currentRequest(host, request)) return 0;
       // Stay on the current view if the native switch failed.
     }
     request.expectedScope = undefined;
     if (
-      !setItemFilter(win, FILTER_NAME, (rows) =>
+      !setItemFilter(host, FILTER_NAME, (rows) =>
         rows.filter((i) => ids.has(i.id)),
       )
     ) {
-      clearAuthorFilter(win);
+      clearAuthorFilter(host);
       return 0;
     }
-    await refreshItemView(win);
-    if (!currentRequest(win, request)) return 0;
+    await refreshItemView(host);
+    if (!currentRequest(host, request)) return 0;
     const args = { name: ref.label, count: ids.size };
-    if (!notice(win, getString("author-filter-active", { args })))
+    if (!notice(host, getString("author-filter-active", { args })))
       toast(getString("author-filter-toast", { args }));
     return ids.size;
   } catch (e) {
-    if (currentRequest(win, request)) clearAuthorFilter(win);
+    if (currentRequest(host, request)) clearAuthorFilter(host);
     ztoolkit.log("[author] filter failed", e);
     return 0;
   }
@@ -362,6 +372,7 @@ export function appendAuthorMenuItems(
   ref: AuthorRef,
 ) {
   const doc = win.document;
+  const host = activeHost(win);
   const xul = (name: string) => (doc as any).createXULElement(name) as Element;
   const add = (label: string, fn: () => void) => {
     const mi = xul("menuitem");
@@ -377,11 +388,13 @@ export function appendAuthorMenuItems(
   popup.appendChild(header);
   popup.appendChild(xul("menuseparator"));
 
-  add(getString("author-menu-filter"), () => {
-    void applyAuthorFilter(win, ref);
+  const filter = add(getString("author-menu-filter"), () => {
+    if (host) void applyAuthorFilter(host, ref);
   });
-  if (activeItemFilters(win).includes(FILTER_NAME)) {
-    add(getString("author-menu-clear"), () => clearAuthorFilter(win));
+  // Zotero 11 allows a window without a library tab
+  if (!host) filter.setAttribute("disabled", "true");
+  if (host && activeItemFilters(host).includes(FILTER_NAME)) {
+    add(getString("author-menu-clear"), () => clearAuthorFilter(host));
   }
   popup.appendChild(xul("menuseparator"));
   add(getString("author-menu-scholar"), () =>

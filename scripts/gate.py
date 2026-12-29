@@ -21,6 +21,7 @@ PROBES = {
     "phase-d": {"authors.roleFromItemType", "authors.markNotInSortKey"},
     "phase-e": {
         "retired.nativeTabsAndCollectionsUntouched",
+        "libraryViews.separateState",
         "lifecycle.appShutdownStopsSweepRecovery",
         "lifecycle.walNativeCheckPassed",
         "lifecycle.walReadingRestored",
