@@ -2,11 +2,10 @@
 
 [简体中文](README.md) · **English**
 
-Reading records, literature details and organisation tools for Zotero.
+A reading workbench inside Zotero.
 
-Zest is an open-source plugin for **Zotero 10 and 11**. It brings reading time,
-status, ratings and journal data into the item list, gathers literature details,
-citation keys and abstracts in the sidebar, and adds annotation matrices and reading statistics.
+Zest is an open-source plugin for **Zotero 10 and 11** that stays with you from
+choosing papers, through reading and keeping what matters, to writing a review.
 
 [Download](https://github.com/yimmy23/zotero-zest/releases/latest) ·
 [User guide](docs/guide.en.md) ·
@@ -21,19 +20,19 @@ layout. Menus and appearance may differ in the current version.
 
 ## Features
 
-| Feature                     | What it does                                                                                                                |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Reading records             | Tracks foreground reading time and time per page, with a reading heat strip                                                 |
-| Status, ratings and remarks | Manage reading status, stars and a one-line note from the list or Zest panel                                                |
-| Literature details          | View authors, affiliations, journal data, citation keys, abstracts and outbound links                                       |
-| Journal data                | Uses local datasets, easyScholar and OpenAlex; prefers XinRui with historical CAS as a fallback in the default ranking slot |
-| Citations and annotations   | Refresh citation counts, save filters for the session and export annotations across pages to Markdown or CSV                |
-| Reading statistics          | Resume recent reads and follow goals, trends, a yearly heat map and reading milestones                                      |
-| Tags and layouts            | Nested tags, saved column views and configurable author columns                                                             |
+| Feature            | What it does                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Foundational Works | Finds the key studies that several papers in a collection cite together, and adds the ones you are missing                          |
+| Guided Reading     | Read with a research question, see time per page, and see the sentences later papers cite this one in                               |
+| Reading Notes      | Keep the core finding, its value to you and its use; they sync with Zotero                                                          |
+| Evidence Synthesis | One row per paper, one column per annotation colour; turn picks into a Zotero note with citations, or export Markdown or CSV        |
+| Assessment         | Journal rankings, impact factor, citations, affiliations, abstracts and translation, from local datasets, easyScholar and OpenAlex  |
+| Columns            | Three layouts for choosing, reading and looking back, saved column views, and an optional nested tag tree                           |
+| AI assistance      | Optional, off by default. Locate evidence, check notes, compare findings; by copy and paste, ChatGPT plan, API keys or local models |
 
-Features can be enabled as needed. Nested tags and automatic
-journal lookups are off by default. Reading tracking and the Zest information
-panel are on by default.
+Features can be enabled as needed. AI, nested tags and automatic
+journal lookups are off by default. Reading tracking and the Zest item-pane
+sections are on by default.
 
 ## Requirements
 
@@ -50,8 +49,8 @@ panel are on by default.
 2. In Zotero, open **Tools → Plugins**, then choose
    **Install Plugin From File…** from the gear menu and select the file.
 3. Restart Zotero if prompted.
-4. Click **Z** in the item-list toolbar and choose
-   **Apply the Zest column layout**.
+4. Click **Z** in the item-list toolbar and pick one under
+   **Column layout**.
 
 See the [English user guide](docs/guide.en.md) for setup, data sources and
 everyday workflows.
@@ -72,12 +71,14 @@ Reading time is stored in `zest.sqlite` in the Zotero data directory. It
 **does not sync automatically through Zotero**; use reading-data export and
 import to move it between devices.
 
-Manually set statuses, ratings and remarks are kept in each item's `Extra`
+Statuses you set, ratings, research questions and notes are kept in each item's `Extra`
 field and can sync with Zotero items. Citation keys are read from existing
 values; Zest does not generate or edit them.
 
-Automatic journal and affiliation lookups are off by default. Abstract lookup, translation and citation updates
-also have manual controls.
+Automatic journal and affiliation lookups are off by default. Abstracts,
+translation, citation counts, foundational works and citing sentences are looked up
+only when you click. AI sends content only after you turn it on, click and confirm.
+Keys and sign-ins are kept in Zotero's login manager.
 
 The guide's [data section](docs/guide.en.md#data) explains the separate backups
 for reading records, configuration and journal datasets.

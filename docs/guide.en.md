@@ -7,50 +7,61 @@ Install the plugin using the [README instructions](../README.en.md#install).
 
 ## Contents
 
-1. [Set up your layout and the Z menu](#layout)
+1. [The Z menu, column layouts and the workbench](#layout)
 2. [Track reading, status, ratings and goals](#reading)
 3. [Configure journal data and citation counts](#journals)
 4. [Read and copy citation keys](#citation-keys)
-5. [Use the information panel and abstracts](#abstracts)
-6. [Find, compare and export annotations](#annotations)
-7. [Organise tags and save column views](#tags-views)
-8. [Export, import and back up data](#data)
-9. [Frequently asked questions](#faq)
+5. [Assess a paper and read its abstract](#abstracts)
+6. [From choosing papers to writing: four tools](#workflow)
+7. [Evidence Synthesis and annotations](#annotations)
+8. [AI assistance](#ai)
+9. [Organise tags and save column views](#tags-views)
+10. [Export, import and back up data](#data)
+11. [Frequently asked questions](#faq)
 
 <a id="layout"></a>
 
-## 1. Set up your layout and the Z menu
+## 1. The Z menu, column layouts and the workbench
 
-1. Open a library or collection in Zotero.
-2. Click **Z** in the item-list toolbar and choose
-   **Apply the Zest column layout**.
-3. Select a paper to see its **Zest** section in the right-hand item pane.
+1. Open a library or collection in Zotero and find **Z** in the item-list toolbar.
+2. Open **Column layout** and pick the one for the job at hand:
+   - **Choosing papers**: year, authors, venue, journal tags, impact factor and
+     citations, newest additions first.
+   - **Reading**: reading time, status and rating, most-read first.
+   - **Looking back**: remark, rating, status and citations, best-rated first.
+3. Select a paper to see the Zest sections in the right-hand item pane.
 4. Open **Z → Zest Settings…** to adjust the columns and tools you use.
 
-Column widths suit the current list, and the title, year, status and number
-columns stay readable. A narrow list leaves out some columns, starting with the
-publication and the remark; widen the window and apply the layout again to get
-them back.
-
-The first application enables the columns needed by the recommended layout.
-Later applications respect columns you have disabled in settings. You can also
-choose columns from Zotero's column-header context menu.
+The first application enables the columns a layout needs. Later applications
+respect columns you have disabled in settings. A narrow list leaves out some
+columns; widen the window and apply the layout again to get them back.
 
 To undo the latest layout switch, right-click a column header and choose
-**Zest views → Restore the layout from before the last switch**. This restores
-the previous column layout; it is not a general settings reset.
+**Zest views → Restore the layout from before the last switch**.
 
 The **Z** menu provides these shortcuts:
 
-| Menu entry                                               | Action                                         |
-| -------------------------------------------------------- | ---------------------------------------------- |
-| Reading statistics…                                      | Check reading goals and find unfinished papers |
-| Annotation matrix…                                       | Compare annotations across papers              |
-| Apply the Zest column layout                             | Apply the recommended item-list layout         |
-| Nested tag tree                                          | Toggle the nested tag selector                 |
-| Refresh journal data for selected items only…            | Run a one-time lookup using enabled sources    |
-| Automatically look up journal data online while browsing | Toggle automatic lookups, off by default       |
-| Zest Settings…                                           | Open Zest preferences                          |
+| Menu entry                                               | Action                                            |
+| -------------------------------------------------------- | ------------------------------------------------- |
+| Reading workbench…                                       | Open the workbench and continue a paper           |
+| Evidence Synthesis…                                      | Compare annotations across papers, export or note |
+| Reading statistics…                                      | Check goals, trends and the yearly heat map       |
+| Column layout                                            | Apply one of the three layouts                    |
+| Nested tag tree                                          | Toggle the nested tag selector                    |
+| Refresh journal data for selected items only…            | Run a one-time lookup using enabled sources       |
+| Automatically look up journal data online while browsing | Toggle automatic lookups, off by default          |
+| Zest Settings…                                           | Open Zest preferences                             |
+
+The **reading workbench** is one window with four pages: **Foundational Works**,
+**Reading**, **Evidence Synthesis** and **Reading statistics**.
+
+A selected paper has three Zest sections in the item pane: **Reading** (research
+question, progress, status, rating and reading notes), **Annotations** (all marks
+in this paper) and **Assessment** (journal data, authors, abstract and links).
+They are also available beside an open PDF.
+
+Zotero 11 can open several library tabs in one window. Filters, the tag tree and
+the Z button belong to each tab separately.
 
 **Tools → Zest** also provides the main tools and reading-data
 import/export. Settings are grouped under **Reading**, **Bibliographic details**,
@@ -66,7 +77,7 @@ import/export. Settings are grouped under **Reading**, **Bibliographic details**
 2. Read with the document focused. Tracking is enabled by default and pauses
    after **120 seconds without input**.
 3. Return to the library to see the **Reading** column and the reading strip in
-   the Zest panel. Click a panel strip segment to open that page.
+   the **Reading** section. Click a strip segment to open that page.
 
 Change tracking and idle time in **Zest Settings → Reading Tracker**. The
 **Reading Heat** section controls the heat colour, opacity and title decoration.
@@ -98,7 +109,7 @@ derived status again while automatic display is enabled.
 
 ### Ratings and a one-line remark
 
-Click a star in the **Rating** column or Zest panel to set a rating. Clicking
+Click a star in the **Rating** column or the **Reading** section to set a rating. Clicking
 the current star lowers it; clicking the first star again clears the rating.
 The item context menu also supports ratings for selected papers.
 
@@ -111,7 +122,7 @@ Review the preview before confirming; existing ratings are preserved and tags
 are not deleted.
 
 Enable the **Remark** column if needed. Double-click its cell to edit a one-line
-takeaway, or edit the remark in the Zest panel. Ratings and remarks are stored
+takeaway, or edit the remark in the **Reading** section. Ratings and remarks are stored
 in the item's `Extra` field.
 
 ### Goals and statistics
@@ -120,20 +131,17 @@ Open **Z → Reading statistics…**. Set **Daily goal** and **Days per week**,
 then explore the trend, yearly heat map and milestones. The defaults are
 30 minutes per day and 5 days per week.
 
-The sidebar rings provide a compact view; clicking them opens the full
-statistics window. Statistics use local reading records. Use **Refresh** for
+Statistics use local reading records. Use **Refresh** for
 a new snapshot, and **View daily data** for exact chart values. Importing or
 clearing reading records also changes the calculated statistics.
 
 ### Continue reading
 
-Open **Z → Reading statistics…** and choose **Show in Library** under
-**Continue reading**. Each library window has its own statistics dialog.
-The item is selected in the window that opened it. Open the attachment there.
-Zest checks the 32 most recent papers with locally recorded reading time and
-lists up to five available papers marked **In Progress**, most recent first.
-Manual status takes priority. The section stays hidden if no papers qualify.
-After changing a status, use **Refresh** to update the list.
+Open **Z → Reading workbench…**. The **Reading** page lists up to five papers
+marked **In Progress**, most recent first, taken from the 32 papers you read most
+recently. **Continue** opens the page where you stopped, and **Show in Library**
+selects the item. A status you set yourself takes priority. Each main window has
+its own workbench.
 
 <a id="journals"></a>
 
@@ -151,7 +159,7 @@ After changing a status, use **Refresh** to update the list.
    available under **Zest** in the right-click menu. The toolbar command is
    disabled if you select only attachments or notes.
 5. Hover over a badge to check its field and source. Select the item to inspect
-   JCR metrics in the Zest side pane.
+   JCR metrics in the **Assessment** section.
 
 A one-time refresh can contact enabled online sources. It leaves the automatic
 lookup setting unchanged. For local-only refreshes, disable easyScholar and
@@ -173,7 +181,7 @@ The services provide different data:
 **OpenAlex's two-year mean citedness is not a Journal Impact Factor.** Enabling
 OpenAlex does not supply XinRui, CAS or JCR data. Those fields need a suitable
 local dataset or easyScholar response. Select an item to check the field and
-source in the Zest side pane.
+source in the **Assessment** section.
 Check the data source and its reporting year when using metrics; a cache refresh
 does not guarantee a newer annual ranking exists.
 
@@ -226,7 +234,7 @@ an outline. The thin grey line is the 0–100 scale; a thicker grey segment span
 multiple categories from lowest to highest percentile. **Number only** is also
 available.
 
-Select a paper to see the **Source section in the Zest side pane**:
+Select a paper to see the **Assessment** section:
 
 - The journal name, IF and quartile badges remain visible. IF and quartile are
   shown once, without repeating them in the details.
@@ -374,12 +382,12 @@ displayed without it.
 
 <a id="abstracts"></a>
 
-## 5. Use the information panel and abstracts
+## 5. Assess a paper and read its abstract
 
-The **Zest** panel gathers the title, citation key, venue and journal badges,
-authors, affiliations, abstract, reading information, status, rating, remark
-and external links. Select text directly, or use its context menu to copy the
-selection or field.
+The **Assessment** section gathers the citation key, venue and journal badges,
+authors, affiliations, abstract and external links, to help you decide whether a
+paper deserves your time. Select text directly, or use its context menu to copy
+the selection or field.
 
 Expand the author list to see more names. Where available, **Fetch affiliations**
 or **Complete author details** requests information from OpenAlex using the
@@ -402,9 +410,10 @@ temporarily unavailable, the panel reports the problem.
 
 ### Translate an abstract
 
-Click **Translate** to translate the displayed source text into **Chinese**.
-Click **Original** to return to the source text. The provider is shown in the
-translation control or result.
+Click **Translate** to translate the displayed text, and **Original** to return
+to it. The target follows Translate for Zotero's target language or Zotero's
+interface language. If the abstract is already in that language, it is translated
+into Chinese or English instead.
 
 Zest uses the available **Translate for Zotero** API first. If that plugin's API
 is absent, it uses **Microsoft Translator**. A failure in a selected provider
@@ -412,84 +421,123 @@ does not silently switch to another one. Translation sends the abstract text
 to the selected provider only when requested and does not replace the item's
 stored abstract.
 
+<a id="workflow"></a>
+
+## 6. From choosing papers to writing: four tools
+
+### Foundational Works: what the field is built on
+
+1. Open **Z → Reading workbench…** and go to **Foundational Works**.
+2. Choose a collection or the current list, then start the search.
+3. Results come in two groups: works your papers cite together that you already
+   have, and works they often cite that you do not have yet.
+4. Every entry shows its grounds: how many of your papers cite it, where it stands
+   among papers of the same year and field, whether it is still being cited, and
+   whether it is a review or a guideline.
+5. Open one you have, or add a missing one to your library.
+
+The search sends the DOIs of these papers to OpenAlex. A focused collection gives
+the most useful result. Items without a DOI are left out.
+
+### Guided Reading: look for the answer to a question
+
+Write your **research question** in the **Reading** section: what do you want to
+find out from this paper? It is kept in the item's `Extra` field and syncs.
+
+- Once you have read at least four pages, the pages that held you longest are listed.
+- **How later papers cite it** shows the sentences other papers cite this one in.
+  It asks Semantic Scholar by DOI or PMID when you click.
+
+### Reading Notes: close the paper and write from memory
+
+When a paper becomes **Read** and nothing has been kept yet, the notes unfold once
+in the **Reading** section. Otherwise choose **Write reading notes**.
+
+| Field          | What to write                  | Kept in                                |
+| -------------- | ------------------------------ | -------------------------------------- |
+| Core finding   | Its most important result      | The remark, shown in the Remark column |
+| Research value | How it helps your own work     | One line in `Extra`                    |
+| Use            | Background, method, comparison | An ordinary tag such as `Use/Method`   |
+
+All three are optional. **Later** keeps what you have typed.
+
+### Evidence Synthesis: a source for every claim
+
+See the next section.
+
 <a id="annotations"></a>
 
-## 6. Find, compare and export annotations
+## 7. Evidence Synthesis and annotations
 
-### Annotation Finder for one paper
+### Compare papers side by side
 
-Select a regular paper in the library and open **Annotation Finder** in its
-item pane. It shows the paper's PDF/EPUB annotations with text, comments, page
-labels and annotation tags.
+1. Open a collection or search in Zotero, or select some papers.
+2. Open **Z → Evidence Synthesis…**.
+3. Choose **Current view** or **Selected items** in **Scope**.
+4. The default view is **Paper by paper**: one row per paper, one column per
+   annotation colour. The first column has the title, your remark and its use.
+5. Click a column name to say what the colour stands for, such as “Results” or
+   “Methods”. An empty name brings the colour's own name back.
+6. Tick the annotations you want. The number is their place in the export.
 
-- Select prose to copy a passage.
-- Click **Copy** to copy the annotation text and comment.
-- Click **Open source**, or double-click the page label, to locate it in the
-  attachment.
-- A selected branch in the nested tag tree can filter the cards by their
-  annotation tags.
+Click a page number to open the source, or a title to find it in the library.
+**One by one** shows every annotation in full.
 
-Annotation Finder is a library-pane tool. In a reader tab, use Zotero's own
-annotation sidebar.
+### Create a Zotero note
 
-### Annotation matrix across papers
+Tick annotations and choose **Create Zotero note**. You get an ordinary standalone
+Zotero note with citations and links back to the source, filed in the open
+collection. One note can only use annotations from the same library.
 
-1. Open **Z → Annotation matrix…**.
-2. Choose **Current view** or **Selected items** in **Scope**. The embedded
-   item-pane matrix starts with **This paper**.
-3. Search or open **Filters**. Click a paper title or tag in a result to
-   filter by it.
-4. Browse the results by page. Use **Open source** to return to the attachment.
-   An individual **Copy** button copies the full annotation text and comment
-   even when the preview is collapsed.
+### Scope and updates
 
-**Current view** follows Zotero searches, tag filters and collection changes,
-even when the selected paper stays the same. **Selected items** follows the
-library selection. In the library sidebar you can switch to **Current view**.
-The reader sidebar stays on **This paper**. A hidden sidebar waits until it
-is shown before reading again.
+**Current view** follows Zotero searches, tag filters and collection changes.
+**Selected items** follows the library selection. Adding or editing annotations
+updates the page automatically; **Refresh** reloads it. Within the same scope it
+tries to keep your place and your ticks.
 
-Adding or editing annotations updates the matrix automatically. Use **Refresh**
-to reload manually. Within the same scope, the matrix tries to keep your
-place and expanded text. If the annotation disappears, Zest looks for a
-nearby result. Switching the scope control or changing the matrix filters
-or sort order takes you back to the first page.
+### Annotations of one paper
+
+The **Annotations** section in the item pane shows the paper's PDF/EPUB
+annotations with text, comments, page labels and tags. **Copy** copies the text
+and comment. **Open source**, or a double-click on the page label, opens the
+place. A selected branch in the nested tag tree also filters these cards.
 
 ### Filter annotations and save filters
 
-Press **Ctrl/⌘ + F** in the matrix to search annotation text, comments, paper
+Press **Ctrl/⌘ + F** on this page to search annotation text, comments, paper
 and attachment titles, and tags. Use spaces between terms, `|` for alternatives,
 `-word` to exclude a term and quotes for a phrase.
 
-- Open **Filters** to choose a paper, type, colour, tag, **With comments**
+- Open **Filters** to choose a paper, type, colour, tag, use, **With comments**
   and sort order. Filters with no options are disabled. A list with more than
   200 papers or tags lets you narrow it by title or tag name.
 - Close the panel and click **×** on a filter to remove it, or **N more** to
-  see the rest. **Reset** clears the matrix search and filters and restores
+  see the rest. **Reset** clears the search and filters and restores
   the default sort order. Your scope stays the same.
 - Choose **Save current filters…**, enter a name and click **Save**. Choose
   the name later to **Apply**, **Rename…** or **Delete…** it. Saved filters
-  last only for this matrix session. A sidebar and its pop-out window have
-  separate lists.
+  last until the workbench is closed.
 - A preset saves only tag, type, colour, the comment filter and sort order.
   Applying it keeps your current scope, paper filter and search terms. If
-  the tag is missing in this set of papers, the matrix shows zero matches.
+  the tag is missing in this set of papers, the page shows zero matches.
   Remove the tag filter to broaden your search.
 
 **No annotations in this scope** means there are no available annotations.
 For **No matching annotations**, change your search or reset the filters.
-When you switch scope, the matrix lists unavailable filters it removed.
+When you switch scope, the page lists unavailable filters it removed.
 If you see **Annotations temporarily unavailable**, click **Retry**. Your
 filters are retained. Export is disabled while loading or after a read error.
 
 ### Copy or export across pages
 
 - **Export N** includes all matching annotations across all pages by default.
-- For a subset, click **Select**, tick annotations across pages, then open
+- For a subset, tick annotations across pages (in **One by one**, click
+  **Select** first), then open
   **Export selected (N)**. Check the titles, available page numbers and
-  source link status. If you select three annotations and a matrix filter
+  source link status. If you select three annotations and a filter
   hides one, all three are still included. The menu shows how many are hidden.
-  Export stays disabled until you select at least one annotation.
+  In **Paper by paper**, no ticks means everything is exported.
   The preview, Markdown and CSV group selections by paper in the order you
   first selected each paper. Within a paper, selections keep their click order.
 - **End selection** or manually switching the scope clears your choices.
@@ -510,9 +558,53 @@ the save dialog to skip writing the file. For **3000 or more** annotations,
 Zest prepares the output in batches. During preparation, **Cancel export**
 stops the operation before it writes to the file or clipboard.
 
+<a id="ai"></a>
+
+## 8. AI assistance
+
+AI is off by default. Turn it on under **Zest Settings… → AI assistance** to get
+three more buttons:
+
+| Button                    | Where                               | What it does                                                                                 |
+| ------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| Locate evidence           | Reading section, under the question | Finds up to five passages in this PDF that bear on your question, with a reason and page     |
+| Check against annotations | Reading Notes                       | Reads only your annotations of this paper and points out what the notes leave out            |
+| Compare findings          | Evidence Synthesis                  | Sorts ticked annotations into agree, differ and open; rewrite the text and save it as a note |
+
+### Choose a service
+
+| Service                  | What you need                                                                                            |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Copy and paste           | Any AI subscription. Copy the prompt into your chat and paste the reply back                             |
+| ChatGPT plan             | Choose **Sign in to ChatGPT** and finish in the browser. An OpenAI preview; not every account can use it |
+| OpenAI, Claude, DeepSeek | An API key from that platform, billed by use and separate from a subscription                            |
+| Ollama, LM Studio        | A model running on this computer. Nothing leaves it                                                      |
+
+Claude plans cannot be used by signing in from other apps. To use one, choose
+**Copy and paste**. **Test connection** only lists the available models and uses
+no quota.
+
+### What is sent, and how it is checked
+
+- Each click first shows where the content goes, what it contains and how long it
+  is. You can open all of it. It leaves only when you choose **Send**.
+- Locate evidence sends the question and the PDF text. Check against annotations
+  sends your notes and annotations of this paper. Compare findings sends the
+  ticked annotations and paper titles.
+- Content longer than the model can read is refused with a message, never cut.
+- Every quote from Locate evidence is checked against the PDF, and one that does
+  not match is not shown. Compare findings drops points without a source.
+- Replies are never written to your library by themselves, only when you add or
+  save them.
+- A scanned PDF without a text layer cannot be used with Locate evidence.
+
+AI can misread a paper or miss something important, so rely on the paper itself.
+Before sending an unpublished manuscript, check that your co-authors and the
+journal allow it.
+
 <a id="tags-views"></a>
 
-## 7. Organise tags and save column views
+## 9. Organise tags and save column views
 
 ### Tag badges and the nested tree
 
@@ -556,7 +648,7 @@ between collections.
 
 <a id="data"></a>
 
-## 8. Export, import and back up data
+## 10. Export, import and back up data
 
 Zest separates reading records, item fields and configuration:
 
@@ -606,11 +698,11 @@ backup.
 
 <a id="faq"></a>
 
-## 9. Frequently asked questions
+## 11. Frequently asked questions
 
 ### Why are some columns missing?
 
-Apply **Z → Apply the Zest column layout**, then check the corresponding
+Apply a layout from **Z → Column layout**, then check the corresponding
 column switch in Zest settings and visibility in the column-header menu.
 After the first layout application, Zest respects columns you have turned off.
 
@@ -653,8 +745,8 @@ derived status even when Zest has no recorded time.
 
 ### Why do annotations seem missing?
 
-Check the current scope and filters. The matrix may be limited to selected
-items or one paper; Annotation Finder also follows selected annotation-tag
+Check the current scope and filters. The page may be limited to selected
+items; the **Annotations** section also follows selected annotation-tag
 branches. Clear filters or broaden the current view before refreshing.
 
 ### Does Zest sync all its data?
