@@ -3400,7 +3400,7 @@ test("reading notes are one save: two Extra lines and one use tag", async () => 
   assert.equal(findClass(props.body, "zest-info-notes-hint"), undefined);
   assert.match(props.body.textContent, /Supports the endpoint we chose/);
   // clearing the use alone is still saved
-  noteButton(props, "notes-open").listeners.click();
+  noteButton(props, "notes-edit").listeners.click();
   noteButton(props, "notes-use-method").listeners.click();
   await noteButton(props, "notes-save").listeners.click();
   assert.deepEqual(props.item.tags, ["Topic"]);
