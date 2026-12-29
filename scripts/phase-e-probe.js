@@ -3128,7 +3128,9 @@ check(
   const original = target.itemToExportFormat;
   try {
     setPref("extra.stripOnExport", true);
-    target.itemToExportFormat = () => ({ extra: "User note\nRating: 4" });
+    target.itemToExportFormat = () => ({
+      extra: "User note\nRemark: private\nRating: 4",
+    });
     dev.exportPatch.installExportPatch();
     const prior = target.itemToExportFormat;
     const foreign = (...args) => ({ ...prior(...args), foreign: true });

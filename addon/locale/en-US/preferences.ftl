@@ -41,7 +41,7 @@ pref-rating-import =
     .label = Import star tags from selected papers…
 pref-rating-display-hint = Both positions use the same rating without changing paper titles. Matching pure-star tags are hidden only to avoid duplicate display; other tags remain. Import requires preview and confirmation, never overwrites existing ratings or deletes tags.
 pref-extra-strip =
-    .label = Keep Read_Status / Rating lines out of exported bibliographies (BibTeX, RIS…)
+    .label = Keep read status, rating and remark lines out of exported bibliographies (BibTeX, RIS…)
 
 pref-group-heat = Reading Heat
 pref-titledecor-heat =

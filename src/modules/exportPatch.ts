@@ -2,12 +2,14 @@ import { getPref } from "../utils/prefs";
 import { upsertExtraText } from "../utils/extra";
 import { STATUS_KEYS, STATUS_DATE_KEYS } from "../reading/status";
 import { RATING_KEYS } from "../columns/rating";
+import { REMARK_KEYS } from "../columns/remark";
 import { createWrapGuard } from "../utils/wrap";
 
 /**
  * Keep plugin bookkeeping out of bibliographies: Extra is exported by most
  * translators (BibTeX `note`, RIS `N1`, CSL `note`), so `Read_Status:` /
- * `Read_Status_Date:` / `Rating:` lines would leak into references. Like
+ * `Read_Status_Date:` / `Rating:` lines and the user's private `Remark:` would
+ * leak into references. `Citations:` is a public count and stays. Like
  * Zotero Reading List we wrap `Zotero.Utilities.Internal.itemToExportFormat`
  * (the single funnel every translator export goes through) and strip our
  * lines from the exported copy only. Feature-detected. On shutdown the
@@ -33,13 +35,20 @@ let installed:
       enabled: boolean;
     }
   | undefined;
-const STRIP: string[][] = [STATUS_KEYS, STATUS_DATE_KEYS, RATING_KEYS];
+const STRIP: string[][] = [
+  STATUS_KEYS,
+  STATUS_DATE_KEYS,
+  RATING_KEYS,
+  REMARK_KEYS,
+];
 
 export function stripZestExtra(extra: string): string {
   let out = extra;
   for (const keys of STRIP) {
-    const r = upsertExtraText(out, keys, null);
-    if (r !== null) out = r;
+    // One pass removes one spelling (`rate:` but not `Rating:`), which is right
+    // for an edit; an exported copy must lose them all.
+    let next: string | null;
+    while ((next = upsertExtraText(out, keys, null)) !== null) out = next;
   }
   return out;
 }

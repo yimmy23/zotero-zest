@@ -41,7 +41,7 @@ pref-rating-import =
     .label = 从所选文献的星级标签导入…
 pref-rating-display-hint = 标题与评级列使用同一评级，不改论文标题。与评级一致的纯星级标签仅隐藏重复展示；其他标签保留。导入需预览确认，不覆盖已有评级或删除标签。
 pref-extra-strip =
-    .label = 导出文献（BibTeX、RIS 等）时不带 Read_Status / 评级行
+    .label = 导出文献（BibTeX、RIS 等）时不带阅读状态、评级和简记
 
 pref-group-heat = 阅读热力
 pref-titledecor-heat =
