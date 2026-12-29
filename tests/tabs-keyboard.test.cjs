@@ -584,3 +584,64 @@ test("groups appear when the configuration loads or changes, and a closed sideba
   // only the store's own delayed write remains
   assert.equal(f.jobs.size, 1);
 });
+
+test("a library that has not loaded yet stays fixed and is never closed with the documents", () => {
+  const f = fixture();
+  // Zotero's type for My Library after a restart that opened on a document
+  f.win.Zotero_Tabs._tabs[0].type = "library-unloaded";
+  f.sidebar.renderList(f.win);
+  const library = f.byClass("zest-tabbar-library");
+  assert.equal(f.focusable("tab:native-library"), undefined);
+  assert.equal(library.disabled, false);
+  library.click();
+  assert.deepEqual(f.selected, ["native-library"]);
+  for (const [action, tab, closed] of [
+    ["tabs-close-right", "b", ["c"]],
+    ["tabs-close-others", "a", ["b"]],
+  ]) {
+    f.closed.length = 0;
+    f.focusable(`tab:${tab}`).dispatch("contextmenu");
+    f.walk()
+      .find((node) => node.getAttribute("label") === action)
+      .dispatch("command");
+    assert.deepEqual(f.closed, closed, action);
+  }
+});
+
+for (const type of ["library", "library-unloaded"]) {
+  test(`an additional library tab is an ordinary row: ${type}`, () => {
+    const f = fixture();
+    const menu = (tab, action) => {
+      f.focusable(`tab:${tab}`).dispatch("contextmenu");
+      f.walk()
+        .find((node) => node.getAttribute("label") === action)
+        .dispatch("command");
+    };
+    f.win.Zotero_Tabs._tabs.push({ id: "extra", type, title: "Methods" });
+    f.sidebar.renderList(f.win);
+    const row = f.focusable("tab:extra");
+    assert.equal(row.textContent, "Methods");
+    assert.equal(f.focusable("tab:native-library"), undefined);
+    row.click();
+    assert.deepEqual(f.selected, ["extra"]);
+    const library = f.byClass("zest-tabbar-library");
+    assert.equal(library.getAttribute("aria-current"), "false");
+    assert.equal(f.focusable("tab:extra").getAttribute("aria-current"), "page");
+    library.click();
+    assert.equal(f.selected.at(-1), "native-library");
+    f.closeButton("extra").click();
+    assert.deepEqual(f.closed, ["extra"]);
+
+    f.win.Zotero_Tabs._tabs.push({ id: "extra", type, title: "Methods" });
+    f.sidebar.renderList(f.win);
+    f.closed.length = 0;
+    menu("c", "tabs-close-right");
+    assert.deepEqual(f.closed, ["extra"]);
+
+    f.win.Zotero_Tabs._tabs.push({ id: "extra", type, title: "Methods" });
+    f.sidebar.renderList(f.win);
+    f.closed.length = 0;
+    menu("extra", "tabs-close-others");
+    assert.deepEqual(f.closed, ["a", "b", "c"]);
+  });
+}
