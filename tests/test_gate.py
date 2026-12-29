@@ -34,6 +34,13 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.validate_probes(report, "10", "build")
 
+    def test_every_sentinel_still_exists_in_its_probe(self):
+        for name, sentinels in gate.PROBES.items():
+            source = (gate.ROOT / "scripts" / f"{name}-probe.js").read_text(encoding="utf-8")
+            for sentinel in sentinels:
+                with self.subTest(probe=name, sentinel=sentinel):
+                    self.assertIn(f'"{sentinel}"', source)
+
     def test_installed_gate_requires_a_real_check_and_usable_pane(self):
         rows = [
             {
