@@ -7,7 +7,7 @@ import { createWrapGuard } from "../utils/wrap";
 
 /**
  * Keep plugin bookkeeping out of bibliographies: Extra is exported by most
- * translators (BibTeX `note`, RIS `N1`, CSL `note`), so `Read_Status:` /
+ * translators (BibTeX and BibLaTeX `note`, CSL `note`; Zotero's RIS translator skips it), so `Read_Status:` /
  * `Read_Status_Date:` / `Rating:` lines and the user's private `Remark:` would
  * leak into references. `Citations:` is a public count and stays. Like
  * Zotero Reading List we wrap `Zotero.Utilities.Internal.itemToExportFormat`

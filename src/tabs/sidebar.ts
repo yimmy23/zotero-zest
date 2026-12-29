@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import { zestConfig } from "../core/config";
 import { getString } from "../utils/locale";
 import { bestAttachment } from "../utils/items";
 import { getPref, setPref } from "../utils/prefs";
@@ -53,6 +54,7 @@ interface SidebarState {
   nativeRoot: HTMLElement;
   observer?: MutationObserver;
   notifierID?: string;
+  unsubscribe?: () => void;
   refreshTimer?: number;
 }
 
@@ -276,6 +278,7 @@ export function hideSidebar(win: Window, persist = true) {
   } catch {
     // window gone
   }
+  state.unsubscribe?.();
   if (state.notifierID) {
     try {
       Zotero.Notifier.unregisterObserver(state.notifierID);
@@ -1161,6 +1164,9 @@ export function applySidebarWidth() {
 function watch(win: Window) {
   const state = bars.get(win);
   if (!state) return;
+  // The sidebar can be restored before the config file has been read, and
+  // another window or a settings import can change the groups at any time.
+  state.unsubscribe = zestConfig.onChange(() => scheduleRender(win));
   // Notifier covers open/close/select; the MutationObserver catches renames
   // and any move Zotero performs without an event
   state.notifierID = Zotero.Notifier.registerObserver(

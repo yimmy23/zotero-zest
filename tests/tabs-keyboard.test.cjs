@@ -262,6 +262,7 @@ function fixture({ grouped = false, asyncNativeFocus = false } = {}) {
       },
     },
   });
+  const { zestConfig } = h.load("src/core/config.ts");
   const sidebar = h.load("src/tabs/sidebar.ts");
   sidebar.showSidebar(win);
   const byClass = (name) =>
@@ -282,6 +283,8 @@ function fixture({ grouped = false, asyncNativeFocus = false } = {}) {
     doc,
     win,
     sidebar,
+    zestConfig,
+    groupList,
     prefs,
     group,
     members,
@@ -564,4 +567,20 @@ test("teardown cancels refresh work, restores native tabs and makes retained but
   assert.deepEqual(f.selected, []);
   assert.deepEqual(f.closed, []);
   assert.deepEqual(f.logs, []);
+});
+
+test("groups appear when the configuration loads or changes, and a closed sidebar stops listening", () => {
+  const f = fixture({ grouped: true });
+  // the sidebar can be restored before zest-config.json has been read
+  const loaded = f.groupList.splice(0);
+  f.sidebar.renderList(f.win);
+  assert.equal(f.focusable("group:research"), undefined);
+  f.groupList.push(...loaded);
+  f.zestConfig.update(() => {});
+  f.drain();
+  assert.ok(f.focusable("group:research"));
+  f.sidebar.hideSidebar(f.win);
+  f.zestConfig.update(() => {});
+  // only the store's own delayed write remains
+  assert.equal(f.jobs.size, 1);
 });

@@ -846,13 +846,15 @@ function render(state: TreeState) {
     }
     row.appendChild(twisty);
 
+    const link = linkSymbol();
     const style = resolveTagStyle(
       node.name,
       new Map(
         node.color ? [[node.name, { color: node.color, position: 0 }]] : [],
       ),
+      link,
     );
-    if (node.color || style.emoji || ruleFor(node.name)?.color) {
+    if (node.color || style.emoji || ruleFor(node.name, link)?.color) {
       const dot = doc.createElement("span");
       if (style.emoji) {
         dot.className = "zest-tagtree-emoji";

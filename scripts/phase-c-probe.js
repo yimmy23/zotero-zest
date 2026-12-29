@@ -146,18 +146,34 @@ if (annotated) {
 }
 
 // ---------- 3. columns ----------
-const registered = [
-  "reading",
-  "status",
-  "rating",
-  "tags",
-  "texttags",
-  "annots",
-  "pubtags",
-  "if",
-  "venue",
-].filter((k) => dev.registry.isRegistered(k));
-check("columns.registered", registered.length >= 6, registered.join(", "));
+// Most columns ship switched off, so a fixed count only holds in a profile where
+// someone enabled more. Compare each column with its own switch, both ways.
+const columnPrefs = {
+  reading: "reading",
+  status: "status",
+  tags: "tags",
+  texttags: "textTags",
+  annots: "annots",
+  pubtags: "pubtags",
+  if: "if",
+  venue: "venue",
+};
+const columnFailures = [];
+for (const [key, name] of Object.entries(columnPrefs)) {
+  const pref = `extensions.zotero.zest.column.${name}.enable`;
+  const original = !!Zotero.Prefs.get(pref, true);
+  try {
+    for (const enabled of [original, !original, original]) {
+      Zotero.Prefs.set(pref, enabled, true);
+      await delay(50);
+      if (dev.registry.isRegistered(key) !== enabled)
+        columnFailures.push(`${key} ${enabled ? "missing" : "left behind"}`);
+    }
+  } finally {
+    Zotero.Prefs.set(pref, original, true);
+  }
+}
+check("columns.registered", !columnFailures.length, columnFailures.join(", "));
 
 // ---------- 4. journal rank chain ----------
 const withJournal = items.find((i) => {

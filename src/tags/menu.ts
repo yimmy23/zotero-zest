@@ -2,7 +2,13 @@ import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { guard } from "../utils/guard";
 import { runBatch } from "../ui/batch";
-import { setTagRule, removeTagRule, ruleFor } from "./rules";
+import {
+  copyTagRules,
+  ownRule,
+  removeTagRule,
+  setTagRule,
+  shortEmoji,
+} from "./rules";
 import { parseTagRule } from "./match";
 import { getPref } from "../utils/prefs";
 import type { TagNode } from "./tree";
@@ -91,7 +97,8 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
   clear.addEventListener(
     "command",
     guard("tag colour clear", () => {
-      removeTagRule(ctx.node.name);
+      // only the colour: the branch may carry an emoji as well
+      setTagRule(ctx.node.name, { color: undefined, textColor: undefined });
       ctx.onChanged();
     }),
   );
@@ -100,7 +107,7 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
   popup.appendChild(colorMenu);
 
   item(getString("tags-menu-emoji"), () => void setEmoji(win, ctx));
-  if (ruleFor(ctx.node.name)) {
+  if (ownRule(ctx.node.name)) {
     item(getString("tags-menu-rule-clear"), () => {
       removeTagRule(ctx.node.name);
       ctx.onChanged();
@@ -172,7 +179,8 @@ export async function renameBranch(win: Window, ctx: TagMenuContext) {
     if (rewritten === null) continue;
     const real = tag.endsWith(shown)
       ? tag.slice(0, tag.length - shown.length) + rewritten
-      : tag.replace(shown, rewritten);
+      : // a function, because "$&" in a string replacement is a pattern
+        tag.replace(shown, () => rewritten);
     if (real !== tag) pairs.push([tag, real]);
     // a multi-capture-group rule can display text that is not a substring of
     // the real tag — such a tag cannot be rewritten mechanically, and
@@ -221,7 +229,7 @@ export async function renameBranch(win: Window, ctx: TagMenuContext) {
       })
     : getString("tags-rename-confirm", { args: { count: pairs.length } });
 
-  await runBatch(
+  const result = await runBatch(
     getString("tags-rename-title"),
     ordered,
     async ([oldName, newName]) => {
@@ -232,6 +240,8 @@ export async function renameBranch(win: Window, ctx: TagMenuContext) {
     },
     { confirmMessage: message, stopOnError: true },
   );
+  if (result && !result.fail && !result.stopped)
+    copyTagRules(from, target, ctx.linkSymbol);
   ctx.onChanged();
 }
 
@@ -256,7 +266,7 @@ async function deleteBranch(win: Window, ctx: TagMenuContext) {
 }
 
 async function setEmoji(win: Window, ctx: TagMenuContext) {
-  const current = ruleFor(ctx.node.name)?.emoji || "";
+  const current = ownRule(ctx.node.name)?.emoji || "";
   const next = prompt(
     win,
     getString("tags-emoji-title"),
@@ -264,7 +274,7 @@ async function setEmoji(win: Window, ctx: TagMenuContext) {
     current,
   );
   if (next === null) return;
-  const emoji = next.trim().slice(0, 4);
+  const emoji = shortEmoji(next);
   setTagRule(ctx.node.name, { emoji: emoji || undefined });
   ctx.onChanged();
 }
