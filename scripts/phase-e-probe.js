@@ -670,6 +670,54 @@ try {
   Zotero.Items.getByLibraryAndKey = statsLookup;
 }
 
+/* ---------- AI: off by default; its transports work without a service ---------- */
+{
+  const root = "extensions.zotero.zest.ai.";
+  check(
+    "ai.offByDefault",
+    Services.prefs.getDefaultBranch(root).getBoolPref("enable") === false,
+  );
+  const address = Zotero.Prefs.get(root + "url.lmstudio", true);
+  const model = Zotero.Prefs.get(root + "model.lmstudio", true);
+  const launch = Zotero.launchURL;
+  try {
+    // Nothing listens on the discard port: this checks fetch and abort only.
+    Zotero.Prefs.set(root + "url.lmstudio", "http://127.0.0.1:9", true);
+    Zotero.Prefs.set(root + "model.lmstudio", "none", true);
+    const kind = await dev.aiClient
+      .ask("lmstudio", { name: "x", system: "s", input: "i", schema: {} })
+      .then(
+        () => "answered",
+        (e) => e.kind,
+      );
+    check("ai.transportFailsCleanly", kind === "network", kind);
+    // Stand in for the browser: decline, so nothing is sent to OpenAI.
+    let opened;
+    Zotero.launchURL = (url) => (opened = new URL(url));
+    const attempt = dev.aiChatGPT.signIn().then(
+      () => "signed in",
+      (e) => e.kind,
+    );
+    for (let i = 0; i < 50 && !opened; i++) await Zotero.Promise.delay(50);
+    const back = new URL(opened.searchParams.get("redirect_uri"));
+    const stray = await fetch(back.href + "?error=access_denied&state=wrong");
+    back.searchParams.set("error", "access_denied");
+    back.searchParams.set("state", opened.searchParams.get("state"));
+    const reply = await fetch(back.href);
+    const outcome = await attempt;
+    check(
+      "ai.signInCallback",
+      stray.status === 404 && reply.status === 200 && outcome === "signin",
+      `${stray.status} / ${reply.status} / ${outcome}`,
+    );
+  } finally {
+    Zotero.launchURL = launch;
+    dev.aiChatGPT.cancelSignIn();
+    Zotero.Prefs.set(root + "url.lmstudio", address, true);
+    Zotero.Prefs.set(root + "model.lmstudio", model, true);
+  }
+}
+
 /* ---------- item pane: three sections; the rest lives in the workbench ---------- */
 {
   // Verified Zotero 10 getter: { updateID, options }, without registration writes.

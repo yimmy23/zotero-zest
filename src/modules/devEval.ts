@@ -55,6 +55,7 @@ import * as starTags from "../rating/starTags";
 import * as ratingImport from "../rating/tagImport";
 import * as ratingImportUI from "../panes/ratingImport";
 import * as matrix from "../panes/annotMatrix";
+import * as aiChatGPT from "../ai/chatgpt";
 import * as aiClient from "../ai/client";
 import * as aiService from "../ai/service";
 import * as aiTasks from "../ai/tasks";
@@ -194,6 +195,7 @@ export function registerDevEval() {
             tagRename,
             toolbarMenu,
             exportPatch,
+            aiChatGPT,
             aiClient,
             aiService,
             aiTasks,
