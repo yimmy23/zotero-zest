@@ -187,6 +187,7 @@ scripts/dev-eval.sh -f scripts/reading-schema-probe.js # reading DB migration an
 scripts/dev-eval.sh -f scripts/phase-f-probe.js   # read-status derivation + picker, removals
 scripts/dev-eval.sh -f scripts/ui-probe.js        # labels, native menus, keyboard, narrow windows, themes
 scripts/dev-eval.sh -f scripts/preferences-probe.js # settings: groups, narrow layout, sample, keys, search
+scripts/dev-eval.sh -f scripts/list-performance-probe.js # what all columns cost per screen of the list
 scripts/dev-eval.sh -f scripts/upgrade-probe.js   # DESTRUCTIVE: shuts the plugin down; restart after
 scripts/dev-shot.py out.png [selector] [--dark|--light] [--prefs|--bench|--works|--reading|--synthesis|--stats]
 ```
