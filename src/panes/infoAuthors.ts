@@ -137,9 +137,10 @@ export function renderAuthors(context: PaneContext) {
       args: { count: authors.total },
     });
     r.appendChild(value);
+    // after the last name, on the same line where there is room
     addListDisclosure(
       doc,
-      r,
+      value,
       entries,
       state,
       "authors",
@@ -212,7 +213,7 @@ export function renderAuthors(context: PaneContext) {
       if (state && canFetch && (core.needsDetails || !insts.length)) {
         const button = doc.createElement("button");
         button.type = "button";
-        button.className = "zest-btn zest-affiliations-fetch";
+        button.className = "zest-link zest-affiliations-fetch";
         button.textContent = getString(
           state.affiliationsBusy
             ? "info-affiliations-loading"
@@ -259,7 +260,7 @@ function addListDisclosure(
   if (entries.every((_, i) => visibleIndices.has(i))) return;
   const button = doc.createElement("button");
   button.type = "button";
-  button.className = "zest-btn zest-info-metadata-toggle";
+  button.className = "zest-link zest-info-metadata-toggle";
   let expanded = state?.openSections?.get(key) ?? false;
   const update = () => {
     const shown = entries.filter((_, i) => expanded || visibleIndices.has(i));

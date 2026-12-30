@@ -9,6 +9,7 @@ import {
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { registeredDataKey } from "../columns/registry";
+import { READ_STATUSES, statusLabel } from "../reading/status";
 import { say } from "../ui/say";
 import { undoAction } from "../ui/undo";
 import { guard } from "../utils/guard";
@@ -130,7 +131,6 @@ const RECOMMENDED_WIDTHS: Record<string, readonly [number, number]> = {
   year: [50, 56],
   authors: [72, 140],
   reading: [58, 90],
-  status: [60, 80],
   rating: [78, 94],
   publicationTitle: [56, 130],
   pubtags: [72, 130],
@@ -138,6 +138,23 @@ const RECOMMENDED_WIDTHS: Record<string, readonly [number, number]> = {
   citations: [50, 64],
   dateAdded: [60, 96],
 };
+/** The status is a dot and a word, and the word is as long as the language. */
+function statusWidth(): readonly [number, number] {
+  const widest = Math.max(
+    ...READ_STATUSES.map((status) =>
+      [...statusLabel(status)].reduce(
+        (sum, char) => sum + (char > "\u2e80" ? 13 : 6.3),
+        0,
+      ),
+    ),
+  );
+  const low = Math.ceil(widest) + 34;
+  return [low, low + 20];
+}
+const recommendedRanges = () => ({
+  ...RECOMMENDED_WIDTHS,
+  status: statusWidth(),
+});
 /** Cut short, these read as a different value ("202", four stars of five). */
 const FIRM_COLUMNS = new Set([
   "year",
@@ -158,9 +175,11 @@ const NARROW_LIST_DROPS = [
   "rating",
   "citations",
   "if",
+  "dateAdded",
 ];
-const TITLE_MIN_WIDTH = 180;
-const TITLE_SHARE = 0.28;
+/** [in a narrow list, in one of a 1280px window] */
+const TITLE_MIN_WIDTH = [180, 240] as const;
+const TITLE_SHARE = 0.35;
 /** attachment icon column, cell padding and the scrollbar */
 const LIST_CHROME_WIDTH = 48;
 
@@ -179,9 +198,10 @@ export function recommendedWidths(
   available: number,
 ): Record<string, number> {
   const room = Math.max(0, available - LIST_CHROME_WIDTH);
-  let others = keys.filter((key) => key in RECOMMENDED_WIDTHS);
+  const range: typeof RECOMMENDED_WIDTHS = recommendedRanges();
+  let others = keys.filter((key) => key in range);
   const sum = (from: readonly string[], at: 0 | 1) =>
-    from.reduce((total, key) => total + RECOMMENDED_WIDTHS[key][at], 0);
+    from.reduce((total, key) => total + range[key][at], 0);
   const split = () => ({
     firm: sum(
       others.filter((key) => FIRM_COLUMNS.has(key)),
@@ -192,18 +212,18 @@ export function recommendedWidths(
       0,
     ),
   });
+  const [narrow, wide] = TITLE_MIN_WIDTH;
+  const share = Math.round(room * TITLE_SHARE);
+  const titleMin = Math.min(wide, Math.max(narrow, share));
   for (const key of NARROW_LIST_DROPS) {
     const { firm, text } = split();
-    if (TITLE_MIN_WIDTH + firm + text * TEXT_SQUEEZE <= room) break;
+    if (titleMin + firm + text * TEXT_SQUEEZE <= room) break;
     others = others.filter((other) => other !== key);
   }
   const { firm, text } = split();
   const least = firm + text;
   const most = sum(others, 1);
-  const title = Math.max(
-    TITLE_MIN_WIDTH,
-    Math.min(Math.round(room * TITLE_SHARE), room - least),
-  );
+  const title = Math.max(titleMin, Math.min(share, room - least));
   const left = Math.max(0, room - title);
   const grow =
     most > least
@@ -213,7 +233,7 @@ export function recommendedWidths(
   const widths: Record<string, number> = {};
   let used = 0;
   for (const key of others) {
-    const [low, high] = RECOMMENDED_WIDTHS[key];
+    const [low, high] = range[key];
     widths[key] = Math.max(
       20,
       Math.floor(
@@ -525,8 +545,9 @@ export async function applyLayout(
   // an unmeasurable list (collapsed pane) keeps whatever widths there are
   const widths =
     available > 0 ? recommendedWidths(enabled, available) : undefined;
+  const sized = recommendedRanges();
   const present = enabled.filter(
-    (key) => !widths || key in widths || !(key in RECOMMENDED_WIDTHS),
+    (key) => !widths || key in widths || !(key in sized),
   );
   const current = new Map(liveColumns(host).map((c) => [c.dataKey, c.width]));
   const columns: ViewGroupColumn[] = present.map((key, ordinal) => {

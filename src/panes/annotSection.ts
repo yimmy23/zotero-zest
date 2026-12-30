@@ -132,7 +132,6 @@ export function collectAnnotations(item: Zotero.Item): CardAnnotation[] {
 }
 
 interface Marks {
-  all: CardAnnotation[];
   /** narrowed by the tag tree, and by colour */
   shown: CardAnnotation[];
   selection: TagBranchSelection | undefined;
@@ -147,14 +146,15 @@ function marksOf({ item, state, main, reader }: PaneContext): Marks {
       ? undefined
       : selectedTagBranches(activeHost(main));
   const matches = selection?.branches.length && compileTagBranches(selection);
-  const tagged = matches ? all.filter((mark) => matches(mark.tags)) : all;
+  const picked = matches ? all.filter((mark) => matches(mark.tags)) : [];
+  // When the tag is on the paper and not on its marks, all of them are of use.
+  const tagged = picked.length ? picked : all;
   const groups = groupColors(tagged);
   // A colour whose last mark has gone no longer narrows anything.
   const chosen = groups.filter(({ name }) => state?.colors?.has(name));
   const colors = new Set(chosen.flatMap((group) => group.colors));
   return {
-    all,
-    selection,
+    selection: picked.length ? selection : undefined,
     groups,
     shown: chosen.length
       ? tagged.filter(({ color }) => colors.has(color))
@@ -168,13 +168,13 @@ const FIRST = 60;
 function render(context: PaneContext): string {
   const { doc, body, item, state } = context;
   body.classList.add("zest-annot-cards");
-  const { all, shown, selection, groups } = marksOf(context);
+  const { shown, selection, groups } = marksOf(context);
   const filters = doc.createElement("div");
   filters.className = "zest-annot-filters";
-  for (const { path } of selection?.branches ?? []) {
+  for (const { path, color } of selection?.branches ?? []) {
     const link = selection!.linkSymbol;
     const leaf = path.split(link).filter(Boolean).at(-1) ?? path;
-    filters.appendChild(badge(doc, leaf, tagHue(path, link), path));
+    filters.appendChild(badge(doc, leaf, tagHue(path, link, color), path));
   }
   if (groups.length > 1)
     for (const group of groups) filters.appendChild(colorLabel(context, group));
@@ -184,11 +184,9 @@ function render(context: PaneContext): string {
     const empty = doc.createElement("div");
     empty.className = "zest-annot-empty";
     empty.textContent = getString(
-      all.length
-        ? "anno-empty-filtered"
-        : item.getAttachments().length
-          ? "anno-empty-no-annotation"
-          : "anno-empty-no-attachment",
+      item.getAttachments().length
+        ? "anno-empty-no-annotation"
+        : "anno-empty-no-attachment",
     );
     body.appendChild(empty);
     return "";

@@ -187,10 +187,19 @@ function venueLine(
   record: JournalRecord | undefined,
 ): HTMLElement | null {
   const venue = venueOf(item);
+  // the impact factor is the first number below, not a label as well
+  const figure = resolveImpactFactor(
+    record,
+    String(getPref("if.field") || "sciif"),
+  )?.field.toLowerCase();
   const labels = displayValuesForUI(
     record,
     rankFieldsForDisplay(displayFields(), record),
-  ).slice(0, 3);
+  )
+    .filter(
+      (value) => value.customized || value.sourceField.toLowerCase() !== figure,
+    )
+    .slice(0, 3);
   if (!venue && !labels.length) return null;
   const line = doc.createElement("div");
   line.className = "zest-info-venue";

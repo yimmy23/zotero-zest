@@ -19,21 +19,17 @@ export const TAG_TREE_CSS = `
     .zest-tagtree-searchbar:focus-within { outline: 2px solid var(--color-focus-border, var(--fill-primary)); outline-offset: -1px; }
     .zest-tagtree-search, .zest-tagtree .zest-tagtree-search:focus-visible { appearance: none; flex: 1 1 auto; width: 0; min-width: 0; margin: 0; padding: 0; border: 0; outline: none; background-color: transparent; box-shadow: none;
       color: var(--fill-primary); font: inherit; font-size: calc(var(--zotero-font-size, 13px) * .962); }
-    .zest-tagtree-search::placeholder { color: var(--fill-tertiary); opacity: 1; }
+    .zest-tagtree-search::placeholder { color: var(--fill-secondary); opacity: 1; }
     .zest-tagtree-searchbar .zest-search-clear { min-width: 18px; min-height: 18px; padding: 0; }
 
     .zest-tagtree-scroll { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
-    .zest-tagtree-selection { display: flex; align-items: center; gap: 4px; padding: 0 8px 5px; }
-    .zest-tagtree-chips { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 3px; min-width: 0; }
-    .zest-tagtree-chip { appearance: none; display: inline-flex; align-items: center; gap: 3px; margin: 0; padding-inline-end: 3px; border: 0; box-shadow: none; font-family: inherit; }
-    .zest-tagtree-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-
     .zest-tagtree-body { padding: 0 6px 6px; }
     .zest-tagtree-row { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; padding: 2px 8px 2px calc(2px + var(--zest-tag-depth, 0) * 14px); border-radius: var(--zest-control-radius); white-space: nowrap; font-size: var(--zotero-font-size, 13px); }
     :root[zoteroUIDensity="comfortable"] .zest-tagtree-row { min-height: 28px; }
     .zest-tagtree-row[aria-level="1"] > .zest-tagtree-label { font-weight: 600; }
     .zest-tagtree-row:hover { background-color: var(--fill-quinary); }
     .zest-tagtree-row.selected { background-color: var(--zest-accent-wash); }
+    .zest-tagtree-row.zest-tagtree-holds { background: linear-gradient(90deg, var(--zest-accent-wash), transparent); }
     /* "not in this view" is a hint, not a disabled state: grey the text one
        step and keep it legible */
     .zest-tagtree-row.dim { color: var(--fill-secondary); }

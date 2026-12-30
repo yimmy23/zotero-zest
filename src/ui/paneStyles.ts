@@ -105,7 +105,9 @@ export const PANE_CSS = `
     .zest-info-missing { color: var(--fill-secondary); }
     .zest-info-missing > .zest-link { margin-inline-start: 6px; }
 
-    .zest-info-metadata > .zest-info-metadata-toggle { grid-column: 2; justify-self: start; margin-inline-start: -7px; }
+    .zest-info-metadata > .zest-info-metadata-toggle { grid-column: 2; justify-self: start; }
+    .zest-info-metadata-toggle, .zest-affiliations-fetch { font-size: var(--zest-small); }
+    .zest-info-authors > .zest-info-metadata-toggle { margin-inline-start: 6px; white-space: nowrap; }
     .zest-info-author-entry { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: top; }
     .zest-info-author-separator { white-space: pre; }
     .zest-info-author { appearance: none; max-width: 100%; margin: 0; padding: 0; border: 0; background-color: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
@@ -114,7 +116,7 @@ export const PANE_CSS = `
     .zest-info-authors .zest-author-self { font-weight: 600; }
     .zest-info-authors .zest-author-mark { color: var(--fill-secondary); }
     .zest-info-institutions { margin: 0; padding: 0; list-style: none; }
-    .zest-affiliations-fetch { margin-block: -2px; margin-inline-start: -7px; }
+    .zest-affiliations-fetch:disabled { color: var(--fill-secondary); text-decoration: none; }
     .zest-info-citation-key-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 0; }
     .zest-info-citation-key-value { font-family: ui-monospace, monospace; font-size: var(--zest-small); }
     .zest-info-citation-key-message { color: var(--fill-secondary); font-size: var(--zest-small); }
@@ -134,6 +136,7 @@ export const PANE_CSS = `
     .zest-info-jcr-number { margin: 0; }
     .zest-info-jcr-total { color: var(--fill-secondary); }
     .zest-info-abstract { position: relative; }
+    .zest-info-abstract-label { display: flex; align-items: center; min-height: 24px; color: var(--fill-secondary); font-size: var(--zest-small); }
     .zest-info-abstract-actions { position: absolute; inset-block-start: 0; inset-inline-end: -7px; display: flex; align-items: center; max-width: calc(100% - 5em); }
     .zest-info-abstract-source { min-width: 0; padding-inline-end: 4px; overflow: hidden; color: var(--fill-secondary); font-size: var(--zest-small); text-overflow: ellipsis; white-space: nowrap; }
     .zest-info-abstract-text { max-width: 72ch; margin-top: 2px; line-height: 1.6; overflow-wrap: anywhere; }

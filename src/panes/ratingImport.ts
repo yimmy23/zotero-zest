@@ -137,12 +137,7 @@ function render(state: ImportState) {
         "",
         row.existingRating ? String(row.existingRating) : "",
       ),
-      element(
-        doc,
-        "td",
-        "zest-rating-tags",
-        row.tagCandidates.join(" · "),
-      ),
+      element(doc, "td", "zest-rating-tags", row.tagCandidates.join(" · ")),
       element(
         doc,
         "td",

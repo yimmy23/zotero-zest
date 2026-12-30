@@ -155,7 +155,6 @@ db-unavailable = The reading database can’t be opened. Time is kept in memory 
 # ---- nested tag tree ----
 tags-view-label = Tag view
 tags-search-clear = Clear search
-tags-remove-selection = Remove filter: { $path }
 tags-expand-all = Expand all groups
 tags-collapse-all = Collapse all groups
 tags-loading = Loading tags…
@@ -168,7 +167,6 @@ tags-sort-za = Sorting: tag Z→A
 tags-sort-freq-desc = Sorting: most used first
 tags-sort-freq-asc = Sorting: least used first
 tags-collapse-tip = Expand or collapse everything
-tags-clear-tip = Clear the tag filter
 tags-tab-tree = Nested
 tags-tab-all = All
 tags-tree-toggle =
@@ -239,7 +237,6 @@ anno-rest = Show { $count } more
 anno-no-text = { $type } annotation, open it to see it
 anno-empty-no-attachment = No PDF or EPUB attached.
 anno-empty-no-annotation = No annotations yet.
-anno-empty-filtered = No annotation has the tags selected in the tag tree.
 
 # ---- journal rank columns ----
 column-pubtags = Journal Rank

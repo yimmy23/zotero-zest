@@ -138,7 +138,6 @@ db-unavailable = 阅读记录的数据库打不开。时长先记在内存里，
 tags-sort-tip = 排序方式——点击切换
 tags-view-label = 标签视图
 tags-search-clear = 清除搜索
-tags-remove-selection = 取消筛选：{ $path }
 tags-expand-all = 展开全部分组
 tags-collapse-all = 折叠全部分组
 tags-loading = 正在加载标签…
@@ -150,7 +149,6 @@ tags-sort-za = 排序：标签 Z→A
 tags-sort-freq-desc = 排序：使用最多在前
 tags-sort-freq-asc = 排序：使用最少在前
 tags-collapse-tip = 全部展开 / 全部折叠
-tags-clear-tip = 清除标签筛选
 tags-tab-tree = 嵌套
 tags-tab-all = 全部
 tags-tree-toggle =
@@ -203,7 +201,6 @@ anno-rest = 再显示 { $count } 条
 anno-no-text = { $type }标注，在原文中查看
 anno-empty-no-attachment = 这篇没有 PDF 或 EPUB 附件。
 anno-empty-no-annotation = 还没有标注。
-anno-empty-filtered = 没有标注带标签树里选中的标签。
 
 # ---- journal rank columns ----
 column-pubtags = 期刊分区

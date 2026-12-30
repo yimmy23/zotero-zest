@@ -35,12 +35,19 @@ const FREE: readonly Hue[] = [
 /** a preference this long is written with a warning */
 const ROOM = 3500;
 
+const RING: readonly Hue[] = HUES.filter((hue) => hue !== "gray");
+const apart = (a: Hue, b: Hue) => {
+  const steps = Math.abs(RING.indexOf(a) - RING.indexOf(b));
+  return Math.min(steps, RING.length - steps);
+};
+
 let stored: string | undefined;
 let given = new Map<string, Hue>();
 
 /**
- * Branches seen first get different hues for as long as there are any left.
- * What a branch got is remembered, so it doesn't change when others come and go.
+ * Branches get different hues for as long as there are any left, each as far
+ * from the ones beside it as it can be. What a branch got is remembered, so it
+ * doesn't change when others come and go.
  */
 function branchHue(name: string): Hue {
   const raw = String(getPref("tags.hues") || "{}");
@@ -54,12 +61,18 @@ function branchHue(name: string): Hue {
   for (const char of name) sum = (sum * 31 + char.codePointAt(0)!) % 9973;
   const first = sum % FREE.length;
   if (raw.length + name.length > ROOM) return FREE[first];
-  const taken = new Map<Hue, number>();
-  for (const hue of given.values()) taken.set(hue, (taken.get(hue) ?? 0) + 1);
+  const taken = [...given.values()];
   let hue = FREE[first];
-  for (let i = 1; i < FREE.length; i++) {
+  let best = -Infinity;
+  for (let i = 0; i < FREE.length; i++) {
     const other = FREE[(first + i) % FREE.length];
-    if ((taken.get(other) ?? 0) < (taken.get(hue) ?? 0)) hue = other;
+    const uses = taken.filter((one) => one === other).length;
+    const room = Math.min(
+      ...taken.map((one) => apart(one, other)),
+      RING.length,
+    );
+    const score = room - uses * RING.length;
+    if (score > best) [hue, best] = [other, score];
   }
   given.set(name, hue);
   stored = JSON.stringify(Object.fromEntries(given));

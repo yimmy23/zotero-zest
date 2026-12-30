@@ -51,10 +51,13 @@ export function renderAbstract({ doc, body, item, state }: PaneContext) {
   }
   // An empty item needs no empty card or explanatory copy.
   if (!primary && !identity) return;
-  const details = doc.createElement("details");
+  // Without a text there is nothing to fold, only something to fetch.
+  const details = doc.createElement(primary ? "details" : "div");
   details.className = "zest-info-card zest-info-abstract";
-  rememberDisclosure(details, state, "abstract", true);
-  const summary = doc.createElement("summary");
+  const summary = doc.createElement(primary ? "summary" : "div");
+  if (primary)
+    rememberDisclosure(details as HTMLDetailsElement, state, "abstract", true);
+  else summary.className = "zest-info-abstract-label";
   summary.textContent = getString("info-abstract");
   details.appendChild(summary);
 
