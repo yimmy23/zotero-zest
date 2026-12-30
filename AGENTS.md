@@ -19,7 +19,9 @@ src/
                                Actions & Tags scripts and Run JavaScript. Never throws, never
                                returns an internal type, never writes
   host/library.ts              Zotero 10 window / Zotero 11 library views: lookup, active view, IDs
-  columns/                     every item-tree column + registry helpers + title decoration
+  columns/                     every item-tree column + registry helpers + title decoration. What a
+                               cell looks like is in ui/marks.ts and ui/listStyles.ts, which the
+                               settings' sample uses too
   authors/                     pipeline.ts (resolveRoles → normalize → select → format → decorate),
                                authorIdentity (name clustering + cached OpenAlex ids),
                                authorFetch (bounded authorship top-up), authorMenu (library
@@ -29,24 +31,36 @@ src/
   reading/                     tracker, store (zest.sqlite), heat, read status (manual layer in
                                Extra + the automatic layer derived from the record and Zotero's own
                                last-read stamp), the status picker popup, automation, import/export
-  annots/density.ts            annotation summaries for the column and the panel cards
+  annots/                      annotation summaries for the column and the panel cards (density),
+                               and what 证据综合 shows (matrixSource, matrixModel, picks)
+  works/                       奠基文献: which works the papers of a list have in common
   ai/                          the optional AI layer: service.ts (services, prefs), client.ts (one
                                request per service, one error type), tasks.ts (prompts, reply
                                checks), card.ts (confirm, paste, results)
-  tags/                        nested tag tree, scope pass, rules, tag context menu
+  tags/                        nested tag tree, scope pass, rules, tag context menu, the labels of a
+                               paper and their hues (labels, hue), "only papers with this label"
+                               (labelFilter, with the line above the list in filterNotice)
   views/                       getItems filter pipeline, column views, reveal guard
   reader/                      the readerCustomThemes repair only — Zest adds nothing to the reader
                                (maintainer's call, 2026-08-23)
   panes/                       item-pane sections: paneState (shared registration and per-pane state),
-                               readingSection 阅读, annotSection 标注, infoSection 判断依据;
-                               content of two workbench pages (annotMatrix, statsDialog)
+                               readingSection 阅读, annotSection 标注, infoSection 判断依据
   workbench/                   window.ts: one workbench per main window, each page in its own
-                               panel.xhtml iframe, loaded when its tab is first shown; pages and CSS
+                               panel.xhtml iframe, loaded when its tab is first shown; the pages
+                               (worksPage, readingPage, synthesisPage, statsPage), the list of
+                               scopes, and the right-hand column that embeds the item-pane sections
+  settings/                    the pane in Zotero's settings: pane.ts (six groups behind tabs), one
+                               file per group, form.ts (rows and controls), preview.ts (the sample),
+                               keys.ts (API keys). preferences.xhtml only holds the six boxes
+  modules/                     menus (menus.ts, paperMenu.ts), work on several papers (bulk.ts),
+                               the export patch, the dev-only eval endpoint
   core/                        config store, JSON caches, sqlite, HTTP, secrets
-  ui/                          stylesheet + accent tokens, icon set, palette, batch runner
+  ui/                          hues.ts (every colour a label can have), accent and stylesheets,
+                               icons, controls, marks, native menus (popup), messages (notices,
+                               say), confirmation, undo, batch runner
   utils/                       Extra lines, CSV, guard, prefs, timers, locale, item helpers
 addon/                         manifest, prefs.js, locales (en-US, zh-CN), preferences pane, dialog host
-scripts/                       dev-eval.sh, dev-shot.py, phase-c/d/e probes,
+scripts/                       dev-eval.sh, dev-shot.py, the probes of the gate and for one subject,
                                upgrade-probe.js (destructive; upgrade ordering)
 assets/                        icon sources; NOT shipped (build packs addon/** only).
                                favicon.svg regenerates addon/content/icons/favicon{,@0.5x}.png
@@ -124,22 +138,25 @@ These are not style preferences. Breaking one is a bug even if everything still 
 - Zotero CSS variables only in the main window (`--fill-*`, `--accent-*`, `--zotero-font-size`); the
   two dialog windows carry their own palette because they do not inherit Zotero's stylesheet.
 - `--material-border-*` is a complete border shorthand, not a colour; use `--fill-*` in
-  `border-color` or after `1px solid`. Scope preference rows to `#zest-prefs > groupbox > hbox`:
-  native XUL buttons and checkboxes contain their own light-DOM hboxes. Custom HTML controls
-  also need explicit margins so Zotero's negative native-button margins do not collapse their gaps.
+  `border-color` or after `1px solid`. Custom HTML controls need explicit margins so Zotero's
+  negative native-button margins do not collapse their gaps; the ones in `ui/controls.ts` have them.
 - The accent is one preference (`ui.accent`) written onto the root as `--zest-accent`;
-  `--zest-accent-strong` and `--zest-accent-wash*` derive from it in `ui/styles.ts`. Do not hardcode a
-  hue anywhere else.
-- Strings live in `addon/locale/*/addon.ftl` (used from JS via `getString`) and `preferences.ftl` (used
-  from the settings XHTML via `data-l10n-id`). XUL elements need Fluent **attribute** form
-  (`id =\n    .label = …`); a value-form message renders blank. Keep en-US and zh-CN in sync and add
-  new ids to `typings/i10n.d.ts`.
+  `--zest-accent-strong` and `--zest-accent-wash*` derive from it in `ui/accent.ts`. It stands for
+  action, progress and quantity. Everything else that is coloured takes one of the eleven hues in
+  `ui/hues.ts`, each with values for both themes. Do not hardcode a colour anywhere else, and in one
+  column let a colour mean one thing. A colour saved in the library is drawn as the nearest hue and
+  never rewritten.
+- Settings are built from `settings/form.ts`: a line per subject with the choice that matters most,
+  the rest behind its arrow. Every control follows its preference, whoever changes it.
+- Strings live in `addon/locale/*/addon.ftl`. XUL elements need Fluent **attribute** form
+  (`id =\n    .label = …`); a value-form message renders blank. Keep en-US and zh-CN in sync;
+  `npm run build` writes the ids into `typings/i10n.d.ts`, which `tsc` needs.
 - Every private-API call is feature-probed and wrapped in `guard()`; a failed probe disables that
   feature and logs once.
 - Zotero fires a preference observer on an **exact** pref name — a prefix or branch registration never
   fires (verified on 10.0). So every preference a column reads while drawing has to be named in one of
   the two lists in `columns/index.ts`: `dataProvider` reads need `refreshAllRows` (the row cache holds
-  the old value), `renderCell` reads need `redrawAll`. Adding a control to `preferences.xhtml` without
+  the old value), `renderCell` reads need `redrawAll`. Adding a control to the settings without
   adding its pref there produces a setting that silently does nothing until something else invalidates
   the tree.
 - **Fixing a class of bug means sweeping its siblings**: after any fix, `grep -rn` the repo for
@@ -167,10 +184,11 @@ scripts/dev-eval.sh -f scripts/phase-c-probe.js   # tags · ranks · views · re
 scripts/dev-eval.sh -f scripts/phase-d-probe.js   # authors · citations · panels · stats · matrix · tabs
 scripts/dev-eval.sh -f scripts/phase-e-probe.js   # the audit regression suite
 scripts/dev-eval.sh -f scripts/reading-schema-probe.js # reading DB migration and rollback
-scripts/dev-eval.sh -f scripts/phase-f-probe.js   # read-status derivation + picker, IF heat, removals
-scripts/dev-eval.sh -f scripts/preferences-probe.js # native controls, card spacing, narrow layout
+scripts/dev-eval.sh -f scripts/phase-f-probe.js   # read-status derivation + picker, removals
+scripts/dev-eval.sh -f scripts/ui-probe.js        # labels, native menus, keyboard, narrow windows, themes
+scripts/dev-eval.sh -f scripts/preferences-probe.js # settings: groups, narrow layout, sample, keys, search
 scripts/dev-eval.sh -f scripts/upgrade-probe.js   # DESTRUCTIVE: shuts the plugin down; restart after
-scripts/dev-shot.py out.png [selector] [--dark|--light|--prefs|--stats|--matrix]
+scripts/dev-shot.py out.png [selector] [--dark|--light] [--prefs|--bench|--works|--reading|--synthesis|--stats]
 ```
 
 A change is done when the native probes pass, `tsc` and `eslint` are clean, and — for anything visual —
