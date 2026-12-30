@@ -142,11 +142,14 @@ export function openWorkbench(
     return;
   }
   if (existing) dispose(existing);
+  const { availWidth, availHeight } = host.screen;
+  const width = Math.min(1280, (availWidth || Infinity) - 40);
+  const height = Math.min(800, (availHeight || Infinity) - 60);
   // A shared window name would let Gecko reuse another main window's dialog.
   const win = (host as any).openDialog(
     HOST_URL,
     "",
-    "chrome,centerscreen,resizable,width=1240,height=780",
+    `chrome,centerscreen,resizable,width=${width},height=${height}`,
   ) as Window | null;
   if (!win) return;
   const current = page ?? "reading";

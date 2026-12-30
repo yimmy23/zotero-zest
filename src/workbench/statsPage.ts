@@ -146,6 +146,7 @@ export function mountStats(
   const goals = part("milestones", "stats-milestones");
   const notes = el("p", "zest-page-note zest-stats-notes");
   body.append(notes);
+  strip.hidden = body.hidden = true;
   page.main.append(strip, body);
 
   /** "今天 38 / 30 分": the number stands out, what it is measured by doesn't. */
@@ -586,8 +587,8 @@ export function mountStats(
       {
         id: "author",
         title: getString("workbench-col-author"),
-        width: "8.4rem",
-        optional: true,
+        width: "9rem",
+        yields: 1,
         cell: ({ item }, node) => {
           node.classList.add("zest-cell-quiet");
           if (item) node.textContent = authorYear(item);

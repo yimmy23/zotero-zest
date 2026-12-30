@@ -291,7 +291,7 @@ export function mountWorksPage(
       {
         id: "author",
         title: getString("workbench-col-author"),
-        width: "8.6rem",
+        width: "9rem",
         sort: ({ work }) => shortName(work),
         cell: ({ work }, node) => {
           node.classList.add("zest-cell-quiet");
@@ -304,7 +304,7 @@ export function mountWorksPage(
         tip: getString("works-col-recent-tip"),
         width: "10.6rem",
         largest: true,
-        optional: true,
+        yields: 1,
         sort: ({ work }) => work.recent,
         cell: ({ work }, node) =>
           barCell(node, work.recent / most, work.recent.toLocaleString()),
@@ -314,6 +314,7 @@ export function mountWorksPage(
         title: getString("works-col-all"),
         width: "5.2rem",
         end: true,
+        yields: 2,
         sort: ({ work }) => work.citedBy,
         cell: ({ work }, node) => {
           node.classList.add("zest-cell-quiet");

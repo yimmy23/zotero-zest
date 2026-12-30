@@ -14,8 +14,8 @@ export interface Column<T> {
   end?: boolean;
   /** looked at from the largest, though it isn't aligned to the end */
   largest?: boolean;
-  /** dropped first when the window is narrow */
-  optional?: boolean;
+  /** gives way to the title when the list is narrow, those with 1 first */
+  yields?: 1 | 2;
   sort?(row: T): number | string;
   cell(row: T, node: HTMLElement): void;
 }
@@ -57,20 +57,22 @@ export function createTable<T>(
   node.className = "zest-table";
   node.setAttribute("role", "grid");
   node.setAttribute("aria-label", options.label);
-  const tracks = (of: Column<T>[]) => of.map(({ width }) => width).join(" ");
-  node.style.setProperty("--zest-columns", tracks(columns));
-  node.style.setProperty(
-    "--zest-columns-narrow",
-    tracks(columns.filter(({ optional }) => !optional)),
-  );
+  for (const step of [0, 1, 2])
+    node.style.setProperty(
+      `--zest-columns-${step}`,
+      columns
+        .filter(({ yields = 3 }) => yields > step)
+        .map(({ width }) => width)
+        .join(" "),
+    );
   const paint = afterPress(node, draw);
   let groups: Group<T>[] = [];
   const folded = new Set<string>();
   let current: string | undefined;
   let lines: Array<{ row: T; id: string; line: HTMLElement }> = [];
 
-  const cellClass = ({ end, optional }: Column<T>) =>
-    `zest-table-cell${end ? " zest-table-end" : ""}${optional ? " zest-table-optional" : ""}`;
+  const cellClass = ({ end, yields }: Column<T>) =>
+    `zest-table-cell${end ? " zest-table-end" : ""}${yields ? ` zest-table-yields-${yields}` : ""}`;
 
   /** a button in the header or a group line, which a repaint replaces */
   function control(name: string, className: string, run: () => void) {

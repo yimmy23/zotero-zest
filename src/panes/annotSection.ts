@@ -6,6 +6,7 @@ import {
   wordless,
 } from "../annots/actions";
 import { groupColors, type ColorGroup } from "../annots/colorNames";
+import { watchSummaries } from "../annots/density";
 import { toMarkdown } from "../annots/matrixModel";
 import { collectMatrix } from "../annots/matrixSource";
 import { onPicksChange, pickID, picksOf } from "../annots/picks";
@@ -55,8 +56,12 @@ export function registerAnnotSection() {
     render,
   });
   unsubscribe ??= [
-    onTagSelectionChange(refreshAnnotSections),
+    onTagSelectionChange(() => refreshPane("annots")),
     onPicksChange(markPicks),
+    // Zotero repaints a section for its paper, not for a mark made in the file.
+    watchSummaries((ids, fresh) => {
+      if (!fresh) refreshPane("annots", ids);
+    }),
   ];
 }
 
@@ -69,9 +74,6 @@ export function unregisterAnnotSection() {
   for (const state of sections.values())
     if (state.pane === "annots") state.paint = undefined;
 }
-
-/** repaint every open section (the tag selection changed) */
-export const refreshAnnotSections = () => refreshPane("annots");
 
 export interface CardAnnotation {
   annotation: Zotero.Item;

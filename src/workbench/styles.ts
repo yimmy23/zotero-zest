@@ -9,7 +9,7 @@ export function workbenchCSS(): string {
     /* as wide as the names of the pages; long names of collections are cut */
     .zest-workbench { display: grid; grid-template-columns: minmax(13rem, max-content) minmax(0, 1fr); height: 100%; }
     .zest-wb-side { display: flex; flex-direction: column; min-height: 0; padding: 7px 6px 0; border-inline-end: 1px solid var(--zest-line); background-color: var(--zest-side); -moz-user-select: none; user-select: none; }
-    .zest-wb-tabs { flex: none; }
+    .zest-wb-tabs { display: grid; flex: none; }
     .zest-wb-nav { appearance: none; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 26px; margin: 0; padding: 0 7px; border: 0; border-radius: 5px; background-color: transparent; color: var(--fill-primary); font: inherit; text-align: start; cursor: default; }
     .zest-wb-nav > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .zest-wb-nav > .zest-icon { color: var(--fill-secondary); }
@@ -55,7 +55,7 @@ export function pageCSS(): string {
     .zest-page-search > .zest-field { width: 100%; padding-inline: 25px 22px; }
     .zest-page-search > .zest-icon { position: absolute; inset-block-start: 5px; inset-inline-start: 7px; color: var(--fill-tertiary); pointer-events: none; }
     .zest-page-search > .zest-btn { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; min-width: 20px; min-height: 20px; padding: 0 4px; }
-    .zest-page-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .zest-page-main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .zest-page-main > .zest-notices { padding: 5px 9px; border-bottom: 1px solid var(--zest-line); }
     .zest-page-empty { display: grid; gap: 3px; justify-items: start; margin: 0; padding: 14px; color: var(--fill-secondary); }
     .zest-page-empty > b { color: var(--fill-primary); font-weight: 600; }
@@ -72,7 +72,7 @@ export function pageCSS(): string {
 
     /* the list */
     .zest-table { flex: 1; min-height: 0; padding: 0 5px 8px; overflow: auto; scroll-padding-block: 27px 8px; -moz-user-select: none; user-select: none; }
-    .zest-table-head, .zest-table-row { display: grid; grid-template-columns: var(--zest-columns); align-items: center; padding: 0 4px; }
+    .zest-table-head, .zest-table-row { display: grid; grid-template-columns: var(--zest-columns-0); align-items: center; padding: 0 4px; }
     .zest-table-head { position: sticky; top: 0; z-index: 1; min-height: 26px; border-bottom: 1px solid var(--zest-line); background-color: var(--material-background); color: var(--fill-secondary); font-size: .923rem; }
     .zest-table-cell { min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .zest-table-end { text-align: end; }
@@ -258,10 +258,17 @@ export function pageCSS(): string {
     .zest-milestones-done > li { display: inline-flex; align-items: center; gap: 3px; }
     .zest-milestones-done .zest-icon { color: var(--zest-accent-strong); }
 
+    /* a narrow list gives its room to the titles */
+    @container (max-width: 57rem) {
+      .zest-table-cell.zest-table-yields-1 { display: none; }
+      .zest-table-head, .zest-table-row { grid-template-columns: var(--zest-columns-1); }
+    }
+    @container (max-width: 43rem) {
+      .zest-table-cell.zest-table-yields-2 { display: none; }
+      .zest-table-head, .zest-table-row { grid-template-columns: var(--zest-columns-2); }
+    }
     @media (max-width: 860px) {
-      .zest-page { grid-template-columns: minmax(0, 1fr) 20rem; }
-      .zest-table-optional { display: none; }
-      .zest-table-head, .zest-table-row { grid-template-columns: var(--zest-columns-narrow); }
+      .zest-page { grid-template-columns: minmax(0, 1fr) 21.5rem; }
       .zest-page-search { width: 8rem; }
       .zest-page-stats { grid-template-columns: minmax(0, 1fr); }
       .zest-stats { grid-template-columns: minmax(0, 1fr) 15rem; }

@@ -191,7 +191,7 @@ export function mountReadingPage(
       {
         id: "author",
         title: getString("workbench-col-author"),
-        width: "8.4rem",
+        width: "9rem",
         sort: ({ item }) => authorYear(item),
         cell: ({ item }, node) => {
           node.classList.add("zest-cell-quiet");
@@ -202,7 +202,7 @@ export function mountReadingPage(
         id: "heat",
         title: getString("workbench-col-heat"),
         width: "5.6rem",
-        optional: true,
+        yields: 1,
         cell: ({ record }, node) => {
           const bars = record && pageBars(doc, record);
           if (bars) node.append(bars);
@@ -213,6 +213,7 @@ export function mountReadingPage(
         title: getString("workbench-col-pages"),
         width: "4.4rem",
         end: true,
+        yields: 2,
         sort: ({ record }) =>
           record?.pages ? pagesSeen(record, 1) / record.pages : -1,
         cell: ({ record }, node) => {
@@ -230,6 +231,7 @@ export function mountReadingPage(
         title: getString("workbench-col-time"),
         width: "5.1rem",
         end: true,
+        yields: 2,
         sort: ({ record }) => record?.total ?? 0,
         cell: ({ record }, node) => {
           node.textContent = durationText(record?.total ?? 0);
@@ -240,7 +242,7 @@ export function mountReadingPage(
         title: getString("workbench-col-marks"),
         width: "3.4rem",
         end: true,
-        optional: true,
+        yields: 1,
         sort: ({ item }) => getSummary(item.id)?.count ?? 0,
         cell: ({ item }, node) => {
           node.classList.add("zest-cell-quiet");
@@ -251,7 +253,7 @@ export function mountReadingPage(
         id: "rating",
         title: getString("workbench-col-rating"),
         width: "5.9rem",
-        optional: true,
+        yields: 1,
         sort: ({ item }) => getRating(item),
         cell: ({ item }, node) => starsCell(node, item),
       },
@@ -282,6 +284,7 @@ export function mountReadingPage(
     },
   });
   const inspector = createInspector(win, context, { bare: true });
+  strip.hidden = table.node.hidden = true;
   page.above(strip);
   page.main.append(table.node);
   page.root.append(inspector.node);

@@ -212,9 +212,10 @@ export function revealPane(win: Window, pane: PaneID) {
 }
 
 /** Repaint one kind of section in the item panes, not in the workbench. */
-export function refreshPane(pane: PaneID) {
+export function refreshPane(pane: PaneID, itemIDs?: number[]) {
   for (const state of sections.values()) {
     if (state.pane !== pane || state.embedded) continue;
+    if (itemIDs && !itemIDs.includes(state.itemID!)) continue;
     try {
       state.refresh();
     } catch {
