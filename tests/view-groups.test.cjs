@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
+const { shippedWords, words } = require("./zotero-fixture.cjs");
 
 function view(id, overrides = {}) {
   return {
@@ -17,12 +18,17 @@ function view(id, overrides = {}) {
   };
 }
 
-function fixture(saved, registeredDataKey, prefs = { get: () => true }) {
+function fixture(
+  saved,
+  registeredDataKey,
+  prefs = { get: () => true },
+  locale = words,
+) {
   let nextID = 0;
   const api = createHarness({
     globals: { Zotero: { Prefs: prefs } },
     mocks: {
-      "src/utils/locale.ts": { getString: (key) => key },
+      "src/utils/locale.ts": locale,
       "src/columns/registry.ts": { registeredDataKey },
       "src/utils/guard.ts": { guard: (_name, fn) => fn },
       "src/core/config.ts": {
@@ -184,35 +190,45 @@ test("post-apply identity survives host-normalized widths and unavailable saved 
   assert.deepEqual(win.sorts.at(-1), ["year", -1]);
 });
 
-test("widths never cut a short value and keep the title readable in every layout", () => {
-  const { recommendedWidths, LAYOUTS } = fixture([]).api;
-  const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
-  // text room measured in Zotero 11 plus 16px of cell padding
-  const needed = { year: 48, citations: 48, if: 44, status: 58 };
-  for (const [id, { columns }] of Object.entries(LAYOUTS)) {
-    for (let available = 443; available <= 2600; available += 7) {
-      const widths = recommendedWidths(columns, available);
-      assert.ok(widths.title >= 180, `${id} title at ${available}`);
-      assert.ok(sum(widths) <= available, `${id} fits in ${available}`);
-      assert.equal(widths.hasAttachment, undefined, "icon column is fixed");
-      for (const key of ["year", "authors", "status"])
-        assert.ok(widths[key], `${id}: ${key} is always there`);
-      for (const [key, width] of Object.entries(needed))
-        if (key in widths)
-          assert.ok(widths[key] >= width, `${id}: ${key} at ${available}`);
+// text room measured in Zotero 11 plus 16px of cell padding
+for (const [locale, status] of [
+  ["zh-CN", 58],
+  ["en-US", 104],
+])
+  test(`widths never cut a short value and keep the title readable in every layout, ${locale}`, () => {
+    const { recommendedWidths, LAYOUTS } = fixture(
+      [],
+      undefined,
+      undefined,
+      shippedWords(locale),
+    ).api;
+    const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
+    const needed = { year: 48, citations: 48, if: 44, status };
+    for (const [id, { columns }] of Object.entries(LAYOUTS)) {
+      for (let available = 443; available <= 2600; available += 7) {
+        const widths = recommendedWidths(columns, available);
+        const least = available < 740 ? 180 : 240;
+        assert.ok(widths.title >= least, `${id} title at ${available}`);
+        assert.ok(sum(widths) <= available, `${id} fits in ${available}`);
+        assert.equal(widths.hasAttachment, undefined, "icon column is fixed");
+        for (const key of ["year", "authors", "status"])
+          assert.ok(widths[key], `${id}: ${key} is always there`);
+        for (const [key, width] of Object.entries(needed))
+          if (key in widths)
+            assert.ok(widths[key] >= width, `${id}: ${key} at ${available}`);
+      }
+      assert.equal(
+        Object.keys(recommendedWidths(columns, 944)).length,
+        columns.length - 1,
+        `${id} is complete in a 1500px window`,
+      );
+      // spare room goes to the title once the rest is comfortable
+      assert.ok(
+        recommendedWidths(columns, 2600).title >
+          recommendedWidths(columns, 1700).title + 800,
+      );
     }
-    assert.equal(
-      Object.keys(recommendedWidths(columns, 944)).length,
-      columns.length - 1,
-      `${id} is complete in a 1500px window`,
-    );
-    // spare room goes to the title once the rest is comfortable
-    assert.ok(
-      recommendedWidths(columns, 2600).title >
-        recommendedWidths(columns, 1700).title + 800,
-    );
-  }
-});
+  });
 
 test("a layout sorts by its own column, or by date added while that is off", async () => {
   for (const [key, expected] of [

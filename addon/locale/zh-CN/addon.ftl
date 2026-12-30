@@ -401,7 +401,6 @@ stats-empty = 还没有阅读记录
 stats-empty-how = 打开一篇 PDF 或 EPUB 读一会儿，这里就有数字了。
 stats-empty-scope = 这个范围里还没有阅读记录
 stats-undated = 另有 { $time }的阅读没有日期，只算进累计，图上看不到。
-stats-inconsistent = 有些导入的记录，按天加起来比总时长还多，所以图和累计对不上。
 stats-tracker-off = 阅读记录没有打开
 stats-tracker-off-how = 现在读的不会记下来。
 stats-tracker-start = 打开阅读记录

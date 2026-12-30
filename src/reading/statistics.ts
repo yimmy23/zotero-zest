@@ -44,7 +44,6 @@ export interface ReadingStats {
   datedSeconds: number;
   /** Sum of each record's positive total-minus-dated difference. */
   undatedSeconds: number;
-  inconsistentDays: boolean;
   achievements: Achievement[];
 }
 
@@ -134,8 +133,7 @@ function primaryPages(record: ItemReading): number {
 
 /**
  * Snapshot only: never mutate the live reading index or load item metadata.
- * Attachment totals and calendar totals are independent after legacy/max imports;
- * neither is repaired or added to the other here.
+ * A total can hold more than its days do: time from before days were kept.
  */
 export function aggregateReadingStats(
   entries: Iterable<[string, ItemReading]>,
@@ -146,7 +144,6 @@ export function aggregateReadingStats(
   let totalSeconds = 0;
   let datedSeconds = 0;
   let undatedSeconds = 0;
-  let inconsistentDays = false;
   let itemCount = 0;
   let pages = 0;
   let focusedItems = 0;
@@ -166,7 +163,6 @@ export function aggregateReadingStats(
     totalSeconds += seconds;
     datedSeconds += itemDated;
     undatedSeconds += Math.max(0, seconds - itemDated);
-    inconsistentDays ||= itemDated > seconds;
     pages += primaryPages(record);
     if (seconds >= 300) focusedItems++;
     if (seconds > 0) itemCount++;
@@ -227,7 +223,6 @@ export function aggregateReadingStats(
     today,
     datedSeconds,
     undatedSeconds,
-    inconsistentDays,
     achievements,
   };
 }

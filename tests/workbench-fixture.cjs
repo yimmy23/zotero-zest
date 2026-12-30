@@ -11,9 +11,11 @@ function workbench({
   frames = "complete",
   /** the three sections beside the lists */
   panes = true,
+  /** the moment it is opened; now unless named */
+  at,
   ...options
 } = {}) {
-  const time = clock();
+  const time = clock(at);
   const host = zoteroHost({ ...options, time });
 
   /** A window for `openDialog`, with room for pages. */

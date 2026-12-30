@@ -757,15 +757,11 @@ export function mountStats(
     paintWeek(current);
     paintPapers(current);
     paintMilestones();
-    notes.textContent = [
-      stats.undatedSeconds >= 60 &&
-        getString("stats-undated", {
-          args: { time: durationText(stats.undatedSeconds) },
-        }),
-      stats.inconsistentDays && getString("stats-inconsistent"),
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const undated = stats.undatedSeconds;
+    notes.hidden = undated < 60;
+    notes.textContent = getString("stats-undated", {
+      args: { time: durationText(undated) },
+    });
     if (getPref("tracker.enable")) notices.hide("tracker");
     else
       notices.show("tracker", {

@@ -437,7 +437,6 @@ stats-empty = Nothing recorded yet
 stats-empty-how = Open a PDF or EPUB, read for a while, and the numbers appear here.
 stats-empty-scope = Nothing recorded in this scope yet
 stats-undated = Another { $time } has no date: it counts in the total, not in the charts.
-stats-inconsistent = In some imported records the days add up to more than the total, so the charts and the total differ.
 stats-tracker-off = Reading isn’t being recorded
 stats-tracker-off-how = What you read now leaves no record.
 stats-tracker-start = Start recording

@@ -5,8 +5,18 @@ const process = require("node:process");
 const { execFileSync } = require("node:child_process");
 const { createHarness } = require("./helpers.cjs");
 
-const { aggregateReadingStats, readingPeriod, readingGoals, isoDay, addDays } =
-  createHarness().load("src/reading/statistics.ts");
+const {
+  aggregateReadingStats,
+  readingPeriod,
+  readingGoals,
+  readingYear,
+  readBetween,
+  calendarMonthWeeks,
+  isoDay,
+  addDays,
+  DAILY_GOALS,
+  WEEKLY_GOALS,
+} = createHarness().load("src/reading/statistics.ts");
 const NOW = new Date("2026-09-07T12:00:00");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const record = (total = 0, days = [], page = []) => ({
@@ -34,14 +44,11 @@ test("empty and zero records have no activity or achievements", () => {
     assert.equal(stats.totalSeconds, 0);
     assert.equal(stats.datedSeconds, 0);
     assert.equal(stats.undatedSeconds, 0);
-    assert.equal(stats.daysRead, 0);
     assert.equal(stats.itemCount, 0);
     assert.equal(stats.pages, 0);
-    assert.equal(stats.bestDay, null);
+    assert.equal(readingYear(stats).best, null);
     assert.equal(stats.streak, 0);
     assert.equal(stats.longestStreak, 0);
-    assert.equal(stats.inconsistentDays, false);
-    assert.equal(stats.topItems.length, 0);
     assert.equal(stats.achievements.length, 9);
     assert.ok(stats.achievements.every((a) => !a.unlocked && a.progress === 0));
   }
@@ -61,7 +68,6 @@ test("legacy totals and dated imports retain separate accounting", () => {
   assert.equal(stats.totalSeconds, 500);
   assert.equal(stats.datedSeconds, 300);
   assert.equal(stats.undatedSeconds, 300);
-  assert.equal(stats.inconsistentDays, true);
   assert.equal(stats.itemCount, 3);
   assert.deepEqual(plain([...stats.byDay]), [
     ["2026-09-06", 100],
@@ -96,7 +102,7 @@ test("reject malformed, impossible, future and non-positive calendar data", () =
   assert.equal(stats.totalSeconds, 500);
   assert.equal(stats.datedSeconds, 100);
   assert.equal(stats.undatedSeconds, 400);
-  assert.equal(stats.daysRead, 2);
+  assert.equal(readingYear(stats).activeDays, 2);
   assert.equal(stats.longestStreak, 1);
   assert.equal(stats.streak, 1);
 });
@@ -144,16 +150,13 @@ test("repeated date keys reuse only accepted dates and retain per-record validat
   assert.equal(stats.totalSeconds, 400);
   assert.equal(stats.datedSeconds, 350);
   assert.equal(stats.undatedSeconds, 50);
-  assert.equal(stats.inconsistentDays, false);
   assert.equal(stats.streak, 2);
 });
 
-test("invalid totals do not create counted or ranked items", () => {
+test("invalid totals do not create counted items", () => {
   const stats = statsOf(record(NaN), record(Infinity), record(-20), record(30));
   assert.equal(stats.totalSeconds, 30);
   assert.equal(stats.itemCount, 1);
-  assert.equal(stats.topItems.length, 1);
-  assert.equal(stats.topItems[0].key, "1/ITEM3");
 });
 
 test("pages are counted once from the primary map, not across attachments", () => {
@@ -186,9 +189,7 @@ test("pages are counted once from the primary map, not across attachments", () =
     total: 70,
     pages: 3,
   });
-  const stats = statsOf(input);
-  assert.equal(stats.pages, 2);
-  assert.equal(stats.topItems[0].pages, 2);
+  assert.equal(statsOf(input).pages, 2);
 });
 
 test("current streak can continue from yesterday but not an older day", () => {
@@ -219,7 +220,10 @@ test("longest and best day are independent of entry order and current streak", (
   );
   assert.equal(stats.longestStreak, 4);
   assert.equal(stats.streak, 1);
-  assert.deepEqual(plain(stats.bestDay), { day: "2026-09-07", seconds: 300 });
+  assert.deepEqual(plain(readingYear(stats).best), {
+    day: "2026-09-07",
+    seconds: 300,
+  });
 });
 
 test("periods include zero days, Monday-first weekdays and an adjacent prior window", () => {
@@ -287,22 +291,105 @@ test("daily achievements combine items but an under-five-minute day breaks the r
   assert.equal(achievement(stats, "streak-7").progress, 3 / 7);
 });
 
-test("top items are bounded, sorted deterministically and consume an iterable once", () => {
+test("what was read between two days is ranked by the time of those days alone", () => {
+  const entries = [
+    // most of it was read before, so its total says nothing about this week
+    [
+      "1/OLD",
+      record(9000, [
+        ["2026-08-31", 8940],
+        ["2026-09-01", 60],
+      ]),
+    ],
+    [
+      "1/NEW",
+      record(700, [
+        ["2026-09-01", 300],
+        ["2026-09-07", 400],
+      ]),
+    ],
+    ["1/TIE-B", record(60, [["2026-09-03", 60]])],
+    ["1/TIE-A", record(60, [["2026-09-03", 60]])],
+    ["1/LATER", record(500, [["2026-09-08", 500]])],
+    ["1/UNDATED", record(5000)],
+    [
+      "1/BAD",
+      record(5000, [
+        ["2026-09-31", 900],
+        ["2026-09-02", NaN],
+        ["2026-09-03", -5],
+      ]),
+    ],
+  ];
+  const legacy = record(100);
+  delete legacy.days;
+  entries.push(["1/LEGACY", legacy]);
+  assert.deepEqual(plain(readBetween(entries, "2026-09-01", "2026-09-07")), [
+    { key: "1/NEW", seconds: 700 },
+    { key: "1/OLD", seconds: 60 },
+    { key: "1/TIE-A", seconds: 60 },
+    { key: "1/TIE-B", seconds: 60 },
+  ]);
+  assert.deepEqual(plain(readBetween(entries, "2026-09-08", "2026-09-08")), [
+    { key: "1/LATER", seconds: 500 },
+  ]);
+  assert.equal(readBetween(entries, "2026-09-07", "2026-09-01").length, 0);
+});
+
+test("records are read once, however many there are", () => {
   let consumed = 0;
   function* entries() {
-    for (let index = 0; index < 10000; index++) {
+    for (let index = 0; index < 10_000; index++) {
       consumed++;
-      yield [`1/${String(index).padStart(5, "0")}`, record(index + 1)];
+      yield [`1/${index}`, record(index + 1)];
     }
-    yield ["1/ZZZZZ", record(10000)];
   }
-  const stats = aggregateReadingStats(entries(), NOW);
-  assert.equal(consumed, 10000);
-  assert.equal(stats.itemCount, 10001);
-  assert.equal(stats.topItems.length, 12);
-  assert.equal(stats.topItems[0].key, "1/09999");
-  assert.equal(stats.topItems[1].key, "1/ZZZZZ");
-  assert.equal(stats.topItems[11].seconds, 9990);
+  assert.equal(aggregateReadingStats(entries(), NOW).itemCount, 10_000);
+  assert.equal(consumed, 10_000);
+});
+
+test("the year begins on the Monday 52 weeks ago and ends today", () => {
+  for (const [today, first, length] of [
+    ["2026-09-07", "2025-09-08", 365], // a Monday: its week has one day
+    ["2026-09-13", "2025-09-08", 371], // a Sunday: all 53 weeks are whole
+    ["2024-03-01", "2023-02-27", 369], // over a leap day
+  ]) {
+    const { days } = readingYear({ today, byDay: new Map() });
+    assert.equal(days[0].day, first);
+    assert.equal(new Date(`${first}T12:00:00`).getDay(), 1);
+    assert.equal(days.at(-1).day, today);
+    assert.equal(days.length, length);
+    assert.equal(new Set(days.map(({ day }) => day)).size, length);
+  }
+});
+
+test("the year counts and praises only its own days", () => {
+  const { activeDays, best } = readingYear({
+    today: "2026-09-07",
+    byDay: new Map([
+      ["2025-09-07", 9000], // the day before the first week
+      ["2025-09-08", 600],
+      ["2026-01-05", 1200],
+      ["2026-05-05", 1200],
+    ]),
+  });
+  assert.equal(activeDays, 3);
+  assert.deepEqual(plain(best), { day: "2026-05-05", seconds: 1200 });
+});
+
+test("month names stand over the week that begins them and never collide", () => {
+  for (let offset = 0; offset < 371; offset += 7) {
+    const start = addDays(new Date("2025-09-08T12:00:00"), offset);
+    const weeks = [...calendarMonthWeeks(start)];
+    assert.ok(weeks.length >= 12 && weeks.length <= 13, isoDay(start));
+    weeks.forEach((week, index) => {
+      if (index) assert.ok(week - weeks[index - 1] >= 3, isoDay(start));
+    });
+  }
+  // the last days of August leave no room for its name before September's
+  const tail = calendarMonthWeeks(new Date("2026-08-31T12:00:00"));
+  assert.equal(tail.has(0), false);
+  assert.equal(tail.has(1), true);
 });
 
 test("aggregation and calendar helpers never mutate source records or the supplied date", () => {
@@ -310,9 +397,8 @@ test("aggregation and calendar helpers never mutate source records or the suppli
   const originalDays = [...input.days];
   const originalPages = [...input.page];
   Object.freeze(input);
-  const stats = statsOf(input);
-  stats.byDay.set("2026-09-07", 999);
-  stats.topItems[0].seconds = 999;
+  statsOf(input).byDay.set("2026-09-07", 999);
+  readBetween([["1/A", input]], "2026-09-07", "2026-09-07")[0].seconds = 999;
   assert.equal(input.total, 300);
   assert.deepEqual([...input.days], originalDays);
   assert.deepEqual([...input.page], originalPages);
@@ -325,7 +411,7 @@ test("local periods and streaks cross both DST transitions without repeating or 
   const script = `
     const assert = require("node:assert/strict");
     const { createHarness } = require("./tests/helpers.cjs");
-    const { aggregateReadingStats, readingPeriod, isoDay, addDays } = createHarness().load("src/reading/statistics.ts");
+    const { aggregateReadingStats, readingPeriod, readingYear, isoDay, addDays } = createHarness().load("src/reading/statistics.ts");
     for (const end of ["2026-03-10", "2026-11-03"]) {
       const now = new Date(end + "T00:15:00");
       const days = Array.from({length: 7}, (_, i) => [isoDay(addDays(now, i - 6)), 300]);
@@ -338,6 +424,10 @@ test("local periods and streaks cross both DST transitions without repeating or 
       assert.equal(period.totalSeconds, 2100);
       assert.equal(period.activeDays, 7);
       assert.equal(period.previousSeconds, 0);
+      const year = readingYear(stats).days.map(({ day }) => day);
+      assert.equal(new Set(year).size, year.length);
+      assert.equal(year.at(-1), end);
+      assert.equal(readingYear(stats).activeDays, 7);
     }
   `;
   execFileSync(process.execPath, ["-e", script], {
@@ -347,100 +437,66 @@ test("local periods and streaks cross both DST transitions without repeating or 
   });
 });
 
-test("reading goals start empty with default targets and future days marked", () => {
-  const goals = readingGoals(statsOf());
-  assert.equal(goals.dailyMinutes, 30);
-  assert.equal(goals.weeklyDays, 5);
-  assert.equal(goals.todaySeconds, 0);
-  assert.equal(goals.weekSeconds, 0);
-  assert.equal(goals.goalDays, 0);
-  assert.equal(goals.week.length, 7);
-  assert.equal(goals.week[0].day, "2026-09-07");
-  assert.equal(goals.week[6].day, "2026-09-13");
-  assert.equal(goals.week[0].future, false);
-  assert.ok(goals.week.slice(1).every((day) => day.future && !day.achieved));
-  assert.ok(goals.week.every((day) => !day.achieved && day.seconds === 0));
-  assert.deepEqual(plain(goals.rings), [
-    { id: "today", value: 0, target: 1800, progress: 0 },
-    { id: "week-time", value: 0, target: 9000, progress: 0 },
-    { id: "week-days", value: 0, target: 5, progress: 0 },
-  ]);
+const goalsOf = (record, now = NOW, ...targets) =>
+  readingGoals(aggregateReadingStats([["1/A", record]], now), ...targets);
+
+test("goals start empty, with 30 minutes a day on 5 days a week", () => {
+  assert.deepEqual(plain(readingGoals(statsOf())), {
+    dailyMinutes: 30,
+    weeklyDays: 5,
+    todaySeconds: 0,
+    weekSeconds: 0,
+    goalDays: 0,
+  });
 });
 
-test("today closes exactly at the selected goal and uses dated not cumulative time", () => {
-  const stats = statsOf(record(180000, [["2026-09-07", 1800]]));
-  const goals = readingGoals(stats);
-  assert.equal(goals.todaySeconds, 1800);
-  assert.equal(goals.weekSeconds, 1800);
-  assert.equal(goals.goalDays, 1);
-  assert.equal(goals.week[0].achieved, true);
-  assert.equal(goals.rings[0].progress, 1);
-  assert.equal(goals.rings[1].progress, 0.2);
-  assert.equal(goals.rings[2].progress, 0.2);
-  const before = readingGoals(statsOf(record(180000, [["2026-09-07", 1799]])));
-  assert.equal(before.goalDays, 0);
-  assert.equal(before.week[0].achieved, false);
-  assert.equal(before.rings[0].progress, 1799 / 1800);
+test("a day counts from exactly its goal on, by its own time and not the total", () => {
+  const met = goalsOf(record(180000, [["2026-09-07", 1800]]));
+  assert.equal(met.todaySeconds, 1800);
+  assert.equal(met.weekSeconds, 1800);
+  assert.equal(met.goalDays, 1);
+  const missed = goalsOf(record(180000, [["2026-09-07", 1799]]));
+  assert.equal(missed.goalDays, 0);
+  assert.equal(missed.todaySeconds, 1799);
 });
 
-test("calendar week resets on Monday rather than rolling the last seven days", () => {
+test("the week begins on Monday rather than seven days ago", () => {
   const input = record(9000, [
-    ["2026-08-30", 1800], // Prior Sunday is never this week's reading.
+    ["2026-08-30", 1800], // the Sunday before is never this week's reading
     ["2026-08-31", 1800],
     ["2026-09-05", 1800],
     ["2026-09-06", 1800],
     ["2026-09-07", 1800],
   ]);
-  const sunday = readingGoals(
-    aggregateReadingStats([["1/A", input]], new Date("2026-09-06T23:59:00")),
-  );
-  assert.equal(sunday.week[0].day, "2026-08-31");
-  assert.equal(sunday.week[6].day, "2026-09-06");
-  assert.ok(sunday.week.every((day) => !day.future));
+  const sunday = goalsOf(input, new Date("2026-09-06T23:59:00"));
   assert.equal(sunday.weekSeconds, 5400);
   assert.equal(sunday.goalDays, 3);
-  const monday = readingGoals(
-    aggregateReadingStats([["1/A", input]], new Date("2026-09-07T00:01:00")),
-  );
-  assert.equal(monday.week[0].day, "2026-09-07");
+  const monday = goalsOf(input, new Date("2026-09-07T00:01:00"));
   assert.equal(monday.weekSeconds, 1800);
   assert.equal(monday.goalDays, 1);
 });
 
-test("current week spans the year boundary without dropping December reading", () => {
-  const stats = aggregateReadingStats(
-    [
-      [
-        "1/A",
-        record(5400, [
-          ["2026-12-27", 1800],
-          ["2026-12-28", 1800],
-          ["2027-01-01", 1800],
-        ]),
-      ],
-    ],
+test("the week goes on over New Year", () => {
+  const goals = goalsOf(
+    record(5400, [
+      ["2026-12-27", 1800],
+      ["2026-12-28", 1800],
+      ["2027-01-01", 1800],
+    ]),
     new Date("2027-01-01T12:00:00"),
   );
-  const goals = readingGoals(stats);
-  assert.equal(goals.week[0].day, "2026-12-28");
-  assert.equal(goals.week[6].day, "2027-01-03");
   assert.equal(goals.weekSeconds, 3600);
   assert.equal(goals.goalDays, 2);
-  assert.equal(goals.week.filter((day) => day.future).length, 2);
 });
 
-test("goal presets validate separately and retain valid user choices", () => {
+test("only the goals that are offered are taken, each judged by itself", () => {
   const stats = statsOf();
-  for (const daily of [15, 30, 45, 60]) {
-    for (const weekly of [3, 5, 7]) {
+  for (const daily of DAILY_GOALS)
+    for (const weekly of WEEKLY_GOALS) {
       const goals = readingGoals(stats, daily, weekly);
       assert.equal(goals.dailyMinutes, daily);
       assert.equal(goals.weeklyDays, weekly);
-      assert.equal(goals.rings[0].target, daily * 60);
-      assert.equal(goals.rings[1].target, daily * weekly * 60);
-      assert.equal(goals.rings[2].target, weekly);
     }
-  }
   for (const invalid of [0, -1, 20, 15.5, NaN, Infinity, null, "15"]) {
     assert.equal(readingGoals(stats, invalid, 3).dailyMinutes, 30);
     assert.equal(readingGoals(stats, invalid, 3).weeklyDays, 3);
@@ -451,24 +507,7 @@ test("goal presets validate separately and retain valid user choices", () => {
   }
 });
 
-test("overachieved rings keep actual values but clamp graphical progress at one", () => {
-  const days = Array.from({ length: 7 }, (_, i) => [
-    isoDay(addDays(NOW, i)),
-    7200,
-  ]);
-  const stats = aggregateReadingStats(
-    [["1/A", record(50400, days)]],
-    new Date("2026-09-13T12:00:00"),
-  );
-  const goals = readingGoals(stats, 15, 3);
-  assert.equal(goals.todaySeconds, 7200);
-  assert.equal(goals.weekSeconds, 50400);
-  assert.equal(goals.goalDays, 7);
-  assert.deepEqual(plain(goals.rings.map((r) => r.progress)), [1, 1, 1]);
-  assert.deepEqual(plain(goals.rings.map((r) => r.value)), [7200, 50400, 7]);
-});
-
-test("goals ignore future buckets and do not alter fixed five-minute achievements", () => {
+test("goals ignore days to come and leave the milestones as they are", () => {
   const stats = statsOf(
     record(5400, [
       ["2026-09-05", 1800],
@@ -481,9 +520,6 @@ test("goals ignore future buckets and do not alter fixed five-minute achievement
   const goals = readingGoals(stats, 60, 7);
   assert.equal(goals.goalDays, 0);
   assert.equal(goals.weekSeconds, 1800);
-  assert.equal(goals.week[1].seconds, 0);
-  assert.equal(goals.week[1].future, true);
-  assert.equal(goals.week[1].achieved, false);
   assert.equal(achievement(stats, "streak-3").unlocked, true);
   assert.deepEqual(plain(stats.achievements), awards);
   assert.equal(stats.byDay.get("2026-09-08"), 7200);

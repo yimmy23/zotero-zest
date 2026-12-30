@@ -213,7 +213,6 @@ export function pageCSS(): string {
     .zest-stats-head > p { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .zest-stats-head > .zest-link { flex: none; font-size: .923rem; }
     .zest-stats-notes { padding: 8px 14px 12px; border-top: 1px solid var(--zest-line); }
-    .zest-stats-notes:empty { display: none; }
 
     .zest-plot { --zest-gap: 3px; }
     .zest-plot[data-count="7"] { --zest-gap: 7px; }

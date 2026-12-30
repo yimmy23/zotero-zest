@@ -25,6 +25,25 @@ const words = {
   getLocaleID: (id) => `${config.addonRef}-${id}`,
 };
 
+/** The strings a reader of one language sees; single values and arguments. */
+function shippedWords(locale) {
+  const file = path.resolve(
+    path.dirname(module.filename),
+    `../addon/locale/${locale}/addon.ftl`,
+  );
+  const messages = new Map(
+    Array.from(
+      fs.readFileSync(file, "utf8").matchAll(/^([\w-]+) = (.+)$/gm),
+      ([, id, text]) => [id, text],
+    ),
+  );
+  return {
+    ...words,
+    getString: (id, { args = {} } = {}) =>
+      messages.get(id).replace(/\{ \$(\w+) \}/g, (_, name) => args[name]),
+  };
+}
+
 const listOf = (value) => (Array.isArray(value) ? value : [value]);
 
 /** Let everything that is already on its way arrive. */
@@ -33,17 +52,29 @@ const settle = async (ms = 0) => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-/** Time that passes only when a test says so, for the plugin and its windows. */
-function clock() {
+/**
+ * Time that passes only when a test says so, for the plugin and its windows.
+ * With a date to start at, the calendar goes by it as well.
+ */
+function clock(at) {
   const waiting = new Map();
+  const start = at && new Date(at).getTime();
   let now = 0;
   let serial = 0;
   const set = (fn, delay = 0, every = undefined) => {
     waiting.set(++serial, { fn, at: now + Math.max(0, delay), every });
     return serial;
   };
+  class Calendar extends Date {
+    constructor(...parts) {
+      if (parts.length) super(...parts);
+      else super(start + now);
+    }
+    static now = () => start + now;
+  }
   return {
     waiting,
+    Date: at && Calendar,
     setTimeout: (fn, delay) => set(fn, delay),
     setInterval: (fn, delay) => set(fn, delay, delay),
     clearTimeout: (id) => waiting.delete(id),
@@ -532,17 +563,19 @@ function zoteroHost({
     ItemFields: { getID: (name) => ({ extra: 22, DOI: 26 })[name] ?? 1 },
     CreatorTypes: { getPrimaryIDForType: () => 1, getName: () => "author" },
     DB: {
-      /** one field of every paper of a library: "… fieldID=?" */
-      queryAsync: async (sql, [libraryID, fieldID] = []) =>
-        !/fieldID ?= ?\?/.test(sql)
-          ? []
-          : standing()
-              .filter((item) => item.libraryID === libraryID)
-              .map((item) => ({
-                itemID: item.id,
-                value: item.fields[fieldID === 26 ? "DOI" : "extra"],
-              }))
-              .filter(({ value }) => value),
+      /** one field of every paper, of one library when the query names it */
+      queryAsync: async (sql, params = []) => {
+        if (!/fieldID ?= ?\?/.test(sql)) return [];
+        const named = /libraryID ?= ?\?/.test(sql);
+        const [libraryID, fieldID] = named ? params : [undefined, params[0]];
+        return standing()
+          .filter((item) => !named || item.libraryID === libraryID)
+          .map((item) => ({
+            itemID: item.id,
+            value: item.fields[fieldID === 26 ? "DOI" : "extra"],
+          }))
+          .filter(({ value }) => value);
+      },
       valueQueryAsync: async () => 0,
       executeTransaction: async (fn) => fn(),
     },
@@ -599,6 +632,7 @@ function zoteroHost({
   };
 
   const timers = time && {
+    ...(time.Date && { Date: time.Date }),
     ChromeUtils: { importESModule: () => time },
     setTimeout: time.setTimeout,
     clearTimeout: time.clearTimeout,
@@ -666,4 +700,4 @@ function zoteroHost({
   };
 }
 
-module.exports = { DEFAULTS, clock, settle, words, zoteroHost };
+module.exports = { DEFAULTS, clock, settle, shippedWords, words, zoteroHost };
