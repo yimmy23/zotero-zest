@@ -1,10 +1,6 @@
 import { config } from "../package.json";
 import { version } from "../package.json";
-import {
-  readingStore,
-  pagesSeen,
-  type ItemReading,
-} from "./reading/store";
+import { readingStore, pagesSeen, type ItemReading } from "./reading/store";
 import { effectiveStatus } from "./reading/status";
 import { getRating } from "./columns/rating";
 import { citationOf } from "./cite/index";

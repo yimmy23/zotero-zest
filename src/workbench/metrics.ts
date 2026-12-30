@@ -26,7 +26,8 @@ export function followMetrics(host: Window, documents: () => Document[]) {
     if (host.closed) return;
     const size = fontSizeOf(host);
     const density = host.document.documentElement!.getAttribute(DENSITY);
-    for (const { documentElement: root } of documents()) {
+    for (const { documentElement } of documents()) {
+      const root = documentElement as HTMLElement | null;
       if (!root) continue;
       if (size) root.style.setProperty("--zotero-font-size", size);
       if (density) root.setAttribute(DENSITY, density);

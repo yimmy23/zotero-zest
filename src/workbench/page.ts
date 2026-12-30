@@ -37,6 +37,8 @@ export interface WorkbenchPage {
   focus?(): void;
   /** the reader is back from another window */
   returned?(): void;
+  /** another paper was chosen in the library */
+  chosen?(): void;
 }
 
 export type PageID = "works" | "reading" | "synthesis" | "stats";

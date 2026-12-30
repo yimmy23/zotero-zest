@@ -484,7 +484,10 @@ export async function importItems(
 /** exports, imports and migrations say how they went in one place */
 export const TRANSFER = "transfer";
 
-export async function exportReadingDataUI(format: "json" | "csv") {
+export async function exportReadingDataUI(
+  format: "json" | "csv",
+  win?: Window,
+) {
   await readingStore.load();
   if (!readingStore.loaded) {
     say(TRANSFER, { kind: "error", text: getString("db-unavailable") });
@@ -505,6 +508,7 @@ export async function exportReadingDataUI(format: "json" | "csv") {
     "save",
     [[format.toUpperCase(), `*.${format}`]],
     name,
+    win,
   );
   const path = await picker.open();
   if (!path) return;

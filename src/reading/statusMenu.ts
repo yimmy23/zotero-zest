@@ -62,9 +62,7 @@ function headerText(items: Zotero.Item[]): string {
   const { status, source } = effectiveStatus(items[0]);
   if (source === "none") return getString("status-menu-header-none");
   return getString(
-    source === "auto"
-      ? "status-menu-header-auto"
-      : "status-menu-header-manual",
+    source === "auto" ? "status-menu-header-auto" : "status-menu-header-manual",
     { args: { status: statusLabel(status) } },
   );
 }

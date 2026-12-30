@@ -1,6 +1,7 @@
 import { icon } from "../ui/icons";
 import { rove, tabStop } from "../ui/roving";
 import { guard } from "../utils/guard";
+import { afterPress } from "./press";
 
 export interface Column<T> {
   id: string;
@@ -62,18 +63,7 @@ export function createTable<T>(
     "--zest-columns-narrow",
     tracks(columns.filter(({ optional }) => !optional)),
   );
-  /** Between press and release nothing may move, or the click is lost. */
-  let pressed = 0;
-  let waiting = false;
-  node.addEventListener("mousedown", () => (pressed = Date.now()), true);
-  doc.addEventListener(
-    "mouseup",
-    () => {
-      pressed = 0;
-      if (waiting) doc.defaultView?.setTimeout(paint);
-    },
-    true,
-  );
+  const paint = afterPress(node, draw);
   let groups: Group<T>[] = [];
   const folded = new Set<string>();
   let current: string | undefined;
@@ -152,9 +142,7 @@ export function createTable<T>(
       .map(({ row }) => row);
   }
 
-  function paint() {
-    waiting = Date.now() - pressed < 1000;
-    if (waiting) return;
+  function draw() {
     const focused = lines.some(({ line }) => line === doc.activeElement);
     const top = node.scrollTop;
     node.textContent = "";

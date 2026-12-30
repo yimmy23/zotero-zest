@@ -54,17 +54,15 @@ const editable = (papers: Zotero.Item[]) =>
   papers.some((item) => item.isEditable());
 
 const statusCommands: PaperCommands = [
-  ...READ_STATUSES.map(
-    (status): PaperCommand => ({
-      label:
-        `status-menu-${status.toLowerCase().replace(/\s+/g, "-")}` as PaperCommand["label"],
-      image: statusSwatch(status),
-      run: (papers) => setStatusForAll(papers, status),
-      enabled: editable,
-      checked: (papers) =>
-        papers.every((item) => effectiveStatus(item).status === status),
-    }),
-  ),
+  ...READ_STATUSES.map((status): PaperCommand => ({
+    label:
+      `status-menu-${status.toLowerCase().replace(/\s+/g, "-")}` as PaperCommand["label"],
+    image: statusSwatch(status),
+    run: (papers) => setStatusForAll(papers, status),
+    enabled: editable,
+    checked: (papers) =>
+      papers.every((item) => effectiveStatus(item).status === status),
+  })),
   "separator",
   {
     label: "status-menu-clear",
@@ -75,14 +73,12 @@ const statusCommands: PaperCommands = [
 ];
 
 const ratingCommands: PaperCommands = [
-  ...[5, 4, 3, 2, 1].map(
-    (stars): PaperCommand => ({
-      label: `rating-menu-${stars}` as PaperCommand["label"],
-      run: (papers) => setRatingForAll(papers, stars),
-      enabled: editable,
-      checked: (papers) => papers.every((item) => getRating(item) === stars),
-    }),
-  ),
+  ...[5, 4, 3, 2, 1].map((stars): PaperCommand => ({
+    label: `rating-menu-${stars}` as PaperCommand["label"],
+    run: (papers) => setRatingForAll(papers, stars),
+    enabled: editable,
+    checked: (papers) => papers.every((item) => getRating(item) === stars),
+  })),
   "separator",
   {
     label: "rating-menu-clear",
@@ -168,8 +164,7 @@ export const commandLines = (
 ): MenuLines =>
   commands
     .filter(
-      (command) =>
-        command === "separator" || (command.fits?.(papers) ?? true),
+      (command) => command === "separator" || (command.fits?.(papers) ?? true),
     )
     .map((command) =>
       command === "separator"

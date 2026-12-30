@@ -7,6 +7,7 @@ import {
   type LibraryHost,
 } from "../host/library";
 import { guard } from "../utils/guard";
+import { listen } from "../utils/listen";
 import { icon, type IconName } from "../ui/icons";
 import { rove, tabStop } from "../ui/roving";
 import { setNoticePage } from "../ui/say";
@@ -38,6 +39,8 @@ import { mountWorksPage } from "./worksPage";
 const HOST_URL = `chrome://${config.addonRef}/content/panel.xhtml`;
 const READY_INTERVAL = 50;
 const LOAD_TIMEOUT = 10_000;
+/** moving through the library's list with the arrow keys is one change */
+const SETTLE = 150;
 
 /** roots that only Zest windows have, older versions' windows included */
 const MARKERS = [".zest-workbench", ".zest-matrix", ".zest-stats-standalone"];
@@ -70,7 +73,6 @@ const PAGES: ReadonlyArray<{
     mount: mountStats,
   },
 ];
-const TABS = PAGES.filter((page) => page.icon);
 /** the tab that stands for a page */
 const tabOf = (id: PageID) =>
   PAGES.find((page) => page.id === id)?.parent ?? id;
@@ -99,7 +101,9 @@ interface Workbench {
   paper?: Zotero.Item;
   scopes?: ReturnType<typeof createScopeList>;
   metrics?: ReturnType<typeof followMetrics>;
-  /** the reader has not touched this window yet */
+  /** the list of the library that is being listened to */
+  followed?: { view: unknown; stop(): void };
+  /** the page takes the keyboard as soon as it is there */
   fresh: boolean;
   slots: Map<PageID, Slot>;
   disposed: boolean;
@@ -248,6 +252,7 @@ function dispose(bench: Workbench) {
   bench.disposed = true;
   for (const slot of bench.slots.values()) clearSlot(slot);
   bench.scopes?.dispose();
+  bench.followed?.stop();
   for (const off of bench.teardown.splice(0)) {
     try {
       off();
@@ -343,9 +348,10 @@ function build(bench: Workbench) {
   const touched = () => {
     bench.fresh = false;
   };
-  const returned = guard("workbench returned", () =>
-    bench.slots.get(bench.current)?.page?.returned?.(),
-  );
+  const returned = guard("workbench returned", () => {
+    follow(bench);
+    bench.slots.get(bench.current)?.page?.returned?.();
+  });
   win.addEventListener("activate", returned);
   bench.teardown.push(() => win.removeEventListener("activate", returned));
   doc.addEventListener("keydown", key);
@@ -362,9 +368,47 @@ function select(bench: Workbench, id: PageID) {
   sync(bench);
 }
 
+/**
+ * The library goes on beside the workbench: its list may be the one looked at
+ * here, and a paper chosen there is the paper that is chosen here.
+ */
+function follow(bench: Workbench) {
+  const library = libraryOf(bench);
+  const view = itemsViewOf(library);
+  if (bench.followed?.view === view) return;
+  bench.followed?.stop();
+  const moved = new Set<WorkScope["kind"]>();
+  let timer: number | undefined;
+  const tell = guard("workbench library", () => {
+    timer = undefined;
+    const paper = moved.has("selected") ? chosenIn(library) : undefined;
+    if (paper) bench.paper = paper;
+    const listed = moved.has(bench.scope.kind);
+    moved.clear();
+    if (listed) for (const { page } of bench.slots.values()) page?.refresh();
+    else if (paper) bench.slots.get(bench.current)?.page?.chosen?.();
+  });
+  const on = (event: unknown, kind: WorkScope["kind"]) =>
+    listen(event, `workbench library ${kind}`, () => {
+      moved.add(kind);
+      timer ??= bench.win.setTimeout(tell, SETTLE);
+    });
+  const off = [on(view?.onRefresh, "view"), on(view?.onSelect, "selected")];
+  bench.followed = {
+    view,
+    stop() {
+      for (const each of off) each?.();
+      if (timer !== undefined && !bench.win.closed)
+        bench.win.clearTimeout(timer);
+      bench.followed = undefined;
+    },
+  };
+}
+
 /** Bring tabs, panels and page activity in line with the current tab. */
 function sync(bench: Workbench) {
   if (bench.disposed) return;
+  follow(bench);
   const hidden = bench.win.document.hidden;
   const slots = [...bench.slots.values()];
   const mark = bench.slots.get(tabOf(bench.current))?.tab;
@@ -421,7 +465,12 @@ function loadPage(bench: Workbench, slot: Slot) {
             bench.paper = item;
           },
         },
-        show: (page) => select(bench, page),
+        show: (page) => {
+          // the button that asked for it is about to be out of sight
+          bench.fresh = true;
+          select(bench, page);
+          bench.slots.get(page)?.page?.focus?.();
+        },
         close: () => closeBench(bench),
       });
     } catch (e) {

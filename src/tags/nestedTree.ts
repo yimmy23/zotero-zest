@@ -1215,7 +1215,11 @@ export function toggleBranch(host: LibraryHost, path: string): boolean {
   const branch = state.branches.get(path);
   if (!branch) return false;
   const link = linkSymbol();
-  for (let at = path.lastIndexOf(link); at > 0; at = path.lastIndexOf(link, at - 1))
+  for (
+    let at = path.lastIndexOf(link);
+    at > 0;
+    at = path.lastIndexOf(link, at - 1)
+  )
     state.collapsed.set(path.slice(0, at), false);
   toggleNode(state, branch.node, branch.names);
   state.rowByPath.get(path)?.row.scrollIntoView?.({ block: "nearest" });

@@ -556,7 +556,11 @@ export async function applyLayout(
 }
 
 /** From a menu: change the columns, and offer the way back. */
-async function switchView(name: string, change: () => Promise<boolean>, host: LibraryHost) {
+async function switchView(
+  name: string,
+  change: () => Promise<boolean>,
+  host: LibraryHost,
+) {
   if (!(await change())) return;
   say(NOTICE, {
     kind: "done",

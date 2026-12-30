@@ -34,5 +34,6 @@ export function tabStop<T extends HTMLElement>(
   controls: T[],
   target: T | undefined,
 ) {
-  for (const control of controls) control.tabIndex = control === target ? 0 : -1;
+  for (const control of controls)
+    control.tabIndex = control === target ? 0 : -1;
 }

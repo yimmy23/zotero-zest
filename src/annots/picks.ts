@@ -1,3 +1,6 @@
+import { collectMatrix } from "./matrixSource";
+import type { MatrixRow } from "./matrixModel";
+
 /**
  * 已选: annotations put aside for 证据综合, from the item pane, a reader's
  * side pane or the page itself. One list per main window; it goes with it.
@@ -9,8 +12,8 @@ export interface Picks {
   has(id: string): boolean;
   /** answers whether it is picked now */
   toggle(id: string): boolean;
-  remove(ids: Iterable<string>): void;
-  clear(): void;
+  /** replace the whole list */
+  set(ids: Iterable<string>): void;
 }
 
 const lists = new WeakMap<Window, Picks>();
@@ -19,6 +22,9 @@ const listeners = new Set<() => void>();
 /** An annotation key is unique within one library only. */
 export const pickID = (libraryID: number, annotationKey: string) =>
   `${libraryID}/${annotationKey}`;
+
+export const pickIDOf = ({ annotation, key }: MatrixRow) =>
+  pickID(annotation.libraryID, key);
 
 export function picksOf(main: Window): Picks {
   let picks = lists.get(main);
@@ -33,7 +39,7 @@ export function onPicksChange(listener: () => void): () => void {
 }
 
 function createPicks(): Picks {
-  const picked = new Set<string>();
+  let picked = new Set<string>();
   const changed = () => {
     for (const listener of [...listeners]) {
       try {
@@ -54,15 +60,36 @@ function createPicks(): Picks {
       changed();
       return now;
     },
-    remove(ids) {
-      let some = false;
-      for (const id of ids) some = picked.delete(id) || some;
-      if (some) changed();
-    },
-    clear() {
-      if (!picked.size) return;
-      picked.clear();
+    set(ids) {
+      const next = new Set(ids);
+      if ([...next].join() === [...picked].join()) return;
+      picked = next;
       changed();
     },
   };
+}
+
+/**
+ * The annotations behind the list, paper by paper as every export is, and the
+ * IDs of those that are no longer in the library.
+ */
+export function readPicks(ids: Iterable<string>): {
+  rows: MatrixRow[];
+  gone: string[];
+} {
+  const papers = new Map<string, MatrixRow[]>();
+  const gone: string[] = [];
+  for (const id of ids) {
+    const [libraryID, key] = id.split("/");
+    const item = Zotero.Items.getByLibraryAndKey(Number(libraryID), key) as
+      Zotero.Item | false;
+    let unread = false;
+    const [row] = item ? collectMatrix([item], () => (unread = true)) : [];
+    if (row) {
+      const paper = papers.get(row.itemIdentity);
+      if (paper) paper.push(row);
+      else papers.set(row.itemIdentity, [row]);
+    } else if (!unread) gone.push(id);
+  }
+  return { rows: [...papers.values()].flat(), gone };
 }

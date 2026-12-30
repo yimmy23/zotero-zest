@@ -93,7 +93,7 @@ function* scan(
   incomplete?: () => void,
 ): Generator<MatrixRow | null> {
   const cachedItems = new Map<number, Zotero.Item | undefined>();
-  const titles = new Map<string, string>();
+  const fields = new Map<string, string>();
   const scopes = new Map<string, AttachmentScope>();
   // A scan can contain many annotations in one library. Group identity is
   // stable for the scan, so resolve it once while retaining every source link.
@@ -111,15 +111,15 @@ function* scan(
     }
     return cachedItems.get(id);
   };
-  const titleOf = (item: Zotero.Item): string => {
-    const key = identity(item);
-    if (!titles.has(key)) {
-      titles.set(
+  const fieldOf = (item: Zotero.Item, name: "title" | "year"): string => {
+    const key = `${identity(item)}/${name}`;
+    let value = fields.get(key);
+    if (value === undefined)
+      fields.set(
         key,
-        safely(() => String(item.getField("title") || ""), ""),
+        (value = safely(() => String(item.getField(name) || ""), "")),
       );
-    }
-    return titles.get(key)!;
+    return value;
   };
   const addAttachment = (
     attachment: Zotero.Item | undefined,
@@ -229,8 +229,8 @@ function* scan(
           () => String(annotation.annotationColor || ""),
           "",
         );
-        const itemTitle = titleOf(owner);
-        const attachmentTitle = titleOf(attachment);
+        const itemTitle = fieldOf(owner, "title");
+        const attachmentTitle = fieldOf(attachment, "title");
         yield {
           annotation,
           attachment,
@@ -242,6 +242,7 @@ function* scan(
           type: safely(() => String(annotation.annotationType || ""), ""),
           tags,
           itemTitle,
+          itemYear: owner === attachment ? "" : fieldOf(owner, "year"),
           itemID: owner.id,
           itemIdentity: identity(owner),
           attachmentTitle,
@@ -265,10 +266,13 @@ function* scan(
   }
 }
 
-/** Synchronous compatibility API for scripts and small, explicit selections. */
-export function collectMatrix(items: Zotero.Item[]): MatrixRow[] {
+/** At once: for scripts and small, explicit selections. */
+export function collectMatrix(
+  items: Zotero.Item[],
+  incomplete?: () => void,
+): MatrixRow[] {
   const rows: MatrixRow[] = [];
-  for (const row of scan(items)) if (row) rows.push(row);
+  for (const row of scan(items, incomplete)) if (row) rows.push(row);
   return rows;
 }
 

@@ -46,24 +46,29 @@ async function changeExtra(
   if (targets.length === 1 && !pageInFront())
     return void (await write(targets[0]));
   const undo = new ExtraUndo(owned);
-  await runBatch(name, targets, (item) => undo.change(item, () => write(item)), {
-    busy,
-    done: ({ fail, cancelled }) => {
-      if (fail)
+  await runBatch(
+    name,
+    targets,
+    (item) => undo.change(item, () => write(item)),
+    {
+      busy,
+      done: ({ fail, cancelled }) => {
+        if (fail)
+          return {
+            kind: "error",
+            text: getString("bulk-failed", { args: { count: fail } }),
+            action: undo.count ? undoAction(name, undo) : undefined,
+          };
+        if (!undo.count && !cancelled) return undefined;
         return {
-          kind: "error",
-          text: getString("bulk-failed", { args: { count: fail } }),
+          kind: "done",
+          text: done(undo.count),
+          timeout: 12_000,
           action: undo.count ? undoAction(name, undo) : undefined,
         };
-      if (!undo.count && !cancelled) return undefined;
-      return {
-        kind: "done",
-        text: done(undo.count),
-        timeout: 12_000,
-        action: undo.count ? undoAction(name, undo) : undefined,
-      };
+      },
     },
-  });
+  );
 }
 
 /** `null` hands the papers back to what their reading record says. */

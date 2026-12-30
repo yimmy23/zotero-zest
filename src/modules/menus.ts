@@ -78,8 +78,7 @@ function entry(command: PaperCommand): object {
     onCommand: guard("menu command", (_event: Event, context: any) =>
       run?.(
         regularItems(context),
-        context?.menuElem?.ownerDocument?.defaultView ??
-          Zotero.getMainWindow(),
+        context?.menuElem?.ownerDocument?.defaultView ?? Zotero.getMainWindow(),
       ),
     ),
   };

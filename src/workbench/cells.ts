@@ -85,9 +85,9 @@ export function starsCell(node: HTMLElement, item: Zotero.Item) {
     stars.addEventListener(
       "click",
       guard("workbench rating", (event: Event) => {
-        const star = (event.target as Element).closest<HTMLElement>(
+        const star = (event.target as Element).closest(
           "[data-star]",
-        );
+        ) as HTMLElement | null;
         if (!star || !armed(event)) return;
         const n = Number(star.dataset.star);
         return setRatingForAll([item], n === rating ? 0 : n);

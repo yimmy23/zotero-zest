@@ -35,8 +35,7 @@ export function statusDot(
   const dot = doc.createElement("span");
   const slug = STATUS_SLUG[status] || (status ? "custom" : "none");
   dot.className = `zest-status-dot zest-status-${slug}`;
-  if (status)
-    dot.className += ` ${hueClass(STATUS_HUES[status] ?? "violet")}`;
+  if (status) dot.className += ` ${hueClass(STATUS_HUES[status] ?? "violet")}`;
   if (status === "In Progress" && rec?.pages) {
     const share = Math.min(1, pagesSeen(rec, 1) / rec.pages);
     // never quite empty or quite full: those two are other statuses

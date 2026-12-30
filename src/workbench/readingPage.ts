@@ -78,8 +78,7 @@ export function mountReadingPage(
   const note = () => inspector.press("notes");
   const finish = async () => {
     const entry = table.selected;
-    if (entry && canFinish(entry))
-      await setStatusForAll([entry.item], "Read");
+    if (entry && canFinish(entry)) await setStatusForAll([entry.item], "Read");
   };
   const canFinish = ({ item, status }: ShelfEntry) =>
     status !== "Read" && item.isRegularItem() && itemIsEditable(item);
@@ -107,9 +106,12 @@ export function mountReadingPage(
       icon: "check",
       key: "D",
       run: finish,
-      failed: failed("status", getString("bulk-failed", { args: { count: 1 } })),
+      failed: failed(
+        "status",
+        getString("bulk-failed", { args: { count: 1 } }),
+      ),
     }),
-    reveal: action(getString("stats-resume-locate"), {
+    reveal: action(getString("workbench-reveal"), {
       name: "reveal",
       icon: "reveal",
       quiet: true,
@@ -338,11 +340,16 @@ export function mountReadingPage(
       { id: "reading", rows: reading },
       { id: "read", title: getString("reading-finished"), rows: read },
     ]);
+    follow();
+    for (const { item } of shown)
+      if (item.isRegularItem()) requestSummary(item);
+  }
+
+  /** Go to the paper that was chosen elsewhere, should it be in the list. */
+  function follow() {
     const known = context.paper.current();
     if (known) table.select(String(known.id));
     update();
-    for (const { item } of shown)
-      if (item.isRegularItem()) requestSummary(item);
   }
 
   /** the one thing to do about an empty list */
@@ -402,7 +409,10 @@ export function mountReadingPage(
   }
 
   /** The last thirty days; a click opens the statistics. */
-  function dayBars(days: Array<{ day: string; seconds: number }>, most: number) {
+  function dayBars(
+    days: Array<{ day: string; seconds: number }>,
+    most: number,
+  ) {
     const bars = el("button", "zest-strip-days");
     bars.type = "button";
     bars.setAttribute("aria-label", getString("reading-strip-days"));
@@ -507,17 +517,13 @@ export function mountReadingPage(
       if (dirty || context.scope.live()) void load();
     },
     focus: () => table.focus(),
+    chosen: follow,
     setActive(value) {
       if (active === value) return;
       active = value;
       if (!active) return;
       if (dirty || !entries) void load();
-      else {
-        // another page may have moved on to another paper
-        const known = context.paper.current();
-        if (known) table.select(String(known.id));
-        update();
-      }
+      else follow();
     },
     dispose() {
       if (disposed) return;

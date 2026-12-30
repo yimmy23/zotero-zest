@@ -52,6 +52,10 @@ export function scopeName({ kind, libraryID, collectionID, use }: WorkScope) {
   return [name, use && getString(USE_LABELS[use])].filter(Boolean).join(" · ");
 }
 
+/** A group's papers are not in memory before the group has been opened. */
+export const libraryReady = (libraryID: number): Promise<void> | undefined =>
+  (Zotero.Libraries.get(libraryID) as any)?.waitForDataLoad?.("item");
+
 /** Papers, and files without one, in this collection and those below it. */
 function inCollection(collection: Zotero.Collection): Set<number> {
   return new Set(
@@ -87,7 +91,9 @@ export function scopeSource(
     collection() {
       const scope = current();
       if (scope.kind === "collection") return chosen(scope);
-      return scope.kind === "view" ? selectedCollectionOf(library()) : undefined;
+      return scope.kind === "view"
+        ? selectedCollectionOf(library())
+        : undefined;
     },
     includes() {
       const scope = current();
@@ -107,11 +113,8 @@ export function scopeSource(
       const scope = current();
       const kept = used(scope);
       let items: Zotero.Item[];
-      // a group's papers are not in memory before the group has been opened
       if (scope.kind !== "view" && scope.kind !== "selected")
-        await (Zotero.Libraries.get(scope.libraryID) as any)?.waitForDataLoad?.(
-          "item",
-        );
+        await libraryReady(scope.libraryID);
       if (scope.kind === "library")
         items = (await Zotero.Items.getAll(scope.libraryID, true)) as any;
       else if (scope.kind === "collection") {

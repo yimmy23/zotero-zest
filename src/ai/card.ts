@@ -38,8 +38,11 @@ export interface AICardOptions<T> {
   button: string;
   tip?: string;
   disabled?: boolean;
-  /** A button elsewhere starts it: nothing to see here until then. */
-  headless?: boolean;
+  /**
+   * A button elsewhere starts it: nothing to see here until then. "bare" when
+   * that button also asks again.
+   */
+  headless?: boolean | "bare";
   /** Collect and phrase the material. Throw an AIStop to explain a stop. */
   prepare(): Promise<Prepared<T>>;
   show(result: T, box: HTMLElement): void;
@@ -88,8 +91,17 @@ function explain(e: unknown): string {
   return e.detail ? `${said} ${e.detail}` : said;
 }
 
+/** The result is no longer wanted. */
+export const dropResult = (session: AISession<any>) =>
+  move(session, { phase: "idle", result: undefined, message: "" });
+
+/** Something the result refers to has changed: draw it again. */
+export function redrawResult(session: AISession<any>) {
+  if (session.phase === "done") move(session, {});
+}
+
 /** Collect the material, then ask before any of it is sent. */
-async function start<T>(
+export async function askAI<T>(
   session: AISession<T>,
   prepare: AICardOptions<T>["prepare"],
 ) {
@@ -114,7 +126,7 @@ export function pressAI<T>(
   if (session.phase === "done") return move(session, { phase: "idle" });
   if (session.phase === "idle" && session.result !== undefined)
     return move(session, { phase: "done", message: "" });
-  void start(session, prepare);
+  void askAI(session, prepare);
 }
 
 export function aiCard<T>(
@@ -304,7 +316,7 @@ export function aiCard<T>(
       }
       if (options.headless && phase === "preparing")
         box.append(el("span", "zest-ai-note", getString("ai-preparing")));
-      else if (done || !options.headless) {
+      else if (done ? options.headless !== "bare" : !options.headless) {
         const run = button(
           getString(
             phase === "preparing"
@@ -315,7 +327,7 @@ export function aiCard<T>(
             { args: { action: options.button } },
           ),
           "zest-ai-run",
-          () => void start(session, options.prepare),
+          () => void askAI(session, options.prepare),
         );
         if (options.tip) run.title = options.tip;
         run.disabled = !!options.disabled || phase === "preparing";

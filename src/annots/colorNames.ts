@@ -1,5 +1,5 @@
 import { HUE_NAMES } from "../ui/hueNames";
-import { hueOf } from "../ui/hues";
+import { hueOf, type Hue } from "../ui/hues";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 
@@ -32,8 +32,8 @@ function names(): Record<string, string> {
   }
 }
 
-/** Names for one repaint: the preference is parsed once, not per cell. */
-export function colorNames(): (color: string) => string {
+/** Names for one repaint: the preference is parsed once, not per mark. */
+function colorNames(): (color: string) => string {
   const own = names();
   return (color) => {
     const name = own[color];
@@ -44,19 +44,52 @@ export function colorNames(): (color: string) => string {
 }
 
 /** An empty name goes back to the colour's own. */
-export function nameColor(color: string, name: string) {
+export function nameColors(colors: Iterable<string>, name: string) {
   const own = names();
   const next = name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
-  if (next) own[color] = next;
-  else delete own[color];
+  for (const color of colors)
+    if (next) own[color] = next;
+    else delete own[color];
   setPref("matrix.colorNames", JSON.stringify(own));
 }
 
 /** Zotero's palette order first, then other colours as they appear. */
-export function sortColors(colors: Iterable<string>): string[] {
+function sortColors(colors: Iterable<string>): string[] {
   const rank = (color: string) => {
     const at = ORDER.indexOf(color);
     return at < 0 ? ORDER.length + (color ? 0 : 1) : at;
   };
   return [...new Set(colors)].sort((a, b) => rank(a) - rank(b));
+}
+
+/** One label above the annotations: what a colour stands for, and how often. */
+export interface ColorGroup {
+  name: string;
+  hue: Hue;
+  count: number;
+  /** as they are in the library; "" for marks without one */
+  colors: string[];
+}
+
+/**
+ * The labels of these annotations, in palette order. Two shades of one hue, or
+ * two colours given one name, are one label.
+ */
+export function groupColors(marks: Iterable<{ color: string }>): ColorGroup[] {
+  const nameOf = colorNames();
+  const count = new Map<string, number>();
+  for (const { color } of marks) count.set(color, (count.get(color) ?? 0) + 1);
+  const groups = new Map<string, ColorGroup>();
+  for (const color of sortColors(count.keys())) {
+    const name = nameOf(color);
+    let group = groups.get(name);
+    if (!group)
+      groups.set(
+        name,
+        (group = { name, hue: hueOf(color) ?? "gray", count: 0, colors: [] }),
+      );
+    group.count += count.get(color)!;
+    group.colors.push(color);
+  }
+  return [...groups.values()];
 }

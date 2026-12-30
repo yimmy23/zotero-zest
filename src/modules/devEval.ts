@@ -48,13 +48,14 @@ import * as abstractSource from "../panes/abstractSource";
 import * as abstractText from "../panes/abstractText";
 import * as abstractTranslation from "../panes/abstractTranslation";
 import * as coreAuthors from "../panes/coreAuthors";
-import * as stats from "../panes/statsDialog";
 import * as readingStats from "../reading/statistics";
 import * as rating from "../columns/rating";
 import * as starTags from "../rating/starTags";
 import * as ratingImport from "../rating/tagImport";
 import * as ratingImportUI from "../panes/ratingImport";
-import * as matrix from "../panes/annotMatrix";
+import * as picks from "../annots/picks";
+import * as matrixSource from "../annots/matrixSource";
+import * as matrixModel from "../annots/matrixModel";
 import * as aiChatGPT from "../ai/chatgpt";
 import * as aiClient from "../ai/client";
 import * as aiService from "../ai/service";
@@ -256,13 +257,14 @@ export function registerDevEval() {
             abstractText,
             abstractTranslation,
             coreAuthors,
-            stats,
             readingStats,
             rating,
             starTags,
             ratingImport,
             ratingImportUI,
-            matrix,
+            picks,
+            matrixSource,
+            matrixModel,
             workbench,
             paneState,
             resume,

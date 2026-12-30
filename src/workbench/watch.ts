@@ -6,10 +6,12 @@ import { clearTimeout, setTimeout } from "../utils/timers";
 const SETTLE = 150;
 const SETTLE_LIST = 1000;
 
+const MOVES = ["add", "remove", "trash", "delete", "refresh"];
+
 /**
  * Tell a page which papers have changed, a burst at a time. A file, note or
  * annotation stands for its paper as well. `list` when papers have come or
- * gone. Returns the way out.
+ * gone, in the library or in a collection. Returns the way out.
  */
 export function watchPapers(
   name: string,
@@ -31,10 +33,13 @@ export function watchPapers(
     observer = Zotero.Notifier.registerObserver(
       {
         notify: (event: string, type: string, ids: Array<number | string>) => {
-          const moves = ["add", "trash", "delete"].includes(event);
-          if (type !== "item" || !(moves || event === "modify")) return;
+          const moves = type !== "item-tag" && MOVES.includes(event);
+          if (!moves && event !== "modify" && type !== "item-tag") return;
           list ||= moves;
-          for (const id of ids.map(Number)) {
+          for (const each of ids) {
+            // "item-tag": the item comes first; "collection-item": last
+            const parts = String(each).split("-").map(Number);
+            const id = type === "item-tag" ? parts[0] : parts[parts.length - 1];
             waiting.add(id);
             const item = Zotero.Items.get(id) as Zotero.Item | false;
             const paper = item && item.topLevelItem;
@@ -43,7 +48,7 @@ export function watchPapers(
           timer ??= setTimeout(tell, moves ? SETTLE_LIST : SETTLE);
         },
       },
-      ["item"],
+      ["item", "item-tag", "collection-item"],
       `${config.addonRef}-workbench-${name}`,
     );
   } catch (e) {

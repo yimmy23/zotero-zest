@@ -16,15 +16,15 @@ export interface PageKeys {
  */
 export function pageKeys(doc: Document, keys: PageKeys) {
   const press = guard("workbench key", (event: KeyboardEvent) => {
-    if (
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.repeat ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey
-    )
+    if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    if (event.altKey) return;
+    if (event.metaKey || event.ctrlKey) {
+      // what finds things everywhere else finds them here
+      if (event.key.toLowerCase() !== "f" || event.shiftKey) return;
+      event.preventDefault();
+      keys["/"]?.();
       return;
+    }
     const field = (event.target as Element | null)?.closest?.(TYPING);
     if (field) {
       if (event.key !== "Escape") return;

@@ -3,19 +3,23 @@ import {
   annotationActionButton,
   annotationCopyText,
   markdownLabels,
+  wordless,
 } from "../annots/actions";
-import { colorNames, sortColors } from "../annots/colorNames";
+import { groupColors, type ColorGroup } from "../annots/colorNames";
 import { toMarkdown } from "../annots/matrixModel";
 import { collectMatrix } from "../annots/matrixSource";
 import { onPicksChange, pickID, picksOf } from "../annots/picks";
-import { compileTagBranches, type TagBranchSelection } from "../tags/branchFilter";
+import {
+  compileTagBranches,
+  type TagBranchSelection,
+} from "../tags/branchFilter";
 import { tagHue } from "../tags/hue";
 import { labelsOf } from "../tags/labels";
 import { onTagSelectionChange, selectedTagBranches } from "../tags/nestedTree";
-import { hueOf, setHue, type Hue } from "../ui/hues";
+import { hueOf, setHue } from "../ui/hues";
 import { iconButton } from "../ui/icons";
 import { badge, badgeButton } from "../ui/marks";
-import type { FluentMessageId } from "../../typings/i10n";
+import { say } from "../ui/say";
 import { guard } from "../utils/guard";
 import { openAttachmentAt } from "../utils/items";
 import { getString } from "../utils/locale";
@@ -125,17 +129,12 @@ export function collectAnnotations(item: Zotero.Item): CardAnnotation[] {
   return out;
 }
 
-interface Group {
-  name: string;
-  hue: Hue;
-  count: number;
-}
 interface Marks {
   all: CardAnnotation[];
   /** narrowed by the tag tree, and by colour */
   shown: CardAnnotation[];
   selection: TagBranchSelection | undefined;
-  groups: Group[];
+  groups: ColorGroup[];
 }
 
 function marksOf({ item, state, main, reader }: PaneContext): Marks {
@@ -147,31 +146,16 @@ function marksOf({ item, state, main, reader }: PaneContext): Marks {
       : selectedTagBranches(activeHost(main));
   const matches = selection?.branches.length && compileTagBranches(selection);
   const tagged = matches ? all.filter((mark) => matches(mark.tags)) : all;
-  const nameOf = colorNames();
-  const groups = new Map<string, Group>();
-  const count = new Map<string, number>();
-  for (const { color } of tagged)
-    count.set(color, (count.get(color) ?? 0) + 1);
-  // Two shades of one hue, or two colours given one name, are one label.
-  for (const color of sortColors(count.keys())) {
-    const name = nameOf(color);
-    const group = groups.get(name);
-    if (group) group.count += count.get(color)!;
-    else
-      groups.set(name, {
-        name,
-        hue: hueOf(color) ?? "gray",
-        count: count.get(color)!,
-      });
-  }
+  const groups = groupColors(tagged);
   // A colour whose last mark has gone no longer narrows anything.
-  const chosen = [...(state?.colors ?? [])].filter((name) => groups.has(name));
+  const chosen = groups.filter(({ name }) => state?.colors?.has(name));
+  const colors = new Set(chosen.flatMap((group) => group.colors));
   return {
     all,
     selection,
-    groups: [...groups.values()],
+    groups,
     shown: chosen.length
-      ? tagged.filter(({ color }) => chosen.includes(nameOf(color)))
+      ? tagged.filter(({ color }) => colors.has(color))
       : tagged,
   };
 }
@@ -235,7 +219,7 @@ function render(context: PaneContext): string {
 /** One colour of the reader's marks: shows how many, and only them on click. */
 function colorLabel(
   { doc, state }: PaneContext,
-  { name, hue, count }: Group,
+  { name, hue, count }: ColorGroup,
 ): HTMLElement {
   const label = badgeButton(
     doc,
@@ -290,14 +274,53 @@ function isLong(text: string): boolean {
   return false;
 }
 
-const TYPES: Record<string, FluentMessageId> = {
-  highlight: "matrix-type-highlight",
-  underline: "matrix-type-underline",
-  note: "matrix-type-note",
-  text: "matrix-type-text",
-  image: "matrix-type-image",
-  ink: "matrix-type-ink",
-};
+/**
+ * A mark as every card shows it: a bar in its colour, the passage, its page,
+ * then what was written about it and its tags.
+ */
+export function annotationCard(
+  doc: Document,
+  card: CardAnnotation,
+  /** the button that goes to the page */
+  page: HTMLElement,
+  { lead = "", tags }: { lead?: string; tags?: HTMLElement } = {},
+): HTMLElement {
+  const el = doc.createElement("div");
+  el.className = "zest-annot-card";
+  setHue(el, hueOf(card.color));
+  // A note has no passage: what the reader wrote is what it says.
+  const main = card.text || card.comment;
+  const text = doc.createElement("div");
+  text.className = "zest-annot-text";
+  if (lead) {
+    const mark = doc.createElement("span");
+    mark.className = "zest-annot-silent";
+    mark.textContent = lead;
+    text.append(mark, " ");
+  }
+  const passage = doc.createElement("span");
+  passage.className = main ? "zest-info-copyable" : "zest-annot-silent";
+  passage.textContent = main || wordless(card.type);
+  text.appendChild(passage);
+  el.appendChild(text);
+  if (card.text && card.comment) {
+    const comment = doc.createElement("div");
+    comment.className = "zest-annot-comment zest-info-copyable";
+    comment.textContent = card.comment;
+    el.appendChild(comment);
+  }
+  if (tags) el.appendChild(tags);
+  if (isLong(card.text) || isLong(card.comment)) {
+    const foot = doc.createElement("div");
+    foot.className = "zest-annot-foot";
+    foot.append(page, expander(doc, el));
+    el.appendChild(foot);
+  } else {
+    // The page follows the last word: a line of its own only when it must.
+    text.append(doc.createTextNode(" "), page);
+  }
+  return el;
+}
 
 function renderCard(
   context: PaneContext,
@@ -305,24 +328,6 @@ function renderCard(
   current: () => boolean,
 ): HTMLElement {
   const { doc, item } = context;
-  const el = doc.createElement("div");
-  el.className = "zest-annot-card";
-  setHue(el, hueOf(card.color));
-
-  // A note has no passage: what the reader wrote is what it says.
-  const main = card.text || card.comment;
-  const text = doc.createElement("div");
-  text.className = "zest-annot-text";
-  const passage = doc.createElement("span");
-  passage.className = main ? "zest-info-copyable" : "zest-annot-silent";
-  passage.textContent =
-    main ||
-    getString("anno-no-text", {
-      args: { type: getString(TYPES[card.type] ?? "matrix-type-note") },
-    });
-  text.appendChild(passage);
-  el.appendChild(text);
-
   const page = doc.createElement("button");
   page.type = "button";
   page.className = "zest-annot-page";
@@ -337,29 +342,14 @@ function renderCard(
       if (current() && page.isConnected) void openAnnotation(card);
     }),
   );
-
-  if (card.text && card.comment) {
-    const comment = doc.createElement("div");
-    comment.className = "zest-annot-comment zest-info-copyable";
-    comment.textContent = card.comment;
-    el.appendChild(comment);
-  }
+  let tags: HTMLElement | undefined;
   if (card.tags.length) {
-    const tags = doc.createElement("div");
+    tags = doc.createElement("div");
     tags.className = "zest-annot-tags";
     for (const { leaf, hue, tag } of labelsOf(item.libraryID, card.tags, true))
       tags.appendChild(badge(doc, leaf, hue, tag));
-    el.appendChild(tags);
   }
-  if (isLong(card.text) || isLong(card.comment)) {
-    const foot = doc.createElement("div");
-    foot.className = "zest-annot-foot";
-    foot.append(page, expander(doc, el));
-    el.appendChild(foot);
-  } else {
-    // The page follows the last word: a line of its own only when it must.
-    text.append(doc.createTextNode(" "), page);
-  }
+  const el = annotationCard(doc, card, page, { tags });
   el.appendChild(cardActions(context, card, current));
   return el;
 }
@@ -459,7 +449,7 @@ function markPicks() {
   }
 }
 
-/** open (or navigate) the reader at this annotation */
+/** Open (or navigate) the reader at this annotation, and say so if it can't. */
 export async function openAnnotation(card: CardAnnotation) {
   // `annotationID` is the item KEY, not the numeric id
   const location = { annotationID: card.key };
@@ -482,8 +472,13 @@ export async function openAnnotation(card: CardAnnotation) {
     ztoolkit.log("[annots] navigate failed, opening instead", e);
   }
   try {
-    await openAttachmentAt(card.attachment, location);
+    if ((await openAttachmentAt(card.attachment, location)) !== false) return;
   } catch (e) {
     ztoolkit.log("[annots] open failed", e);
   }
+  say("open", {
+    kind: "error",
+    text: getString("matrix-open-failed"),
+    timeout: 8000,
+  });
 }

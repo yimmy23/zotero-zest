@@ -336,4 +336,3 @@ export function rememberDisclosure(
     if (details.isConnected) state.openSections?.set(key, details.open);
   });
 }
-

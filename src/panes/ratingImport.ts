@@ -163,12 +163,7 @@ function render(state: ImportState) {
       render(state);
     }
   });
-  const next = element(
-    doc,
-    "button",
-    "zest-btn",
-    label("rating-import-next"),
-  );
+  const next = element(doc, "button", "zest-btn", label("rating-import-next"));
   next.disabled = state.page >= pages - 1 || state.committing;
   next.addEventListener("click", () => {
     if (!state.disposed && state.page < pages - 1) {

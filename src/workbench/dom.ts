@@ -63,13 +63,16 @@ export function pageElements(doc: Document) {
   };
   const separator = () => el("span", "zest-page-separator");
   /** The search field at the end of a bar; "/" goes there. */
-  const search = (changed: (query: string) => void, hint?: string) => {
+  const search = (
+    changed: (query: string) => void,
+    { hint = getString("workbench-search"), tip = "" } = {},
+  ) => {
     const node = el("div", "zest-page-search");
     const input = el("input", "zest-field");
     input.type = "text";
-    input.placeholder = hint ?? getString("workbench-search");
-    input.title = `${input.placeholder} (/)`;
-    input.setAttribute("aria-label", input.placeholder);
+    input.placeholder = hint;
+    input.title = [`${hint} (/)`, tip].filter(Boolean).join("\n");
+    input.setAttribute("aria-label", hint);
     input.dataset.focus = "search";
     const cross = iconButton(
       doc,
@@ -142,7 +145,42 @@ export function pageElements(doc: Document) {
     update();
     return { node, update };
   };
-  return { el, action, separator, search, filter };
+  /** One of a few, all of them in sight. */
+  const choice = <T extends string>(
+    label: string,
+    options: Array<{ value: T; text: string }>,
+    current: () => T,
+    choose: (value: T) => void,
+  ) => {
+    const node = el("div", "zest-seg");
+    node.setAttribute("role", "group");
+    node.setAttribute("aria-label", label);
+    const buttons = options.map(({ value, text }) => {
+      const button = el("button", "", text);
+      button.type = "button";
+      button.dataset.value = value;
+      button.addEventListener(
+        "click",
+        guard("workbench choice", () => {
+          if (value === current()) return;
+          choose(value);
+          update();
+        }),
+      );
+      return button;
+    });
+    const update = () => {
+      for (const button of buttons)
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.value === current()),
+        );
+    };
+    node.append(...buttons);
+    update();
+    return { node, update };
+  };
+  return { el, action, separator, search, filter, choice };
 }
 
 /** A text with the part that matters in bold: "今天 <b>38 分</b>". */
@@ -177,7 +215,11 @@ export function pageFrame(win: Window, id: PageID, title: string) {
   const main = el("div", "zest-page-main");
   const messages = el("div");
   const notices = new NoticeStack(messages, () =>
-    main.querySelector<HTMLElement>('.zest-table-row[tabindex="0"]')?.focus(),
+    main
+      .querySelector<HTMLElement>(
+        ':is(.zest-table-row, .zest-evidence *)[tabindex="0"]',
+      )
+      ?.focus(),
   );
   /** instead of a list: one sentence, and what can be done about it */
   const state = el("div", "zest-page-empty");

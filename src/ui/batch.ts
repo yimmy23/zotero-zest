@@ -79,8 +79,7 @@ export async function runBatch<T>(
       ok++;
     } catch (e) {
       fail++;
-      stop =
-        typeof stopOnError === "function" ? stopOnError(e) : !!stopOnError;
+      stop = typeof stopOnError === "function" ? stopOnError(e) : !!stopOnError;
       ztoolkit.log(`[batch] ${name}: one failed`, e);
     }
     reached++;

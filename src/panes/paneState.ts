@@ -282,7 +282,7 @@ export interface PaneAction {
   /** absent when there is nothing it could do */
   shown?(context: PaneContext): boolean;
   busy?(context: PaneContext): boolean;
-  run(context: PaneContext): void | Promise<void>;
+  run(context: PaneContext): unknown;
 }
 
 interface PaneOptions {
@@ -440,10 +440,7 @@ function renderPane(
   }
   body.textContent = "";
   body.classList.add("zest-info");
-  const wanted = wantsSection(
-    props.item,
-    state ?? { pane: options.paneID },
-  );
+  const wanted = wantsSection(props.item, state ?? { pane: options.paneID });
   const context = wanted ? contextOf(props, state) : undefined;
   props.setEnabled?.(!!context);
   if (!context) return undefined;

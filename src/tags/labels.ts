@@ -52,5 +52,7 @@ export function labelsOf(
   }
   const order = ({ tag }: TagLabel) =>
     useOfTag(tag) ? -1 : (colors.get(tag)?.position ?? 99);
-  return out.sort((a, b) => order(a) - order(b) || a.text.localeCompare(b.text));
+  return out.sort(
+    (a, b) => order(a) - order(b) || a.text.localeCompare(b.text),
+  );
 }

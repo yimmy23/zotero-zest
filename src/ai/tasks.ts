@@ -1,4 +1,3 @@
-import { getString } from "../utils/locale";
 import type { Prompt } from "./client";
 
 /**
@@ -207,6 +206,3 @@ export function checkComparison(reply: unknown, marks: Mark[]): Comparison {
     open: claims("open"),
   };
 }
-
-export const pageLabel = (page: string) =>
-  page ? getString("matrix-page", { args: { page } }) : "";

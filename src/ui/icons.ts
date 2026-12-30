@@ -20,8 +20,7 @@ export const PATHS = {
   chart: "M3 13h10M5 13V8M8 13V4.5M11 13v-3",
   // sections of the item pane
   annots: "M3 3.5h10v7H8.5L6 13v-2.5H3zM5.5 6h5M5.5 8.2h3",
-  scales:
-    "M8 3v10M5 13h6M3 5.5h10M3 5.5L1.6 9.5h2.8zM13 5.5l-1.4 4h2.8z",
+  scales: "M8 3v10M5 13h6M3 5.5h10M3 5.5L1.6 9.5h2.8zM13 5.5l-1.4 4h2.8z",
   // actions
   ai: "M8 2.5l1.4 4.1L13.5 8l-4.1 1.4L8 13.5l-1.4-4.1L2.5 8l4.1-1.4z",
   back: "M9.5 4L5.5 8l4 4",
@@ -41,7 +40,8 @@ export const PATHS = {
   refresh: "M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3",
   reveal: "M2.5 3.5h11v9h-11zM6 3.5v9M8 6.5h3.5M8 9h3.5",
   search: "M7 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10 10l3 3",
-  settings: "M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2M4.1 4.1l1.4 1.4M10.5 10.5l1.4 1.4M11.9 4.1l-1.4 1.4M5.5 10.5l-1.4 1.4",
+  settings:
+    "M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2M4.1 4.1l1.4 1.4M10.5 10.5l1.4 1.4M11.9 4.1l-1.4 1.4M5.5 10.5l-1.4 1.4",
   sort: "M5 3.5v9M3 10.5l2 2 2-2M11 12.5v-9M9 5.5l2-2 2 2",
   trash: "M3.5 4.5h9M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5",
   undo: "M5.5 4L3 6.5 5.5 9M3 6.5h6a3.2 3.2 0 0 1 0 6.4H6",
@@ -50,7 +50,8 @@ export const PATHS = {
   info: "M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8 7.3v3.4M8 5.2h.01",
   library: "M2.5 13h11M4 13V7M8 13V7M12 13V7M2.5 6.5L8 3l5.5 3.5z",
   list: "M3 4.5h10M3 8h10M3 11.5h10",
-  selection: "M3 4.5l1.2 1.2L6.3 3.6M8.5 4.8H13M3 10.5l1.2 1.2 2.1-2.1M8.5 10.8H13",
+  selection:
+    "M3 4.5l1.2 1.2L6.3 3.6M8.5 4.8H13M3 10.5l1.2 1.2 2.1-2.1M8.5 10.8H13",
   tag: "M3 3h5l5 5-5 5-5-5zM5.6 5.6h.01",
   // the nested/flat pair differs only in indentation, which is what
   // separates the two tag views

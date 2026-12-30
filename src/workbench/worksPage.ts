@@ -50,7 +50,8 @@ const FAILURES = {
 
 const RECENT_YEARS = 10;
 const FILTERS = {
-  review: ({ work: { type } }: Row) => type === "review" || type === "guideline",
+  review: ({ work: { type } }: Row) =>
+    type === "review" || type === "guideline",
   recent: ({ work: { year } }: Row) =>
     !!year && year > new Date().getFullYear() - RECENT_YEARS,
 } as const satisfies Record<string, (row: Row) => boolean>;
@@ -85,7 +86,9 @@ export function mountWorksPage(
   let active = true;
   let disposed = false;
   let dirty = false;
+  /** the reading of the list, and the look for its works in the library */
   let request: object | undefined;
+  let matching: object | undefined;
   /** the papers in the scope, and the name their answer goes by */
   let papers: Zotero.Item[] | undefined;
   let place = { key: "", lasting: false };
@@ -96,6 +99,7 @@ export function mountWorksPage(
   /** lower-case DOI → item, in the scope's library */
   let owned = new Map<string, number>();
   const adding = new Set<string>();
+  let shown: Row[] = [];
   /** the paper chosen on another page that this one has already gone to */
   let followed: number | undefined;
   let query = "";
@@ -192,7 +196,7 @@ export function mountWorksPage(
       icon: "open",
       run: () => web(),
     }),
-    reveal: action(getString("stats-resume-locate"), {
+    reveal: action(getString("workbench-reveal"), {
       name: "reveal",
       icon: "reveal",
       quiet: true,
@@ -465,7 +469,7 @@ export function mountWorksPage(
       line.type = "button";
       line.dataset.focus = `citing-${item.id}`;
       const text = `${authorYear(item)} · ${paperTitle(item).title}`;
-      line.title = `${text}\n${getString("stats-resume-locate")}`;
+      line.title = `${text}\n${getString("workbench-reveal")}`;
       const { status } = effectiveStatus(item);
       line.append(
         statusDot(doc, status, readingStore.getForItem(item)),
@@ -506,9 +510,9 @@ export function mountWorksPage(
   function paint() {
     if (disposed || !papers) return;
     const works = answer?.value.works ?? [];
-    const rows = works
+    const rows = (shown = works
       .map((work): Row => ({ work, item: itemFor(work) }))
-      .filter(matches);
+      .filter(matches));
     most = Math.max(1, ...works.map(({ recent }) => recent));
     page.note.textContent = getString("works-about", {
       args: { scope: scopeName(context.scope.current()), count: papers.length },
@@ -539,16 +543,16 @@ export function mountWorksPage(
         rows: rows.filter(({ item }) => item),
       },
     ]);
-    follow(rows);
+    follow();
     update();
   }
 
   /** Go to the paper that was chosen elsewhere, should it be one of these. */
-  function follow(rows: Row[]) {
+  function follow() {
     const known = context.paper.current()?.id;
     if (known === followed) return;
     followed = known;
-    const row = rows.find(({ item }) => item?.id === known);
+    const row = shown.find(({ item }) => item?.id === known);
     if (row) table.select(row.work.id);
   }
 
@@ -667,11 +671,11 @@ export function mountWorksPage(
 
   /** Which of these works, and of the papers citing them, are in the library. */
   async function recognise() {
-    const mine = (request = {});
+    const mine = (matching = {});
     if (answer?.value.works.length) {
       try {
         const index = await doiIndex(context.scope.current().libraryID);
-        if (disposed || request !== mine) return;
+        if (disposed || matching !== mine) return;
         owned = index;
       } catch (e) {
         ztoolkit.log("[workbench] library DOIs unavailable", e);
@@ -725,7 +729,8 @@ export function mountWorksPage(
         if (run) stop();
         place = next;
         const saved = next.lasting && savedFoundationalWorks(next.key);
-        answer = answers.get(next.key) ?? (saved ? { value: saved } : undefined);
+        answer =
+          answers.get(next.key) ?? (saved ? { value: saved } : undefined);
       }
       await recognise();
     } catch (e) {
@@ -758,6 +763,7 @@ export function mountWorksPage(
       if (dirty || context.scope.live()) void load(!dirty);
     },
     focus: () => table.focus(),
+    chosen: follow,
     setActive(value) {
       if (active === value) return;
       active = value;

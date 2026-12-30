@@ -134,8 +134,7 @@ export async function findFoundationalWorks(
       const failed = failure(result);
       if (failed) return failed;
       for (const id of batch) details.set(id, null);
-      for (const raw of result.value.results)
-        details.set(workID(raw?.id), raw);
+      for (const raw of result.value.results) details.set(workID(raw?.id), raw);
     }
     const works = top.flatMap(
       ([id, by]) => parseWork(details.get(id), by, now.getFullYear()) ?? [],
