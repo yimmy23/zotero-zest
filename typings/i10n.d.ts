@@ -579,6 +579,7 @@ export type FluentMessageId =
   | 'set-key-save'
   | 'set-key-saved'
   | 'set-key-stored'
+  | 'set-key-unsaved'
   | 'set-key-works'
   | 'set-layouts-about'
   | 'set-layouts-columns'

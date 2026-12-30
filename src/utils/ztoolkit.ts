@@ -5,6 +5,7 @@ import {
   makeHelperTool,
 } from "zotero-plugin-toolkit";
 import { config } from "../../package.json";
+import { iconFile } from "../ui/icons";
 
 /**
  * The three things Zest takes from the toolkit: log, messages, file picker.
@@ -19,8 +20,7 @@ export function createZToolkit() {
   });
 
   const ProgressWindow = makeHelperTool(ProgressWindowHelper, base);
-  const favicon = `chrome://${config.addonRef}/content/icons/favicon.png`;
-  ProgressWindow.setIconURI("default", favicon);
+  ProgressWindow.setIconURI("default", iconFile("favicon.png"));
 
   return Object.assign(base, {
     ProgressWindow,

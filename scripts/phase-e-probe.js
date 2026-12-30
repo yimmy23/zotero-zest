@@ -460,6 +460,67 @@ if (evidence) {
   }
 }
 
+/* ---------- the texts that Zotero looks up are those of this copy ---------- */
+{
+  // an update used to leave the link of the copy before, and the old texts
+  const links = doc.querySelectorAll('link[href="zest-addon.ftl"]');
+  const [header] = await doc.l10n.formatMessages([
+    { id: "zest-reading-section-header", args: { count: 0 } },
+  ]);
+  const { value: label } =
+    header?.attributes?.find(({ name }) => name === "label") ?? {};
+  check(
+    "texts.windowReadsTheseMessages",
+    links.length === 1 && !!label,
+    `${links.length} link, "${label}"`,
+  );
+}
+
+/* ---------- API keys: in the login manager and nowhere else ---------- */
+{
+  const name = "deepseek";
+  const plain = prefKey(`secret.${name}`);
+  const inPrefs = () =>
+    [plain, `${plain}PrefWins`].filter(
+      (pref) => Zotero.Prefs.get(pref, true) !== undefined,
+    );
+  const kept = async () =>
+    (
+      await Services.logins.searchLoginsAsync({
+        origin: "chrome://zest",
+        httpRealm: name,
+      })
+    ).map(({ password }) => password);
+  const { getSecret, setSecret, tidySecrets } = dev.secrets;
+  if (await getSecret(name))
+    out.notes.push("a DeepSeek key is stored here: key checks skipped");
+  else
+    try {
+      const steps = [];
+      for (const key of ["zest-probe-first", "zest-probe-second", ""])
+        steps.push(`${await setSecret(name, key)} ${await kept()}`.trim());
+      check(
+        "secrets.savedReplacedAndRemoved",
+        steps.join(", ") ===
+          "saved zest-probe-first, saved zest-probe-second, removed" &&
+          !inPrefs().length,
+        `${steps.join(", ")}; in prefs: ${inPrefs().length}`,
+      );
+      // where 1.7.4 put a key on Zotero 11 when it replaced another
+      await setSecret(name, "zest-probe-stale");
+      Zotero.Prefs.set(plain, "zest-probe-newer", true);
+      Zotero.Prefs.set(`${plain}PrefWins`, true, true);
+      await tidySecrets();
+      check(
+        "secrets.plainTextMovesToTheLoginManager",
+        (await kept()).join() === "zest-probe-newer" && !inPrefs().length,
+        `${await kept()}; in prefs: ${inPrefs().length}`,
+      );
+    } finally {
+      await setSecret(name, "");
+    }
+}
+
 /* ---------- native reads behind the workbench and the AI material ---------- */
 {
   const rows = dev.library.selectedRowsOf(libraryHost);

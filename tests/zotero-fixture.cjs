@@ -4,6 +4,7 @@ const { setTimeout } = require("node:timers");
 const vm = require("node:vm");
 const { config } = require("../package.json");
 const { windowFixture } = require("./dialog-fixture.cjs");
+const { LoginInfo, loginManager } = require("./logins.cjs");
 const { shippedWords, words } = require("./strings.cjs");
 
 /** What a fresh installation has, from the file that ships. */
@@ -699,28 +700,7 @@ function zoteroHost({
       ]),
     ),
   });
-  /** the login manager; a reader who hasn't unlocked it: `locked` */
-  const logins = {
-    all: [],
-    locked: false,
-    check() {
-      if (logins.locked) throw new Error("the login manager is locked");
-    },
-    async searchLoginsAsync({ origin, httpRealm }) {
-      logins.check();
-      return logins.all.filter(
-        (one) => one.origin === origin && one.httpRealm === httpRealm,
-      );
-    },
-    async addLoginAsync(login) {
-      logins.check();
-      logins.all.push(login);
-    },
-    removeLogin(login) {
-      logins.check();
-      logins.all.splice(logins.all.indexOf(login), 1);
-    },
-  };
+  const logins = loginManager(parseInt(Zotero.version));
 
   const windows = [];
   const Services = {
@@ -814,10 +794,7 @@ function zoteroHost({
         ...disk,
         Ci: {},
         Components: {
-          Constructor: () =>
-            function (origin, _action, httpRealm, username, password) {
-              Object.assign(this, { origin, httpRealm, username, password });
-            },
+          Constructor: () => LoginInfo,
         },
         addon: { data: { alive: true, config } },
         ...timers,

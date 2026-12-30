@@ -18,6 +18,32 @@ export function initLocale() {
   addon.data.locale = { current };
 }
 
+/** in each window, the link by which it finds this copy's messages */
+const links = new WeakMap<Window, Element>();
+
+/**
+ * Zotero looks up the labels of its menus and section headers itself, in what
+ * the window has read. When Zest is updated while Zotero runs, the link of the
+ * copy before is still there, and with it the window would keep the old texts.
+ * A new link makes it read them again.
+ */
+export function linkMessages(win: Window) {
+  if (links.get(win)?.isConnected) return;
+  const file = prefixed("addon.ftl");
+  const find = () =>
+    win.document.querySelector(`link[rel="localization"][href="${file}"]`);
+  find()?.remove();
+  (win as any).MozXULElement.insertFTLIfNeeded(file);
+  const link = find();
+  if (link) links.set(win, link);
+}
+
+/** The next copy may have its own link there by now; that one stays. */
+export function unlinkMessages(win: Window) {
+  links.get(win)?.remove();
+  links.delete(win);
+}
+
 /**
  * A message from addon.ftl in Zotero's language. A plain string as the second
  * argument names an attribute ("label", "tooltiptext"). A message that is

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { config } = require("../package.json");
+const { config, version } = require("../package.json");
 const { createHarness } = require("./helpers.cjs");
 const { clock, words, zoteroHost } = require("./zotero-fixture.cjs");
 
@@ -10,6 +10,10 @@ const PAPERS = [
   { title: "Alpha", tags: ["#Method/Cohort"], marks: [{ text: "one" }] },
   { title: "Beta" },
 ];
+
+/** where a window has the messages of a file from */
+const linkIn = (win, file = "zest-addon.ftl") =>
+  win.document.querySelector(`link[href="${file}"]`);
 
 /** Zotero with the parts of its window that Zest puts something beside. */
 function zotero(options = {}) {
@@ -21,6 +25,8 @@ function zotero(options = {}) {
   const plugins = new Set();
   const sections = new Set();
   const menus = new Set();
+  /** everything that was handed to Zotero, as it was given */
+  const given = [];
   /** what the copies did, in order */
   const did = [];
   Object.assign(Zotero, {
@@ -35,6 +41,7 @@ function zotero(options = {}) {
     },
     PreferencePanes: {
       async register(pane) {
+        given.push(pane);
         panes.add(pane);
         return `pane-${panes.size}`;
       },
@@ -47,6 +54,7 @@ function zotero(options = {}) {
   Object.assign(Zotero.ItemPaneManager, {
     registerSection(section) {
       if (sections.has(section.paneID)) return false;
+      given.push(section);
       sections.add(section.paneID);
       return section.paneID;
     },
@@ -55,6 +63,7 @@ function zotero(options = {}) {
   Object.assign(Zotero.MenuManager, {
     registerMenu(menu) {
       if (menus.has(menu.menuID)) return false;
+      given.push(menu);
       menus.add(menu.menuID);
       return menu.menuID;
     },
@@ -80,8 +89,18 @@ function zotero(options = {}) {
     native.hidden = false;
     native.clientWidth = 320;
     native.clientHeight = 180;
-    const ftl = new Set();
-    win.MozXULElement = { insertFTLIfNeeded: (file) => ftl.add(file) };
+    // Gecko's own: a file that is linked already is not read again
+    win.MozXULElement = {
+      read: 0,
+      insertFTLIfNeeded(file) {
+        if (linkIn(win, file)) return;
+        this.read++;
+        const link = document.createElement("link");
+        link.setAttribute("rel", "localization");
+        link.setAttribute("href", file);
+        document.body.append(link);
+      },
+    };
     // every window loads its own class for the item list, which draws the cells
     class ItemTree {
       _renderCell(index, data, column) {
@@ -184,7 +203,11 @@ function zotero(options = {}) {
             close: async () => did.push([name, "database closed"]),
           },
         },
-        "src/utils/locale.ts": { ...words, initLocale() {} },
+        "src/utils/locale.ts": (real) => ({
+          ...real,
+          ...words,
+          initLocale() {},
+        }),
         "src/utils/ztoolkit.ts": {
           createZToolkit: () => ({
             name,
@@ -227,6 +250,7 @@ function zotero(options = {}) {
   return {
     ...host,
     order: did,
+    given,
     time,
     columns,
     panes,
@@ -248,6 +272,7 @@ test("it starts in every window, and when it is switched off nothing is left", a
   assert.deepEqual(z.did.logged, []);
   for (const win of [z.main, second]) {
     const { document } = win;
+    assert.ok(linkIn(win));
     assert.ok(document.getElementById(`${config.addonRef}-styles`));
     assert.ok(document.getElementById("zest-tb-menu"));
   }
@@ -368,6 +393,7 @@ test("a new copy takes over from the old one, and the old one takes nothing of i
   const old = z.load("old");
   await old.start();
   const running = z.look();
+  const read = linkIn(z.main);
 
   // the new copy starts while the old one is still shutting down
   const leaving = old.stop();
@@ -394,6 +420,8 @@ test("a new copy takes over from the old one, and the old one takes nothing of i
   }
   assert.equal(now.notifier.length, running.notifier.length);
   assert.deepEqual(now.windows[0].page, running.windows[0].page);
+  assert.ok(linkIn(z.main) !== read, "the window reads the new copy's words");
+  assert.equal(z.main.MozXULElement.read, 2, "each copy once");
 
   await next.stop();
   assert.deepEqual(z.look(), before);
@@ -433,6 +461,45 @@ test("a window that is opened later gets everything too, and loses it when it cl
   await z.time.pass(1000);
   assert.deepEqual(z.look().windows[1], bare);
   assert.deepEqual(z.look().windows[0], quiet.windows[0]);
+  assert.deepEqual(z.did.logged, []);
+});
+
+test("after an older version, the words and pictures are those of this one", async () => {
+  const z = zotero();
+  // 1.7.4 never took its link away
+  z.main.MozXULElement.insertFTLIfNeeded("zest-addon.ftl");
+  const stale = linkIn(z.main);
+  const zest = z.load("zest");
+  await zest.start();
+  assert.ok(linkIn(z.main) !== stale);
+  assert.equal(z.main.document.querySelectorAll("link").length, 1);
+
+  // Zotero keeps a picture by its address until the next start
+  const button = z.main.document.getElementById("zest-tb-menu");
+  const pictures = JSON.stringify([...z.given, button.getAttribute("image")])
+    .match(/chrome:\/\/zest\/[^"]+/g)
+    .map((address) => address.replace("chrome://zest/content/icons/", ""));
+  for (const name of ["favicon.png", "menu.svg", "20/zest.svg", "book.svg"])
+    assert.ok(pictures.includes(`${name}?${version}`), name);
+  for (const address of pictures) assert.ok(address.endsWith(`?${version}`));
+
+  await zest.stop();
+  assert.equal(linkIn(z.main), null);
+});
+
+test("a key that 1.7.4 left in the clear is moved at start", async () => {
+  const KEY = "sk-left-behind-0123456789";
+  const z = zotero({
+    prefs: { "secret.easyscholar": KEY, "secret.easyscholarPrefWins": true },
+  });
+  const zest = z.load("zest");
+  await zest.start();
+  assert.equal(z.pref("secret.easyscholar"), undefined);
+  assert.equal(z.pref("secret.easyscholarPrefWins"), undefined);
+  assert.deepEqual(
+    z.Services.logins.all.map(({ password }) => password),
+    [KEY],
+  );
   assert.deepEqual(z.did.logged, []);
 });
 

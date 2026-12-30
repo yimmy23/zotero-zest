@@ -97,7 +97,6 @@ pref("rank.useOpenAlex", true);
 // off by default: fetching journal ranks talks to third-party APIs, so the
 // user opts in (local datasets and the cache work without it)
 pref("rank.autoFetch", false);
-pref("secret.easyscholar", "");
 // IF column
 pref("if.field", "sciif");
 pref("if.standardOnly", false);
@@ -127,7 +126,6 @@ pref("cite.useCrossref", true);
 pref("cite.useOpenAlex", true);
 pref("cite.useSemanticScholar", false);
 pref("cite.staleDays", 90);
-pref("secret.semanticscholar", "");
 
 // Remark column and the sections of the item pane
 pref("column.remark.enable", false);

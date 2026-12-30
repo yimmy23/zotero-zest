@@ -21,7 +21,7 @@ import {
   type LayoutID,
 } from "../views/viewGroups";
 import { openWorkbench } from "../workbench/window";
-import { menuIcon } from "./icons";
+import { iconFile, menuIcon } from "./icons";
 import { fillPopup, type MenuLines } from "./popup";
 
 /**
@@ -107,10 +107,7 @@ export function installToolbarMenu(host: LibraryHost) {
   button.setAttribute("wantdropmarker", "true");
   // 20px like Zotero's own item-toolbar icons; the colour comes from
   // `-moz-context-properties` in our stylesheet, not from the file
-  button.setAttribute(
-    "image",
-    `chrome://${config.addonRef}/content/icons/20/zest.svg`,
-  );
+  button.setAttribute("image", iconFile("20/zest.svg"));
   button.setAttribute("tooltiptext", config.addonName);
 
   const popup = doc.createXULElement("menupopup");

@@ -216,28 +216,58 @@ test("Enter saves; Escape leaves the field and not the settings", async () => {
   assert.notEqual(s.win.document.activeElement, field);
 });
 
-test("a login manager that is locked is no secret: the key's place is named in red", async () => {
-  const s = await setup();
-  const { field, save, status, wrong } = s.at("semanticscholar");
+test("a key that can't be saved is saved nowhere; it stays in the field, and red words say so", async () => {
+  const s = await setup({ keys: { semanticscholar: KEY } });
+  const { field, save, status, wrong, headline } = s.at("semanticscholar");
   s.Services.logins.locked = true;
-  field.focus();
-  field.enter(KEY);
-  save.click();
-  await s.pass();
-  assert.equal(status(), "set-key-plain");
-  assert.equal(wrong(), true);
-  assert.equal(field.value, BULLETS);
-  assert.doesNotMatch(s.everything(), new RegExp(KEY));
-  // unlocked and saved again, it moves to where it belongs
-  s.Services.logins.locked = false;
   field.focus();
   field.enter(NEXT);
   save.click();
   await s.pass();
+  assert.equal(status(), "set-key-unsaved");
+  assert.equal(wrong(), true);
+  assert.equal(field.value, NEXT, "for another try");
+  assert.equal(field.type, "password");
+  assert.equal(save.disabled, false);
+  assert.doesNotMatch(s.written(), new RegExp(`${KEY}|${NEXT}`));
+  // unlocked, it takes one more press
+  s.Services.logins.locked = false;
+  save.click();
+  await s.pass();
   assert.equal(status(), "set-key-saved");
   assert.equal(wrong(), false);
+  assert.equal(headline(), "set-key-has");
+  assert.equal(field.value, BULLETS);
   assert.deepEqual(s.stored("semanticscholar"), [NEXT]);
+  assert.doesNotMatch(s.everything(), new RegExp(`${KEY}|${NEXT}`));
   assert.doesNotMatch(s.written(), new RegExp(`${KEY}|${NEXT}`));
+});
+
+test("a key that an older version left in the clear moves when the settings open", async () => {
+  const s = await setup({ prefs: { "secret.easyscholar": KEY } });
+  const { status, headline } = s.at("easyscholar");
+  assert.equal(status(), "set-key-stored");
+  assert.equal(headline(), "set-key-has");
+  assert.deepEqual(s.stored("easyscholar"), [KEY]);
+  assert.doesNotMatch(s.written(), new RegExp(KEY));
+
+  // and while that is not possible, the line says where it is
+  const locked = await setup();
+  locked.close();
+  locked.Services.logins.locked = true;
+  locked.setPref("secret.easyscholar", KEY);
+  const page = locked.open();
+  await locked.pass();
+  const line = page.row("easyScholar").querySelectorAll("[role=status]").at(-1);
+  assert.equal(line.textContent, "set-key-plain");
+  assert.ok(line.classList.contains("zest-set-wrong"));
+  assert.doesNotMatch(
+    page.win.document
+      .querySelectorAll("input")
+      .map(({ value }) => value)
+      .join(),
+    new RegExp(KEY),
+  );
 });
 
 test("a removal that is still owed is said, and Save tries it again", async () => {

@@ -28,7 +28,8 @@ const MASK = "••••••••";
  * A key that can be replaced, but not read. A stored one shows as a row of
  * bullets. Going into the field empties it for another key; leaving it as it
  * was brings the bullets back. Only what was typed, or emptied on purpose, is
- * saved. Whether there is a key is also said in words.
+ * saved. Whether there is a key is also said in words. A key that can't be
+ * saved stays in the field for another try.
  */
 export function keyField(form: Form, name: SecretName, options: KeyOptions) {
   const { el, item, button, hint } = form;
@@ -59,9 +60,9 @@ export function keyField(form: Form, name: SecretName, options: KeyOptions) {
     input.value = "";
     editing = true;
   };
-  const refresh = async () => {
+  const refresh = async (keepTyped = false) => {
     stored = !!(await getSecret(name));
-    rest();
+    if (!keepTyped) rest();
     if (test) test.disabled = !stored;
     known?.(stored);
     if (secretClearPending(name)) tell(getString("set-key-pending"), true);
@@ -72,13 +73,15 @@ export function keyField(form: Form, name: SecretName, options: KeyOptions) {
   const save = button(getString("set-key-save"), "save key", async () => {
     // an untouched field asks for nothing, unless a key is still to be removed
     if (!typed && !secretClearPending(name)) return;
-    const value = typed ? input.value.trim() : "";
-    const where = await setSecret(name, value);
+    const outcome = await setSecret(name, typed ? input.value : "");
+    if (outcome === "unsaved") {
+      await refresh(true);
+      return tell(getString("set-key-unsaved"), true);
+    }
     changed?.();
     await refresh();
-    if (value) test?.focus();
-    if (where === "clear-pending" || (value && where === "prefs")) return;
-    tell(getString(value ? "set-key-saved" : "set-key-removed"));
+    if (outcome === "saved") test?.focus();
+    if (outcome !== "clear-pending") tell(getString(`set-key-${outcome}`));
   });
   const test =
     check &&

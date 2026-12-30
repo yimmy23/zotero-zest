@@ -51,6 +51,10 @@ check("global.apiStillReachableAfterUpgrade", Zotero.Zest?.api?.marker === 1);
 await Zotero.Promise.delay(800);
 check("teardown.stylesRemoved", !doc.getElementById("zest-styles"));
 check(
+  "teardown.messagesUnlinked",
+  !doc.querySelector('link[href="zest-addon.ftl"]'),
+);
+check(
   "teardown.nativeTagsRestored",
   !doc.getElementById("zotero-tag-selector")?.hidden,
 );

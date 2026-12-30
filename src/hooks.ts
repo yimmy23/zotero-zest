@@ -11,7 +11,7 @@ import {
   type LibraryHost,
   type LibraryViewElement,
 } from "./host/library";
-import { initLocale } from "./utils/locale";
+import { initLocale, linkMessages, unlinkMessages } from "./utils/locale";
 import { api } from "./api";
 import { startCitations, stopCitations } from "./cite";
 import {
@@ -52,6 +52,7 @@ import { clearItemFilters, clearWindowFilters } from "./views/itemFilter";
 import { clearAuthorFilter, clearAllAuthorFilters } from "./authors/authorMenu";
 import { clearAllLabelFilters, clearLabelFilter } from "./tags/labelFilter";
 import { clearTagCache } from "./tags/scope";
+import { iconFile } from "./ui/icons";
 import { removeAllNotices, removeNotices } from "./ui/notices";
 import { removePopups } from "./ui/popup";
 import {
@@ -85,6 +86,7 @@ import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";
 import { getPref, setPref } from "./utils/prefs";
 import { zestDB } from "./core/db";
+import { tidySecrets } from "./core/secrets";
 import { cache } from "./core/storage";
 import { zestConfig } from "./core/config";
 import {
@@ -179,8 +181,7 @@ function watchPluginSweep() {
           // DOM cleanup. Restore the current copy after that outgoing sweep.
           for (const win of Zotero.getMainWindows()) {
             const w = win as unknown as Window;
-            registerStyles(w);
-            applyRootFlags(w, !!getPref("tags.hideInTitle"));
+            dress(w);
             for (const host of hostsOf(w)) installToolbarMenu(host);
           }
           syncTagPanes();
@@ -239,6 +240,7 @@ async function onStartup() {
   };
 
   step("locale", () => initLocale());
+  step("secrets", tidySecrets);
   // config + derived-data cache: both are plain JSON files next to
   // zotero.sqlite. Steps run concurrently, so anything that READS them (the
   // columns, the tag rules) must await this promise rather than assume it
@@ -447,12 +449,23 @@ async function whenViewReady(host: LibraryHost): Promise<boolean> {
 
 const windowSetup = new WeakMap<Window, Promise<void>>();
 
+/** The words and the looks of everything else in this window. */
+function dress(win: Window) {
+  linkMessages(win);
+  registerStyles(win);
+  applyRootFlags(win, !!getPref("tags.hideInTitle"));
+}
+
+/** After all the rest has gone. */
+function undress(win: Window) {
+  unregisterStyles(win);
+  unlinkMessages(win);
+}
+
 async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
   const w = win as unknown as Window;
   const setup = (async () => {
-    win.MozXULElement.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
-    registerStyles(w);
-    applyRootFlags(w, !!getPref("tags.hideInTitle"));
+    dress(w);
     installViewMenu(w);
     installViewShortcuts(w);
     installTagOptionsMenu(w);
@@ -487,10 +500,9 @@ async function bindLibraryView(host: LibraryHost): Promise<void> {
 
 /** Zest's own pane in Zotero's settings window. */
 async function registerSettings() {
-  const files = `chrome://${config.addonRef}/content`;
   const id = await Zotero.PreferencePanes.register({
     label: config.addonName,
-    image: `${files}/icons/favicon.png`,
+    image: iconFile("favicon.png"),
     src: `${rootURI}content/preferences.xhtml`,
     pluginID: config.addonID,
   });
@@ -522,7 +534,7 @@ async function onMainWindowUnload(win: Window): Promise<void> {
   for (const host of hostsOf(win)) onLibraryViewUnload(host);
   uninstallTitleDecor(win);
   removePopups(win);
-  unregisterStyles(win);
+  undress(win);
 }
 
 /** lets shutdown wait for the async startup inits instead of racing them */
@@ -583,7 +595,7 @@ async function onShutdown() {
     prefObservers = [];
     for (const win of Zotero.getMainWindows()) {
       removePopups(win as unknown as Window);
-      unregisterStyles(win as unknown as Window);
+      undress(win as unknown as Window);
     }
     refreshAllRows();
     try {

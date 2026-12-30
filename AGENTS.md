@@ -91,9 +91,12 @@ These are not style preferences. Breaking one is a bug even if everything still 
    never reformat, reorder or delete anything else — including blank lines and other plugins' records
    (`GSCC:`, `ZSCC:`, `openalex.cit_count:`). All writes go through `utils/extra.ts` or
    `cite/extraFormat.ts`; never use toolkit's `replaceExtraFields`.
-3. **Secrets never leave the login manager.** No key in prefs (except the explicit legacy fallback), in
-   a log line, in Zotero's URL cache, in an exported bundle, or in an error message. Secret-bearing
-   requests go through `core/http.ts` with `secret: true`, which bypasses Zotero's HTTP logging.
+3. **Secrets never leave the login manager.** No key in prefs, in a log line, in Zotero's URL cache, in
+   an exported bundle, or in an error message. One that the login manager refuses is not saved, and the
+   settings say so; what 1.7.4 and older put into a pref is moved at start (`tidySecrets`). Zotero 10
+   removes a login with `removeLogin`, Zotero 11 with `removeLoginAsync`, and neither has both.
+   Secret-bearing requests go through `core/http.ts` with `secret: true`, which bypasses Zotero's HTTP
+   logging.
 4. **Nothing hits the network unless the user asked.** Auto-fetch is a preference; a batch stops when a
    source throttles; back-off is never cleared by a "force" flag.
 5. **Full teardown restores Zotero exactly — and nothing else.** And the other way round: Zotero

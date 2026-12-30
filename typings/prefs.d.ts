@@ -72,7 +72,6 @@ declare namespace _ZoteroTypes {
       "rank.useEasyScholar": boolean;
       "rank.useOpenAlex": boolean;
       "rank.autoFetch": boolean;
-      "secret.easyscholar": string;
       "if.field": string;
       "if.standardOnly": boolean;
       "column.authors.enable": boolean;
@@ -94,7 +93,6 @@ declare namespace _ZoteroTypes {
       "cite.useOpenAlex": boolean;
       "cite.useSemanticScholar": boolean;
       "cite.staleDays": number;
-      "secret.semanticscholar": string;
       "column.remark.enable": boolean;
       "reading.section": boolean;
       "annots.section": boolean;

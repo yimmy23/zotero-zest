@@ -4,7 +4,7 @@ import { openNotesFor } from "../panes/notesForm";
 import { paneShown } from "../panes/paneState";
 import { openZestPreferences } from "../settings/open";
 import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
-import { menuIcon } from "../ui/icons";
+import { iconFile, menuIcon } from "../ui/icons";
 import { guard } from "../utils/guard";
 import { getLocaleID } from "../utils/locale";
 import { openWorkbench } from "../workbench/window";
@@ -125,7 +125,7 @@ export function registerMenus() {
         {
           menuType: "submenu",
           l10nID: getLocaleID("menu-root"),
-          icon: `chrome://${config.addonRef}/content/icons/menu.svg`,
+          icon: iconFile("menu.svg"),
           menus: native(commands),
           ...extra,
         },

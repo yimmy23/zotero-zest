@@ -7,6 +7,7 @@
  * come from the same paths (scripts/draw-icons.cjs).
  */
 
+import { config, version } from "../../package.json";
 import { svgURL } from "./hues";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -84,6 +85,14 @@ export const menuIcon = (name: IconName) =>
   svgURL(
     `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke-linecap="round" stroke-linejoin="round"><style>path{stroke:#000000a6}@media(prefers-color-scheme:dark){path{stroke:#ffffffb8}}</style><path d="${PATHS[name]}"/></svg>`,
   );
+
+/**
+ * A picture that Zotero draws and that has to be a file. Zotero keeps pictures
+ * by their address, so the version is part of it: without that, an update would
+ * show the old ones until the next start.
+ */
+export const iconFile = (path: string) =>
+  `chrome://${config.addonRef}/content/icons/${path}?${version}`;
 
 /** replace a button's text with an icon, keeping the label as its tooltip */
 export function iconButton(

@@ -1,7 +1,7 @@
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { activeHost, type LibraryHost } from "../host/library";
-import { icon, iconButton, type IconName } from "../ui/icons";
+import { icon, iconButton, iconFile, type IconName } from "../ui/icons";
 import { getLocaleID, getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { clearTimeout } from "../utils/timers";
@@ -301,9 +301,6 @@ const available = new Map<PaneID, PaneOptions>();
 let itemNotifierID: string | undefined;
 let notifierEpoch = 0;
 
-const file = (path: string) =>
-  `chrome://${config.addonRef}/content/icons/${path}.svg`;
-
 /** Zotero also uses this as an event name, and "copy" is one already. */
 const buttonType = ({ id }: PaneAction) => `zest-${id}`;
 
@@ -322,16 +319,16 @@ export function registerPane(options: PaneOptions) {
       l10nID: getLocaleID(`${l10n}-header`),
       // Zotero sets these arguments on every render, given or not
       l10nArgs: JSON.stringify({ count: 0 }),
-      icon: file(options.icon),
+      icon: iconFile(`${options.icon}.svg`),
     },
     sidenav: {
       l10nID: getLocaleID(`${l10n}-sidenav`),
       l10nArgs: JSON.stringify({ count: 0 }),
-      icon: file(`20/${options.icon}`),
+      icon: iconFile(`20/${options.icon}.svg`),
     },
     sectionButtons: options.actions.map((action) => ({
       type: buttonType(action),
-      icon: file(action.icon),
+      icon: iconFile(`${action.icon}.svg`),
       l10nID: getLocaleID(action.label),
       onClick: (props: any) => {
         try {

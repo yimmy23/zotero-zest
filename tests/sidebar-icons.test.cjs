@@ -31,6 +31,6 @@ test("every icon file is used", () => {
       const file = path.join(folder, name);
       if (drawn.has(file))
         assert.match(source, new RegExp(`"${name.slice(0, -4)}"`), file);
-      else assert.match(source, new RegExp(`icons/${file}`), file);
+      else assert.ok(source.includes(`iconFile("${file}")`), file);
     }
 });

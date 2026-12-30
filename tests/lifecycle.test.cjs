@@ -160,6 +160,7 @@ function baseHarness(Zotero, prefs = {}, clock = clockFixture(), mocks = {}) {
       "src/ui/icons.ts": {
         iconButton: (doc) => doc.createElement("button"),
         icon: (doc) => doc.createElement("svg"),
+        iconFile: (path) => path,
       },
       ...mocks,
     },
