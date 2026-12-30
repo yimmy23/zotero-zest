@@ -1,7 +1,9 @@
 import { config } from "../../package.json";
 import { USE_LABELS } from "../panes/useLabels";
-import { USES } from "../tags/uses";
+import { USE_HUES, USES } from "../tags/uses";
+import { hueClass, type Hue } from "../ui/hues";
 import { icon, type IconName } from "../ui/icons";
+import { rove, tabStop } from "../ui/roving";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import type { WorkScope } from "./scope";
@@ -29,6 +31,7 @@ export function createScopeList(
       name: string;
       on: boolean;
       icon?: IconName;
+      hue?: Hue;
       level?: number;
       pick(): WorkScope;
     },
@@ -42,6 +45,11 @@ export function createScopeList(
     if (options.level)
       button.style.setProperty("--zest-level", String(options.level));
     if (options.icon) button.append(icon(doc, options.icon, 15));
+    if (options.hue) {
+      const dot = doc.createElement("span");
+      dot.className = `zest-dot ${hueClass(options.hue)}`;
+      button.append(dot);
+    }
     const label = doc.createElement("span");
     label.textContent = text;
     button.append(label);
@@ -50,32 +58,10 @@ export function createScopeList(
       guard("workbench scope", () => choose(options.pick())),
     );
     button.addEventListener("keydown", (event) =>
-      move(button, event as KeyboardEvent),
+      rove(event as KeyboardEvent, buttons, "y"),
     );
     buttons.push(button);
     node.append(button);
-  }
-
-  function move(from: HTMLButtonElement, event: KeyboardEvent) {
-    const at = buttons.indexOf(from);
-    const next =
-      event.key === "ArrowDown"
-        ? at + 1
-        : event.key === "ArrowUp"
-          ? at - 1
-          : event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? buttons.length - 1
-              : -1;
-    if (!buttons[next]) return;
-    event.preventDefault();
-    stop(buttons[next]);
-    buttons[next].focus();
-  }
-
-  function stop(target: HTMLButtonElement | undefined) {
-    for (const button of buttons) button.tabIndex = button === target ? 0 : -1;
   }
 
   function render() {
@@ -133,13 +119,15 @@ export function createScopeList(
     for (const each of USES)
       entry(getString(USE_LABELS[each]), {
         name: `use-${each}`,
+        hue: USE_HUES[each],
         on: use === each,
         // The same button takes the filter off again.
         pick: () => ({ ...scope(), use: use === each ? undefined : each }),
       });
     node.scrollTop = top;
     const again = buttons.find((button) => button.dataset.scope === name);
-    stop(
+    tabStop(
+      buttons,
       again ??
         buttons.find(
           (button) => button.getAttribute("aria-pressed") === "true",

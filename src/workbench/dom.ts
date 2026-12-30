@@ -1,6 +1,10 @@
-import { icon, type IconName } from "../ui/icons";
+import { icon, iconButton, type IconName } from "../ui/icons";
+import { NoticeStack } from "../ui/notices";
+import { openPopup, type MenuLines } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
+import type { PageID } from "./page";
+import { pageCSS } from "./styles";
 
 export interface ActionOptions {
   name: string;
@@ -8,14 +12,13 @@ export interface ActionOptions {
   /** the words are only a tooltip */
   quiet?: boolean;
   primary?: boolean;
+  /** the key that does the same; written in the tooltip */
+  key?: string;
   /** survives a repaint: focus returns to the same button */
   focus?: string;
-  run(): Promise<boolean | void> | boolean | void;
+  run(): unknown;
   /** `run` threw or answered false */
-  failed(): void;
-  alive(): boolean;
-  /** the button may be used again; pages decide by their selection */
-  settled?(): void;
+  failed?(): void;
 }
 
 /** Small element helpers shared by the workbench pages. */
@@ -30,61 +33,180 @@ export function pageElements(doc: Document) {
     if (text) node.textContent = text;
     return node;
   };
-  /** A button that is disabled while its action runs. */
+  /** A button that can't be pressed again while what it started goes on. */
   const action = (text: string, options: ActionOptions) => {
-    const node = el(
-      "button",
-      `zest-btn${options.primary ? " zest-btn-primary" : ""}`,
-    );
+    const { name, quiet, primary, key, focus, run, failed } = options;
+    const node = el("button", `zest-btn${primary ? " zest-btn-primary" : ""}`);
     node.type = "button";
     if (options.icon) node.append(icon(doc, options.icon, 15));
-    if (options.quiet) {
-      node.title = text;
-      node.setAttribute("aria-label", text);
-    } else node.append(el("span", "", text));
-    if (options.focus) node.dataset.focus = options.focus;
+    if (quiet) node.setAttribute("aria-label", text);
+    else node.append(el("span", "", text));
+    if (quiet || key) node.title = key ? `${text} (${key})` : text;
+    if (focus) node.dataset.focus = focus;
+    let busy = false;
     node.addEventListener(
       "click",
-      guard(`workbench ${options.name}`, async () => {
-        if (!options.alive() || node.disabled) return;
-        node.disabled = true;
+      guard(`workbench ${name}`, async () => {
+        if (busy) return;
+        busy = true;
         let ok = false;
         try {
-          ok = (await options.run()) !== false;
+          ok = (await run()) !== false;
         } catch (e) {
-          ztoolkit.log(`[workbench] ${options.name} failed`, e);
+          ztoolkit.log(`[workbench] ${name} failed`, e);
         }
-        if (!options.alive()) return;
-        node.disabled = false;
-        options.settled?.();
-        if (!ok) options.failed();
+        busy = false;
+        if (!ok && node.isConnected) failed?.();
       }),
     );
     return node;
   };
-  /** Name, actions, a gap, then what narrows the list. */
-  const toolbar = (title: string) => {
-    const bar = el("header", "zest-page-bar");
-    const start = el("div", "zest-page-tools");
-    const end = el("div", "zest-page-tools zest-page-tools-end");
-    bar.append(el("h1", "", title), start, end);
-    return { bar, start, end };
-  };
-  const search = (changed: (query: string) => void) => {
-    const input = el("input", "zest-field zest-page-search");
-    input.type = "search";
-    input.placeholder = getString("workbench-search");
-    input.setAttribute("aria-label", input.placeholder);
-    const submit = guard("workbench search", (event: Event) => {
-      if (!(event as InputEvent).isComposing)
-        changed(input.value.trim().toLowerCase());
-    });
-    input.addEventListener("input", submit);
-    input.addEventListener("compositionend", submit);
-    return input;
-  };
   const separator = () => el("span", "zest-page-separator");
-  return { el, action, toolbar, search, separator };
+  /** The search field at the end of a bar; "/" goes there. */
+  const search = (changed: (query: string) => void, hint?: string) => {
+    const node = el("div", "zest-page-search");
+    const input = el("input", "zest-field");
+    input.type = "text";
+    input.placeholder = hint ?? getString("workbench-search");
+    input.title = `${input.placeholder} (/)`;
+    input.setAttribute("aria-label", input.placeholder);
+    input.dataset.focus = "search";
+    const cross = iconButton(
+      doc,
+      "close",
+      getString("workbench-search-clear"),
+      "zest-btn",
+      12,
+    );
+    cross.tabIndex = -1;
+    cross.hidden = true;
+    let last = "";
+    const report = () => {
+      cross.hidden = !input.value;
+      const query = input.value.trim().toLowerCase();
+      if (query === last) return;
+      last = query;
+      changed(query);
+    };
+    const typed = guard("workbench search", (event: Event) => {
+      if (!(event as InputEvent).isComposing) report();
+    });
+    input.addEventListener("input", typed);
+    input.addEventListener("compositionend", typed);
+    /** false when there was nothing to clear */
+    const clear = () => {
+      if (!input.value) return false;
+      input.value = "";
+      report();
+      return true;
+    };
+    input.addEventListener("keydown", (event) => {
+      // the first Escape clears, the next one leaves
+      if ((event as KeyboardEvent).key === "Escape" && clear())
+        event.preventDefault();
+    });
+    cross.addEventListener(
+      "click",
+      guard("workbench search clear", () => {
+        clear();
+        input.focus();
+      }),
+    );
+    node.append(icon(doc, "search", 14), input, cross);
+    return {
+      node,
+      clear,
+      focus() {
+        input.focus();
+        input.select?.();
+      },
+    };
+  };
+  /** The funnel beside the search field: pressed while it narrows the list. */
+  const filter = (lines: () => MenuLines, on: () => boolean) => {
+    const node = iconButton(
+      doc,
+      "filter",
+      getString("workbench-filter"),
+      "zest-btn",
+      15,
+    );
+    node.setAttribute("aria-haspopup", "menu");
+    const update = () => node.setAttribute("aria-pressed", String(on()));
+    node.addEventListener(
+      "click",
+      guard("workbench filter", () => {
+        openPopup(doc.defaultView!, lines(), { anchor: node });
+      }),
+    );
+    update();
+    return { node, update };
+  };
+  return { el, action, separator, search, filter };
+}
+
+/** A text with the part that matters in bold: "今天 <b>38 分</b>". */
+export function stressed(node: HTMLElement, text: string, part: string) {
+  const at = part ? text.indexOf(part) : -1;
+  if (at < 0) {
+    node.textContent = text;
+    return node;
+  }
+  const bold = node.ownerDocument!.createElement("b");
+  bold.textContent = part;
+  node.append(text.slice(0, at), bold, text.slice(at + part.length));
+  return node;
+}
+
+/**
+ * What every page consists of: a bar with the page's name and its actions, one
+ * line per message, then the page's own contents.
+ */
+export function pageFrame(win: Window, id: PageID, title: string) {
+  const doc = win.document;
+  const { el } = pageElements(doc);
+  const style = el("style");
+  style.textContent = pageCSS();
+  const root = el("main", `zest-page zest-page-${id}`);
+  const bar = el("header", "zest-page-bar");
+  /** which papers this is about: "免疫治疗 · 9 篇" */
+  const note = el("span", "zest-page-scope");
+  const start = el("div", "zest-page-tools");
+  const end = el("div", "zest-page-tools zest-page-tools-end");
+  bar.append(el("h1", "", title), note, start, end);
+  const main = el("div", "zest-page-main");
+  const messages = el("div");
+  const notices = new NoticeStack(messages, () =>
+    main.querySelector<HTMLElement>('.zest-table-row[tabindex="0"]')?.focus(),
+  );
+  /** instead of a list: one sentence, and what can be done about it */
+  const state = el("div", "zest-page-empty");
+  state.setAttribute("role", "status");
+  state.hidden = true;
+  main.append(messages, state);
+  root.append(bar, main);
+  doc.body!.append(style, root);
+  return {
+    root,
+    bar,
+    note,
+    start,
+    end,
+    main,
+    notices,
+    /** Without a text the list is back. */
+    say(text?: string, button?: HTMLElement) {
+      state.textContent = "";
+      state.hidden = !text;
+      if (text) state.append(el("span", "", text));
+      if (text && button) state.append(button);
+    },
+    dispose() {
+      notices.dispose();
+      root.remove();
+      style.remove();
+    },
+  };
 }
 
 /** Run a repaint and put focus back on the control that had it. */

@@ -90,7 +90,12 @@ function draw(doc: Document, notice: Notice): HTMLElement {
 
 /** A stack of notices inside one element. Each has a name and is replaced by it. */
 export class NoticeStack {
-  private readonly lines = new Map<string, { node: HTMLElement; timer?: number }>();
+  /** its page was closed; what it still has to say is said elsewhere */
+  gone = false;
+  private readonly lines = new Map<
+    string,
+    { node: HTMLElement; timer?: number }
+  >();
 
   constructor(
     private readonly node: HTMLElement,
@@ -140,6 +145,7 @@ export class NoticeStack {
 
   /** forget everything, timers included */
   dispose() {
+    this.gone = true;
     for (const { timer } of this.lines.values()) clearTimeout(timer);
     this.lines.clear();
     this.node.remove();

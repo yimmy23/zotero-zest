@@ -19,7 +19,7 @@ import { readingTracker } from "../reading/tracker";
 import { runBatch, type BatchResult } from "../ui/batch";
 import { confirmAction } from "../ui/confirm";
 import type { Notice } from "../ui/notices";
-import { say } from "../ui/say";
+import { pageInFront, say } from "../ui/say";
 import { ExtraUndo, undoAction } from "../ui/undo";
 import { getString } from "../utils/locale";
 
@@ -42,7 +42,9 @@ async function changeExtra(
   done: (count: number) => string,
 ) {
   const targets = editable(items);
-  if (targets.length === 1) return void (await write(targets[0]));
+  // In a list sorted by status a paper that changes also moves away.
+  if (targets.length === 1 && !pageInFront())
+    return void (await write(targets[0]));
   const undo = new ExtraUndo(owned);
   await runBatch(name, targets, (item) => undo.change(item, () => write(item)), {
     busy,
@@ -233,9 +235,11 @@ function selectPapers(items: Zotero.Item[]) {
 /* ------------------------------------------------------------------ */
 /* the reading record                                                  */
 
-export async function clearReadingData(items: Zotero.Item[]) {
+export async function clearReadingData(
+  items: Zotero.Item[],
+  win = Zotero.getMainWindow() as unknown as Window | null,
+) {
   if (!items.length) return;
-  const win = Zotero.getMainWindow() as unknown as Window | null;
   const args = { count: items.length };
   if (
     !confirmAction(

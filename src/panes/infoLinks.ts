@@ -11,7 +11,6 @@ export interface OutboundLink {
 }
 
 export function openLinks(item: Zotero.Item): OutboundLink[] {
-  const out: OutboundLink[] = [];
   let doi = "";
   let title = "";
   let pmid = "";
@@ -31,6 +30,22 @@ export function openLinks(item: Zotero.Item): OutboundLink[] {
   } catch {
     // unloaded
   }
+  return linksFor({ doi, title, pmid, arxiv });
+}
+
+/** The same row for a paper that isn't in the library. */
+export function linksFor({
+  doi,
+  title,
+  pmid,
+  arxiv,
+}: {
+  doi: string;
+  title: string;
+  pmid?: string;
+  arxiv?: string;
+}): OutboundLink[] {
+  const out: OutboundLink[] = [];
   const q = encodeURIComponent(title);
   const hasCJK = /[\u3400-\u9fff]/.test(title);
   if (doi) out.push({ label: "DOI", url: `https://doi.org/${doi}` });

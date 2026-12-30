@@ -1,186 +1,532 @@
-import { config } from "../../package.json";
-import { remarkOf } from "../columns/remark";
-import { recentReading, resumeItem, type ResumeEntry } from "../reading/resume";
-import { formatDuration, pagesSeen, readingStore } from "../reading/store";
-import { isoDay } from "../reading/statistics";
-import { openAttachment, recordedAttachment } from "../utils/items";
+import { aiEnabled } from "../ai/service";
+import { getSummary, requestSummary, watchSummaries } from "../annots/density";
+import { getRating } from "../columns/rating";
+import { setStatusForAll } from "../modules/bulk";
+import { commandLines, paperCommands } from "../modules/paperMenu";
+import { paperTitle } from "../panes/infoSection";
+import { durationText } from "../reading/duration";
+import { notesOf } from "../reading/notes";
+import {
+  finishedThisMonth,
+  newestFirst,
+  readingShelf,
+  shelfEntry,
+  type ShelfEntry,
+} from "../reading/shelf";
+import {
+  aggregateReadingStats,
+  readingGoals,
+  readingPeriod,
+} from "../reading/statistics";
+import { pagesSeen, readingStore } from "../reading/store";
+import { pageBars } from "../ui/marks";
+import { openPopup } from "../ui/popup";
+import { guard } from "../utils/guard";
+import { hasReadableAttachment, itemIsEditable } from "../utils/items";
 import { getString } from "../utils/locale";
-import { keepFocus, pageElements } from "./dom";
+import { continuePaper, revealPaper } from "./actions";
+import { authorYear, dayText, starsCell, statusCell } from "./cells";
+import { pageElements, pageFrame, stressed } from "./dom";
+import { createInspector } from "./inspector";
+import { pageKeys } from "./keys";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
-import { pageCSS } from "./styles";
+import { scopeName } from "./scope";
+import { createTable } from "./table";
+import { watchPapers } from "./watch";
 
-/** 在读 / Reading: the papers in progress, each one click from where it stopped. */
+const FILTERS = {
+  marked: ({ item }: ShelfEntry) => !!getSummary(item.id)?.count,
+  unkept: ({ item }: ShelfEntry) => {
+    const { finding, value, use } = notesOf(item);
+    return !finding && !value && !use;
+  },
+  rated: ({ item }: ShelfEntry) => getRating(item) >= 4,
+} as const satisfies Record<string, (entry: ShelfEntry) => boolean>;
+type Filter = keyof typeof FILTERS;
+
+/** 在读 / Reading: what is on the desk, and the way back into each of it. */
 export function mountReadingPage(
   win: Window,
   context: WorkbenchContext,
 ): WorkbenchPage {
   const doc = win.document;
+  const { el, action, separator, search, filter } = pageElements(doc);
+  const page = pageFrame(win, "reading", getString("workbench-reading"));
+  const { notices } = page;
   let active = true;
-  let dirty = false;
   let disposed = false;
-  const { el, action, header } = pageElements(doc);
-  const style = el("style");
-  style.textContent = pageCSS();
-  const root = el("main", "zest-page zest-page-reading");
-  doc.body!.append(style, root);
-  const status = el("p", "zest-page-status");
-  status.setAttribute("role", "status");
+  /** something changed while nobody was looking */
+  let dirty = false;
+  let entries: ShelfEntry[] | undefined;
+  let request: object | undefined;
+  let query = "";
+  const filters = new Set<Filter>();
 
-  function render() {
+  /* ---- actions ---- */
+
+  const selected = () => table.selected?.item;
+  const failed = (name: string, text: string) => () =>
+    notices.show(name, { kind: "error", text, timeout: 8000 });
+  const resume = async (item = selected()) => {
+    if (!item || (await continuePaper(context, item))) return;
+    failed("resume", getString("reading-no-file"))();
+  };
+  const reveal = async (item = selected()) => {
+    if (!item || (await revealPaper(context, item))) return;
+    failed("reveal", getString("reading-not-shown"))();
+  };
+  const note = () => inspector.press("notes");
+  const finish = async () => {
+    const entry = table.selected;
+    if (entry && canFinish(entry))
+      await setStatusForAll([entry.item], "Read");
+  };
+  const canFinish = ({ item, status }: ShelfEntry) =>
+    status !== "Read" && item.isRegularItem() && itemIsEditable(item);
+
+  const tools = {
+    resume: action(getString("workbench-reading-continue"), {
+      name: "resume",
+      icon: "book",
+      run: () => resume(),
+      failed: failed("resume", getString("matrix-open-failed")),
+    }),
+    locate: action(getString("workbench-locate"), {
+      name: "locate",
+      icon: "ai",
+      run: () => inspector.press("locate"),
+    }),
+    note: action(getString("workbench-note"), {
+      name: "note",
+      icon: "note",
+      key: "N",
+      run: note,
+    }),
+    finish: action(getString("workbench-finish"), {
+      name: "finish",
+      icon: "check",
+      key: "D",
+      run: finish,
+      failed: failed("status", getString("bulk-failed", { args: { count: 1 } })),
+    }),
+    reveal: action(getString("stats-resume-locate"), {
+      name: "reveal",
+      icon: "reveal",
+      quiet: true,
+      key: "L",
+      run: () => reveal(),
+      failed: failed("reveal", getString("reading-not-shown")),
+    }),
+  };
+  page.start.append(separator(), ...Object.values(tools));
+
+  const find = search((next) => {
+    query = next;
+    paint();
+  });
+  const narrow = filter(
+    () => [
+      ...(Object.keys(FILTERS) as Filter[]).map((id) => ({
+        label: getString(`reading-filter-${id}`),
+        type: "checkbox" as const,
+        checked: filters.has(id),
+        run: () => {
+          if (!filters.delete(id)) filters.add(id);
+          paint();
+        },
+      })),
+      "separator" as const,
+      {
+        label: getString("workbench-filter-clear"),
+        disabled: !filters.size,
+        run: clearFilters,
+      },
+    ],
+    () => filters.size > 0,
+  );
+  page.end.append(
+    action(getString("workbench-stats"), {
+      name: "stats",
+      icon: "chart",
+      run: () => context.show("stats"),
+    }),
+    narrow.node,
+    find.node,
+  );
+
+  function clearFilters() {
+    filters.clear();
+    find.clear();
+    paint();
+  }
+
+  /* ---- contents ---- */
+
+  const strip = el("div", "zest-strip");
+  const commands = paperCommands({ notes: note, reveal });
+  const table = createTable<ShelfEntry>(doc, {
+    label: getString("workbench-reading"),
+    key: ({ item }) => String(item.id),
+    sort: { id: "at", descending: true },
+    columns: [
+      {
+        id: "status",
+        title: "",
+        width: "1.9rem",
+        cell: ({ item, record }, node) => statusCell(node, item, record),
+      },
+      {
+        id: "title",
+        title: getString("workbench-col-title"),
+        width: "minmax(9rem, 1fr)",
+        sort: ({ item }) => titleOf(item),
+        cell: ({ item }, node) => {
+          node.textContent = node.title = titleOf(item);
+          const { title, original } = paperTitle(item);
+          if (original) node.title = `${original}\n${title}`;
+        },
+      },
+      {
+        id: "author",
+        title: getString("workbench-col-author"),
+        width: "8.4rem",
+        sort: ({ item }) => authorYear(item),
+        cell: ({ item }, node) => {
+          node.classList.add("zest-cell-quiet");
+          node.textContent = authorYear(item);
+        },
+      },
+      {
+        id: "heat",
+        title: getString("workbench-col-heat"),
+        width: "5.6rem",
+        optional: true,
+        cell: ({ record }, node) => {
+          const bars = record && pageBars(doc, record);
+          if (bars) node.append(bars);
+        },
+      },
+      {
+        id: "pages",
+        title: getString("workbench-col-pages"),
+        width: "4.4rem",
+        end: true,
+        sort: ({ record }) =>
+          record?.pages ? pagesSeen(record, 1) / record.pages : -1,
+        cell: ({ record }, node) => {
+          if (!record) return;
+          const seen = pagesSeen(record, 1);
+          node.textContent = record.pages
+            ? `${seen}/${record.pages}`
+            : seen
+              ? String(seen)
+              : "";
+        },
+      },
+      {
+        id: "time",
+        title: getString("workbench-col-time"),
+        width: "4.5rem",
+        end: true,
+        sort: ({ record }) => record?.total ?? 0,
+        cell: ({ record }, node) => {
+          node.textContent = durationText(record?.total ?? 0);
+        },
+      },
+      {
+        id: "marks",
+        title: getString("workbench-col-marks"),
+        width: "3.4rem",
+        end: true,
+        optional: true,
+        sort: ({ item }) => getSummary(item.id)?.count ?? 0,
+        cell: ({ item }, node) => {
+          node.classList.add("zest-cell-quiet");
+          node.textContent = String(getSummary(item.id)?.count || "");
+        },
+      },
+      {
+        id: "rating",
+        title: getString("workbench-col-rating"),
+        width: "5.9rem",
+        optional: true,
+        sort: ({ item }) => getRating(item),
+        cell: ({ item }, node) => starsCell(node, item),
+      },
+      {
+        id: "at",
+        title: getString("workbench-col-last"),
+        width: "4.9rem",
+        end: true,
+        sort: ({ at }) => at,
+        cell: ({ at }, node) => {
+          node.classList.add("zest-cell-quiet");
+          node.textContent = dayText(at);
+        },
+      },
+    ],
+    selected: (entry, chosen) => {
+      if (chosen) context.paper.choose(entry?.item);
+      inspector.show(entry?.item);
+      update();
+    },
+    open: ({ item }) => void resume(item),
+    menu: ({ item }, { screenX, screenY }) => {
+      if (item.isRegularItem())
+        openPopup(win, commandLines(commands, [item], win.top ?? win), {
+          screenX,
+          screenY,
+        });
+    },
+  });
+  const inspector = createInspector(win, context, { bare: true });
+  page.main.append(strip, table.node);
+  page.root.append(inspector.node);
+
+  const titleOf = (item: Zotero.Item) => String(item.getField("title") || "");
+
+  /** What the buttons can do depends on the paper that is chosen. */
+  function update() {
+    const entry = table.selected;
+    const item = entry?.item;
+    const paper = item?.isRegularItem() ? item : undefined;
+    const file = !!item && (item.isAttachment() || hasReadableAttachment(item));
+    tools.resume.disabled = !file;
+    tools.locate.hidden = !aiEnabled();
+    tools.locate.disabled = !paper || !file;
+    tools.note.disabled = !paper || !itemIsEditable(paper);
+    tools.finish.disabled = !entry || !canFinish(entry);
+    tools.reveal.disabled = !item;
+    narrow.update();
+  }
+
+  const matches = (entry: ShelfEntry) => {
+    for (const id of filters) if (!FILTERS[id](entry)) return false;
+    if (!query) return true;
+    const { item } = entry;
+    const text = [
+      ...Object.values(paperTitle(item)),
+      item.getField("firstCreator"),
+      item.getField("year"),
+      notesOf(item).finding,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return query.split(/\s+/).every((word) => text.includes(word));
+  };
+
+  function paint() {
+    if (disposed || !entries) return;
+    const shown = entries.filter(matches);
+    const reading = shown.filter(({ status }) => status === "In Progress");
+    const read = shown.filter(({ status }) => status === "Read");
+    page.note.textContent = getString("workbench-about", {
+      args: {
+        scope: scopeName(context.scope.current()),
+        count: reading.length,
+      },
+    });
+    table.node.hidden = !shown.length;
+    if (!entries.length) nothingYet();
+    else if (!shown.length)
+      page.say(
+        getString("workbench-no-match"),
+        way("workbench-filter-clear", clearFilters),
+      );
+    else page.say();
+    table.set([
+      { id: "reading", rows: reading },
+      { id: "read", title: getString("reading-finished"), rows: read },
+    ]);
+    const known = context.paper.current();
+    if (known) table.select(String(known.id));
+    update();
+    for (const { item } of shown)
+      if (item.isRegularItem()) requestSummary(item);
+  }
+
+  /** the one thing to do about an empty list */
+  const way = (
+    text: "workbench-filter-clear" | "workbench-whole-library",
+    run: () => void,
+  ) => action(getString(text), { name: text, focus: text, run });
+
+  function nothingYet() {
+    const { kind, use } = context.scope.current();
+    if (kind === "library" && !use)
+      page.say(getString("workbench-reading-empty"));
+    else
+      page.say(
+        getString("reading-none-here"),
+        way("workbench-whole-library", context.wholeLibrary),
+      );
+  }
+
+  /* ---- numbers above the list ---- */
+
+  async function paintStrip() {
+    const stats = aggregateReadingStats(readingStore.entries());
+    const { todaySeconds, weekSeconds } = readingGoals(stats);
+    const none = getString("stats-zero-time");
+    const today = durationText(todaySeconds) || none;
+    const week = durationText(weekSeconds) || none;
+    const month = el("span");
+    strip.textContent = "";
+    strip.append(
+      stressed(
+        el("span"),
+        getString("reading-strip-today", { args: { time: today } }),
+        today,
+      ),
+      stressed(
+        el("span"),
+        getString("reading-strip-week", { args: { time: week } }),
+        week,
+      ),
+      month,
+    );
+    const { days } = readingPeriod(stats, 30);
+    const most = Math.max(...days.map(({ seconds }) => seconds));
+    if (most > 0) strip.append(dayBars(days, most));
+    try {
+      const count = await finishedThisMonth();
+      if (disposed || !month.isConnected) return;
+      stressed(
+        month,
+        getString("reading-strip-month", { args: { count } }),
+        String(count),
+      );
+    } catch (e) {
+      ztoolkit.log("[workbench] finished papers unavailable", e);
+    }
+  }
+
+  /** The last thirty days; a click opens the statistics. */
+  function dayBars(days: Array<{ day: string; seconds: number }>, most: number) {
+    const bars = el("button", "zest-strip-days");
+    bars.type = "button";
+    bars.setAttribute("aria-label", getString("reading-strip-days"));
+    for (const { day, seconds } of days) {
+      const bar = el("i");
+      if (seconds)
+        bar.style.setProperty(
+          "--zest-bar",
+          `${Math.max(8, Math.round((seconds / most) * 100))}%`,
+        );
+      else bar.className = "zest-none";
+      bar.title = `${day} · ${durationText(seconds) || getString("stats-nothing")}`;
+      bars.append(bar);
+    }
+    bars.addEventListener(
+      "click",
+      guard("workbench stats", () => context.show("stats")),
+    );
+    return bars;
+  }
+
+  /* ---- keeping up ---- */
+
+  async function load() {
     if (disposed) return;
     if (!active) {
       dirty = true;
       return;
     }
     dirty = false;
-    keepFocus(doc, paint);
-  }
-
-  function paint() {
-    root.textContent = "";
-    status.textContent = "";
-    root.append(
-      header(
-        getString("workbench-reading"),
-        getString("workbench-reading-subtitle"),
-      ),
-    );
-    const entries = recentReading();
-    if (!entries.length) {
-      root.append(
-        el(
-          "p",
-          "zest-page-empty",
-          getString(
-            readingStore.loaded ? "workbench-reading-empty" : "stats-not-ready",
-          ),
-        ),
-      );
+    const asked = (request = {});
+    const wanted = () => !disposed && request === asked;
+    if (!readingStore.loaded) {
+      strip.hidden = table.node.hidden = true;
+      page.say(getString("stats-not-ready"));
       return;
     }
-    const list = el("ol", "zest-cards");
-    for (const entry of entries) list.append(card(entry));
-    root.append(list, status);
-  }
-
-  function card({ key, item, title, record }: ResumeEntry) {
-    const node = el("li", "zest-card");
-    const meta = [
-      String(item.getField("firstCreator") || ""),
-      String(item.getField("year") || ""),
-    ].filter(Boolean);
-    node.append(el("div", "zest-card-title", title));
-    if (meta.length) node.append(el("div", "zest-card-meta", meta.join(" · ")));
-    const remark = remarkOf(item);
-    if (remark) node.append(el("p", "zest-card-remark", remark));
-    const footer = el("div", "zest-card-footer");
-    const seen = pagesSeen(record, 1);
-    if (record.pages > 0) {
-      const progress = el("progress");
-      progress.max = record.pages;
-      progress.value = Math.min(seen, record.pages);
-      const text = getString("workbench-reading-pages", {
-        args: { pages: seen, total: record.pages },
-      });
-      progress.setAttribute("aria-label", text);
-      footer.append(progress, el("span", "", text));
+    strip.hidden = false;
+    void paintStrip();
+    try {
+      const shelf = await readingShelf(await context.scope.items(), wanted);
+      if (!wanted() || !shelf) return;
+      entries = shelf;
+      paint();
+    } catch (e) {
+      ztoolkit.log("[workbench] reading list failed", e);
+      if (!wanted()) return;
+      table.node.hidden = true;
+      page.say(
+        getString("workbench-load-failed"),
+        action(getString("workbench-retry"), { name: "retry", run: load }),
+      );
     }
-    footer.append(
-      el("span", "", formatDuration(record.total)),
-      el(
-        "span",
-        "",
-        getString("stats-resume-last", {
-          args: { date: isoDay(new Date(record.lastRead * 1000)) },
-        }),
-      ),
-    );
-    const actions = el("div", "zest-card-actions");
-    actions.append(
-      button("stats-resume-locate", `locate-${item.id}`, async () => {
-        const target = resumeItem(key);
-        const pane = (context.host as any).ZoteroPane;
-        if (!target || context.host.closed || !pane) return false;
-        const done = await pane.selectItem?.(target.id);
-        if (done === false) return false;
-        context.host.focus();
-      }),
-      button("workbench-reading-continue", `continue-${item.id}`, async () => {
-        const target = resumeItem(key);
-        const attachment =
-          target &&
-          (target.isAttachment()
-            ? target
-            : recordedAttachment(target, record.primaryAtt));
-        if (!attachment || context.host.closed) return false;
-        await openAttachment(attachment);
-        context.host.focus();
-      }),
-    );
-    footer.append(actions);
-    node.append(footer);
-    return node;
   }
 
-  function button(
-    id: "stats-resume-locate" | "workbench-reading-continue",
-    focus: string,
-    run: () => Promise<boolean | void>,
-  ) {
-    return action(getString(id), {
-      name: id,
-      focus,
-      primary: id === "workbench-reading-continue",
-      alive: () => !disposed,
-      run: () => {
-        status.textContent = "";
-        return run();
-      },
-      failed: () => {
-        status.textContent = getString("stats-resume-unavailable");
-      },
+  /** Look again at the papers that changed, not at the whole library. */
+  const stopPapers = watchPapers("reading", (ids) => {
+    if (!active) dirty = true;
+    if (!active || !entries) return;
+    const inScope = context.scope.includes();
+    let touched = false;
+    entries = entries.filter(({ item }) => {
+      if (!ids.has(item.id)) return true;
+      touched = true;
+      return false;
     });
-  }
-
-  const unsubscribe = readingStore.onChange(() => {
-    // Samples arrive every few seconds while reading: repaint on return only.
-    const first = !root.querySelector(".zest-card");
-    dirty = true;
-    if (first && readingStore.loaded) render();
+    for (const id of ids) {
+      const item = Zotero.Items.get(id) as Zotero.Item | false;
+      const entry = item && inScope(item) && shelfEntry(item);
+      if (!entry) continue;
+      touched = true;
+      entries.push(entry);
+    }
+    if (!touched) return;
+    entries.sort(newestFirst);
+    paint();
   });
-  const settle = () => {
-    if (dirty) render();
-  };
-  win.addEventListener("focus", settle);
-  let notifierID: string | undefined;
-  try {
-    notifierID = Zotero.Notifier.registerObserver(
-      {
-        notify: (event: string) => {
-          if (["modify", "trash", "delete"].includes(event)) dirty = true;
-        },
-      },
-      ["item"],
-      `${config.addonRef}-workbench-reading`,
-    );
-  } catch (e) {
-    ztoolkit.log("[workbench] item observer unavailable", e);
-  }
-  render();
+  const stopStore = readingStore.onChange(() => {
+    // Samples arrive every few seconds while reading: repaint on return only.
+    if (!entries && readingStore.loaded) void load();
+    else dirty = true;
+  });
+  const stopSummaries = watchSummaries((ids) => {
+    if (!entries?.some(({ item }) => ids.includes(item.id))) return;
+    if (active) paint();
+    else dirty = true;
+  });
+  const key = pageKeys(doc, {
+    n: () => !tools.note.disabled && note(),
+    d: () => !tools.finish.disabled && void finish(),
+    l: () => !tools.reveal.disabled && void reveal(),
+    "/": find.focus,
+    Escape: () => find.clear() || context.close(),
+  });
+  update();
+  void load();
   return {
-    refresh: render,
+    notices,
+    key,
+    refresh: () => void load(),
+    returned: () => {
+      if (dirty || context.scope.live()) void load();
+    },
+    focus: () => table.focus(),
     setActive(value) {
+      if (active === value) return;
       active = value;
-      if (active && dirty) render();
+      if (!active) return;
+      if (dirty || !entries) void load();
+      else {
+        // another page may have moved on to another paper
+        const known = context.paper.current();
+        if (known) table.select(String(known.id));
+        update();
+      }
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      unsubscribe();
-      win.removeEventListener("focus", settle);
-      if (notifierID) Zotero.Notifier.unregisterObserver(notifierID);
-      root.remove();
-      style.remove();
+      stopPapers();
+      stopStore();
+      stopSummaries();
+      inspector.dispose();
+      page.dispose();
     },
   };
 }

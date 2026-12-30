@@ -1,11 +1,17 @@
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
-import { activeHost, hostClosed, type LibraryHost } from "../host/library";
-import { mountMatrix } from "../panes/annotMatrix";
-import { mountStats } from "../panes/statsDialog";
+import {
+  activeHost,
+  hostClosed,
+  itemsViewOf,
+  type LibraryHost,
+} from "../host/library";
 import { guard } from "../utils/guard";
 import { icon, type IconName } from "../ui/icons";
+import { rove, tabStop } from "../ui/roving";
+import { setNoticePage } from "../ui/say";
 import { getString } from "../utils/locale";
+import { followMetrics } from "./metrics";
 import type { PageID, WorkbenchContext, WorkbenchPage } from "./page";
 import { mountReadingPage } from "./readingPage";
 import {
@@ -15,7 +21,9 @@ import {
   type WorkScope,
 } from "./scope";
 import { createScopeList } from "./scopeList";
+import { mountStats } from "./statsPage";
 import { workbenchCSS } from "./styles";
+import { mountSynthesis } from "./synthesisPage";
 import { mountWorksPage } from "./worksPage";
 
 /**
@@ -53,20 +61,13 @@ const PAGES: ReadonlyArray<{
     id: "synthesis",
     title: "matrix-title",
     icon: "grid",
-    mount: (win, context) =>
-      mountMatrix(
-        win,
-        context.host,
-        undefined,
-        context.library,
-        context.scope,
-      ),
+    mount: mountSynthesis,
   },
   {
     id: "stats",
     title: "stats-title",
     parent: "reading",
-    mount: (win, context) => mountStats(win, () => context.show("reading")),
+    mount: mountStats,
   },
 ];
 const TABS = PAGES.filter((page) => page.icon);
@@ -94,7 +95,12 @@ interface Workbench {
   current: PageID;
   scope: WorkScope;
   source: ScopeSource;
+  /** the paper chosen last, here or in the library before this was opened */
+  paper?: Zotero.Item;
   scopes?: ReturnType<typeof createScopeList>;
+  metrics?: ReturnType<typeof followMetrics>;
+  /** the reader has not touched this window yet */
+  fresh: boolean;
   slots: Map<PageID, Slot>;
   disposed: boolean;
   teardown: Array<() => void>;
@@ -120,6 +126,7 @@ export function openWorkbench(
     if (moved) existing.library = source;
     existing.current = page ?? existing.current;
     if (existing.slots.size) {
+      existing.paper = chosenIn(existing.library) ?? existing.paper;
       if (moved || kind)
         setScope(
           existing,
@@ -149,6 +156,8 @@ export function openWorkbench(
       () => bench.scope,
       () => libraryOf(bench),
     ),
+    paper: chosenIn(source),
+    fresh: true,
     slots: new Map(),
     disposed: false,
     teardown: [],
@@ -176,6 +185,19 @@ const startScope = (
   library?: LibraryHost,
   kind: WorkScope["kind"] = tabOf(page) === "reading" ? "library" : "view",
 ): WorkScope => ({ kind, libraryID: libraryIDOf(library) });
+
+/** The paper selected in the library; a file or note stands for its paper. */
+function chosenIn(library?: LibraryHost): Zotero.Item | undefined {
+  try {
+    const selected: Zotero.Item[] =
+      itemsViewOf(library)?.getSelectedItems?.() ?? [];
+    const item = selected.length === 1 ? selected[0] : undefined;
+    return item?.topLevelItem ?? item;
+  } catch {
+    // no list to ask
+    return undefined;
+  }
+}
 
 /** Choosing the current scope again reads it afresh. */
 function setScope(bench: Workbench, scope: WorkScope) {
@@ -233,6 +255,7 @@ function dispose(bench: Workbench) {
       // window gone
     }
   }
+  setNoticePage(bench.win, undefined);
   if (open.get(bench.host) === bench) open.delete(bench.host);
 }
 
@@ -248,17 +271,25 @@ function build(bench: Workbench) {
     () => doc.removeEventListener("visibilitychange", visibility),
   );
   doc.title = getString("workbench-title");
+  bench.metrics = followMetrics(bench.host, () => [
+    doc,
+    ...[...bench.slots.values()].flatMap(
+      ({ page, frame }) => (page && frame?.contentDocument) || [],
+    ),
+  ]);
+  bench.teardown.push(() => bench.metrics?.dispose());
   const style = doc.createElement("style");
   style.textContent = workbenchCSS();
   const root = doc.createElement("div");
   root.className = "zest-workbench";
   const side = doc.createElement("aside");
   side.className = "zest-wb-side";
-  const tabs = doc.createElement("div");
-  tabs.className = "zest-wb-tabs";
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-orientation", "vertical");
-  tabs.setAttribute("aria-label", getString("workbench-title"));
+  const list = doc.createElement("div");
+  list.className = "zest-wb-tabs";
+  list.setAttribute("role", "tablist");
+  list.setAttribute("aria-orientation", "vertical");
+  list.setAttribute("aria-label", getString("workbench-title"));
+  const tabs: HTMLButtonElement[] = [];
   const pages = doc.createElement("div");
   pages.className = "zest-wb-pages";
   for (const { id, title, icon: name } of PAGES) {
@@ -271,6 +302,7 @@ function build(bench: Workbench) {
       tab = doc.createElement("button");
       tab.type = "button";
       tab.id = `zest-wb-tab-${id}`;
+      tab.dataset.page = id;
       tab.className = "zest-wb-nav zest-wb-tab";
       const label = doc.createElement("span");
       label.textContent = getString(title);
@@ -281,11 +313,14 @@ function build(bench: Workbench) {
         "click",
         guard("workbench tab", () => select(bench, id)),
       );
-      tab.addEventListener("keydown", (event: Event) =>
-        moveTab(bench, id, event as KeyboardEvent),
-      );
+      tab.addEventListener("keydown", (event: Event) => {
+        const to = rove(event as KeyboardEvent, tabs, "y");
+        const next = PAGES.find((page) => page.id === to?.dataset.page);
+        if (next) select(bench, next.id);
+      });
+      tabs.push(tab);
       panel.setAttribute("aria-labelledby", tab.id);
-      tabs.append(tab);
+      list.append(tab);
     } else panel.setAttribute("aria-label", getString(title));
     const message = doc.createElement("div");
     message.className = "zest-wb-message";
@@ -299,30 +334,26 @@ function build(bench: Workbench) {
     () => bench.scope,
     (next) => setScope(bench, next),
   );
-  side.append(tabs, bench.scopes.node);
+  side.append(list, bench.scopes.node);
   root.append(side, pages);
   doc.body!.append(style, root);
+  // Single keys belong to the page in front, wherever the focus is.
+  const key = (event: Event) =>
+    bench.slots.get(bench.current)?.page?.key?.(event as KeyboardEvent);
+  const touched = () => {
+    bench.fresh = false;
+  };
+  const returned = guard("workbench returned", () =>
+    bench.slots.get(bench.current)?.page?.returned?.(),
+  );
+  win.addEventListener("activate", returned);
+  bench.teardown.push(() => win.removeEventListener("activate", returned));
+  doc.addEventListener("keydown", key);
+  root.addEventListener("mousedown", touched);
+  root.addEventListener("keydown", touched);
+  bench.teardown.push(() => doc.removeEventListener("keydown", key));
+  bench.metrics.apply();
   select(bench, bench.current);
-}
-
-function moveTab(bench: Workbench, from: PageID, event: KeyboardEvent) {
-  const ids = TABS.map((page) => page.id);
-  const at = ids.indexOf(from);
-  const next =
-    event.key === "ArrowDown"
-      ? at + 1
-      : event.key === "ArrowUp"
-        ? at - 1
-        : event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? ids.length - 1
-            : undefined;
-  if (next === undefined) return;
-  event.preventDefault();
-  const id = ids[(next + ids.length) % ids.length];
-  select(bench, id);
-  bench.slots.get(id)?.tab?.focus();
 }
 
 function select(bench: Workbench, id: PageID) {
@@ -335,13 +366,18 @@ function select(bench: Workbench, id: PageID) {
 function sync(bench: Workbench) {
   if (bench.disposed) return;
   const hidden = bench.win.document.hidden;
-  for (const slot of bench.slots.values()) {
+  const slots = [...bench.slots.values()];
+  const mark = bench.slots.get(tabOf(bench.current))?.tab;
+  tabStop(
+    slots.flatMap(({ tab }) => tab ?? []),
+    mark,
+  );
+  for (const slot of slots) {
     const selected = slot.id === bench.current;
-    const marked = slot.id === tabOf(bench.current);
-    slot.tab?.setAttribute("aria-selected", String(marked));
-    if (slot.tab) slot.tab.tabIndex = marked ? 0 : -1;
+    slot.tab?.setAttribute("aria-selected", String(slot.tab === mark));
     slot.panel.setAttribute("aria-hidden", String(!selected));
     slot.panel.inert = !selected;
+    if (selected) setNoticePage(bench.win, slot.page?.notices);
     slot.page?.setActive(selected && !hidden);
     if (selected && !hidden && !slot.page && !slot.stop && !slot.failed)
       loadPage(bench, slot);
@@ -379,14 +415,24 @@ function loadPage(bench: Workbench, slot: Slot) {
             kind: "library",
             libraryID: bench.scope.libraryID,
           }),
+        paper: {
+          current: () => (bench.paper?.deleted ? undefined : bench.paper),
+          choose: (item) => {
+            bench.paper = item;
+          },
+        },
         show: (page) => select(bench, page),
+        close: () => closeBench(bench),
       });
     } catch (e) {
       fail(bench, slot, e);
       return;
     }
     slot.message.hidden = true;
+    bench.metrics?.apply();
     sync(bench);
+    // The list answers to the keyboard at once, unless a key went elsewhere.
+    if (bench.fresh && slot.id === bench.current) slot.page.focus?.();
   });
   // Load events of privileged frames can be lost or come before readyState is
   // complete, so also look now and then until the page is there.

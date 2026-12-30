@@ -31,12 +31,10 @@ interface Place extends NoticeLine {
 
 const pages = new Map<Window, NoticeStack>();
 
-/** A window of ours with a list of its own. Returns the way out. */
-export function addNoticeWindow(win: Window, stack: NoticeStack): () => void {
-  pages.set(win, stack);
-  return () => {
-    if (pages.get(win) === stack) pages.delete(win);
-  };
+/** A window of ours, and the page now in front there. None: it is closing. */
+export function setNoticePage(win: Window, stack: NoticeStack | undefined) {
+  if (stack) pages.set(win, stack);
+  else pages.delete(win);
 }
 
 /** `name` is the action's: running it again replaces what it said before. */
@@ -75,14 +73,19 @@ export const progressNotice = (
 export const say = (name: string, notice: Notice, win?: Window) =>
   noticeLine(name, win).show(notice);
 
+const activePage = (): NoticeStack | undefined =>
+  pages.get((Services as any).focus?.activeWindow);
+
+/** Whether the reader is in a list of ours, not in Zotero's. */
+export const pageInFront = () => !!activePage();
+
 function front(name: string, win: Window | null): Place | undefined {
-  const active = (Services as any).focus?.activeWindow as Window | undefined;
-  const page = active && pages.get(active);
+  const page = activePage();
   if (page)
     return {
       show: (notice) => page.show(name, notice),
       hide: () => page.hide(name),
-      gone: () => active.closed || pages.get(active) !== page,
+      gone: () => page.gone,
     };
   if (!win || win.closed) return undefined;
   const host = libraryInFront(win) ? activeHost(win) : undefined;

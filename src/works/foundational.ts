@@ -14,11 +14,18 @@ export interface FoundationalWork {
   id: string;
   doi: string;
   title: string;
-  authors: string;
+  /** the first author's full name */
+  author: string;
+  /** there are more */
+  others: boolean;
   year?: number;
   type: string;
+  venue: string;
+  issn: string;
   /** papers of the collection that cite it */
   count: number;
+  /** which ones: places in `citing`, the first of them only */
+  by: number[];
   citedBy: number;
   /** citations in this calendar year and the one before */
   recent: number;
@@ -30,6 +37,8 @@ export interface FoundationalResult {
   papers: number;
   /** papers whose reference list OpenAlex has */
   covered: number;
+  /** the DOIs of those papers */
+  citing: string[];
   at: number;
   works: FoundationalWork[];
 }
@@ -44,6 +53,11 @@ const BATCH = 50;
 export const MAX_PAPERS = 1_000;
 const MAX_WORKS = 60;
 const MIN_COUNT = 2;
+/** citing papers remembered for one work */
+const MAX_BY = 100;
+const DETAILS =
+  "id,doi,title,publication_year,type,authorships,primary_location," +
+  "cited_by_count,citation_normalized_percentile,counts_by_year";
 
 const NS = "foundational-works";
 cache.configure(NS, 200);
@@ -72,15 +86,20 @@ function* batches<T>(values: T[]): Generator<T[]> {
     yield values.slice(i, i + BATCH);
 }
 
+/**
+ * `onPartial` gets what is known so far after 1, 2, 4, 8… requests, so that a
+ * long lookup has something to show and stopping it loses nothing.
+ */
 export async function findFoundationalWorks(
   items: Zotero.Item[],
   options: {
     shouldContinue?: () => boolean;
     onProgress?: (done: number, total: number) => void;
+    onPartial?: (value: FoundationalResult) => void;
     now?: Date;
   } = {},
 ): Promise<FoundationalOutcome> {
-  const { shouldContinue, onProgress, now = new Date() } = options;
+  const { shouldContinue, onProgress, onPartial, now = new Date() } = options;
   const papers = items
     .filter((item) => item.isRegularItem() && !item.deleted)
     .slice(0, MAX_PAPERS);
@@ -93,16 +112,55 @@ export async function findFoundationalWorks(
     ),
   ];
   if (!dois.length) return { kind: "no-identifier" };
-  const counts = new Map<string, number>();
+  const citedBy = new Map<string, number[]>();
   const seen = new Set<string>();
-  let covered = 0;
+  const citing: string[] = [];
+  /** null: OpenAlex has nothing more to say about it */
+  const details = new Map<string, any>();
+
+  async function describe(): Promise<FoundationalOutcome> {
+    const top = [...citedBy]
+      .filter(([, by]) => by.length >= MIN_COUNT)
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, MAX_WORKS);
+    const unknown = top.map(([id]) => id).filter((id) => !details.has(id));
+    for (const batch of batches(unknown)) {
+      const result = await fetchWorks(
+        "openalex",
+        batch,
+        DETAILS,
+        shouldContinue,
+      );
+      const failed = failure(result);
+      if (failed) return failed;
+      for (const id of batch) details.set(id, null);
+      for (const raw of result.value.results)
+        details.set(workID(raw?.id), raw);
+    }
+    const works = top.flatMap(
+      ([id, by]) => parseWork(details.get(id), by, now.getFullYear()) ?? [],
+    );
+    works.sort((a, b) => b.count - a.count || b.citedBy - a.citedBy);
+    return {
+      kind: "ok",
+      value: {
+        papers: papers.length,
+        covered: citing.length,
+        citing: [...citing],
+        at: now.getTime(),
+        works,
+      },
+    };
+  }
+
+  let requests = 0;
   let done = 0;
   onProgress?.(0, dois.length);
   for (const batch of batches(dois)) {
     const result = await fetchWorks(
       "doi",
       batch,
-      "id,referenced_works",
+      "id,doi,referenced_works",
       shouldContinue,
     );
     const failed = failure(result);
@@ -116,38 +174,28 @@ export async function findFoundationalWorks(
           .map(workID)
           .filter(Boolean),
       );
-      if (references.size) covered++;
-      for (const reference of references)
-        counts.set(reference, (counts.get(reference) ?? 0) + 1);
+      if (!references.size) continue;
+      const at = citing.push(plainDOI(work.doi).toLowerCase()) - 1;
+      for (const reference of references) {
+        const by = citedBy.get(reference);
+        if (by) by.push(at);
+        else citedBy.set(reference, [at]);
+      }
     }
     done += batch.length;
+    requests++;
     onProgress?.(done, dois.length);
+    if (done === dois.length || !onPartial || requests & (requests - 1))
+      continue;
+    const partial = await describe();
+    if (partial.kind !== "ok") return partial;
+    onPartial(partial.value);
   }
-  const top = [...counts]
-    .filter(([, count]) => count >= MIN_COUNT)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_WORKS);
-  const works: FoundationalWork[] = [];
-  for (const batch of batches(top)) {
-    const result = await fetchWorks(
-      "openalex",
-      batch.map(([id]) => id),
-      "id,doi,title,publication_year,type,authorships,cited_by_count,citation_normalized_percentile,counts_by_year",
-      shouldContinue,
-    );
-    const failed = failure(result);
-    if (failed) return failed;
-    for (const raw of result.value.results) {
-      const work = parseWork(raw, counts, now.getFullYear());
-      if (work) works.push(work);
-    }
-  }
-  works.sort((a, b) => b.count - a.count || b.citedBy - a.citedBy);
-  return {
-    kind: "ok",
-    value: { papers: papers.length, covered, at: now.getTime(), works },
-  };
+  return describe();
 }
+
+const plainDOI = (value: unknown) =>
+  String(value || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
 
 function failure(
   result: HttpResult<any>,
@@ -159,24 +207,27 @@ function failure(
 
 function parseWork(
   raw: any,
-  counts: Map<string, number>,
+  by: number[],
   year: number,
 ): FoundationalWork | null {
-  const id = workID(raw?.id);
-  const count = counts.get(id);
-  if (!count || typeof raw.title !== "string" || !raw.title) return null;
+  if (typeof raw?.title !== "string" || !raw.title) return null;
   const names = (Array.isArray(raw.authorships) ? raw.authorships : [])
     .map((row: any) => row?.author?.display_name)
     .filter((name: unknown) => typeof name === "string" && name);
   const percentile = raw.citation_normalized_percentile;
+  const source = raw.primary_location?.source;
   return sanitizeWork({
-    id,
-    doi: String(raw.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, ""),
+    id: raw.id,
+    doi: plainDOI(raw.doi),
     title: raw.title.replace(/<[^>]*>/g, ""),
-    authors: names.length > 1 ? `${names[0]} et al.` : (names[0] ?? ""),
+    author: names[0],
+    others: names.length > 1,
     year: raw.publication_year,
     type: raw.type,
-    count,
+    venue: source?.display_name,
+    issn: [source?.issn_l, source?.issn].flat().filter(Boolean).join(" "),
+    count: by.length,
+    by,
     citedBy: raw.cited_by_count,
     recent: (Array.isArray(raw.counts_by_year) ? raw.counts_by_year : [])
       .filter((row: any) => row?.year === year || row?.year === year - 1)
@@ -205,10 +256,14 @@ function sanitizeWork(raw: any): FoundationalWork | null {
     id,
     doi: /^10\.\d{4,9}\/\S+$/.test(raw.doi) ? raw.doi : "",
     title,
-    authors: string(raw.authors, 200),
+    author: string(raw.author, 200),
+    others: raw.others === true,
     year: whole(raw.year) || undefined,
     type: string(raw.type, 40),
+    venue: string(raw.venue, 300),
+    issn: string(raw.issn, 100),
     count: whole(raw.count),
+    by: (Array.isArray(raw.by) ? raw.by : []).slice(0, MAX_BY).map(whole),
     citedBy: whole(raw.citedBy),
     recent: whole(raw.recent),
     top: raw.top === 1 || raw.top === 10 ? raw.top : undefined,
@@ -220,6 +275,9 @@ function sanitizeResult(raw: any): FoundationalResult | null {
   return {
     papers: whole(raw.papers),
     covered: whole(raw.covered),
+    citing: (Array.isArray(raw.citing) ? raw.citing : [])
+      .slice(0, MAX_PAPERS)
+      .map((doi: unknown) => string(doi, 300)),
     at: whole(raw.at),
     works: raw.works
       .slice(0, MAX_WORKS)
@@ -246,13 +304,7 @@ export async function doiIndex(
   )) as Array<{ itemID: number; value: string }> | undefined;
   const index = new Map<string, number>();
   for (const { itemID, value } of rows || [])
-    index.set(
-      String(value)
-        .trim()
-        .replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")
-        .toLowerCase(),
-      itemID,
-    );
+    index.set(plainDOI(value.trim()).toLowerCase(), itemID);
   return index;
 }
 

@@ -475,9 +475,7 @@ stats-next-milestone = Next milestone
 stats-unavailable-item = Unavailable item
 stats-subtitle = Your reading, in perspective. All records stay on this device.
 stats-refresh = Refresh
-stats-resume-last = Last read { $date }
-stats-resume-locate = Show in Library
-stats-resume-unavailable = This item is no longer in progress or cannot be located. Refresh to update the list.
+stats-resume-locate = Show in library
 stats-not-ready = Reading records are still loading. Refresh in a moment.
 stats-empty = Your reading journey starts here. Open a PDF or EPUB and read in the foreground with reading tracking enabled.
 stats-page-total = Pages explored
@@ -694,13 +692,11 @@ info-jcr-percentile = Percentile
 # Reading workbench
 workbench-title = Reading workbench
 workbench-loading = Loading…
-workbench-load-failed = Could not load this page.
+workbench-load-failed = Couldn’t load this.
 workbench-retry = Retry
 workbench-reading = In progress
-workbench-reading-subtitle = Pick up where you stopped.
-workbench-reading-empty = No paper in progress. Open a PDF, or set a paper's status to In progress.
+workbench-reading-empty = Nothing on your desk yet. Read a PDF for half a minute, or set a paper’s status to In Progress, and it appears here.
 workbench-reading-continue = Continue reading
-workbench-reading-pages = { $pages } / { $total } pages
 menu-workbench =
     .label = Reading workbench
 reading-section-header =
@@ -750,26 +746,22 @@ citedby-failed = Lookup failed. Check your connection and try again.
 
 # ---- foundational works ----
 works-title = Foundational Works
-works-subtitle = New to a field? Start with the studies it is built on.
-works-scope = Look in
-works-scope-view = Current list
+works-scope-view = Current library list
 works-find = Find foundational works
-works-update = Update
-works-cancel = Cancel
+works-update = Look again
 works-source-tip = Sends the DOIs of these papers to OpenAlex to look up their references
-works-intro = Choose a collection to find the studies its papers cite in common.
+works-intro = Send the DOIs of { $count ->
+        [one] this paper
+       *[other] these { $count } papers
+    } to OpenAlex and find the studies that several of them cite.
 works-none = No study is cited by two or more of these papers. Try a larger collection.
-works-coverage = { $papers } papers, references found for { $covered } · { $date }
-works-progress = { $done } of { $total } papers checked
+works-coverage = References found for { $covered } · { $date }
+works-progress = Looking up references { $done } / { $total }
 works-truncated = Only the first { $max } papers were checked.
-works-held = Cited by your papers in common
-works-missing = Often cited, not in your library
+works-held = In your library
+works-missing = Not in your library
 works-type-review = Review
 works-type-guideline = Guideline
-works-fact-shared = Cited by { $count } of { $covered } papers
-works-fact-top = Top { $percent }% cited for its year and field
-works-fact-recent = Cited { $count } times in the last two years, { $total } in total
-works-read = Start reading
 works-open = Open web page
 works-add = Add to library
 works-adding = Adding to your library…
@@ -956,3 +948,67 @@ clear-reading-done = Cleared the reading record of { $count ->
    *[other] { $count } papers
     }
 menu-layout = Column layout
+
+# ---- workbench: shared ----
+workbench-search = Search
+workbench-search-clear = Clear search
+workbench-filter = Filter
+workbench-filter-clear = Clear filters
+workbench-no-match = No papers match.
+workbench-inspector = Selected paper
+workbench-no-selection = Select a paper to see its reading record, annotations and journal data here.
+workbench-scope = Scope
+workbench-scope-selected = Selected in the library
+workbench-about = { $scope } · { $count ->
+        [one] 1 paper
+       *[other] { $count } papers
+    }
+workbench-whole-library = Look in the whole library
+workbench-col-title = Title
+workbench-col-author = Author, year
+workbench-col-heat = Page heat
+workbench-col-pages = Pages
+workbench-col-time = Time
+workbench-col-marks = Notes
+workbench-col-rating = Rating
+workbench-col-last = Last read
+workbench-locate = Guide
+workbench-note = Notes
+workbench-finish = Mark as read
+workbench-stats = Statistics
+day-today = Today
+day-yesterday = Yesterday
+
+# ---- workbench: reading ----
+reading-none-here = No papers in progress or read in this scope.
+reading-finished = Recently finished
+reading-filter-marked = With annotations
+reading-filter-unkept = Without reading notes
+reading-filter-rated = Four stars or more
+reading-strip-today = Today { $time }
+reading-strip-week = This week { $time }
+reading-strip-month = Finished this month { $count }
+reading-strip-days = Last 30 days. Click for reading statistics
+reading-no-file = This paper has no file to open.
+reading-not-shown = Couldn’t show this paper in the library.
+
+# ---- workbench: foundational works ----
+works-about = { $scope } · what { $count ->
+        [one] 1 paper rests
+       *[other] { $count } papers rest
+    } on
+works-no-papers = No papers in this scope.
+works-coverage-part = Stopped at { $done } / { $total }
+works-col-count = Shared by
+works-col-count-tip = How many of the papers with known references cite it
+works-col-recent = Cited lately
+works-col-recent-tip = Citations this year and last, from OpenAlex
+works-col-all = All
+works-figure-top = of its year and field
+works-authors = { $author } et al.
+works-cited-by = { $count } of your papers cite it
+works-filter-review = Reviews and guidelines only
+works-filter-recent = Last ten years only
+works-copy = Copy reference
+works-copied = Copied
+works-added = Added to your library: { $title }

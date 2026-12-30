@@ -4,8 +4,10 @@ import {
   selectedRowsOf,
   type LibraryHost,
 } from "../host/library";
+import { USE_LABELS } from "../panes/useLabels";
 import { useOf } from "../reading/notes";
 import type { PaperUse } from "../tags/uses";
+import { getString } from "../utils/locale";
 
 /**
  * Which papers the workbench looks at. Chosen once, in the sidebar, and used
@@ -27,6 +29,8 @@ export interface ScopeSource {
   includes(): (item: Zotero.Item) => boolean;
   /** every paper in the scope */
   items(): Promise<Zotero.Item[]>;
+  /** whether it follows the library view, which can move on by itself */
+  live(): boolean;
 }
 
 export const libraryIDOf = (host?: LibraryHost): number =>
@@ -34,6 +38,19 @@ export const libraryIDOf = (host?: LibraryHost): number =>
 
 export const scopeKey = (scope: WorkScope) =>
   [scope.kind, scope.libraryID, scope.collectionID, scope.use].join("/");
+
+/** "免疫治疗", or "免疫治疗 · 背景" when a use narrows it. */
+export function scopeName({ kind, libraryID, collectionID, use }: WorkScope) {
+  const name =
+    kind === "view"
+      ? getString("works-scope-view")
+      : kind === "selected"
+        ? getString("workbench-scope-selected")
+        : kind === "library"
+          ? Zotero.Libraries.getName(libraryID)
+          : (Zotero.Collections.get(collectionID!) as Zotero.Collection)?.name;
+  return [name, use && getString(USE_LABELS[use])].filter(Boolean).join(" · ");
+}
 
 /** Papers, and files without one, in this collection and those below it. */
 function inCollection(collection: Zotero.Collection): Set<number> {
@@ -60,12 +77,13 @@ export function scopeSource(
       (scope.kind === "selected"
         ? view?.getSelectedItems?.()
         : view?.getSortedItems?.()) ?? [];
-    return items;
+    return [...new Set(items.map((item) => item.topLevelItem ?? item))];
   };
   const used = (scope: WorkScope) => (item: Zotero.Item) =>
     !scope.use || useOf(item) === scope.use;
   return {
     current,
+    live: () => ["view", "selected"].includes(current().kind),
     collection() {
       const scope = current();
       if (scope.kind === "collection") return chosen(scope);
@@ -82,17 +100,18 @@ export function scopeSource(
           ? collection
             ? inCollection(collection)
             : new Set<number>()
-          : new Set(
-              listed(scope).flatMap((item) =>
-                item.parentID ? [item.id, item.parentID] : [item.id],
-              ),
-            );
+          : new Set(listed(scope).map(({ id }) => id));
       return (item) => ids.has(item.id) && kept(item);
     },
     async items() {
       const scope = current();
       const kept = used(scope);
       let items: Zotero.Item[];
+      // a group's papers are not in memory before the group has been opened
+      if (scope.kind !== "view" && scope.kind !== "selected")
+        await (Zotero.Libraries.get(scope.libraryID) as any)?.waitForDataLoad?.(
+          "item",
+        );
       if (scope.kind === "library")
         items = (await Zotero.Items.getAll(scope.libraryID, true)) as any;
       else if (scope.kind === "collection") {

@@ -2,7 +2,7 @@ import { paperTitle, yearOf } from "../panes/infoSection";
 import { embedPane, type PaneID } from "../panes/paneState";
 import { venueOf } from "../rank/normalize";
 import { getString } from "../utils/locale";
-import { pageElements } from "./dom";
+import { keepFocus, pageElements } from "./dom";
 import type { WorkbenchContext } from "./page";
 
 /** Moving through a list with the arrow keys draws only where it stops. */
@@ -36,6 +36,7 @@ export function createInspector(
   });
   let timer: number | undefined;
   let shown: Zotero.Item | undefined;
+  let next: { item?: Zotero.Item; more?: () => HTMLElement } = {};
 
   function heading(item: Zotero.Item) {
     const { title, original } = paperTitle(item);
@@ -46,35 +47,45 @@ export function createInspector(
     lead.append(el("p", "zest-page-note", source.filter(Boolean).join(" · ")));
   }
 
-  function paint(item: Zotero.Item | undefined, more?: HTMLElement) {
+  function paint() {
+    if (timer !== undefined) win.clearTimeout(timer);
     timer = undefined;
-    // A file without a paper has a reading record, but nothing to assess.
-    const paper = item?.isRegularItem() ? item : undefined;
-    if (shown !== item) node.scrollTop = 0;
-    shown = item;
+    const { item, more } = next;
     empty.hidden = !!item || !!more;
     lead.textContent = "";
     if (item) heading(item);
     lead.hidden = !item;
-    extra.textContent = "";
-    if (more) extra.append(more);
+    keepFocus(doc, () => {
+      extra.textContent = "";
+      if (more) extra.append(more());
+    });
     extra.hidden = !more;
+    // The sections follow changes to their paper by themselves.
+    if (shown === item) return;
+    node.scrollTop = 0;
+    shown = item;
+    // A file without a paper has a reading record, but nothing to assess.
+    const paper = item?.isRegularItem() ? item : undefined;
     for (const { wrap, pane } of sections) {
       wrap.hidden = !paper;
       pane.show(paper);
     }
   }
 
-  paint(undefined);
+  for (const { wrap } of sections) wrap.hidden = true;
+  paint();
   return {
     node,
-    /** `more` is the page's own block, shown between the title and the sections */
-    show(item: Zotero.Item | undefined, more?: HTMLElement) {
+    /** `more` draws what the page itself has to say, below the title */
+    show(item: Zotero.Item | undefined, more?: () => HTMLElement) {
+      next = { item, more };
       if (timer !== undefined) win.clearTimeout(timer);
-      timer = win.setTimeout(() => paint(item, more), SETTLE);
+      timer = win.setTimeout(paint, SETTLE);
     },
     /** what a button in the header of 阅读 does */
     press(id: string) {
+      // the paper that was just chosen, even if it isn't drawn yet
+      if (timer !== undefined) paint();
       sections[0].pane.press(id);
     },
     dispose() {

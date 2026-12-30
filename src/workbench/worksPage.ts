@@ -1,15 +1,20 @@
 import type { FluentMessageId } from "../../typings/i10n";
-import { api } from "../api";
-import {
-  itemsViewOf,
-  selectedCollectionOf,
-  selectedRowsOf,
-  type LibraryHost,
-} from "../host/library";
-import { effectiveStatus, statusLabel } from "../reading/status";
-import { isoDay } from "../reading/statistics";
+import { describeRank } from "../columns/pubTags";
+import { commandLines, paperCommands } from "../modules/paperMenu";
+import { linksFor } from "../panes/infoLinks";
+import { paperTitle } from "../panes/infoSection";
+import { displayValuesForUI, journalForCitation } from "../rank";
+import { rankFieldsForDisplay } from "../rank/display";
+import { displayFields } from "../rank/rank";
+import { effectiveStatus } from "../reading/status";
+import { readingStore } from "../reading/store";
+import { icon } from "../ui/icons";
+import { badge, statusDot } from "../ui/marks";
+import type { Notice } from "../ui/notices";
+import { openPopup } from "../ui/popup";
+import { undoAction } from "../ui/undo";
 import { guard } from "../utils/guard";
-import { bestAttachment, openAttachment } from "../utils/items";
+import { hasReadableAttachment } from "../utils/items";
 import { getString } from "../utils/locale";
 import {
   addByDOI,
@@ -22,9 +27,15 @@ import {
   type FoundationalResult,
   type FoundationalWork,
 } from "../works/foundational";
-import { keepFocus, pageElements } from "./dom";
+import { continuePaper, revealPaper } from "./actions";
+import { authorYear, barCell, dayText, familyName, statusCell } from "./cells";
+import { pageElements, pageFrame } from "./dom";
+import { createInspector } from "./inspector";
+import { pageKeys } from "./keys";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
-import { pageCSS } from "./styles";
+import { scopeName } from "./scope";
+import { armed, createTable } from "./table";
+import { watchPapers } from "./watch";
 
 const FAILURES = {
   "no-identifier": "works-no-identifier",
@@ -37,372 +48,730 @@ const FAILURES = {
   FluentMessageId
 >;
 
-interface Scope {
-  libraryID: number;
-  /** none: the items the library view lists now */
-  collection?: Zotero.Collection;
+const RECENT_YEARS = 10;
+const FILTERS = {
+  review: ({ work: { type } }: Row) => type === "review" || type === "guideline",
+  recent: ({ work: { year } }: Row) =>
+    !!year && year > new Date().getFullYear() - RECENT_YEARS,
+} as const satisfies Record<string, (row: Row) => boolean>;
+type Filter = keyof typeof FILTERS;
+
+interface Row {
+  work: FoundationalWork;
+  /** the library's own copy */
+  item?: Zotero.Item;
 }
 
-/** 奠基文献 / Foundational Works */
+/** What a list of papers was found to rest on. */
+interface Answer {
+  value: FoundationalResult;
+  /** how many papers were asked about before it was stopped */
+  reached?: number;
+}
+
+/**
+ * 奠基文献 / Foundational Works: what the papers in the scope rest on. Nothing
+ * is asked of OpenAlex until the reader says so; the last whole answer for a
+ * collection or a library is kept.
+ */
 export function mountWorksPage(
   win: Window,
   context: WorkbenchContext,
 ): WorkbenchPage {
   const doc = win.document;
-  const { el, action, header } = pageElements(doc);
+  const { el, action, separator, search, filter } = pageElements(doc);
+  const page = pageFrame(win, "works", getString("works-title"));
+  const { notices } = page;
   let active = true;
-  let dirty = false;
   let disposed = false;
-  let scope: Scope | undefined;
-  let result: FoundationalResult | undefined;
-  /** the running lookup; replaced or cleared to cancel it */
+  let dirty = false;
+  let request: object | undefined;
+  /** the papers in the scope, and the name their answer goes by */
+  let papers: Zotero.Item[] | undefined;
+  let place = { key: "", lasting: false };
+  let answer: Answer | undefined;
+  const answers = new Map<string, Answer>();
+  /** the lookup under way; cleared to stop it */
   let run: object | undefined;
+  /** lower-case DOI → item, in the scope's library */
   let owned = new Map<string, number>();
-  let message = "";
-  const style = el("style");
-  style.textContent = pageCSS();
-  const root = el("main", "zest-page zest-page-works");
-  doc.body!.append(style, root);
-  const alive = () => !disposed;
+  const adding = new Set<string>();
+  /** the paper chosen on another page that this one has already gone to */
+  let followed: number | undefined;
+  let query = "";
+  const filters = new Set<Filter>();
 
-  function currentScope(): Scope | undefined {
-    const host = context.library();
-    const libraryID =
-      selectedRowsOf(host)[0]?.ref?.libraryID ?? Zotero.Libraries.userLibraryID;
-    return { libraryID, collection: selectedCollectionOf(host) };
-  }
-  const keyOf = (value: Scope) =>
-    value.collection ? `${value.libraryID}/${value.collection.key}` : "";
-  function itemsOf(value: Scope): Zotero.Item[] {
-    if (!value.collection) {
-      const view = itemsViewOf(context.library() as LibraryHost);
-      return (view?.getSortedItems?.() ?? []).filter((item: Zotero.Item) =>
-        item.isRegularItem(),
-      );
+  /* ---- actions ---- */
+
+  const failed = (name: string, text: FluentMessageId) => () =>
+    notices.show(name, { kind: "error", text: getString(text), timeout: 8000 });
+  const webOf = ({ doi, id }: FoundationalWork) =>
+    doi ? `https://doi.org/${encodeURI(doi)}` : `https://openalex.org/${id}`;
+  const web = (work = table.selected?.work) => {
+    if (work) Zotero.launchURL(webOf(work));
+  };
+  const resume = async (item = table.selected?.item) => {
+    if (item && !(await continuePaper(context, item)))
+      failed("resume", "reading-no-file")();
+  };
+  const reveal = async (item = table.selected?.item) => {
+    if (item && !(await revealPaper(context, item)))
+      failed("reveal", "reading-not-shown")();
+  };
+  const copy = (work = table.selected?.work) => {
+    if (!work) return;
+    const { author, others, title, venue, year } = work;
+    Zotero.Utilities.Internal.copyTextToClipboard(
+      [
+        others ? `${author} et al.` : author,
+        title,
+        [venue, year].filter(Boolean).join(", "),
+        webOf(work),
+      ]
+        .filter(Boolean)
+        .map((part) => part.replace(/\.$/, ""))
+        .join(". "),
+    );
+    notices.show("copy", {
+      kind: "done",
+      text: getString("works-copied"),
+      timeout: 3000,
+    });
+  };
+  const add = async (work = table.selected?.work) => {
+    if (!work?.doi || adding.has(work.id) || itemFor(work)) return;
+    const { libraryID } = context.scope.current();
+    const collection = context.scope.collection();
+    adding.add(work.id);
+    paint();
+    notices.show("add", { kind: "busy", text: getString("works-adding") });
+    let added: Zotero.Item | undefined;
+    try {
+      added = await addByDOI(work.doi, libraryID, collection?.id);
+    } catch (e) {
+      ztoolkit.log("[workbench] adding a work failed", e);
     }
-    const ids = new Set(
-      (value.collection as any)
-        .getDescendents(false, "item")
-        .map((entry: { id: number }) => entry.id),
-    );
-    return Zotero.Items.get([...ids] as number[]).filter(
-      (item) => !!item && !item.deleted && item.isRegularItem(),
-    );
+    adding.delete(work.id);
+    if (disposed) return;
+    const id = added?.id;
+    if (id === undefined)
+      notices.show("add", {
+        kind: "error",
+        text: getString("works-add-failed"),
+        action: { label: getString("works-open"), run: () => web(work) },
+      });
+    else {
+      owned.set(work.doi.toLowerCase(), id);
+      notices.show("add", {
+        kind: "done",
+        text: getString("works-added", { args: { title: work.title } }),
+        strong: work.title,
+        timeout: 12_000,
+        action: undoAction("add", {
+          undo: () => Zotero.Items.trashTx([id]),
+        }),
+      });
+    }
+    paint();
+  };
+
+  const tools = {
+    add: action(getString("works-add"), {
+      name: "add",
+      icon: "plus",
+      run: () => add(),
+    }),
+    resume: action(getString("workbench-reading-continue"), {
+      name: "resume",
+      icon: "book",
+      run: () => resume(),
+      failed: failed("resume", "matrix-open-failed"),
+    }),
+    web: action(getString("works-open"), {
+      name: "web",
+      icon: "open",
+      run: () => web(),
+    }),
+    reveal: action(getString("stats-resume-locate"), {
+      name: "reveal",
+      icon: "reveal",
+      quiet: true,
+      key: "L",
+      run: () => reveal(),
+      failed: failed("reveal", "reading-not-shown"),
+    }),
+    copy: action(getString("works-copy"), {
+      name: "copy",
+      icon: "copy",
+      quiet: true,
+      run: () => copy(),
+    }),
+  };
+  page.start.append(separator(), ...Object.values(tools));
+
+  const coverage = el("span", "zest-page-note");
+  const refresh = action(getString("works-update"), {
+    name: "update",
+    icon: "refresh",
+    quiet: true,
+    run: () => void lookup(),
+  });
+  refresh.title = `${getString("works-update")}\n${getString("works-source-tip")}`;
+  const find = search((next) => {
+    query = next;
+    paint();
+  });
+  const narrow = filter(
+    () => [
+      ...(Object.keys(FILTERS) as Filter[]).map((id) => ({
+        label: getString(`works-filter-${id}`),
+        type: "checkbox" as const,
+        checked: filters.has(id),
+        run: () => {
+          if (!filters.delete(id)) filters.add(id);
+          paint();
+        },
+      })),
+      "separator" as const,
+      {
+        label: getString("workbench-filter-clear"),
+        disabled: !filters.size,
+        run: clearFilters,
+      },
+    ],
+    () => filters.size > 0,
+  );
+  page.end.append(coverage, refresh, narrow.node, find.node);
+
+  function clearFilters() {
+    filters.clear();
+    find.clear();
+    paint();
   }
 
-  async function show(next = currentScope()) {
+  /* ---- contents ---- */
+
+  /** the most citations a work had lately, for the bars */
+  let most = 1;
+  const commands = paperCommands({
+    notes: () => inspector.press("notes"),
+    reveal,
+  });
+  const table = createTable<Row>(doc, {
+    label: getString("works-title"),
+    key: ({ work }) => work.id,
+    sort: { id: "count", descending: true },
+    columns: [
+      {
+        id: "count",
+        title: getString("works-col-count"),
+        tip: getString("works-col-count-tip"),
+        width: "5.3rem",
+        largest: true,
+        sort: ({ work }) => work.count,
+        cell: ({ work }, node) => {
+          const all = el("span", "", ` / ${answer!.value.covered}`);
+          node.classList.add("zest-cell-count");
+          node.append(el("b", "", String(work.count)), all);
+        },
+      },
+      {
+        id: "title",
+        title: getString("workbench-col-title"),
+        width: "minmax(9rem, 1fr)",
+        sort: ({ work }) => work.title,
+        cell: ({ work }, node) => {
+          node.textContent = node.title = work.title;
+        },
+      },
+      {
+        id: "author",
+        title: getString("workbench-col-author"),
+        width: "8.6rem",
+        sort: ({ work }) => shortName(work),
+        cell: ({ work }, node) => {
+          node.classList.add("zest-cell-quiet");
+          node.textContent = shortName(work);
+        },
+      },
+      {
+        id: "recent",
+        title: getString("works-col-recent"),
+        tip: getString("works-col-recent-tip"),
+        width: "10.6rem",
+        largest: true,
+        optional: true,
+        sort: ({ work }) => work.recent,
+        cell: ({ work }, node) =>
+          barCell(node, work.recent / most, work.recent.toLocaleString()),
+      },
+      {
+        id: "all",
+        title: getString("works-col-all"),
+        width: "5.2rem",
+        end: true,
+        sort: ({ work }) => work.citedBy,
+        cell: ({ work }, node) => {
+          node.classList.add("zest-cell-quiet");
+          node.textContent = work.citedBy.toLocaleString();
+        },
+      },
+      {
+        id: "state",
+        title: "",
+        width: "6.2rem",
+        end: true,
+        cell: ({ work, item }, node) => {
+          if (item) statusCell(node, item, readingStore.getForItem(item), true);
+          else if (work.doi) node.append(plus(work));
+        },
+      },
+    ],
+    selected: (row, chosen) => {
+      if (chosen && row?.item) {
+        context.paper.choose(row.item);
+        followed = row.item.id;
+      }
+      inspector.show(row?.item, row && (() => about(row)));
+      update();
+    },
+    open: ({ work, item }) => (item ? void resume(item) : web(work)),
+    menu: ({ work, item }, { screenX, screenY }) =>
+      void openPopup(
+        win,
+        item
+          ? commandLines(commands, [item], win.top ?? win)
+          : [
+              {
+                label: getString("works-add"),
+                disabled: !work.doi || adding.has(work.id),
+                run: () => add(work),
+              },
+              { label: getString("works-open"), run: () => web(work) },
+              { label: getString("works-copy"), run: () => copy(work) },
+            ],
+        { screenX, screenY },
+      ),
+  });
+  const inspector = createInspector(win, context);
+  page.main.append(table.node);
+  page.root.append(inspector.node);
+
+  const shortName = ({ author, year }: FoundationalWork) =>
+    [familyName(author), year].filter(Boolean).join(" ");
+
+  /** adds the paper of a row that is already selected */
+  function plus(work: FoundationalWork) {
+    const button = el("button", "zest-cell-add");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.disabled = adding.has(work.id);
+    button.title = getString("works-add");
+    button.setAttribute("aria-label", button.title);
+    button.append(icon(doc, "plus", 14));
+    button.addEventListener(
+      "click",
+      guard("workbench add", (event: Event) => {
+        if (armed(event)) return add(work);
+      }),
+    );
+    return button;
+  }
+
+  const itemFor = ({ doi }: { doi: string }): Zotero.Item | undefined => {
+    const id = doi && owned.get(doi.toLowerCase());
+    const item = id && (Zotero.Items.get(id) as Zotero.Item | false);
+    return item && !item.deleted ? item : undefined;
+  };
+
+  /**
+   * How much it is cited, by which of the reader's papers. A work that isn't in
+   * the library also needs a title, and has nowhere else to show its ranks.
+   */
+  function about({ work, item }: Row): HTMLElement {
+    const block = el("div");
+    if (!item) block.append(heading(work));
+    const figures = el("div", "zest-info-figures");
+    figures.append(
+      figure(work.citedBy.toLocaleString(), getString("info-figure-cited")),
+    );
+    if (work.top)
+      figures.append(
+        figure(
+          getString("info-figure-top-value", { args: { percent: work.top } }),
+          getString("works-figure-top"),
+        ),
+      );
+    block.append(figures, citing(work));
+    if (!item) {
+      const links = el("div", "zest-block zest-info-links");
+      for (const { label, url } of linksFor(work)) {
+        const link = el("button", "zest-link", label);
+        link.type = "button";
+        link.title = url;
+        link.addEventListener("click", () => Zotero.launchURL(url));
+        links.append(link);
+      }
+      block.append(links);
+    }
+    return block;
+  }
+
+  function heading(work: FoundationalWork) {
+    const { title, author, others, year, venue, issn, type } = work;
+    const lead = el("div", "zest-inspector-lead");
+    const source = [
+      others ? getString("works-authors", { args: { author } }) : author,
+      year,
+      venue,
+      type === "review" || type === "guideline"
+        ? getString(`works-type-${type}`)
+        : "",
+    ];
+    lead.append(
+      el("h2", "zest-info-title", title),
+      el("p", "zest-page-note", source.filter(Boolean).join(" · ")),
+    );
+    const record = journalForCitation(venue, issn);
+    const fields = rankFieldsForDisplay(displayFields(), record);
+    const ranks = displayValuesForUI(record, fields).slice(0, 3);
+    if (!ranks.length) return lead;
+    const line = el("div", "zest-info-ranks");
+    for (const value of ranks) {
+      const { text, hue, title: tip } = describeRank(value);
+      line.append(badge(doc, text, hue, tip));
+    }
+    lead.append(line);
+    return lead;
+  }
+
+  function figure(value: string, label: string) {
+    const node = el("span", "zest-info-figure");
+    node.append(el("b", "", value), el("span", "", label));
+    return node;
+  }
+
+  function citing({ by, count }: FoundationalWork) {
+    const block = el("section", "zest-block");
+    block.append(
+      el("h2", "", getString("works-cited-by", { args: { count } })),
+    );
+    const known = by
+      .map((at) => itemFor({ doi: answer?.value.citing[at] ?? "" }))
+      .filter((item) => !!item)
+      .sort((a, b) => yearNumber(b) - yearNumber(a));
+    for (const item of known) {
+      const line = el("button", "zest-paper-line");
+      line.type = "button";
+      line.dataset.focus = `citing-${item.id}`;
+      const text = `${authorYear(item)} · ${paperTitle(item).title}`;
+      line.title = `${text}\n${getString("stats-resume-locate")}`;
+      const { status } = effectiveStatus(item);
+      line.append(
+        statusDot(doc, status, readingStore.getForItem(item)),
+        el("span", "", text),
+        icon(doc, "chevron", 12),
+      );
+      line.addEventListener(
+        "click",
+        guard("workbench citing paper", () => reveal(item)),
+      );
+      block.append(line);
+    }
+    return block;
+  }
+  const yearNumber = (item: Zotero.Item) => Number(item.getField("year")) || 0;
+
+  /** What the buttons can do depends on the work that is chosen. */
+  function update() {
+    const row = table.selected;
+    const item = row?.item;
+    tools.add.hidden = !!item;
+    tools.add.disabled = !row?.work.doi || adding.has(row.work.id);
+    tools.resume.hidden = tools.reveal.hidden = !item;
+    tools.resume.disabled = !item || !hasReadableAttachment(item);
+    tools.web.disabled = tools.copy.disabled = !row;
+    refresh.hidden = !answer;
+    refresh.disabled = !!run || !papers?.length;
+    narrow.update();
+  }
+
+  const matches = (row: Row) => {
+    for (const id of filters) if (!FILTERS[id](row)) return false;
+    const { title, author, venue, year } = row.work;
+    const text = `${title} ${author} ${venue} ${year ?? ""}`.toLowerCase();
+    return query.split(/\s+/).every((word) => text.includes(word));
+  };
+
+  function paint() {
+    if (disposed || !papers) return;
+    const works = answer?.value.works ?? [];
+    const rows = works
+      .map((work): Row => ({ work, item: itemFor(work) }))
+      .filter(matches);
+    most = Math.max(1, ...works.map(({ recent }) => recent));
+    page.note.textContent = getString("works-about", {
+      args: { scope: scopeName(context.scope.current()), count: papers.length },
+    });
+    coverage.textContent = !answer
+      ? ""
+      : answer.reached === undefined
+        ? getString("works-coverage", {
+            args: {
+              covered: answer.value.covered,
+              date: dayText(answer.value.at / 1000),
+            },
+          })
+        : getString("works-coverage-part", {
+            args: { done: answer.reached, total: papers.length },
+          });
+    table.node.hidden = !rows.length;
+    explain(works.length > 0, rows.length > 0);
+    table.set([
+      {
+        id: "missing",
+        title: getString("works-missing"),
+        rows: rows.filter(({ item }) => !item),
+      },
+      {
+        id: "held",
+        title: getString("works-held"),
+        rows: rows.filter(({ item }) => item),
+      },
+    ]);
+    follow(rows);
+    update();
+  }
+
+  /** Go to the paper that was chosen elsewhere, should it be one of these. */
+  function follow(rows: Row[]) {
+    const known = context.paper.current()?.id;
+    if (known === followed) return;
+    followed = known;
+    const row = rows.find(({ item }) => item?.id === known);
+    if (row) table.select(row.work.id);
+  }
+
+  /** Why the list is empty, and what can be done about it. */
+  function explain(found: boolean, shown: boolean) {
+    const { kind, use } = context.scope.current();
+    const wider =
+      kind === "library" && !use
+        ? undefined
+        : way("workbench-whole-library", context.wholeLibrary);
+    if (shown || (!answer && run)) page.say();
+    else if (!papers!.length) page.say(getString("works-no-papers"), wider);
+    else if (!answer)
+      page.say(
+        getString("works-intro", {
+          args: { count: Math.min(papers!.length, MAX_PAPERS) },
+        }),
+        way("works-find", () => void lookup(), true),
+      );
+    else if (!found) page.say(getString("works-none"), wider);
+    else
+      page.say(
+        getString("workbench-no-match"),
+        way("workbench-filter-clear", clearFilters),
+      );
+  }
+  const way = (text: FluentMessageId, go: () => void, primary = false) =>
+    action(getString(text), { name: text, focus: text, primary, run: go });
+
+  /* ---- looking up ---- */
+
+  async function lookup() {
+    if (disposed || run || !papers?.length) return;
+    const asked = papers;
+    const { key, lasting } = place;
+    // An earlier answer stays until there is a whole new one.
+    const before = answer;
+    const mine = (run = {});
+    const wanted = () => !disposed && run === mine;
+    let reached = 0;
+    const total = Math.min(asked.length, MAX_PAPERS);
+    const say = (notice: Notice) => notices.show("lookup", notice);
+    const count = () =>
+      say({
+        kind: "busy",
+        text: getString("works-progress", { args: { done: reached, total } }),
+        progress: reached / total,
+        action: { label: getString("batch-stop"), run: stop },
+      });
+    count();
+    paint();
+    let outcome: FoundationalOutcome;
+    try {
+      outcome = await findFoundationalWorks(asked, {
+        shouldContinue: wanted,
+        onProgress: (done, known) => {
+          if (!wanted()) return;
+          // those without a DOI take no time
+          reached = total - known + done;
+          count();
+        },
+        onPartial: before
+          ? undefined
+          : (value) => {
+              if (wanted()) void take(key, { value, reached });
+            },
+      });
+    } catch (e) {
+      ztoolkit.log("[workbench] works lookup failed", e);
+      outcome = { kind: "error" };
+    }
+    if (!wanted()) return;
     run = undefined;
-    scope = next;
-    message = "";
-    result = scope && savedFoundationalWorks(keyOf(scope));
-    await refreshOwned();
+    notices.hide("lookup");
+    if (outcome.kind !== "ok") {
+      say({
+        kind: "error",
+        text: getString(FAILURES[outcome.kind]),
+        action:
+          outcome.kind === "no-identifier"
+            ? undefined
+            : {
+                label: getString("workbench-retry"),
+                run: () => {
+                  notices.hide("lookup");
+                  void lookup();
+                },
+              },
+      });
+      paint();
+      return;
+    }
+    if (lasting) keepFoundationalWorks(key, outcome.value);
+    if (asked.length > MAX_PAPERS)
+      say({
+        kind: "info",
+        text: getString("works-truncated", { args: { max: MAX_PAPERS } }),
+        timeout: 10_000,
+      });
+    await take(key, { value: outcome.value });
   }
 
-  /** Which of these works the library holds changes while the page is open. */
-  async function refreshOwned() {
-    const asked = scope;
-    if (asked && result?.works.length) {
+  /** What has been found so far stays on the screen, and only there. */
+  function stop() {
+    run = undefined;
+    notices.hide("lookup");
+    paint();
+  }
+
+  async function take(key: string, next: Answer) {
+    answers.set(key, next);
+    if (place.key !== key) return;
+    answer = next;
+    await recognise();
+  }
+
+  /** Which of these works, and of the papers citing them, are in the library. */
+  async function recognise() {
+    const mine = (request = {});
+    if (answer?.value.works.length) {
       try {
-        const index = await doiIndex(asked.libraryID);
-        if (disposed || scope !== asked) return;
+        const index = await doiIndex(context.scope.current().libraryID);
+        if (disposed || request !== mine) return;
         owned = index;
       } catch (e) {
         ztoolkit.log("[workbench] library DOIs unavailable", e);
       }
     }
-    render();
+    paint();
   }
 
-  async function update() {
-    if (!scope || run) return;
-    const asked = scope;
-    const items = itemsOf(asked);
-    const request = (run = {});
-    message = "";
-    const current = () => !disposed && run === request && scope === asked;
-    render();
-    const outcome = await findFoundationalWorks(items, {
-      shouldContinue: current,
-      onProgress: (done, total) => {
-        if (!current()) return;
-        progress.textContent = getString("works-progress", {
-          args: { done, total },
-        });
-      },
-    });
-    if (!current()) return;
-    run = undefined;
-    if (outcome.kind === "ok") {
-      result = outcome.value;
-      const key = keyOf(asked);
-      if (key) keepFoundationalWorks(key, result);
-      if (items.length > MAX_PAPERS)
-        message = getString("works-truncated", { args: { max: MAX_PAPERS } });
-    } else message = getString(FAILURES[outcome.kind]);
-    await refreshOwned();
+  /* ---- keeping up ---- */
+
+  /**
+   * A collection and a library are known by their name, whatever is in them
+   * by now; any other list by what is in it.
+   */
+  function placeOf(items: Zotero.Item[]) {
+    const { kind, libraryID, use } = context.scope.current();
+    const collection = context.scope.collection();
+    if (!use && kind === "library")
+      return { key: String(libraryID), lasting: true };
+    // a search or a tag can hide part of the collection that is open
+    const whole = () =>
+      items.length >=
+      collection!
+        .getChildItems()
+        .filter((item) => item.isRegularItem() && !item.deleted).length;
+    if (!use && collection && (kind === "collection" || whole()))
+      return { key: `${libraryID}/${collection.key}`, lasting: true };
+    return { key: items.map(({ id }) => id).join(), lasting: false };
   }
 
-  const progress = el("p", "zest-page-status");
-  progress.setAttribute("role", "status");
-
-  function render() {
+  /** `quiet`: only if the list has become another one */
+  async function load(quiet = false) {
     if (disposed) return;
     if (!active) {
       dirty = true;
       return;
     }
     dirty = false;
-    keepFocus(doc, paint);
-  }
-
-  function paint() {
-    root.textContent = "";
-    root.append(
-      header(getString("works-title"), getString("works-subtitle")),
-      toolbar(),
-    );
-    progress.textContent = message;
-    root.append(progress);
-    if (!result) {
-      if (!run)
-        root.append(el("p", "zest-page-empty", getString("works-intro")));
-      return;
-    }
-    if (!result.works.length) {
-      root.append(el("p", "zest-page-empty", getString("works-none")));
-      return;
-    }
-    const held = result.works.filter((work) => itemFor(work));
-    const missing = result.works.filter((work) => !itemFor(work));
-    section("works-held", held);
-    section("works-missing", missing);
-  }
-
-  const itemFor = (work: FoundationalWork): Zotero.Item | undefined => {
-    const id = work.doi && owned.get(work.doi.toLowerCase());
-    return (id && (Zotero.Items.get(id) as Zotero.Item)) || undefined;
-  };
-
-  function toolbar() {
-    const bar = el("div", "zest-page-toolbar");
-    const select = el("select");
-    select.dataset.focus = "scope";
-    select.setAttribute("aria-label", getString("works-scope"));
-    const here = el("option", "", getString("works-scope-view"));
-    here.value = "";
-    select.append(here);
-    if (scope) {
-      const collections = Zotero.Collections.getByLibrary(
-        scope.libraryID,
-        true,
-      ) as Array<Zotero.Collection & { level?: number }>;
-      for (const collection of collections) {
-        const option = el(
-          "option",
-          "",
-          `${"\u2003".repeat(collection.level || 0)}${collection.name}`,
-        );
-        option.value = String(collection.id);
-        select.append(option);
+    const mine = (request = {});
+    try {
+      const items = (await context.scope.items()).filter((item) =>
+        item.isRegularItem(),
+      );
+      if (disposed || request !== mine) return;
+      const next = placeOf(items);
+      if (quiet && papers?.length === items.length && next.key === place.key)
+        return;
+      papers = items;
+      if (next.key !== place.key) {
+        // a lookup is for the papers it was started with
+        if (run) stop();
+        place = next;
+        const saved = next.lasting && savedFoundationalWorks(next.key);
+        answer = answers.get(next.key) ?? (saved ? { value: saved } : undefined);
       }
-      select.value = scope.collection ? String(scope.collection.id) : "";
-    }
-    select.disabled = !scope;
-    select.addEventListener(
-      "change",
-      guard("workbench works scope", () => {
-        if (!scope) return;
-        const collection = select.value
-          ? (Zotero.Collections.get(Number(select.value)) as Zotero.Collection)
-          : undefined;
-        return show({ libraryID: scope.libraryID, collection });
-      }),
-    );
-    bar.append(select);
-    if (result)
-      bar.append(
-        el(
-          "span",
-          "zest-page-note",
-          getString("works-coverage", {
-            args: {
-              papers: result.papers,
-              covered: result.covered,
-              date: isoDay(new Date(result.at)),
-            },
-          }),
-        ),
+      await recognise();
+    } catch (e) {
+      ztoolkit.log("[workbench] works list failed", e);
+      if (disposed || request !== mine) return;
+      table.node.hidden = true;
+      page.say(
+        getString("workbench-load-failed"),
+        way("workbench-retry", () => void load()),
       );
-    const go = action(
-      getString(run ? "works-cancel" : result ? "works-update" : "works-find"),
-      {
-        name: "works update",
-        focus: "update",
-        primary: !result && !run,
-        alive,
-        run: () => {
-          if (run) {
-            run = undefined;
-            message = "";
-            render();
-            return;
-          }
-          // The lookup outlives the click: the same button then cancels it.
-          void update().catch((e) => {
-            ztoolkit.log("[workbench] works lookup failed", e);
-            run = undefined;
-            message = getString("works-failed");
-            render();
-          });
-        },
-        failed: () => undefined,
-      },
-    );
-    go.title = getString("works-source-tip");
-    go.disabled = !scope;
-    bar.append(go);
-    return bar;
+    }
   }
 
-  function section(title: FluentMessageId, works: FoundationalWork[]) {
-    if (!works.length) return;
-    const list = el("ol", "zest-cards");
-    for (const work of works) list.append(card(work));
-    root.append(el("h2", "", getString(title)), list);
-  }
-
-  function card(work: FoundationalWork) {
-    const node = el("li", "zest-card");
-    const item = itemFor(work);
-    node.append(
-      el("div", "zest-card-title", work.title),
-      el(
-        "div",
-        "zest-card-meta",
-        [work.authors, work.year, typeLabel(work.type)]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-    );
-    const facts = el("ul", "zest-card-facts");
-    facts.append(
-      el(
-        "li",
-        "",
-        getString("works-fact-shared", {
-          args: { count: work.count, covered: result!.covered },
-        }),
-      ),
-    );
-    if (work.top)
-      facts.append(
-        el(
-          "li",
-          "",
-          getString("works-fact-top", { args: { percent: work.top } }),
-        ),
-      );
-    if (work.recent)
-      facts.append(
-        el(
-          "li",
-          "",
-          getString("works-fact-recent", {
-            args: { count: work.recent, total: work.citedBy },
-          }),
-        ),
-      );
-    node.append(facts);
-    const footer = el("div", "zest-card-footer");
-    if (item) {
-      const status = effectiveStatus(item);
-      const known = [
-        api.journalRank(item),
-        status.source === "none" ? "" : statusLabel(status.status),
-      ].filter(Boolean);
-      if (known.length) footer.append(el("span", "", known.join(" · ")));
-    }
-    const actions = el("div", "zest-card-actions");
-    const failed = () => {
-      progress.textContent = getString(
-        item ? "stats-resume-unavailable" : "works-add-failed",
-      );
-    };
-    const add = (
-      text: FluentMessageId,
-      name: string,
-      primary: boolean,
-      runAction: () => Promise<boolean | void> | boolean | void,
-    ) =>
-      actions.append(
-        action(getString(text), {
-          name,
-          primary,
-          focus: `${name}-${work.id}`,
-          alive,
-          run: runAction,
-          failed,
-        }),
-      );
-    if (item) {
-      const attachment = bestAttachment(item);
-      add("stats-resume-locate", "locate", !attachment, async () => {
-        const done = await (context.host as any).ZoteroPane?.selectItem?.(
-          item.id,
-        );
-        if (done === false) return false;
-        context.host.focus();
-      });
-      if (attachment)
-        add("works-read", "read", true, async () => {
-          await openAttachment(attachment);
-          context.host.focus();
-        });
-    } else if (work.doi) {
-      add("works-open", "open", false, () =>
-        Zotero.launchURL(`https://doi.org/${encodeURI(work.doi)}`),
-      );
-      add("works-add", "add", true, async () => {
-        const asked = scope!;
-        progress.textContent = getString("works-adding");
-        const added = await addByDOI(
-          work.doi,
-          asked.libraryID,
-          asked.collection?.id,
-        );
-        if (!added) return false;
-        if (disposed || scope !== asked) return;
-        owned.set(work.doi.toLowerCase(), added.id);
-        message = "";
-        render();
-      });
-    }
-    footer.append(actions);
-    node.append(footer);
-    return node;
-  }
-
-  const typeLabel = (type: string) =>
-    type === "review"
-      ? getString("works-type-review")
-      : type === "guideline"
-        ? getString("works-type-guideline")
-        : "";
-
-  const open = guard("workbench works", () => show());
-  void open();
+  const stopWatching = watchPapers("works", (ids, list) => {
+    if (list || !active) void load();
+    else if ([...owned.values()].some((id) => ids.has(id))) paint();
+  });
+  const key = pageKeys(doc, {
+    l: () => void reveal(),
+    "/": find.focus,
+    Escape: () => find.clear() || context.close(),
+  });
+  update();
+  void load();
   return {
-    refresh: () => void open(),
+    notices,
+    key,
+    refresh: () => void load(),
+    returned: () => {
+      if (dirty || context.scope.live()) void load(!dirty);
+    },
+    focus: () => table.focus(),
     setActive(value) {
+      if (active === value) return;
       active = value;
-      if (active && dirty) render();
+      if (!active) return;
+      if (dirty || !papers) void load();
+      else paint();
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       run = undefined;
-      root.remove();
-      style.remove();
+      stopWatching();
+      inspector.dispose();
+      page.dispose();
     },
   };
 }

@@ -1,0 +1,43 @@
+import { guard } from "../utils/guard";
+
+/** Fields in which letters are letters. A checkbox isn't one of them. */
+const TYPING =
+  'textarea, select, [contenteditable="true"], input:not([type="checkbox"])';
+
+export interface PageKeys {
+  /** by `KeyboardEvent.key`, letters in lower case */
+  [key: string]: (() => void) | undefined;
+}
+
+/**
+ * The single keys of a page. Every one of them also has a button, whose
+ * tooltip names the key. Escape leaves a field first; what it does outside one
+ * is the page's to say.
+ */
+export function pageKeys(doc: Document, keys: PageKeys) {
+  const press = guard("workbench key", (event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    )
+      return;
+    const field = (event.target as Element | null)?.closest?.(TYPING);
+    if (field) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      (field as HTMLElement).blur();
+      return;
+    }
+    const run =
+      keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+    if (!run) return;
+    event.preventDefault();
+    run();
+  });
+  doc.addEventListener("keydown", press as EventListener);
+  return press;
+}

@@ -48,9 +48,29 @@ const queue = new Set<number>();
 let queueTimer: number | undefined;
 let notifierID: string | undefined;
 let onReady: ((ids: number[]) => void) | undefined;
+const watchers = new Set<SummaryWatcher>();
 let unsubscribeReading: (() => void) | undefined;
 let generation = 0;
 let draining = false;
+
+/** `fresh`: counted anew; otherwise the marks of these papers changed */
+type SummaryWatcher = (ids: number[], fresh: boolean) => void;
+
+/** For the surfaces beside the item list. Returns the way out. */
+export function watchSummaries(watcher: SummaryWatcher): () => void {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}
+
+function tell(ids: number[], fresh: boolean) {
+  for (const watcher of watchers) {
+    try {
+      watcher(ids, fresh);
+    } catch (e) {
+      ztoolkit.log("[annots] watcher failed", e);
+    }
+  }
+}
 
 /** synchronous cache read — safe inside dataProvider/renderCell */
 export function getSummary(itemID: number): AnnotSummary | undefined {
@@ -99,7 +119,10 @@ async function drain() {
   }
   if (run !== generation) return;
   draining = false;
-  if (done.length) onReady?.(done);
+  if (done.length) {
+    onReady?.(done);
+    tell(done, true);
+  }
   if (queue.size) enqueue(queue.values().next().value!);
 }
 
@@ -281,6 +304,7 @@ export function startAnnotationWatch(refresh: (ids: number[]) => void) {
         const list = [...parents];
         for (const id of list) summaries.delete(id);
         refresh(list);
+        tell(list, false);
       },
     },
     ["item", "trash"],
