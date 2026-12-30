@@ -290,6 +290,7 @@ function zoteroHost({
     year = "2020",
     author = "Smith",
     venue = "",
+    issn = "",
     doi = "",
     extra = "",
     abstract = "",
@@ -306,6 +307,7 @@ function zoteroHost({
         title,
         date: String(year),
         publicationTitle: venue,
+        ISSN: issn,
         DOI: doi,
         extra,
         abstractNote: abstract,
@@ -430,6 +432,7 @@ function zoteroHost({
             },
       ];
     },
+    selectItems: async (ids) => select(ids),
     refreshAndMaintainSelection: async () => itemsView.onRefresh.fire(),
     focus() {},
   };
