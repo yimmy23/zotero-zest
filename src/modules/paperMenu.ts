@@ -33,6 +33,8 @@ export interface PaperCommand {
   enabled?(papers: Zotero.Item[]): boolean;
   /** ticked, as what the papers have now */
   checked?(papers: Zotero.Item[]): boolean;
+  /** on or off by itself, not one of several */
+  toggle?: boolean;
   /** opens to the side */
   menu?: PaperCommands;
 }
@@ -172,7 +174,7 @@ export const commandLines = (
         : {
             label: getString(command.label, "label"),
             image: command.image,
-            type: command.checked && "radio",
+            type: command.checked && (command.toggle ? "checkbox" : "radio"),
             checked: command.checked?.(papers),
             disabled: command.enabled?.(papers) === false,
             run: () => command.run?.(papers, win),

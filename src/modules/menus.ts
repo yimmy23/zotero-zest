@@ -47,7 +47,7 @@ const native = (commands: PaperCommands): object[] =>
   );
 
 function entry(command: PaperCommand): object {
-  const { label, image, run, fits, enabled, checked, menu } = command;
+  const { label, image, run, fits, enabled, checked, toggle, menu } = command;
   const common = { l10nID: getLocaleID(label), ...(image && { icon: image }) };
   if (menu) return { menuType: "submenu", ...common, menus: native(menu) };
   return {
@@ -59,7 +59,7 @@ function entry(command: PaperCommand): object {
       if (enabled) context.setEnabled?.(enabled(papers));
       const element = checked && (context.menuElem as Element | undefined);
       if (!element) return;
-      element.setAttribute("type", "radio");
+      element.setAttribute("type", toggle ? "checkbox" : "radio");
       if (checked(papers)) element.setAttribute("checked", "true");
       else element.removeAttribute("checked");
     }),
@@ -95,6 +95,7 @@ const toolsMenu = (): PaperCommands => [
       if (host) toggleTagTree(host);
     },
     checked: isTreeShown,
+    toggle: true,
   },
   "separator",
   {
