@@ -396,7 +396,7 @@ test("managed save, remove and save run in order without deleting the final repl
   assert.equal(h.value().values[0].value, "9.9");
 });
 
-test("ordinary imports wait for startup indexing so source precedence is stable after reload", async () => {
+test("a table of one's own waits for startup indexing and answers before ShowJCR, after a reload too", async () => {
   const h = await fixture({ existing: parsed("3.4", 2024) });
   let releaseRead;
   h.hook("getContentsAsync", () => {
@@ -417,9 +417,14 @@ test("ordinary imports wait for startup indexing so source precedence is stable 
     h.config().datasets.map((entry) => entry.id),
     [id, saved.id],
   );
-  assert.equal(h.value().values[0].value, "3.4");
+  assert.equal(h.value().values[0].value, "8.1");
   await h.ds.loadDatasets();
-  assert.equal(h.value().values[0].value, "3.4");
+  assert.equal(h.value().values[0].value, "8.1");
+  // downloading ShowJCR again doesn't put it in front
+  await h.ds.saveShowJCRDataset(parsed("5.6"));
+  assert.equal(h.value().values[0].value, "8.1");
+  await h.ds.removeDataset(saved.id);
+  assert.equal(h.value().values[0].value, "5.6");
 });
 
 test("damaged configuration and first-import limits fail before any writes, while an existing slot can update", async () => {
