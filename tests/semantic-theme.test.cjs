@@ -125,7 +125,7 @@ function semanticFixture() {
         }),
         onTagSelectionChange: () => () => {},
       },
-      "src/ui/styles.ts": { accentColor: () => "#40c463" },
+      "src/ui/accent.ts": { accentColor: () => "#40c463" },
       "src/columns/registry.ts": {
         rowItem: () => item,
         makeCell: (doc) => {

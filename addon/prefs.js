@@ -44,11 +44,11 @@ pref("matrix.colorNames", "{}");
 // Reading heat (Reading column + optional title decoration)
 // Accent colour for every Zest surface (heat map and #tag badges have their
 // own colours; the settings pane can push this one onto them)
-pref("ui.accent", "#40C463");
+pref("ui.accent", "#3B6FD8");
 // Reading dashboard targets; editable only by the user in its goal controls.
 pref("stats.dailyGoalMinutes", 30);
 pref("stats.weeklyGoalDays", 5);
-pref("heat.color", "#40C463");
+pref("heat.color", "#3B6FD8");
 pref("heat.opacity", "0.62");
 pref("titleDecor.heat", true);
 pref("titleDecor.unreadBold", true);
@@ -57,7 +57,7 @@ pref("titleDecor.unreadIncludesEmpty", false);
 // Tags
 pref("tags.hideInTitle", false);
 pref("textTags.match", "#");
-pref("textTags.color", "#2DA44E");
+pref("textTags.color", "#3B6FD8");
 pref("textTags.textColor", "auto");
 
 // Rating

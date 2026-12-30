@@ -31,7 +31,7 @@ export function lineEditor(
   const line = row(doc, getString(label));
   const input = doc.createElement("textarea");
   input.className = `zest-info-input zest-info-${name}`;
-  input.rows = 2;
+  input.rows = 1;
   input.value = state?.drafts?.get(name) ?? value;
   input.placeholder = getString(placeholder);
   input.setAttribute("aria-label", getString(label));
@@ -48,6 +48,7 @@ export function lineEditor(
     feedback.textContent = message;
   };
   input.addEventListener("input", () => {
+    grow(input);
     if (!current()) return;
     (state!.drafts ??= new Map()).set(name, input.value);
     say("");
@@ -58,6 +59,7 @@ export function lineEditor(
       if (!editable || !itemIsEditable(item) || !current()) return;
       // The editor wraps visually, but the value remains one owned Extra line.
       input.value = input.value.replace(/\r\n?|\n/g, " ");
+      grow(input);
       const draft = input.value;
       (state!.drafts ??= new Map()).set(name, draft);
       const unchanged = () => current() && state!.drafts?.get(name) === draft;
@@ -76,8 +78,25 @@ export function lineEditor(
       }
     }),
   );
-  line.append(input, feedback);
+  line.append(growing(doc, input), feedback);
   return line;
+}
+
+/** A field as tall as its text: CSS lays a hidden copy of it underneath. */
+export function growing(
+  doc: Document,
+  input: HTMLTextAreaElement,
+): HTMLElement {
+  const wrap = doc.createElement("div");
+  wrap.className = "zest-info-grow";
+  wrap.appendChild(input);
+  grow(input);
+  return wrap;
+}
+
+/** To be called whenever the text changes. */
+export function grow(input: HTMLTextAreaElement) {
+  input.parentElement?.setAttribute("data-value", input.value);
 }
 
 /** Let the next repaint put focus and caret back into this editor. */

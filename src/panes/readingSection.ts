@@ -4,6 +4,7 @@ import { guard } from "../utils/guard";
 import { readingStore, formatDuration, pagesSeen } from "../reading/store";
 import { heatAlphas, heatLevel, hexToRgb } from "../reading/heat";
 import { heatColor, heatOpacity } from "../columns/reading";
+import { statusDot } from "../ui/marks";
 import { HEAT_LEVELS } from "../ui/palette";
 import { effectiveStatus, statusLabel } from "../reading/status";
 import { openStatusMenu } from "../reading/statusMenu";
@@ -13,11 +14,10 @@ import { openAttachmentAt, recordedAttachment } from "../utils/items";
 import { buildLocate } from "./aiReading";
 import { buildCitedBy } from "./citedBy";
 import { lineEditor, restoreEditor } from "./lineEditor";
-import { buildNotes } from "./notesForm";
+import { buildNotes, buildNotesOpen } from "./notesForm";
 import {
   refreshInfoSections,
   registerPane,
-  row,
   sections,
   sectionVisible,
   type PaneContext,
@@ -45,23 +45,8 @@ function render(context: PaneContext) {
   workspace.className = "zest-info-card zest-info-workspace";
   body.appendChild(workspace);
 
-  workspace.appendChild(
-    lineEditor(context, {
-      name: "question",
-      label: "reading-question",
-      placeholder: "reading-question-hint",
-      failed: "reading-question-save-failed",
-      value: questionOf(item),
-      save: (value) => setQuestion(item, value),
-    }),
-  );
-
-  const locate = buildLocate(context);
-  if (locate) workspace.appendChild(locate);
-
   /* ---------- reading ---------- */
   const rec = readingStore.getForItem(item);
-  const readRow = row(doc, getString("info-reading"));
   const readValue = doc.createElement("span");
   readValue.className = "zest-info-value zest-info-copyable";
   readValue.textContent = rec
@@ -73,34 +58,19 @@ function render(context: PaneContext) {
         },
       })
     : getString("info-reading-none");
-  readRow.appendChild(readValue);
-  workspace.appendChild(readRow);
-
-  if (rec) {
-    const strip = buildHeatStrip(doc, item, rec);
-    if (strip) workspace.appendChild(strip);
-    const longest = longestPages(rec.page);
-    if (longest.length) {
-      const note = doc.createElement("span");
-      note.className = "zest-info-feedback zest-info-longest";
-      note.textContent = getString("info-reading-longest", {
-        args: { pages: longest.map((page) => page + 1).join(", ") },
-      });
-      workspace.appendChild(note);
-    }
-  }
+  const strip = rec && buildHeatStrip(doc, item, rec);
+  if (strip) workspace.appendChild(strip);
 
   /* ---------- status / rating / notes ---------- */
-  const stateRow = row(doc, getString("info-status"));
   const stateControls = doc.createElement("div");
-  stateControls.className = "zest-info-value zest-info-controls";
+  stateControls.className = "zest-info-state";
   const eff = effectiveStatus(item);
   const statusBtn = doc.createElement("button");
   statusBtn.type = "button";
   statusBtn.className = `zest-info-btn zest-info-status${
     eff.source === "auto" ? " zest-status-auto-text" : ""
   }`;
-  statusBtn.textContent =
+  const statusText =
     eff.source === "none"
       ? getString("info-status-none")
       : eff.source === "auto"
@@ -108,6 +78,9 @@ function render(context: PaneContext) {
             args: { status: statusLabel(eff.status) },
           })
         : statusLabel(eff.status);
+  if (eff.source !== "none")
+    statusBtn.appendChild(statusDot(doc, eff.status, eff.source === "auto"));
+  statusBtn.appendChild(doc.createTextNode(statusText));
   statusBtn.title = getString("status-set-tip");
   statusBtn.disabled = !editable;
   statusBtn.addEventListener(
@@ -123,7 +96,7 @@ function render(context: PaneContext) {
       });
     }),
   );
-  stateControls.appendChild(statusBtn);
+  stateControls.append(statusBtn, readValue);
 
   const stars = doc.createElement("span");
   stars.className = editable ? "zest-info-stars" : "zest-info-stars disabled";
@@ -171,15 +144,39 @@ function render(context: PaneContext) {
     stars.appendChild(star);
   }
   stateControls.appendChild(stars);
-  stateRow.appendChild(stateControls);
-  workspace.appendChild(stateRow);
+  workspace.appendChild(stateControls);
   const ratingFeedback = doc.createElement("span");
   ratingFeedback.className = "zest-info-feedback zest-info-rating-feedback";
   ratingFeedback.setAttribute("role", "status");
   ratingFeedback.textContent = state?.ratingMessage || "";
   workspace.appendChild(ratingFeedback);
+  const longest = rec ? longestPages(rec.page) : [];
+  if (longest.length) {
+    const note = doc.createElement("span");
+    note.className = "zest-info-feedback zest-info-longest";
+    note.textContent = getString("info-reading-longest", {
+      args: { pages: longest.map((page) => page + 1).join(", ") },
+    });
+    workspace.appendChild(note);
+  }
+
+  workspace.appendChild(
+    lineEditor(context, {
+      name: "question",
+      label: "reading-question",
+      placeholder: "reading-question-hint",
+      failed: "reading-question-save-failed",
+      value: questionOf(item),
+      save: (value) => setQuestion(item, value),
+    }),
+  );
 
   workspace.appendChild(buildNotes(context));
+  const tools = doc.createElement("div");
+  tools.className = "zest-info-tools";
+  for (const tool of [buildLocate(context), buildNotesOpen(context)])
+    if (tool) tools.appendChild(tool);
+  if (tools.childNodes.length) workspace.appendChild(tools);
   const citedBy = buildCitedBy(context);
   if (citedBy) {
     const card = doc.createElement("div");
@@ -223,9 +220,13 @@ function buildHeatStrip(
     seg.className = "zest-info-heat-seg";
     const level = heatLevel(t);
     const alpha = level ? HEAT_LEVELS[level - 1] * opacity : 0;
-    seg.style.backgroundColor = alpha
-      ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`
-      : "transparent";
+    if (alpha) {
+      seg.style.setProperty(
+        "--zest-heat-color",
+        `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`,
+      );
+      seg.style.setProperty("--zest-heat", `${Math.round(22 + t * 78)}%`);
+    }
     const pageIndex = Math.round((i / alphas.length) * pages);
     seg.title = getString("info-heat-tip", { args: { page: pageIndex + 1 } });
     seg.setAttribute("aria-label", seg.title);

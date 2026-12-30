@@ -600,6 +600,7 @@ matrix-color-orange = 橙色
 matrix-color-gray = 灰色
 
 # Accent presets (settings pane swatches)
+pref-accent-preset-blue = 蓝
 pref-accent-preset-green = GitHub 绿
 pref-accent-preset-teal = 青
 pref-accent-preset-violet = 紫

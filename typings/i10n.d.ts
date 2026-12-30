@@ -393,6 +393,7 @@ export type FluentMessageId =
   | 'pref-accent-apply-hint'
   | 'pref-accent-color'
   | 'pref-accent-hint'
+  | 'pref-accent-preset-blue'
   | 'pref-accent-preset-green'
   | 'pref-accent-preset-grey'
   | 'pref-accent-preset-teal'

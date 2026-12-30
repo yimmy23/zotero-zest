@@ -324,6 +324,7 @@ function setup({
       "src/reading/status.ts": {
         effectiveStatus: (item) => status(item),
         statusLabel: (value) => value,
+        STATUS_SLUG: { "In Progress": "in-progress", Read: "read" },
       },
       "src/reading/statusMenu.ts": {},
       "src/columns/rating.ts": {
@@ -413,6 +414,7 @@ function setup({
         stopAbstractTranslations() {},
       },
       "src/ui/icons.ts": {
+        icon: () => doc.createElement("svg"),
         iconButton(_doc, _icon, label, className) {
           const button = doc.createElement("button");
           button.title = label;
@@ -589,16 +591,15 @@ test("a long venue and all rank badges share one content column beside their lab
 
 test("status controls wrap together and outbound links use a separate full-width group", () => {
   const reading = setup({ title: "A study", pane: "reading" });
-  const stateRow = findRow(reading.show(1).body, "info-status");
+  const stateRow = findClass(reading.show(1).body, "zest-info-state");
   const s = setup({ title: "A study" });
   const props = s.show(1);
-  assert.equal(stateRow.children.length, 2);
   assert.equal(
-    stateRow.children[1].children.length,
-    2,
-    "status and complete star group remain in the content cell",
+    stateRow.children.length,
+    3,
+    "status, reading record and the complete star group share one line",
   );
-  assert.equal(stateRow.children[1].children[1].children.length, 5);
+  assert.equal(stateRow.children[2].children.length, 5);
   const openRow = findRow(props.body, "info-open");
   assert.equal(openRow.children.length, 2);
   const group = openRow.children[1];
@@ -1575,8 +1576,10 @@ test("assessment and reading live in their own sections", () => {
   assert.ok(findRow(bibliography, "info-title"));
   assert.ok(findRow(bibliography, "info-venue"));
   assert.ok(findRow(bibliography, "info-citations"));
-  assert.ok(findRow(workspace, "info-reading"));
-  assert.ok(findRow(workspace, "info-status"));
+  assert.match(
+    findClass(workspace, "zest-info-state").textContent,
+    /info-status-none.*info-reading-none/,
+  );
   assert.equal(findClass(workspace, "zest-info-input").tag, "textarea");
   const indexes = [bibliography, abstract, links].map((node) =>
     props.body.children.indexOf(node),

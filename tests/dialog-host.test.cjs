@@ -4,6 +4,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHarness } = require("./helpers.cjs");
+const themeHarness = () =>
+  createHarness({
+    mocks: { "src/ui/accent.ts": { accentColor: () => "#123456" } },
+  });
 
 test("shared chrome host loads native select popup styles outside the replaced body", () => {
   const source = fs.readFileSync(
@@ -24,7 +28,7 @@ test("shared chrome host loads native select popup styles outside the replaced b
 });
 
 test("shared dialog theme preserves rem sizing after native chrome styles load", () => {
-  const { dialogThemeCSS } = createHarness().load("src/ui/dialogTheme.ts");
+  const { dialogThemeCSS } = themeHarness().load("src/ui/dialogTheme.ts");
   assert.match(
     dialogThemeCSS(),
     /:root\s*\{\s*font-size:calc\(var\(--zest-body-font,14px\) \* 8 \/ 7\);/,
@@ -44,7 +48,7 @@ test("preferences focus rings use Zotero's native focus token", () => {
 });
 
 test("shared dialog surfaces are native-neutral without changing the chart palette", () => {
-  const harness = createHarness();
+  const harness = themeHarness();
   const { dialogThemeCSS } = harness.load("src/ui/dialogTheme.ts");
   const { READING_STATS_PALETTE } = harness.load("src/ui/palette.ts");
   const css = dialogThemeCSS();
@@ -55,7 +59,7 @@ test("shared dialog surfaces are native-neutral without changing the chart palet
     for (const family of ["blue", "violet", "bronze"])
       assert.ok(css.includes(`--zest-stats-${family}:${palette[family]}`));
   }
-  assert.match(css, /--zest-accent:var\(--zest-stats-blue\)/);
+  assert.match(css, /--zest-accent:#123456/, "one accent, the user's own");
   assert.match(css, /--zest-focus:AccentColor/);
 });
 

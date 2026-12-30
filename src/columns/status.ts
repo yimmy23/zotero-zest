@@ -1,10 +1,6 @@
 import { getString } from "../utils/locale";
-import {
-  STATUS_SLUG,
-  effectiveStatus,
-  statusLabel,
-  statusRank,
-} from "../reading/status";
+import { statusDot } from "../ui/marks";
+import { effectiveStatus, statusLabel, statusRank } from "../reading/status";
 import { openStatusMenu } from "../reading/statusMenu";
 import { makeCell, rowItem, isPlainClick, type ColumnSpec } from "./registry";
 
@@ -50,10 +46,7 @@ export function statusColumn(): ColumnSpec {
       const status = m ? m[3] : "";
       const auto = !!m && m[2] === "1";
       const { cell, textSpan } = makeCell(doc, column, "status");
-      const dot = doc.createElement("span");
-      dot.className = `zest-status-dot zest-status-${
-        STATUS_SLUG[status] || (status ? "custom" : "none")
-      }${auto ? " zest-status-auto" : ""}`;
+      const dot = statusDot(doc, status, auto);
       dot.title =
         status && auto
           ? getString("status-auto-tip", {

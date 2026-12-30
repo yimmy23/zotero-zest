@@ -31,7 +31,8 @@ import {
 import { views, removeView, renameView } from "../views/viewGroups";
 import { setPref } from "../utils/prefs";
 import { setTimeout } from "../utils/timers";
-import { accentColor, syncAccent, ACCENT_FALLBACK } from "../ui/styles";
+import { ACCENT_FALLBACK, accentColor } from "../ui/accent";
+import { syncAccent } from "../ui/styles";
 import { HEAT_COLOR_DEFAULT, BADGE_COLOR_DEFAULT } from "../ui/palette";
 import { DEFAULT_RANK_COLOR } from "../rank/rank";
 import { refreshAllRows } from "../columns";
@@ -131,10 +132,10 @@ export function buildPrefNavigation(d: Document) {
 
 /**
  * Accent presets — one click each, plus the colour picker beside them for
- * anything else. Blue is deliberately absent: Zotero paints the selected row
- * with the system selection blue, so a blue accent disappears into it.
+ * anything else. The first is the default.
  */
 const ACCENT_PRESETS: Array<[string, FluentMessageId]> = [
+  ["#3B6FD8", "pref-accent-preset-blue"],
   ["#40C463", "pref-accent-preset-green"],
   ["#59ADC4", "pref-accent-preset-teal"],
   ["#8A7BE0", "pref-accent-preset-violet"],

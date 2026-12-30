@@ -17,6 +17,8 @@ import { installInfoCopy } from "./infoCopy";
 
 export interface SectionState {
   refresh: () => void;
+  /** shown inside the workbench, whatever the item-pane preference says */
+  embedded?: boolean;
   setEnabled?: (enabled: boolean) => void;
   item?: Zotero.Item;
   itemID?: number;
@@ -138,7 +140,7 @@ export function sectionVisible(
     addon.data.alive &&
     sections.get(body) === state &&
     state.itemID === item.id &&
-    wantsSection(item) &&
+    wantsSection(item, state) &&
     body.isConnected &&
     body.getClientRects().length > 0
   );
@@ -152,7 +154,8 @@ export function refreshInfoSections(itemID?: number) {
     try {
       // Hidden sections defer refresh until visible. Preference changes must
       // restore visibility first, even if the selected item has not changed.
-      if (itemID === undefined) state.setEnabled?.(wantsSection(state.item));
+      if (itemID === undefined)
+        state.setEnabled?.(wantsSection(state.item, state));
       state.refresh();
     } catch {
       // stale container
@@ -160,9 +163,9 @@ export function refreshInfoSections(itemID?: number) {
   }
 }
 
-export function wantsSection(item: unknown): boolean {
+export function wantsSection(item: unknown, state?: SectionState): boolean {
   return (
-    !!getPref("info.enable") &&
+    (!!state?.embedded || !!getPref("info.enable")) &&
     item instanceof Zotero.Item &&
     item.isRegularItem()
   );
@@ -197,11 +200,13 @@ interface PaneOptions {
 }
 
 const registered = new Map<string, string>();
+const available = new Map<string, PaneOptions>();
 let itemNotifierID: string | undefined;
 let notifierEpoch = 0;
 
 export function registerPane(options: PaneOptions) {
   const { paneID, l10n, icon } = options;
+  available.set(paneID, options);
   if (registered.has(paneID)) return;
   const manager = (Zotero as any).ItemPaneManager;
   if (!manager?.registerSection) return;
@@ -284,7 +289,7 @@ function renderPane(props: any, options: PaneOptions) {
   }
   body.textContent = "";
   body.classList.add("zest-info");
-  if (!wantsSection(item) || !item) {
+  if (!wantsSection(item, state) || !item) {
     props.setEnabled?.(false);
     return;
   }
@@ -297,6 +302,42 @@ function renderPane(props: any, options: PaneOptions) {
     editable: props.editable !== false && itemIsEditable(item),
   });
   if (state) state.disposeCopy = installInfoCopy(body);
+}
+
+/** The same section in a page of our own: no header, no Zotero callbacks. */
+export function embedPane(paneID: "reading" | "info", body: HTMLElement) {
+  let item: Zotero.Item | undefined;
+  let state: SectionState | undefined;
+  const refresh = () => {
+    const options = available.get(paneID);
+    if (options && item)
+      renderPane({ body, doc: body.ownerDocument, item, refresh }, options);
+  };
+  watchItems();
+  return {
+    show(next: Zotero.Item | undefined) {
+      item = next;
+      if (!item) {
+        body.textContent = "";
+        return;
+      }
+      state = sectionState({ body, item, refresh });
+      if (state) state.embedded = true;
+      try {
+        refresh();
+      } catch (e) {
+        ztoolkit.log(`[${paneID}] render failed`, e);
+      }
+    },
+    dispose() {
+      if (state) {
+        cancelTopUp(state);
+        disposeCopy(state);
+      }
+      sections.delete(body);
+      item = undefined;
+    },
+  };
 }
 
 function watchItems() {
@@ -352,4 +393,5 @@ export function unregisterPanes() {
     }
   }
   registered.clear();
+  available.clear();
 }

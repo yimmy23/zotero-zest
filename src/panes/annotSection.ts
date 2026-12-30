@@ -189,6 +189,20 @@ export function collectAnnotations(item: Zotero.Item): CardAnnotation[] {
   return out;
 }
 
+/** The cards in a page of our own, whatever the tag tree has selected. */
+export function embedCards(body: HTMLElement) {
+  return {
+    show(item: Zotero.Item | undefined) {
+      if (item) renderCards({ body, item, unfiltered: true });
+      else {
+        body.textContent = "";
+        renders.delete(body);
+      }
+    },
+    dispose: () => renders.delete(body),
+  };
+}
+
 function renderCards(props: any) {
   const body: HTMLElement = props.body;
   const doc: Document = props.doc || body.ownerDocument;
@@ -215,7 +229,9 @@ function renderCards(props: any) {
   // first one's tree
   const win = (props.doc?.defaultView || body.ownerDocument?.defaultView) as
     Window | undefined;
-  const selection = selectedTagBranches(win && activeHost(win));
+  const selection = props.unfiltered
+    ? { branches: [], linkSymbol: "/", matchRule: "" }
+    : selectedTagBranches(win && activeHost(win));
   const matches = compileTagBranches(selection);
   const shown = all.filter((a) => matches(a.tags));
 
@@ -345,13 +361,17 @@ function renderCard(
       if (current() && open.isConnected) void openAnnotation(card);
     }),
   );
-  actions.append(copy, open, status);
+  actions.append(copy, open);
+  head.append(status, actions);
 
   const text = doc.createElement("div");
   text.className = "zest-annot-text";
-  text.textContent =
+  // An inline box, so that the colour follows the lines of the passage.
+  const passage = doc.createElement("span");
+  passage.textContent =
     card.text ||
     getString("anno-no-text", { args: { type: card.type || "note" } });
+  text.appendChild(passage);
   el.appendChild(text);
 
   if (card.comment) {
@@ -395,7 +415,6 @@ function renderCard(
     sync();
     el.appendChild(more);
   }
-  el.appendChild(actions);
   el.title = getString("anno-card-tip");
   head.addEventListener(
     "dblclick",

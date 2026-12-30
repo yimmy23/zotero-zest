@@ -5,8 +5,9 @@ import { buildOmissions } from "./aiReading";
 import { getExtraLine } from "../utils/extra";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
+import { icon } from "../ui/icons";
 import { USE_LABELS } from "./useLabels";
-import { lineEditor, trackEditor } from "./lineEditor";
+import { grow, growing, lineEditor, trackEditor } from "./lineEditor";
 import { refreshInfoSections, row, type PaneContext } from "./paneState";
 
 /**
@@ -82,21 +83,34 @@ export function buildNotes(context: PaneContext): HTMLElement {
     line.appendChild(text);
     wrap.appendChild(line);
   }
-  if (editable) {
-    const open = button(
-      doc,
-      getString(
-        saved.finding || saved.value || saved.use ? "notes-edit" : "notes-open",
-      ),
-      () => {
-        choices.set(item.id, "open");
-        refreshInfoSections(item.id);
-      },
-    );
-    open.classList.add("zest-info-notes-open");
-    wrap.appendChild(open);
-  }
   return wrap;
+}
+
+/** The button that unfolds the form; absent while it is open. */
+export function buildNotesOpen({
+  doc,
+  item,
+  editable,
+}: PaneContext): HTMLElement | null {
+  if (!editable || choices.get(item.id) === "open") return null;
+  const saved = notesOf(item);
+  const open = button(
+    doc,
+    getString(
+      saved.finding || saved.value || saved.use ? "notes-edit" : "notes-open",
+    ),
+    () => openNotes(item.id),
+  );
+  open.classList.add("zest-info-notes-open");
+  const text = open.textContent!;
+  open.textContent = "";
+  open.append(icon(doc, "note"), doc.createTextNode(text));
+  return open;
+}
+
+export function openNotes(itemID: number) {
+  choices.set(itemID, "open");
+  refreshInfoSections(itemID);
 }
 
 function buildForm(
@@ -126,11 +140,12 @@ function buildForm(
     input.placeholder = getString(`notes-${field}-hint`);
     input.addEventListener("input", () => {
       draft[field] = input.value;
+      grow(input);
       feedback.textContent = "";
     });
     inputs.set(field, input);
     trackEditor(state, `notes-${field}`, input);
-    label.append(name, input);
+    label.append(name, growing(doc, input));
     wrap.appendChild(label);
   }
   const omissions = buildOmissions(
@@ -140,6 +155,7 @@ function buildForm(
       const input = inputs.get("finding")!;
       draft.finding = [draft.finding.trim(), point].filter(Boolean).join(" ");
       input.value = draft.finding;
+      grow(input);
       input.focus();
     },
   );

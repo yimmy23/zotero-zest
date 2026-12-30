@@ -26,7 +26,18 @@ export type IconName =
   | "chart"
   | "tag"
   | "book"
-  | "chevron";
+  | "chevron"
+  | "works"
+  | "grid"
+  | "folder"
+  | "library"
+  | "plus"
+  | "check"
+  | "note"
+  | "open"
+  | "reveal"
+  | "selection"
+  | "back";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -57,6 +68,32 @@ const PATHS: Record<IconName, string[]> = {
   refresh: ["M13 8a5 5 0 1 1-1.6-3.7", "M13 2.5v3h-3"],
   close: ["M4 4l8 8", "M12 4l-8 8"],
   chevron: ["M6 4l4 4-4 4"],
+  back: ["M10 4L6 8l4 4"],
+  works: [
+    "M3 13h10",
+    "M4.5 13V7",
+    "M8 13V7",
+    "M11.5 13V7",
+    "M2.5 7L8 3l5.5 4z",
+  ],
+  grid: ["M2.5 3h11v10h-11z", "M2.5 6.5h11", "M6.5 3v10"],
+  folder: ["M2.5 4.5h4L8 6h5.5v7h-11z"],
+  library: [
+    "M3 3.5h2.5v9H3z",
+    "M6.5 3.5H9v9H6.5z",
+    "M10.2 4.2l2-.6 2 8.4-2 .5z",
+  ],
+  plus: ["M8 3.5v9", "M3.5 8h9"],
+  check: ["M3.5 8.5l3 3 6-7"],
+  note: ["M3 3h10v7l-3 3H3z", "M10 13v-3h3"],
+  open: ["M9 3h4v4", "M13 3L7.5 8.5", "M11 9.5V13H3V5h3.5"],
+  reveal: ["M2.5 3.5h11v9h-11z", "M6 3.5v9", "M8 6.5h3.5", "M8 9h3.5"],
+  selection: [
+    "M3 4.5l1.2 1.2L6.3 3.6",
+    "M8.5 4.8H13",
+    "M3 10.5l1.2 1.2 2.1-2.1",
+    "M8.5 10.8H13",
+  ],
   copy: ["M5.5 5.5h7v7h-7z", "M3.5 10.5v-7h7"],
   download: ["M8 3v7", "M5 7.5L8 10.5l3-3", "M3.5 12.5h9"],
   search: [

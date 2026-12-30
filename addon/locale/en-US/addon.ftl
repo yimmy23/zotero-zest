@@ -604,6 +604,7 @@ matrix-color-orange = Orange
 matrix-color-gray = Grey
 
 # Accent presets (settings pane swatches)
+pref-accent-preset-blue = Blue
 pref-accent-preset-green = GitHub green
 pref-accent-preset-teal = Teal
 pref-accent-preset-violet = Violet
