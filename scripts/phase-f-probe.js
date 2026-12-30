@@ -114,6 +114,9 @@ if (rowIdx < 0) {
         }
       : null;
   };
+  // Zotero selects what has just been added
+  view.selection.clearSelection();
+  await delay(200);
   const dot = cellOf()?.querySelector(".zest-status-dot");
   const drawn = picture(dot);
   check(
@@ -124,16 +127,31 @@ if (rowIdx < 0) {
       drawn.fill !== "rgba(0, 0, 0, 0)",
     JSON.stringify(drawn),
   );
-  const words = cellOf()?.querySelector(".cell-text");
+  const wordsAndRow = () => {
+    const cell = cellOf();
+    const words = cell?.querySelector(".cell-text");
+    return {
+      automatic: !!words?.classList.contains("zest-status-auto-text"),
+      text: words?.textContent,
+      ink: words && win.getComputedStyle(words).color,
+      row: cell && win.getComputedStyle(cell.closest(".row")).color,
+    };
+  };
+  const quiet = wordsAndRow();
   check(
     "status.column.derivedWordsAreQuieter",
-    !!words &&
-      words.classList.contains("zest-status-auto-text") &&
-      words.textContent === dev.status.statusLabel("Read") &&
-      win.getComputedStyle(words).color !==
-        win.getComputedStyle(cellOf().closest(".row")).color,
-    words &&
-      `${words.className} / ${win.getComputedStyle(words).color} on ${win.getComputedStyle(cellOf().closest(".row")).color}`,
+    quiet.automatic &&
+      quiet.text === dev.status.statusLabel("Read") &&
+      quiet.ink !== quiet.row,
+    JSON.stringify(quiet),
+  );
+  await view.selectItems([read.id]);
+  await delay(200);
+  const chosen = wordsAndRow();
+  check(
+    "status.column.selectedRowIsReadable",
+    chosen.automatic && chosen.ink === chosen.row,
+    JSON.stringify(chosen),
   );
   const press = (type) =>
     new win.MouseEvent(type, {
@@ -144,8 +162,9 @@ if (rowIdx < 0) {
       screenX: 300,
       screenY: 300,
     });
-  dot?.dispatchEvent(press("mousedown"));
-  dot?.dispatchEvent(press("mouseup"));
+  // selecting a row draws it anew
+  for (const type of ["mousedown", "mouseup"])
+    cellOf()?.querySelector(".zest-status-dot")?.dispatchEvent(press(type));
   await delay(300);
   const popup = doc.querySelector("#zest-popupset menupopup");
   const labels = popup

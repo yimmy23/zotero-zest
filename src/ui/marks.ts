@@ -1,5 +1,5 @@
 import { STATUS_SLUG } from "../reading/status";
-import { barPaths } from "../reading/heat";
+import { barPaths, drawBars, type BarPaths } from "../reading/heat";
 import { pagesSeen, type ItemReading } from "../reading/store";
 import { chosenHue } from "./accent";
 import { hueClass, HUES_CSS, hueSwatch, type Hue } from "./hues";
@@ -79,11 +79,29 @@ export function badgeButton(
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Page heat: a bar per stretch of pages, a dash where nothing was read. */
-export function pageBars(doc: Document, rec: ItemReading): Element | null {
-  const paths = barPaths(rec);
+export const pageBars = (doc: Document, rec: ItemReading) =>
+  bars(doc, barPaths(rec), chosenHue("heat.color"));
+
+/** from this many on one stretch of pages, a paper counts as marked a lot */
+const MANY = 4;
+
+/** Where in a paper its annotations are, drawn as the page heat is. */
+export function annotationBars(doc: Document, counts: number[]) {
+  const full = Math.max(MANY, ...counts);
+  return bars(
+    doc,
+    drawBars(counts.map((count) => count / full)),
+    chosenHue("annots.color"),
+  );
+}
+
+function bars(
+  doc: Document,
+  paths: BarPaths | null,
+  hue: Hue | undefined,
+): Element | null {
   if (!paths) return null;
   const svg = doc.createElementNS(SVG_NS, "svg");
-  const hue = chosenHue("heat.color");
   svg.setAttribute("class", `zest-bars${hue ? ` ${hueClass(hue)}` : ""}`);
   svg.setAttribute("viewBox", `0 0 ${paths.width} 14`);
   svg.setAttribute("preserveAspectRatio", "none");

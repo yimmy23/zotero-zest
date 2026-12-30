@@ -553,18 +553,41 @@ try {
   /* ---------- 6. a layout leaves the title its room ---------- */
   win.resizeTo(1280, 840);
   await delay(500);
+  const list = doc.getElementById("zotero-items-tree");
   const rooms = [];
+  const cut = [];
+  const lines = [];
+  const isCut = (node) =>
+    node.clientWidth > 0 &&
+    node.scrollWidth > node.clientWidth + 1 &&
+    win.getComputedStyle(node).overflowX !== "visible";
   for (const id of ["triage", "reading", "review"]) {
-    await dev.viewGroups.applyLayout(host, id);
-    await delay(300);
+    dev.viewGroups.switchLayout(host, id);
+    await delay(900);
     const cell = rowOf(labelled)?.querySelector(".cell.primary");
     rooms.push([id, Math.round(cell?.getBoundingClientRect().width ?? 0)]);
+    for (const head of list.querySelectorAll(".virtualized-table-header .cell"))
+      if ([head, ...head.querySelectorAll("*")].some(isCut))
+        cut.push(`${id}: ${head.textContent.trim()}`);
+    lines.push(
+      doc.querySelector(".zest-notice-done .zest-notice-text")?.textContent,
+    );
   }
-  const list = doc.getElementById("zotero-items-tree").clientWidth;
+  const heads = list.querySelectorAll(".virtualized-table-header .cell").length;
   check(
     "layouts.titleKeepsItsRoom",
-    rooms.every(([, width]) => width >= Math.min(236, list * 0.3)),
-    `list ${list}px in a window of ${win.outerWidth}: ${rooms.map((room) => room.join(" ")).join(", ")}`,
+    rooms.every(([, width]) => width >= Math.min(240, list.clientWidth * 0.33)),
+    `list ${list.clientWidth}px in a window of ${win.outerWidth}: ${rooms.map((room) => room.join(" ")).join(", ")}`,
+  );
+  check(
+    "layouts.everyHeaderCanBeRead",
+    heads > 3 && !cut.length,
+    `${heads} headers; cut: ${cut.join(", ") || "none"}`,
+  );
+  check(
+    "layouts.theLineNamesWhatFoundNoRoom",
+    lines.every((line) => line && !/zest-|itemFields|zotero\.items/.test(line)),
+    lines.join(" | "),
   );
 } finally {
   dev.workbench.closeWorkbenches();

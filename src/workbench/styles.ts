@@ -131,7 +131,7 @@ export function pageCSS(): string {
     /* 证据综合: papers down the side, what a colour stands for across the top */
     .zest-page-applied { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; height: 1.385rem; margin-inline: 8px 4px; overflow: hidden; }
     .zest-evidence { flex: 1; min-height: 0; overflow: auto; scroll-padding: 34px 0 8px; -moz-user-select: none; user-select: none; }
-    .zest-evidence-papers { display: grid; grid-template-columns: 11.4rem repeat(var(--zest-columns), minmax(10.4rem, 1fr)); align-content: start; scroll-padding-inline-start: 11.6rem; }
+    .zest-evidence-papers { display: grid; grid-template-columns: 11.4rem repeat(var(--zest-columns), minmax(9.6rem, 1fr)); align-content: start; scroll-padding-inline-start: 11.6rem; }
     .zest-evidence-papers > :is(.zest-evidence-head, .zest-evidence-paper) { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
     .zest-evidence-head, .zest-evidence-paper { border-bottom: 1px solid var(--zest-line); }
     .zest-evidence-head { position: sticky; top: 0; z-index: 2; align-items: center; min-height: 32px; background-color: var(--material-background); color: var(--fill-secondary); font-size: .923rem; }
@@ -221,10 +221,10 @@ export function pageCSS(): string {
     .zest-plot-area, .zest-plot-axis { display: grid; grid-template-columns: repeat(var(--zest-count), minmax(0, 1fr)); column-gap: var(--zest-gap); }
     .zest-plot-area { position: relative; height: 112px; }
     .zest-plot-bar { appearance: none; position: relative; min-width: 0; height: 112px; margin: 0; padding: 0; border: 0; border-radius: 2px; background-color: transparent; }
-    .zest-plot-bar::before { content: ""; position: absolute; inset-inline: 0; inset-block-end: 0; height: max(2px, var(--zest-bar)); max-width: 44px; margin-inline: auto; border-radius: 2px 2px 0 0; background-color: var(--zest-accent); opacity: .55; }
-    .zest-plot-bar.zest-none::before { height: 1px; background-color: var(--fill-tertiary); }
-    .zest-plot-area:has([aria-pressed="true"]) > .zest-plot-bar::before { opacity: .35; }
-    .zest-plot-area > .zest-plot-bar:is(:hover, [aria-pressed="true"])::before, .zest-plot-area:not(:has([aria-pressed="true"])) > [aria-current]::before { opacity: 1; }
+    .zest-plot-bar::before { content: ""; position: absolute; inset-inline: 0; inset-block-end: 0; height: max(2px, var(--zest-bar)); max-width: 44px; margin-inline: auto; border-radius: 2px 2px 0 0; background-color: color-mix(in srgb, var(--zest-accent) var(--zest-share, 55%), var(--material-background)); }
+    .zest-plot-bar.zest-none::before { height: 1px; background-color: var(--fill-quarternary); }
+    .zest-plot-area:has([aria-pressed="true"]) > .zest-plot-bar { --zest-share: 35%; }
+    .zest-plot-area > .zest-plot-bar:is(:hover, [aria-pressed="true"]), .zest-plot-area:not(:has([aria-pressed="true"])) > [aria-current] { --zest-share: 100%; }
     .zest-plot-rule { position: absolute; inset-inline: 0; bottom: var(--zest-bar); border-top: 1px solid var(--fill-quinary); pointer-events: none; }
     .zest-plot-rule > span { position: absolute; top: -.75em; inset-inline-start: calc(100% + 7px); color: var(--fill-tertiary); font-size: .846rem; font-style: normal; line-height: 1.5; white-space: nowrap; }
     .zest-plot-axis { padding-top: 4px; color: var(--fill-tertiary); font-size: .846rem; }

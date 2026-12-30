@@ -18,26 +18,32 @@ export const listCSS = (table: string) => `
     ${table} .cell.zest-status .zest-status-dot::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
     ${table} .cell.zest-status .zest-status-dot:hover { outline: 2px solid var(--fill-quinary); outline-offset: 1px; }
     ${table} .cell.zest-status .zest-status-auto-text { color: var(--fill-secondary); }
+    ${table} .row:not(:hover, .selected) .cell.zest-status .zest-status-none { opacity: 0; }
 
     /* Rating stars. The ones that aren't given yet show in the row that is
        pointed at or selected; a preview follows the pointer. */
-    ${table} .cell.zest-rating .zest-stars { display: inline-flex; flex: 0 0 auto; gap: 0; line-height: 1; letter-spacing: 0; }
-    ${table} .cell.zest-rating .zest-star { color: var(--fill-quarternary); cursor: pointer; font-size: calc(var(--zotero-font-size, 13px) * .923); }
-    ${table} .cell.zest-rating .zest-star.on { color: var(--zest-mark, var(--zest-gold)); }
+    ${table} .cell :is(.zest-stars, .zest-title-rating) {
+      --zest-star-on: var(--zest-mark, var(--zest-gold)); --zest-star-off: var(--fill-quarternary);
+      display: inline-flex; flex: 0 0 auto; gap: 0; line-height: 1; letter-spacing: 0;
+    }
+    ${table} .cell.zest-rating .zest-star { color: var(--zest-star-off); cursor: pointer; font-size: calc(var(--zotero-font-size, 13px) * .923); }
+    ${table} .cell.zest-rating .zest-star.on { color: var(--zest-star-on); }
     ${table} .row:not(:hover, .selected) .cell.zest-rating .zest-star:not(.on) { opacity: 0; }
-    ${table} .cell.zest-rating .zest-stars:hover .zest-star { color: var(--fill-quarternary); }
+    ${table} .cell.zest-rating .zest-stars-fixed { pointer-events: none; }
+    ${table} .cell.zest-rating .zest-stars-fixed > .zest-star:not(.on) { visibility: hidden; }
+    ${table} .cell.zest-rating .zest-stars:hover .zest-star { color: var(--zest-star-off); }
     ${table} .cell.zest-rating .zest-stars:hover .zest-star:hover,
-    ${table} .cell.zest-rating .zest-stars:hover .zest-star:has(~ .zest-star:hover) { color: var(--zest-mark, var(--zest-gold)); }
+    ${table} .cell.zest-rating .zest-stars:hover .zest-star:has(~ .zest-star:hover) { color: var(--zest-star-on); }
 
     /* Title rating: display only. The duplicate class is only put on a native
        emoji swatch after its RAW tag was proved to be a legacy rating. */
-    ${table} .cell.primary .zest-title-rating { display: inline-flex; flex: 0 0 auto; gap: 0; margin-inline-end: 4px; line-height: 1; letter-spacing: 0; }
-    ${table} .cell.primary .zest-title-rating .zest-title-rating-star { color: var(--zest-mark, var(--zest-gold)); font-size: calc(var(--zotero-font-size, 13px) * .923); }
+    ${table} .cell.primary .zest-title-rating { margin-inline-end: 4px; }
+    ${table} .cell.primary .zest-title-rating-star { color: var(--zest-star-on); font-size: calc(var(--zotero-font-size, 13px) * .923); }
     ${table} .cell.primary .tag-swatch.emoji.zest-title-rating-duplicate { display: none !important; }
 
-    /* Annotations: histogram, colour shares or dots, then the count */
-    ${table} .cell.zest-annots > .cell-text { margin-inline-start: 5px; }
-    ${table} .cell.zest-annots .zest-annot-bars { flex: 0 0 auto; width: 44px; height: 11px; overflow: visible; fill: var(--zest-mark, var(--zest-accent)); fill-opacity: .6; }
+    /* Annotations: bars, colour shares or dots, then the count */
+    ${table} .cell.zest-annots > .cell-text { flex: 0 0 auto; margin-inline-start: auto; padding-inline-start: 5px; }
+    ${table} .cell.zest-annots > .zest-bars { flex: 0 1 48px; height: 12px; }
     ${table} .cell.zest-annots .zest-annot-stack { display: flex; gap: 1px; flex: 0 0 auto; width: 44px; height: 6px; border-radius: 3px; overflow: hidden; }
     ${table} .cell.zest-annots .zest-annot-stack > span { flex: 1 1 0; background-color: var(--zest-mark); }
     ${table} .cell.zest-annots .zest-annot-dots { display: inline-flex; gap: 2px; }
@@ -60,13 +66,20 @@ export const listCSS = (table: string) => `
     ${table} .cell.zest-citations .zest-stale { opacity: .55; }
 
     /* On the selected row, which Zotero paints in the system's selection
-       colour, marks that are drawn in the accent follow the text; labels and
-       status dots keep their colours on a light ground. */
-    ${table} .row.selected .cell.zest-reading .zest-bars-read { fill: currentColor; fill-opacity: .85; }
-    ${table} .row.selected .cell.zest-reading .zest-bars-rest { fill: currentColor; fill-opacity: .5; }
+       colour, whatever is drawn in the accent, in a gray or in gold goes by
+       the colour of the text there; labels and status dots keep their own on
+       a light ground. */
+    ${table} .row.selected .cell.zest-status .zest-status-auto-text,
+    ${table} .row.selected .cell .zest-author-mark { color: inherit; }
+    ${table} .row.selected .cell :is(.zest-if-kind, .zest-badges-more) { opacity: .9; }
+    ${table} .row.selected .cell.zest-citations .zest-stale { opacity: .8; }
+    ${table} .row.selected .cell.zest-cell .zest-bars-read { fill: currentColor; fill-opacity: .85; }
+    ${table} .row.selected .cell.zest-cell .zest-bars-rest { fill: currentColor; fill-opacity: .5; }
     ${table} .row.selected .cell.primary.zest-heat-cell { --zest-mark: currentColor; }
-    ${table} .row.selected .cell.zest-annots .zest-annot-bars { fill: currentColor; }
-    ${table} .row.selected .cell.zest-rating .zest-stars:not(:hover) .zest-star:not(.on) { color: currentColor; opacity: .45; }
+    ${table} .row.selected .cell :is(.zest-stars, .zest-title-rating) {
+      --zest-star-on: color-mix(in srgb, currentColor 50%, var(--zest-mark, var(--zest-gold)));
+      --zest-star-off: color-mix(in srgb, currentColor 45%, transparent);
+    }
     ${table} .row.selected .cell.zest-status .zest-status-dot { outline: 1.5px solid var(--material-background, #fff); background-color: var(--material-background, #fff); }
     ${table} .row.selected .cell.zest-status .zest-status-dot:is(.zest-status-read, .zest-status-custom) { background-color: var(--zest-mark); }
 `;

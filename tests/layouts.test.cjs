@@ -12,6 +12,11 @@ const NATIVE = [
   "hasAttachment",
 ];
 
+const LABELS = {
+  "zotero.items.publicationTitle": "Publication",
+  "zotero.items.dateAdded": "Date Added",
+};
+
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 /** A main window whose item list keeps its columns the way Zotero does. */
@@ -41,8 +46,11 @@ function setup({ saved = [] } = {}) {
       Object.values(views.LAYOUTS).flatMap(({ columns }) => [...columns]),
     ),
   ].filter((key, at, all) => all.indexOf(key) === at);
+  // Zotero names its own headers and looks the names up when it draws them
+  host.Zotero.getString = (name) => LABELS[name] ?? name;
   let columns = keys.map((key, ordinal) => ({
     dataKey: NATIVE.includes(key) ? key : `zest-${key}`,
+    label: NATIVE.includes(key) ? `zotero.items.${key}` : `<${key}>`,
     ordinal,
     width: 80,
     hidden: ordinal > 2,
@@ -132,6 +140,28 @@ test("a layout says that it is on and offers the way back", async () => {
   await t.pass(8000);
   assert.deepEqual(t.notices(), [], "the line doesn't stay for good");
   assert.equal(t.currentView(t.main), "zest-triage");
+});
+
+test("in a narrow list the line names the columns that found no room", async () => {
+  const t = setup();
+  const list = t.document.createElement("div");
+  list.id = "zotero-items-tree";
+  list.clientWidth = 430;
+  t.document.body.append(list);
+  void t.switchLayout(t.main, "triage");
+  await t.pass(10);
+  assert.ok(!t.shown().includes("publicationTitle"));
+  assert.ok(!t.shown().includes("zest-if"));
+  assert.ok(t.shown().includes("zest-status"));
+  assert.deepEqual(t.notices(), [
+    "views-switched-narrow[views-layout-triage, Publication & <pubtags> & <if> & <citations> & Date Added]",
+  ]);
+  // the same layout again, now that there is room
+  list.clientWidth = 1200;
+  void t.switchLayout(t.main, "triage");
+  await t.pass(10);
+  assert.ok(t.shown().includes("publicationTitle"));
+  assert.deepEqual(t.notices(), ["views-switched[views-layout-triage]"]);
 });
 
 test("columns that were changed by hand are no layout any more", async () => {

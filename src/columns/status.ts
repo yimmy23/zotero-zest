@@ -48,6 +48,8 @@ export function statusColumn(): ColumnSpec {
       const auto = !!m && m[2] === "1";
       const { cell, textSpan } = makeCell(doc, column, "status");
       const item = rowItem(doc, index);
+      // a note or a file has no status, and no dot to give it one
+      if (item && !item.isRegularItem()) return cell;
       const dot = statusDot(
         doc,
         status,

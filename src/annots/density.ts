@@ -1,3 +1,4 @@
+import { BARS, pageCounts } from "../reading/heat";
 import { readingStore } from "../reading/store";
 import { config } from "../../package.json";
 import { setTimeout, clearTimeout } from "../utils/timers";
@@ -17,7 +18,7 @@ export interface AnnotSummary {
   count: number;
   /** characters of highlighted text + comments (the original's "density") */
   chars: number;
-  /** annotations per page bucket, 0-based, length = BUCKETS */
+  /** annotations in each stretch of pages; empty where there are no pages */
   histogram: number[];
   /** annotation count per colour, most used first */
   colors: Array<{ color: string; count: number }>;
@@ -32,8 +33,6 @@ export const EMPTY_SUMMARY: AnnotSummary = {
   colors: [],
   maxPage: -1,
 };
-
-const BUCKETS = 40;
 
 const summaries = new Map<number, AnnotSummary>();
 /**
@@ -179,24 +178,19 @@ export function computeSummary(item: Zotero.Item): AnnotSummary {
       }
     }
   }
-  const histogram = new Array<number>(BUCKETS).fill(0);
   const known = pagesOfItem(item);
   pageSpans.set(`${item.libraryID}/${item.key}`, {
     itemID: item.id,
     pages: known,
   });
-  if (pages.length && maxPage >= 0) {
-    // scale to the DOCUMENT, not to the last annotated page: six highlights in
-    // the first ten pages of a 400-page book otherwise fill the whole bar and
-    // read as "annotated throughout". The reading tracker already records the
-    // real page count per attachment; fall back to the last annotated page for
-    // EPUBs and snapshots, which have no page count.
-    const span = Math.max(maxPage + 1, known);
-    for (const page of pages) {
-      const b = Math.min(BUCKETS - 1, Math.floor((page / span) * BUCKETS));
-      histogram[b] += 1;
-    }
-  }
+  // scale to the DOCUMENT, not to the last annotated page: six highlights in
+  // the first ten pages of a 400-page book otherwise fill the whole bar and
+  // read as "annotated throughout". The reading tracker already records the
+  // real page count per attachment; fall back to the last annotated page for
+  // EPUBs and snapshots, which have no page count.
+  const histogram = pages.length
+    ? pageCounts(pages, Math.max(maxPage + 1, known), BARS)
+    : [];
   const colors = [...perColor.entries()]
     .map(([color, n]) => ({ color, count: n }))
     .sort((a, b) => b.count - a.count);

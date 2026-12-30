@@ -13,7 +13,8 @@ import type { ItemReading } from "./store";
  * Pages are bucketed, so a 600-page book draws no more than a 14-page paper.
  */
 
-const BARS = 14;
+/** more bars than this are too thin to tell apart in a list */
+export const BARS = 14;
 const STRIP = 60;
 /** seconds on one page from which it can count as fully read */
 const THOROUGH = 90;
@@ -62,6 +63,18 @@ export function heatBuckets(rec: ItemReading, buckets: number): HeatBucket[] {
 export const heatAlphas = (rec: ItemReading, buckets: number): number[] =>
   heatBuckets(rec, buckets).map(({ heat }) => heat);
 
+/** How often each of at most `buckets` stretches of `pages` pages is named. */
+export function pageCounts(
+  named: number[],
+  pages: number,
+  buckets: number,
+): number[] {
+  const count = Math.min(pages, buckets);
+  const stretches = new Array<number>(Math.max(0, count)).fill(0);
+  for (const page of named) stretches[Math.floor((page * count) / pages)]++;
+  return stretches;
+}
+
 /** below this a stretch of pages counts as not read */
 export const UNREAD = 0.05;
 
@@ -73,13 +86,17 @@ export interface BarPaths {
 }
 
 /** Cached on the record; the store clears it on every update. */
-export function barPaths(rec: ItemReading): BarPaths | null {
-  if (rec._bars !== undefined) return rec._bars;
-  const alphas = heatAlphas(rec, BARS);
-  if (!alphas.length) return (rec._bars = null);
+export const barPaths = (rec: ItemReading): BarPaths | null =>
+  rec._bars === undefined
+    ? (rec._bars = drawBars(heatAlphas(rec, BARS)))
+    : rec._bars;
+
+/** A bar for each stretch, as high as its share of 1; a dash for none. */
+export function drawBars(shares: number[]): BarPaths | null {
+  if (!shares.length) return null;
   let read = "";
   let rest = "";
-  alphas.forEach((t, i) => {
+  shares.forEach((t, i) => {
     const x = i * 5;
     if (t <= UNREAD) rest += `M${x} 13h4v1h-4z`;
     else {
@@ -87,7 +104,7 @@ export function barPaths(rec: ItemReading): BarPaths | null {
       read += `M${x} ${Math.round((14 - height) * 10) / 10}h4V14h-4z`;
     }
   });
-  return (rec._bars = { width: alphas.length * 5 - 1, read, rest });
+  return { width: shares.length * 5 - 1, read, rest };
 }
 
 /** Four steps for the strip: 2px are too thin to read a height from. */

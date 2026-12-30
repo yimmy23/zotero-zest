@@ -88,9 +88,13 @@ export function ratingColumn(): ColumnSpec {
     renderCell: (index, data, column, _first, doc) => {
       const n = data ? Number(data) : 0;
       const { cell, textSpan } = makeCell(doc, column, "rating");
+      const paper = rowItem(doc, index);
+      if (paper && !paper.isRegularItem()) return cell;
       const { box, stars } = drawStars(doc, n);
-      box.title = getString("rating-tip");
-      for (const [i, star] of stars.entries()) {
+      const fixed = !!paper && !paper.isEditable();
+      if (fixed) box.classList.add("zest-stars-fixed");
+      else box.title = getString("rating-tip");
+      for (const [i, star] of fixed ? [] : stars.entries()) {
         const k = i + 1;
         for (const t of ["mousedown", "mouseup", "dblclick"]) {
           star.addEventListener(t, (ev: Event) => {

@@ -190,43 +190,110 @@ test("post-apply identity survives host-normalized widths and unavailable saved 
   assert.deepEqual(win.sorts.at(-1), ["year", -1]);
 });
 
-// text room measured in Zotero 11 plus 16px of cell padding
-for (const [locale, status] of [
-  ["zh-CN", 58],
-  ["en-US", 104],
-])
-  test(`widths never cut a short value and keep the title readable in every layout, ${locale}`, () => {
+// measured in Zotero 11 on a Mac: a sign of a header, and the longest status
+const LISTS = {
+  "zh-CN": {
+    sign: 12.8,
+    status: 58,
+    headers: { year: "年", publicationTitle: "出版物", dateAdded: "添加日期" },
+    // what a window of 1280 px has room for
+    ordinary: {
+      triage: [
+        "year",
+        "authors",
+        "pubtags",
+        "citations",
+        "status",
+        "dateAdded",
+      ],
+      reading: ["reading", "status", "rating", "authors", "year"],
+      review: ["remark", "rating", "status", "authors", "year"],
+    },
+  },
+  "en-US": {
+    sign: 6.5,
+    status: 104,
+    headers: {
+      year: "Year",
+      publicationTitle: "Publication",
+      dateAdded: "Date Added",
+    },
+    ordinary: {
+      triage: ["year", "authors", "pubtags", "status", "dateAdded"],
+      reading: ["reading", "status", "rating", "authors", "year"],
+      review: ["remark", "rating", "status", "authors", "year"],
+    },
+  },
+};
+const ownStrings = {
+  authors: "column-authors",
+  reading: "column-reading",
+  status: "column-status",
+  rating: "column-rating",
+  remark: "column-remark",
+  pubtags: "column-pubtags",
+  if: "column-if",
+  citations: "column-citations",
+};
+for (const [locale, { sign, status, headers, ordinary }] of Object.entries(
+  LISTS,
+))
+  test(`a column of a layout can be read, header included, or isn't there, ${locale}`, () => {
+    const language = shippedWords(locale);
     const { recommendedWidths, LAYOUTS } = fixture(
       [],
       undefined,
       undefined,
-      shippedWords(locale),
+      language,
     ).api;
     const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
-    const needed = { year: 48, citations: 48, if: 44, status };
-    for (const [id, { columns }] of Object.entries(LAYOUTS)) {
+    const values = { year: 45, citations: 48, if: 44, rating: 76, status };
+    const header = (key) =>
+      headers[key] ??
+      (ownStrings[key] ? language.getString(ownStrings[key]) : "");
+    for (const [id, { columns, sortField }] of Object.entries(LAYOUTS)) {
+      const at = (available, more) =>
+        recommendedWidths(columns, available, {
+          sorted: sortField,
+          header: (key) => header(key),
+          ...more,
+        });
       for (let available = 443; available <= 2600; available += 7) {
-        const widths = recommendedWidths(columns, available);
-        const least = available < 740 ? 180 : 240;
-        assert.ok(widths.title >= least, `${id} title at ${available}`);
-        assert.ok(sum(widths) <= available, `${id} fits in ${available}`);
+        const widths = at(available);
+        const where = `${id} at ${available}`;
+        assert.ok(widths.title >= (available < 723 ? 180 : 246), where);
+        assert.ok(sum(widths) <= available, `${where} fits`);
         assert.equal(widths.hasAttachment, undefined, "icon column is fixed");
         for (const key of ["year", "authors", "status"])
-          assert.ok(widths[key], `${id}: ${key} is always there`);
-        for (const [key, width] of Object.entries(needed))
-          if (key in widths)
-            assert.ok(widths[key] >= width, `${id}: ${key} at ${available}`);
+          assert.ok(widths[key], `${where}: ${key} is always there`);
+        for (const [key, width] of Object.entries(widths)) {
+          if (key === "title") continue;
+          // the authors alone may be cut, in a list too narrow even for them
+          if (key === "authors" && available < 500) continue;
+          const arrow = key === sortField ? 18 : 0;
+          const least = header(key).length * sign + 16 + arrow;
+          assert.ok(width >= least, `${where}: header of ${key}, ${width}`);
+          assert.ok(width >= (values[key] ?? 0), `${where}: ${key}, ${width}`);
+        }
       }
+      assert.deepEqual(
+        Object.keys(at(723)).filter((key) => key !== "title"),
+        ordinary[id],
+        `${id} in an ordinary window`,
+      );
       assert.equal(
-        Object.keys(recommendedWidths(columns, 944)).length,
+        Object.keys(at(944)).length,
         columns.length - 1,
         `${id} is complete in a 1500px window`,
       );
       // spare room goes to the title once the rest is comfortable
-      assert.ok(
-        recommendedWidths(columns, 2600).title >
-          recommendedWidths(columns, 1700).title + 800,
-      );
+      assert.ok(at(2600).title > at(1700).title + 800);
+      // larger text asks for wider columns, and so for fewer of them
+      const large = at(944, { scale: 1.5 });
+      assert.ok(large.status >= status * 1.5);
+      assert.ok(large.title >= 246);
+      if (id !== "reading")
+        assert.ok(Object.keys(large).length < columns.length - 1, id);
     }
   });
 

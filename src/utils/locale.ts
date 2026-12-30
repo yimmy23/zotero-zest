@@ -44,6 +44,10 @@ export function unlinkMessages(win: Window) {
   links.delete(win);
 }
 
+/** "One, two and three", as it is said in Zotero's language. */
+export const listed = (parts: string[]): string =>
+  new Intl.ListFormat(Zotero.locale || undefined).format(parts);
+
 /**
  * A message from addon.ftl in Zotero's language. A plain string as the second
  * argument names an attribute ("label", "tooltiptext"). A message that is

@@ -2,7 +2,7 @@
   "name": "zotero-zest",
   "type": "module",
   "version": "1.7.4",
-  "description": "Zest — reading time, read status, ratings, journal ranks, nested tags and annotation matrices for Zotero",
+  "description": "A reading workbench for Zotero: find what a collection rests on, follow your reading, keep notes, and compare papers side by side",
   "config": {
     "addonName": "Zest",
     "addonID": "zest@zotero-zest.app",

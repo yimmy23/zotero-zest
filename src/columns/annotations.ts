@@ -5,54 +5,21 @@ import {
   getSummary,
   type AnnotSummary,
 } from "../annots/density";
-import { chosenHue } from "../ui/accent";
 import { hueClass, hueOf } from "../ui/hues";
+import { annotationBars } from "../ui/marks";
 import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
 
 /**
  * "Annotations" column — how much of a paper you actually marked up.
  *
- * Three styles (the original plugin's, minus its blocking recomputation):
- *   bar    a mini histogram of annotations across the document
+ * Three styles, each with the count beside it:
+ *   bar    where in the paper they are, drawn like the page heat
  *   stack  one bar split by annotation colour
- *   circle one dot per annotation colour, sized by share
- * plus the count as text in every style.
+ *   circle one dot per annotation colour, most used first
  *
  * The column is OFF by default: a library with thousands of annotated PDFs
  * pays for the first sort, and most people do not need it in the list.
  */
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-function histogramPath(hist: number[], w: number, h: number): string {
-  const max = Math.max(...hist);
-  if (!max) return "";
-  const n = hist.length;
-  const bw = w / n;
-  let d = "";
-  for (let i = 0; i < n; i++) {
-    if (!hist[i]) continue;
-    const bh = Math.max(1, (hist[i] / max) * h);
-    const x = (i * bw).toFixed(2);
-    const y = (h - bh).toFixed(2);
-    d += `M${x} ${y}h${Math.max(0.8, bw - 0.6).toFixed(2)}v${bh.toFixed(2)}h-${Math.max(0.8, bw - 0.6).toFixed(2)}z`;
-  }
-  return d;
-}
-
-function renderBar(doc: Document, sum: AnnotSummary): Element | null {
-  const d = histogramPath(sum.histogram, 100, 10);
-  if (!d) return null;
-  const svg = doc.createElementNS(SVG_NS, "svg");
-  const hue = chosenHue("annots.color");
-  svg.setAttribute("class", `zest-annot-bars${hue ? ` ${hueClass(hue)}` : ""}`);
-  svg.setAttribute("viewBox", "0 0 100 10");
-  svg.setAttribute("preserveAspectRatio", "none");
-  const path = doc.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", d);
-  svg.appendChild(path);
-  return svg;
-}
 
 /** Shares of the colours, which are drawn in Zest's shade of each. */
 function hueShares(sum: AnnotSummary) {
@@ -98,7 +65,7 @@ export function annotMark(doc: Document, sum: AnnotSummary): Element | null {
     case "circle":
       return renderCircles(doc, sum);
     default:
-      return renderBar(doc, sum);
+      return annotationBars(doc, sum.histogram);
   }
 }
 

@@ -7,7 +7,7 @@ import {
   type LibraryHost,
 } from "../host/library";
 import { config } from "../../package.json";
-import { getString } from "../utils/locale";
+import { getString, listed } from "../utils/locale";
 import { registeredDataKey } from "../columns/registry";
 import { READ_STATUSES, statusLabel } from "../reading/status";
 import { say } from "../ui/say";
@@ -42,6 +42,8 @@ import {
 
 interface ColumnLike {
   dataKey: string;
+  /** ours is the text itself, Zotero's own the name of one */
+  label?: string;
   width?: number;
   hidden?: boolean;
   ordinal?: number;
@@ -122,64 +124,95 @@ export function layoutName(id: LayoutID): string {
 /** what one of our own layouts is remembered as once it is applied */
 export const layoutViewID = (id: LayoutID) => `zest-${id}`;
 
+/** Zotero's own columns; the others are ours and are found in the registry. */
+const NATIVE_COLUMNS = new Set([
+  "title",
+  "year",
+  "publicationTitle",
+  "dateAdded",
+  "hasAttachment",
+]);
+/** Never hardcode our dataKeys: Zotero escapes them. */
+const dataKeyOf = (key: string): string | undefined =>
+  NATIVE_COLUMNS.has(key) ? key : registeredDataKey(key);
+
 /**
- * [narrowest useful, comfortable] px per recommended column except the title,
- * cell padding (16px) included.
+ * [narrowest that still says something, comfortable] px per recommended column
+ * except the title, cell padding included, for 13px text.
  */
 const RECOMMENDED_WIDTHS: Record<string, readonly [number, number]> = {
-  remark: [60, 130],
-  year: [50, 56],
-  authors: [72, 140],
+  remark: [110, 180],
+  year: [48, 56],
+  authors: [80, 140],
   reading: [58, 90],
   rating: [78, 94],
-  publicationTitle: [56, 130],
-  pubtags: [72, 130],
+  publicationTitle: [96, 150],
+  pubtags: [84, 130],
   if: [48, 66],
   citations: [50, 64],
-  dateAdded: [60, 96],
+  dateAdded: [84, 110],
 };
+const CELL_PADDING = 16;
+const SORT_ARROW = 18;
+
+/** Room a few words take, in px: a guess that rather gives too much. */
+const textWidth = (text: string, latin = 6.6) =>
+  Math.ceil(
+    [...text].reduce((sum, char) => sum + (char > "\u2e80" ? 13 : latin), 0),
+  );
+
 /** The status is a dot and a word, and the word is as long as the language. */
 function statusWidth(): readonly [number, number] {
-  const widest = Math.max(
-    ...READ_STATUSES.map((status) =>
-      [...statusLabel(status)].reduce(
-        (sum, char) => sum + (char > "\u2e80" ? 13 : 6.3),
-        0,
-      ),
-    ),
-  );
-  const low = Math.ceil(widest) + 34;
+  const low =
+    Math.max(
+      ...READ_STATUSES.map((status) => textWidth(statusLabel(status), 6.3)),
+    ) + 34;
   return [low, low + 20];
 }
-const recommendedRanges = () => ({
-  ...RECOMMENDED_WIDTHS,
-  status: statusWidth(),
-});
-/** Cut short, these read as a different value ("202", four stars of five). */
-const FIRM_COLUMNS = new Set([
-  "year",
-  "reading",
-  "status",
-  "rating",
-  "if",
-  "citations",
-]);
-/** how far the text columns may go below their narrowest useful width */
-const TEXT_SQUEEZE = 0.7;
+
+interface ListFacts {
+  /** the column the list is sorted by, whose header has an arrow as well */
+  sorted?: string;
+  /** how much larger than 13px the text is */
+  scale?: number;
+  /** what is written above a column */
+  header?: (key: string) => string;
+}
+
+/** The ranges above, none of them too narrow for its own header. */
+function recommendedRanges({
+  sorted,
+  scale = 1,
+  header = () => "",
+}: ListFacts = {}): typeof RECOMMENDED_WIDTHS {
+  return Object.fromEntries(
+    Object.entries({ ...RECOMMENDED_WIDTHS, status: statusWidth() }).map(
+      ([key, [narrow, wide]]) => {
+        const above =
+          textWidth(header(key)) +
+          CELL_PADDING +
+          (key === sorted ? SORT_ARROW : 0);
+        const low = Math.max(narrow, above) * scale;
+        return [key, [low, Math.max(low, wide * scale)] as const];
+      },
+    ),
+  );
+}
+
 /** left out of a list too narrow for everything, first one first */
 const NARROW_LIST_DROPS = [
   "publicationTitle",
-  "remark",
-  "pubtags",
-  "reading",
-  "rating",
-  "citations",
   "if",
+  "citations",
+  "pubtags",
+  "remark",
+  "rating",
+  "reading",
   "dateAdded",
 ];
 /** [in a narrow list, in one of a 1280px window] */
-const TITLE_MIN_WIDTH = [180, 240] as const;
-const TITLE_SHARE = 0.35;
+const TITLE_MIN_WIDTH = [180, 246] as const;
+const TITLE_SHARE = 0.365;
 /** attachment icon column, cell padding and the scrollbar */
 const LIST_CHROME_WIDTH = 48;
 
@@ -190,58 +223,39 @@ const LIST_CHROME_WIDTH = 48;
  * Zotero's own columns have no stored width until the user drags one, so they
  * only share what the fixed-width plugin columns leave over. Thirteen columns
  * leave nothing in an ordinary window and the title collapsed to 30px. The
- * title is therefore served first, then the columns whose value would be
- * misread when cut; text gives way before either, and only so far.
+ * title is therefore served first; then a column is either wide enough to be
+ * read, header included, or not there. Only the authors give way after that.
  */
 export function recommendedWidths(
   keys: readonly string[],
   available: number,
+  facts?: ListFacts,
 ): Record<string, number> {
   const room = Math.max(0, available - LIST_CHROME_WIDTH);
-  const range: typeof RECOMMENDED_WIDTHS = recommendedRanges();
+  const range = recommendedRanges(facts);
   let others = keys.filter((key) => key in range);
-  const sum = (from: readonly string[], at: 0 | 1) =>
-    from.reduce((total, key) => total + range[key][at], 0);
-  const split = () => ({
-    firm: sum(
-      others.filter((key) => FIRM_COLUMNS.has(key)),
-      0,
-    ),
-    text: sum(
-      others.filter((key) => !FIRM_COLUMNS.has(key)),
-      0,
-    ),
-  });
+  const sum = (at: 0 | 1) =>
+    others.reduce((total, key) => total + range[key][at], 0);
   const [narrow, wide] = TITLE_MIN_WIDTH;
   const share = Math.round(room * TITLE_SHARE);
   const titleMin = Math.min(wide, Math.max(narrow, share));
   for (const key of NARROW_LIST_DROPS) {
-    const { firm, text } = split();
-    if (titleMin + firm + text * TEXT_SQUEEZE <= room) break;
+    if (titleMin + sum(0) <= room) break;
     others = others.filter((other) => other !== key);
   }
-  const { firm, text } = split();
-  const least = firm + text;
-  const most = sum(others, 1);
+  const [least, most] = [sum(0), sum(1)];
   const title = Math.max(titleMin, Math.min(share, room - least));
   const left = Math.max(0, room - title);
   const grow =
     most > least
       ? Math.min(1, Math.max(0, (left - least) / (most - least)))
       : 0;
-  const squeeze = left < least && text ? Math.max(0, (left - firm) / text) : 1;
   const widths: Record<string, number> = {};
   let used = 0;
   for (const key of others) {
     const [low, high] = range[key];
-    widths[key] = Math.max(
-      20,
-      Math.floor(
-        FIRM_COLUMNS.has(key)
-          ? low + (high - low) * grow
-          : (low + (high - low) * grow) * squeeze,
-      ),
-    );
+    const short = key === "authors" ? Math.max(0, least - left) : 0;
+    widths[key] = Math.max(20, Math.floor(low + (high - low) * grow - short));
     used += widths[key];
   }
   if (keys.includes("title")) widths.title = Math.max(title, room - used);
@@ -486,6 +500,44 @@ async function waitForColumns(
   }
 }
 
+/** Zotero's text can be made larger, and then the columns have to be wider. */
+function textScale(list: Element): number {
+  try {
+    const { fontSize } = list.ownerDocument!.defaultView!.getComputedStyle(
+      list,
+    ) as any;
+    return Math.min(2, Math.max(1, parseFloat(fontSize) / 13)) || 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** What is written above a column; empty where that can't be told. */
+function headerOf(host: LibraryHost, key: string): string {
+  const dataKey = dataKeyOf(key);
+  const label = liveColumns(host).find((one) => one.dataKey === dataKey)?.label;
+  if (!label || !NATIVE_COLUMNS.has(key)) return label ?? "";
+  try {
+    const text = Zotero.getString(label as any);
+    return text === label && /^[\w-]+\.[\w.-]+$/.test(text) ? "" : text;
+  } catch {
+    return "";
+  }
+}
+
+/** Columns of a layout that the list had no room for, by their headers. */
+function leftOut(host: LibraryHost, id: LayoutID): string[] {
+  const hidden = new Set(
+    liveColumns(host)
+      .filter((column) => column.hidden)
+      .map((column) => column.dataKey),
+  );
+  return LAYOUTS[id].columns
+    .filter((key) => hidden.has(dataKeyOf(key) ?? ""))
+    .map((key) => headerOf(host, key))
+    .filter(Boolean);
+}
+
 /**
  * Apply one of Zest's own layouts. It goes through applyView, so the previous
  * layout is one undo away (column header menu ▸ Zest views).
@@ -495,16 +547,7 @@ export async function applyLayout(
   id: LayoutID,
 ): Promise<boolean> {
   const layout = LAYOUTS[id];
-  // never hardcode the plugin's dataKeys: Zotero escapes them
-  // ("zest\\@zotero-zest\\.app-reading"), so ask the registry for the real one
   const wanted = layout.columns;
-  const native = new Set([
-    "title",
-    "year",
-    "publicationTitle",
-    "dateAdded",
-    "hasAttachment",
-  ]);
   // Most Zest columns ship off, so an untouched profile has nothing to lay out
   // and the action quietly produced a five-column layout — the "where is the
   // journal-tag column?" report. The FIRST apply turns on the columns it needs;
@@ -521,7 +564,7 @@ export async function applyLayout(
   if (!Zotero.Prefs.get(seededPref, true)) {
     const all = Object.values(LAYOUTS).flatMap((l) => l.columns);
     for (const key of new Set(all)) {
-      if (native.has(key) || registeredDataKey(key)) continue;
+      if (dataKeyOf(key)) continue;
       Zotero.Prefs.set(
         `${config.prefsPrefix}.column.${key}.enable`,
         true,
@@ -531,36 +574,34 @@ export async function applyLayout(
     Zotero.Prefs.set(seededPref, true, true);
   }
   // registration itself is synchronous; going LIVE in the tree is not
-  await waitForColumns(
-    host,
-    wanted
-      .map((key) => (native.has(key) ? key : registeredDataKey(key)))
-      .filter(Boolean) as string[],
-  );
+  await waitForColumns(host, wanted.map(dataKeyOf).filter(Boolean) as string[]);
   // a column the user turned off in Settings is simply not in the layout
-  const enabled = wanted.filter((key) =>
-    native.has(key) ? true : registeredDataKey(key),
-  );
-  const available = Number(hostElement(host, "zotero-items-tree")?.clientWidth);
+  const enabled = wanted.filter(dataKeyOf);
+  const list = hostElement(host, "zotero-items-tree");
+  const available = Number(list?.clientWidth);
   // an unmeasurable list (collapsed pane) keeps whatever widths there are
   const widths =
-    available > 0 ? recommendedWidths(enabled, available) : undefined;
+    available > 0
+      ? recommendedWidths(enabled, available, {
+          sorted: layout.sortField,
+          scale: textScale(list!),
+          header: (key) => headerOf(host, key),
+        })
+      : undefined;
   const sized = recommendedRanges();
   const present = enabled.filter(
     (key) => !widths || key in widths || !(key in sized),
   );
   const current = new Map(liveColumns(host).map((c) => [c.dataKey, c.width]));
   const columns: ViewGroupColumn[] = present.map((key, ordinal) => {
-    const dataKey = native.has(key) ? key : registeredDataKey(key)!;
+    const dataKey = dataKeyOf(key)!;
     const width = widths
       ? widths[key]
       : Math.round(Number(current.get(dataKey)) || 0) || undefined;
     return { dataKey, ordinal, ...(width ? { width } : {}) };
   });
   // a column that is switched off cannot be sorted by
-  const sortField = native.has(layout.sortField)
-    ? layout.sortField
-    : registeredDataKey(layout.sortField);
+  const sortField = dataKeyOf(layout.sortField);
   const sort = sortField
     ? { sortField, sortDirection: layout.sortDirection }
     : { sortField: "dateAdded", sortDirection: -1 };
@@ -581,11 +622,17 @@ async function switchView(
   name: string,
   change: () => Promise<boolean>,
   host: LibraryHost,
+  missing: () => string[] = () => [],
 ) {
   if (!(await change())) return;
+  const columns = missing();
   say(NOTICE, {
     kind: "done",
-    text: getString("views-switched", { args: { name } }),
+    text: columns.length
+      ? getString("views-switched-narrow", {
+          args: { name, columns: listed(columns) },
+        })
+      : getString("views-switched", { args: { name } }),
     timeout: 8000,
     action: {
       label: getString("views-restore"),
@@ -596,7 +643,12 @@ async function switchView(
 }
 
 export const switchLayout = (host: LibraryHost, id: LayoutID) =>
-  switchView(layoutName(id), () => applyLayout(host, id), host);
+  switchView(
+    layoutName(id),
+    () => applyLayout(host, id),
+    host,
+    () => leftOut(host, id),
+  );
 
 export async function restorePreviousLayout(
   host: LibraryHost,

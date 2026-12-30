@@ -11,6 +11,7 @@ const words = {
     return values.length ? `${id}[${values.join(", ")}]` : id;
   },
   getLocaleID: (id) => `${config.addonRef}-${id}`,
+  listed: (parts) => parts.join(" & "),
 };
 
 /** What a message says in one language, for these values. */
@@ -64,6 +65,7 @@ function shippedWords(locale) {
   const write = writer(locale);
   return {
     ...words,
+    listed: (parts) => new Intl.ListFormat(locale).format([...parts]),
     getString(id, reading = {}) {
       const message = messages.get(id);
       const pattern =
