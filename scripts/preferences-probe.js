@@ -4,8 +4,9 @@
  *
  * Whether the pane loads, one group at a time; whether every control stands in
  * its line, in a narrow pane too; whether the sample follows; whether Zotero's
- * own search reaches what is folded away; and that a stored key never gets into
- * the window. Restores every preference it touches, asks no service anything.
+ * own search reaches what is folded away and leaves out what it isn't about; and
+ * that a stored key never gets into the window. Restores every preference it
+ * touches, asks no service anything.
  */
 const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const check = (name, pass, note) => {
@@ -324,7 +325,7 @@ try {
     );
   } else out.notes.push("a DeepSeek key is stored here: key check skipped");
 
-  /* ---------- 6. Zotero's own search reaches what is folded away ---------- */
+  /* ---------- 6. Zotero's own search leaves only the lines with the word ---------- */
   tabs[0].click();
   const search = doc.getElementById("prefs-search");
   const label = group("data").querySelector(
@@ -336,16 +337,33 @@ try {
       search.dispatchEvent(new win.Event("command", { bubbles: true }));
       await delay(900);
     };
-    await find(label.textContent.trim());
-    const hit = label.isConnected
-      ? label
-      : [...group("data").querySelectorAll("label")].find(
-          (node) => node.textContent.trim() === label.textContent.trim(),
-        );
+    const lines = () =>
+      [...root.querySelectorAll(".zest-set-row")].filter(visible);
+    const names = () =>
+      lines().map((row) => row.querySelector(".zest-set-name").textContent);
+    const word = label.textContent.trim();
+    await find(word);
+    const hit = [...group("data").querySelectorAll("label")].find(
+      (node) => node.textContent.trim() === word,
+    );
     check(
       "preferences.searchReachesFoldedLines",
       visible(group("data")) && visible(hit) && !visible(head),
-      `"${label.textContent.trim()}" in ${shown().join() || "none"}`,
+      `"${word}" in ${shown().join() || "none"}`,
+    );
+    check(
+      "preferences.searchLeavesOnlyLinesWithTheWord",
+      lines().every((row) =>
+        row.textContent.toLowerCase().includes(word.toLowerCase()),
+      ),
+      `"${word}": ${names().join(", ")}`,
+    );
+    // a service that is only a choice in a list
+    await find("DeepSeek");
+    check(
+      "preferences.searchFindsAChoiceInAList",
+      shown().join() === "ai" && lines().length === 1,
+      `${shown().join() || "none"}: ${names().join(", ")}`,
     );
     await find("");
     dev.settings.openZestPreferences("side");

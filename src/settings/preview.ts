@@ -98,7 +98,7 @@ const samples = (): Sample[] => {
       ],
       colored: "red",
       marks: marks(
-        [3, 0, 5, 2, 0, 1, 4, 0, 2],
+        [3, 0, 5, 2, 0, 1, 4, 0, 2, 0, 0, 0],
         [
           ["#ffd400", 9],
           ["#ff6666", 5],
@@ -118,7 +118,7 @@ const samples = (): Sample[] => {
         [`#${tag("method")}`.replace("/", link), "indigo"],
         [tag("kind"), "orange"],
       ],
-      marks: marks([1, 0, 2, 0, 3], [["#2ea8e5", 6]]),
+      marks: marks([1, 0, 2, 0, 3, 0, 0, 0, 0, 0], [["#2ea8e5", 6]]),
       journal: journal({
         xr: "3区",
         sciUp: "2区",

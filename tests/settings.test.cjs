@@ -102,6 +102,87 @@ test("the sample papers stand above what changes them", () => {
   );
 });
 
+/** What is left while Zotero's search is on; * is shown unfolded. */
+const found = (s) =>
+  Object.fromEntries(
+    s
+      .all("[data-group]")
+      .filter((box) => !box.classList.contains("zest-set-lost"))
+      .map((box) => [
+        box.dataset.group,
+        box
+          .querySelector(".zest-set-list")
+          .children.filter((node) => !node.classList.contains("zest-set-lost"))
+          .map(
+            (node) =>
+              (node.querySelector(".zest-set-name") ?? node).textContent +
+              (node.classList.contains("zest-set-within") ? "*" : ""),
+          ),
+      ]),
+  );
+
+test("Zotero's search leaves the lines with the word, and unfolds those that have it inside", () => {
+  const s = settings({ language: "zh-CN" });
+  s.search("百分位");
+  assert.deepEqual(found(s), { list: ["影响因子"] });
+  // only a choice in a list
+  s.search("  deepseek ");
+  assert.deepEqual(Object.keys(found(s)), ["ai"]);
+  assert.deepEqual(
+    found(s).ai.map((name) => name.replace("*", "")),
+    ["服务"],
+  );
+  // behind an arrow
+  s.search("层级之间");
+  assert.deepEqual(found(s), { list: ["标签树*"] });
+  const more = s.row("标签树").querySelector(".zest-set-more");
+  assert.equal(more.getAttribute("aria-expanded"), "false");
+  // the name of a group, and a word that stands above some lines
+  s.search("Zest · 侧栏");
+  assert.deepEqual(Object.keys(found(s)), ["side"]);
+  assert.equal(
+    found(s).side.length,
+    s.find("[data-group=side] .zest-set-list").children.length,
+  );
+  s.search("期刊和被引");
+  const [above, ...lines] = found(s).data;
+  assert.equal(above, "期刊和被引数据");
+  assert.ok(lines.includes("OpenAlex") && lines.includes("ShowJCR"));
+  assert.ok(!lines.includes("阅读记录"));
+  // a line keeps what stands above it
+  s.search("ShowJCR");
+  assert.deepEqual(found(s).data.slice(0, 2), ["期刊和被引数据", "ShowJCR"]);
+  assert.deepEqual(s.did.logged, []);
+});
+
+test("a search for something else, or for nothing, takes no line away", () => {
+  const s = settings({ language: "zh-CN" });
+  const all = found(s);
+  assert.deepEqual(Object.keys(all), GROUPS);
+  for (const word of ["同步文件", "", "   "]) {
+    s.search("百分位");
+    s.search(word);
+    assert.deepEqual(found(s), all, word);
+  }
+});
+
+test("opened while a search is on, the pane is narrowed from the start", () => {
+  const first = settings({ language: "zh-CN" });
+  const s = first.open("百分位");
+  assert.deepEqual(found(s), { list: ["影响因子"] });
+  s.close();
+  s.search("ShowJCR");
+  assert.deepEqual(first.did.logged, []);
+});
+
+test("a search never looks at what was typed into a field", () => {
+  const s = settings({ language: "zh-CN" });
+  const field = s.row("标签").querySelector(".zest-field");
+  field.enter("sk-secret");
+  s.search("sk-secret");
+  assert.deepEqual(Object.keys(found(s)), GROUPS);
+});
+
 test("a link elsewhere in Zest opens the settings at the group it means", () => {
   const s = settings();
   const { setPrefPaneID } = s.harness.load("src/settings/open.ts");
@@ -179,9 +260,6 @@ const ELSEWHERE = [
   "textTags.color",
   "rating.color",
   "annots.color",
-  // where a key goes if the login manager can't take it
-  "secret.easyscholar",
-  "secret.semanticscholar",
   // in Zotero's config editor
   "authors.initialsDot",
   "authors.lastMark",

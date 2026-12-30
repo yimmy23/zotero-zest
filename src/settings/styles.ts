@@ -4,10 +4,11 @@ import { ICON_CSS } from "../ui/icons";
 import { listCSS } from "../ui/listStyles";
 import { MARKS_CSS } from "../ui/marks";
 import { NOTICE_CSS } from "../ui/notices";
+import { LOST, WITHIN } from "./search";
 
 /**
  * While Zotero's own settings search is on, no pane is chosen in its list. The
- * six groups then stand below each other, so that every match can be seen.
+ * six groups then stand below each other, narrowed to the lines with the word.
  */
 const SEARCH =
   ":root:has(#prefs-navigation):not(:has(#prefs-navigation > [selected])) #zest-prefs";
@@ -23,9 +24,10 @@ export const settingsCSS = () => `
     #zest-prefs > groupbox.zest-set-open { display: block; }
     #zest-prefs > groupbox:focus { outline: none; }
     .zest-set-name-of-group { display: none; margin: 0 !important; padding: 14px 8px 4px; font-size: 1em; font-weight: 600; line-height: 1.4; }
-    ${SEARCH} > groupbox:not(.hidden-by-search), ${SEARCH} .zest-set-name-of-group { display: block; }
-    ${SEARCH} > .zest-set-head { display: none; }
-    ${SEARCH} .zest-set-details[hidden] { display: grid; }
+    ${SEARCH} > groupbox, ${SEARCH} .zest-set-name-of-group { display: block; }
+    ${SEARCH} > .zest-set-head, ${SEARCH} .${LOST} { display: none; }
+    ${SEARCH} .${WITHIN} > .zest-set-details[hidden] { display: grid; }
+    ${SEARCH} .${WITHIN} > .zest-set-line > .zest-set-more { visibility: hidden; }
 
     /* Tabs, messages and the sample stay in sight. */
     #zest-prefs > .zest-set-head { position: sticky; z-index: 3; top: 0; padding-block: 2px 10px; background-color: var(--material-sidepane, var(--material-background)); }
@@ -51,6 +53,8 @@ export const settingsCSS = () => `
     .zest-set-row, .zest-set-line, .zest-set-title { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
     .zest-set-row { border-radius: 6px; }
     .zest-set-row:nth-child(odd of .zest-set-row) { background-color: var(--fill-quinary); }
+    ${SEARCH} .zest-set-row { background-color: transparent; }
+    ${SEARCH} .zest-set-row:nth-child(odd of .zest-set-row:not(.${LOST})) { background-color: var(--fill-quinary); }
     .zest-set-line { min-height: 30px; padding-inline: 8px 4px; }
     .zest-set-title { grid-column: 1 / 4; min-height: 30px; }
     .zest-set-name { font-weight: 600; }
@@ -83,7 +87,7 @@ export const settingsCSS = () => `
     .zest-set-item:not(:has(> .zest-set-check)) > .zest-set-hint { grid-column: 2; }
     .zest-set-side { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
     .zest-set-side > .zest-field:not(.zest-set-number, .zest-set-short) { flex: 1 1 160px; }
-    .zest-field.zest-set-number { width: 64px; }
+    .zest-field.zest-set-number { appearance: textfield; width: 48px; }
     .zest-field.zest-set-short { width: 56px; text-align: center; }
     .zest-set-hint { margin: 0; color: var(--fill-secondary); font-size: .885em; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
     .zest-set-hint:empty { display: none; }

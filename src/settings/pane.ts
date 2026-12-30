@@ -13,6 +13,7 @@ import { dataRows } from "./data";
 import { createForm, type Form } from "./form";
 import { listRows } from "./list";
 import { createPreview } from "./preview";
+import { narrowBySearch } from "./search";
 import { sideRows } from "./side";
 import { settingsCSS } from "./styles";
 import { workbenchRows } from "./workbench";
@@ -20,7 +21,8 @@ import { workbenchRows } from "./workbench";
 /**
  * Zest's pane in Zotero's settings: six groups behind tabs, and above them a
  * sample that shows what a change does. preferences.xhtml only holds the six
- * boxes, so that Zotero's own search can go through them.
+ * boxes. While Zotero's own search is on, they stand below each other, with
+ * only the lines in them that it is about (see search.ts).
  */
 
 const GROUPS = {
@@ -90,7 +92,7 @@ export function openSettings(win: Window) {
       ztoolkit.log("[settings] group failed", id, e);
       list.append(el("p", "zest-set-caption", getString("set-group-failed")));
     }
-    box.append(el("h2", "zest-set-name-of-group", name), list);
+    box.append(el("h2", "zest-set-name-of-group", `Zest · ${name}`), list);
     boxes.set(id, box);
     const tab = el("button", "", name);
     tab.type = "button";
@@ -119,10 +121,12 @@ export function openSettings(win: Window) {
   };
   show(last);
   setNoticePage(win, notices);
+  const leaveSearch = narrowBySearch(win, [...boxes.values()]);
 
   const dispose = guard("settings close", () => {
     if (open.get(win) === entry) open.delete(win);
     win.removeEventListener("unload", dispose);
+    leaveSearch();
     setNoticePage(win, undefined);
     notices.dispose();
     form.dispose();

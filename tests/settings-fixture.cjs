@@ -100,13 +100,17 @@ function settings({
   const pane = harness.load("src/settings/pane.ts");
   const { openZestPreferences } = harness.load("src/settings/open.ts");
 
-  /** another one, as Zotero opens it */
-  function open() {
+  /** another one, as Zotero opens it; `looking` is what is searched for */
+  function open(looking = "") {
     const win = windowFixture({
       url: "chrome://zotero/content/preferences/preferences.xhtml",
       time,
     });
     host.Services.focus.activeWindow = win;
+    const field = win.document.createXULElement("search-textbox");
+    field.id = "prefs-search";
+    field.value = looking;
+    win.document.body.append(field);
     const root = hostFile(win);
     pane.openSettings(win);
     const all = (selector) => root.querySelectorAll(selector);
@@ -142,6 +146,11 @@ function settings({
               nameOf(node) === name,
           ),
       said: () => texts(".zest-notice-text"),
+      /** what Zotero's search field says from now on */
+      search(text) {
+        field.value = text;
+        field.dispatch("command");
+      },
       /** the menu that is open */
       menu: () => win.document.querySelector("menupopup"),
       close: () => win.close(),
