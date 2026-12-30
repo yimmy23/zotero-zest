@@ -1,6 +1,8 @@
 import { config } from "../../package.json";
+import type { FluentMessageId } from "../../typings/i10n";
 import type { LibraryHost } from "../host/library";
-import { getLocaleID } from "../utils/locale";
+import { icon, iconButton, type IconName } from "../ui/icons";
+import { getLocaleID, getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { clearTimeout } from "../utils/timers";
 import { itemIsEditable } from "../utils/items";
@@ -9,14 +11,26 @@ import { installInfoCopy } from "./infoCopy";
 
 /**
  * What Zest's item-pane sections share: one state per rendered body, reset
- * when the pane moves to another item, and one repaint for all of them.
+ * when the pane moves to another item, one repaint for all of them, and the
+ * buttons in their headers.
  *
  * Zotero shows these sections in a reader tab's context pane as well (same
  * <item-details> element, item = the attachment's parent), so they are
- * reachable beside the PDF without Zest adding anything to the reader.
+ * reachable beside the PDF without Zest adding anything to the reader. The
+ * workbench shows them too, with a header of its own.
  */
 
+export type PaneID = "reading" | "annots" | "info";
+
+/** Settings ▸ 侧栏: whether the item pane shows the section at all. */
+const SWITCHES = {
+  reading: "reading.section",
+  annots: "annots.section",
+  info: "info.enable",
+} as const satisfies Record<PaneID, string>;
+
 export interface SectionState {
+  pane: PaneID;
   refresh: () => void;
   /** shown inside the workbench, whatever the item-pane preference says */
   embedded?: boolean;
@@ -64,6 +78,10 @@ export interface SectionState {
     all?: boolean;
   };
   ratingMessage?: string;
+  /** highlight colours the marks are narrowed to */
+  colors?: Set<string>;
+  /** what the paint before this one drew is no longer current */
+  paint?: object;
   openSections?: Map<string, boolean>;
   disposeCopy?: () => void;
 }
@@ -89,12 +107,15 @@ export function disposeCopy(state: SectionState) {
   state.disposeCopy = undefined;
 }
 
-export function sectionState(props: any): SectionState | undefined {
+export function sectionState(
+  props: any,
+  pane: PaneID,
+): SectionState | undefined {
   const body = props?.body as HTMLElement | undefined;
   if (!body) return;
   let state = sections.get(body);
   if (!state && typeof props.refresh === "function") {
-    state = { refresh: props.refresh };
+    state = { pane, refresh: props.refresh };
     sections.set(body, state);
   }
   if (state && state.itemID !== props.item?.id) {
@@ -120,6 +141,7 @@ export function sectionState(props: any): SectionState | undefined {
     state.lastStatus = undefined;
     state.citedBy = undefined;
     state.ratingMessage = "";
+    state.colors = undefined;
     // JCR is a compact pane preference; other disclosures belong to the item.
     const jcrExpanded = state.openSections?.get("jcr");
     state.openSections = new Map(
@@ -166,9 +188,24 @@ export function refreshInfoSections(itemID?: number) {
   }
 }
 
-export function wantsSection(item: unknown, state?: SectionState): boolean {
+/** Repaint one kind of section in the item panes, not in the workbench. */
+export function refreshPane(pane: PaneID) {
+  for (const state of sections.values()) {
+    if (state.pane !== pane || state.embedded) continue;
+    try {
+      state.refresh();
+    } catch {
+      // stale container
+    }
+  }
+}
+
+export function wantsSection(
+  item: unknown,
+  state: Pick<SectionState, "pane" | "embedded">,
+): boolean {
   return (
-    (!!state?.embedded || !!getPref("info.enable")) &&
+    (!!state.embedded || getPref(SWITCHES[state.pane]) !== false) &&
     item instanceof Zotero.Item &&
     item.isRegularItem()
   );
@@ -192,23 +229,42 @@ export interface PaneContext {
   state: SectionState | undefined;
   /** group libraries and feeds can be read-only: show values, disable controls */
   editable: boolean;
+  /** beside an open PDF */
+  reader: boolean;
+}
+
+/** An icon button in a section's header. */
+export interface PaneAction {
+  /** also the class and the event name Zotero gives it: letters and dashes */
+  id: string;
+  icon: IconName;
+  label: FluentMessageId;
+  /** absent when there is nothing it could do */
+  shown?(context: PaneContext): boolean;
+  busy?(context: PaneContext): boolean;
+  run(context: PaneContext): void | Promise<void>;
 }
 
 interface PaneOptions {
-  paneID: string;
+  paneID: PaneID;
   /** Fluent prefix: `<prefix>-header` and `<prefix>-sidenav` */
-  l10n: "reading-section" | "info-section";
-  icon: string;
-  render(context: PaneContext): void;
+  l10n: "reading-section" | "anno-section" | "info-section";
+  icon: IconName;
+  actions: PaneAction[];
+  /** answers with what follows the section's name, such as a count */
+  render(context: PaneContext): string | void;
 }
 
-const registered = new Map<string, string>();
-const available = new Map<string, PaneOptions>();
+const registered = new Map<PaneID, string>();
+const available = new Map<PaneID, PaneOptions>();
 let itemNotifierID: string | undefined;
 let notifierEpoch = 0;
 
+const file = (path: string) =>
+  `chrome://${config.addonRef}/content/icons/${path}.svg`;
+
 export function registerPane(options: PaneOptions) {
-  const { paneID, l10n, icon } = options;
+  const { paneID, l10n } = options;
   available.set(paneID, options);
   if (registered.has(paneID)) return;
   const manager = (Zotero as any).ItemPaneManager;
@@ -220,17 +276,32 @@ export function registerPane(options: PaneOptions) {
     pluginID: config.addonID,
     header: {
       l10nID: getLocaleID(`${l10n}-header`),
+      // Zotero sets these arguments on every render, given or not
       l10nArgs: JSON.stringify({ count: 0 }),
-      icon: `chrome://${config.addonRef}/content/icons/${icon}.svg`,
+      icon: file(options.icon),
     },
     sidenav: {
       l10nID: getLocaleID(`${l10n}-sidenav`),
       l10nArgs: JSON.stringify({ count: 0 }),
-      icon: `chrome://${config.addonRef}/content/icons/20/${icon}.svg`,
+      icon: file(`20/${options.icon}`),
     },
+    sectionButtons: options.actions.map((action) => ({
+      type: action.id,
+      icon: file(action.icon),
+      l10nID: getLocaleID(action.label),
+      onClick: (props: any) => {
+        try {
+          const context = contextOf(props, sections.get(props?.body));
+          if (context) runAction(action, context);
+        } catch (e) {
+          log(action.id, e);
+        }
+      },
+    })),
     onInit: (props: any) => {
       try {
-        sectionState(props);
+        // the item isn't known yet; this only keeps the way to repaint
+        sectionState(props, paneID);
       } catch (e) {
         log("onInit", e);
       }
@@ -241,6 +312,7 @@ export function registerPane(options: PaneOptions) {
         if (state) {
           cancelTopUp(state);
           disposeCopy(state);
+          state.paint = undefined;
         }
         sections.delete(props?.body);
       } catch {
@@ -252,8 +324,9 @@ export function registerPane(options: PaneOptions) {
     // again; visibility has to be decided here, where every item change lands
     onItemChange: (props: any) => {
       try {
-        sectionState(props);
-        props.setEnabled?.(wantsSection(props?.item));
+        const state = sectionState(props, paneID);
+        if (state) state.paint = undefined;
+        props.setEnabled?.(wantsSection(props?.item, { pane: paneID }));
       } catch (e) {
         log("item change", e);
       }
@@ -271,14 +344,45 @@ export function registerPane(options: PaneOptions) {
   watchItems();
 }
 
-function renderPane(props: any, options: PaneOptions) {
+function contextOf(
+  props: any,
+  state: SectionState | undefined,
+): PaneContext | undefined {
+  const body: HTMLElement = props.body;
+  const item: Zotero.Item | undefined = props.item ?? state?.item;
+  if (!item || (state && !wantsSection(item, state))) return undefined;
+  return {
+    doc: props.doc || body.ownerDocument,
+    body,
+    item,
+    state,
+    editable: props.editable !== false && itemIsEditable(item),
+    reader: props.tabType === "reader",
+  };
+}
+
+function runAction(action: PaneAction, context: PaneContext) {
+  const failed = (e: unknown) =>
+    ztoolkit.log(`[${action.id}] section button failed`, e);
+  if (action.shown?.(context) === false || action.busy?.(context)) return;
+  try {
+    Promise.resolve(action.run(context)).catch(failed);
+  } catch (e) {
+    failed(e);
+  }
+}
+
+function renderPane(
+  props: any,
+  options: PaneOptions,
+): { context: PaneContext; summary: string } | undefined {
   const body: HTMLElement = props.body;
   const doc: Document = props.doc || body.ownerDocument;
-  const item: Zotero.Item | undefined = props.item;
-  const state = sectionState(props);
+  const state = sectionState(props, options.paneID);
   if (state) {
     cancelTopUp(state);
     disposeCopy(state);
+    state.paint = {};
     state.editorFocus = undefined;
     for (const [name, editor] of state.editors ?? [])
       if (doc.activeElement === editor)
@@ -292,43 +396,82 @@ function renderPane(props: any, options: PaneOptions) {
   }
   body.textContent = "";
   body.classList.add("zest-info");
-  if (!wantsSection(item, state) || !item) {
-    props.setEnabled?.(false);
-    return;
-  }
-  props.setEnabled?.(true);
-  options.render({
-    doc,
-    body,
-    item,
-    state,
-    editable: props.editable !== false && itemIsEditable(item),
-  });
+  const wanted = wantsSection(
+    props.item,
+    state ?? { pane: options.paneID, embedded: false },
+  );
+  const context = wanted ? contextOf(props, state) : undefined;
+  props.setEnabled?.(!!context);
+  if (!context) return undefined;
+  const summary = options.render(context) || "";
+  props.setSectionSummary?.(summary);
+  for (const action of options.actions)
+    props.setSectionButtonStatus?.(action.id, {
+      hidden: action.shown?.(context) === false,
+      disabled: !!action.busy?.(context),
+    });
   if (state) state.disposeCopy = installInfoCopy(body);
+  return { context, summary };
 }
 
-/** The same section in a page of our own: no header, no Zotero callbacks. */
+/** The same section in a page of our own, under a header we draw. */
 export function embedPane(
-  paneID: "reading" | "info",
-  body: HTMLElement,
+  paneID: PaneID,
+  host: HTMLElement,
   library: () => LibraryHost | undefined,
 ) {
+  const doc = host.ownerDocument!;
+  const head = doc.createElement("header");
+  head.className = "zest-pane-head";
+  const body = doc.createElement("div");
+  host.append(head, body);
   let item: Zotero.Item | undefined;
   let state: SectionState | undefined;
+
+  function heading(
+    options: PaneOptions,
+    { context, summary }: { context: PaneContext; summary: string },
+  ) {
+    const focus = doc.activeElement?.getAttribute("data-action");
+    head.textContent = "";
+    const name = doc.createElement("h2");
+    name.textContent = getString(`${options.l10n}-header`, "label");
+    const count = doc.createElement("span");
+    count.className = "zest-pane-count";
+    count.textContent = summary;
+    head.append(icon(doc, options.icon), name, count);
+    for (const action of options.actions) {
+      if (action.shown?.(context) === false) continue;
+      const button = iconButton(
+        doc,
+        action.icon,
+        getString(action.label, "tooltiptext"),
+        "zest-btn",
+      );
+      button.type = "button";
+      button.disabled = !!action.busy?.(context);
+      button.setAttribute("data-action", `${paneID}-${action.id}`);
+      button.addEventListener("click", () => runAction(action, context));
+      head.appendChild(button);
+      if (focus === `${paneID}-${action.id}`) button.focus();
+    }
+  }
+
   const refresh = () => {
     const options = available.get(paneID);
-    if (options && item)
-      renderPane({ body, doc: body.ownerDocument, item, refresh }, options);
+    if (!options || !item) return;
+    const drawn = renderPane({ body, doc, item, refresh }, options);
+    if (drawn) heading(options, drawn);
   };
   watchItems();
   return {
     show(next: Zotero.Item | undefined) {
       item = next;
       if (!item) {
-        body.textContent = "";
+        head.textContent = body.textContent = "";
         return;
       }
-      state = sectionState({ body, item, refresh });
+      state = sectionState({ body, item, refresh }, paneID);
       if (state) Object.assign(state, { embedded: true, library });
       try {
         refresh();
@@ -336,10 +479,17 @@ export function embedPane(
         ztoolkit.log(`[${paneID}] render failed`, e);
       }
     },
+    /** what the keyboard shortcuts of a page press */
+    press(id: string) {
+      const action = available.get(paneID)?.actions.find((a) => a.id === id);
+      const context = item && contextOf({ body, doc, item }, state);
+      if (action && context) runAction(action, context);
+    },
     dispose() {
       if (state) {
         cancelTopUp(state);
         disposeCopy(state);
+        state.paint = undefined;
       }
       sections.delete(body);
       item = undefined;
@@ -390,6 +540,7 @@ export function unregisterPanes() {
   for (const state of sections.values()) {
     cancelTopUp(state);
     disposeCopy(state);
+    state.paint = undefined;
   }
   sections.clear();
   for (const id of registered.values()) {

@@ -1,22 +1,25 @@
 /**
- * One small inline-SVG icon set for every Zest surface.
+ * One small icon set for every Zest surface, in the weight of Zotero's own:
+ * 1px lines with round ends on a 16-unit grid.
  *
- * Inline rather than files: these are used in the main window and in the
- * workbench, where a `chrome://` icon URL is awkward, and inline paths inherit
- * `currentColor` so they follow the host theme with no extra CSS. Everything
- * is drawn on a 16-unit grid with one stroke width, so the set looks like one
- * family.
+ * Inline rather than files, so that the icons take the colour of the text
+ * around them. Zotero draws the section headers itself and needs files; they
+ * come from the same paths (scripts/draw-icons.cjs).
  */
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** stroked path data */
-const PATHS = {
+export const PATHS = {
   // pages of the workbench
   works: "M3 13h10M4.5 13V7M8 13V7M11.5 13V7M2.5 7L8 3l5.5 4z",
   book: "M8 4.5C6.5 3.3 4.5 3 2.5 3v9c2 0 4 .3 5.5 1.5C9.5 12.3 11.5 12 13.5 12V3c-2 0-4 .3-5.5 1.5zM8 4.5v9",
   grid: "M2.5 3h11v10h-11zM2.5 6.5h11M6.5 3v10",
   chart: "M3 13h10M5 13V8M8 13V4.5M11 13v-3",
+  // sections of the item pane
+  annots: "M3 3.5h10v7H8.5L6 13v-2.5H3zM5.5 6h5M5.5 8.2h3",
+  scales:
+    "M8 3v10M5 13h6M3 5.5h10M3 5.5L1.6 9.5h2.8zM13 5.5l-1.4 4h2.8z",
   // actions
   ai: "M8 2.5l1.4 4.1L13.5 8l-4.1 1.4L8 13.5l-1.4-4.1L2.5 8l4.1-1.4z",
   back: "M9.5 4L5.5 8l4 4",
@@ -29,7 +32,7 @@ const PATHS = {
   expand: "M4.5 4.5L8 8l3.5-3.5M4.5 8.5L8 12l3.5-3.5",
   filter: "M3 4.5h10M5 8h6M7 11.5h2",
   minus: "M3.5 8h9",
-  more: "M4 8h.01M8 8h.01M12 8h.01",
+  more: "M3.8 8a.4.4 0 1 0 .8 0 .4.4 0 1 0-.8 0M7.6 8a.4.4 0 1 0 .8 0 .4.4 0 1 0-.8 0M11.4 8a.4.4 0 1 0 .8 0 .4.4 0 1 0-.8 0",
   note: "M3 3h10v7l-3 3H3zM10 13v-3h3",
   open: "M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5",
   plus: "M8 3.5v9M3.5 8h9",
@@ -55,7 +58,6 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-/** filled icons look wrong at this weight, so everything is stroked */
 export function icon(doc: Document, name: IconName, size = 16): SVGElement {
   const svg = doc.createElementNS(SVG_NS, "svg") as unknown as SVGElement;
   svg.setAttribute("viewBox", "0 0 16 16");
@@ -63,7 +65,7 @@ export function icon(doc: Document, name: IconName, size = 16): SVGElement {
   svg.setAttribute("height", String(size));
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.3");
+  svg.setAttribute("stroke-width", "1");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
