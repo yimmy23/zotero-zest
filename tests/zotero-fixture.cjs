@@ -133,14 +133,6 @@ function zoteroHost({
   };
   /** what the reader answers when asked: yes or no, and a text (null: Cancel) */
   const answers = { confirm: true, prompt: null };
-  const main = windowFixture({
-    url: "chrome://zotero/content/zoteroPane.xhtml",
-    time,
-  });
-  const itemsPane = main.document.createElement("div");
-  itemsPane.id = "zotero-items-pane";
-  main.document.body.append(main.document.createElement("div"));
-  main.document.body.lastChild.append(itemsPane);
   let serial = 0;
 
   /* preferences */
@@ -439,65 +431,114 @@ function zoteroHost({
     };
   });
 
-  /* the item list of the main window */
-  const picked = new Set();
-  let folder;
-  const itemsView = {
-    onSelect: hostEvent(),
-    onRefresh: hostEvent(),
-    tree: {},
-    selection: { count: 0 },
-    getSelectedItems: (asIDs) =>
-      asIDs ? [...picked] : [...picked].map((id) => items.get(id)),
-    getSortedItems: () =>
-      folder
-        ? standing().filter((i) => i.collections.includes(folder.id))
-        : standing(),
-    get collectionTreeRows() {
-      return [
-        folder
-          ? { ref: folder, isCollection: () => true, isLibrary: () => false }
-          : {
-              ref: libraries[0],
-              isCollection: () => false,
-              isLibrary: () => true,
-            },
-      ];
-    },
-    selectItems: async (ids) => select(ids),
-    refreshAndMaintainSelection: async () => itemsView.onRefresh.fire(),
-    focus() {},
-  };
-  const itemPane = {
-    collapsed: false,
-    shown: [],
-    querySelector: () => ({
-      scrollToPane: (id) => itemPane.shown.push(id),
-    }),
-  };
-  main.ZoteroPane = {
-    itemsView,
-    itemPane,
-    collectionsView: { onSelect: hostEvent(), selectLibrary: async () => true },
-    getCollectionTreeRows: () => itemsView.collectionTreeRows,
-    getSelectedLibraryIDs: () => [1],
-    getSelectedItems: (asIDs) => itemsView.getSelectedItems(asIDs),
-    selectItem: async (id) => select(id),
-    selectItems: async (ids) => select(ids),
-  };
-  main.Zotero_Tabs = { selectedType: "library", select() {} };
-  function select(which) {
-    picked.clear();
-    for (const one of listOf(which)) picked.add(one.id ?? one);
-    itemsView.selection.count = picked.size;
-    itemsView.onSelect.fire();
-    return true;
+  /** what a collection list hands to the item list; Zest hooks getItems */
+  class CollectionTreeRow {
+    constructor(view, folder) {
+      this.view = view;
+      this.ref = folder ?? libraries[0];
+      this.folder = folder;
+    }
+    get id() {
+      return this.folder ? `C${this.folder.id}` : `L${this.ref.libraryID}`;
+    }
+    isCollection() {
+      return !!this.folder;
+    }
+    isLibrary() {
+      return !this.folder;
+    }
+    get inside() {
+      return standing().filter((item) =>
+        this.folder
+          ? item.collections.includes(this.folder.id)
+          : item.libraryID === this.ref.libraryID,
+      );
+    }
+    async getItems() {
+      return this.inside;
+    }
   }
-  /** the reader opens a collection, or the whole library */
-  function browse(id) {
-    folder = folders.find((one) => one.id === id);
-    itemsView.onRefresh.fire();
+
+  /** A main window with its item list; the reader can have several. */
+  function libraryWindow() {
+    const win = windowFixture({
+      url: "chrome://zotero/content/zoteroPane.xhtml",
+      time,
+    });
+    const itemsPane = win.document.createElement("div");
+    itemsPane.id = "zotero-items-pane";
+    win.document.body.append(win.document.createElement("div"));
+    win.document.body.lastChild.append(itemsPane);
+
+    const picked = new Set();
+    const hooked = () => getItems !== CollectionTreeRow.prototype.getItems;
+    let row = new CollectionTreeRow({ _ownerDocument: win.document });
+    /** what the last reading of the list let through */
+    let through;
+    const itemsView = {
+      onSelect: hostEvent(),
+      onRefresh: hostEvent(),
+      tree: {},
+      selection: { count: 0 },
+      getSelectedItems: (asIDs) =>
+        asIDs ? [...picked] : [...picked].map((id) => items.get(id)),
+      getSortedItems: () =>
+        row.inside.filter((item) => !through || through.has(item)),
+      get collectionTreeRows() {
+        return [row];
+      },
+      selectItems: async (ids) => select(ids),
+      async refreshAndMaintainSelection() {
+        if (hooked()) through = new Set(await row.getItems());
+        else through = undefined;
+        itemsView.onRefresh.fire();
+      },
+      focus() {},
+    };
+    const itemPane = {
+      collapsed: false,
+      shown: [],
+      querySelector: () => ({
+        scrollToPane: (id) => itemPane.shown.push(id),
+      }),
+    };
+    win.ZoteroPane = {
+      itemsView,
+      itemPane,
+      collectionsView: {
+        onSelect: hostEvent(),
+        selectLibrary: async () => true,
+      },
+      getCollectionTreeRows: () => itemsView.collectionTreeRows,
+      getSelectedLibraryIDs: () => [row.ref.libraryID],
+      getSelectedItems: (asIDs) => itemsView.getSelectedItems(asIDs),
+      selectItem: async (id) => select(id),
+      selectItems: async (ids) => select(ids),
+    };
+    win.Zotero_Tabs = { selectedType: "library", select() {} };
+    function select(which) {
+      picked.clear();
+      for (const one of listOf(which)) picked.add(one.id ?? one);
+      itemsView.selection.count = picked.size;
+      itemsView.onSelect.fire();
+      return true;
+    }
+    /** the reader opens a collection by its number, or a whole library */
+    function browse(id, libraryID = 1) {
+      row = new CollectionTreeRow(
+        row.view,
+        folders.find((one) => one.id === id),
+      );
+      if (!row.folder)
+        row.ref = libraries.find((one) => one.libraryID === libraryID);
+      win.ZoteroPane.collectionsView.onSelect.fire();
+      return itemsView.refreshAndMaintainSelection();
+    }
+    return { win, select, browse };
   }
+  const { getItems } = CollectionTreeRow.prototype;
+  const { win: main, select, browse } = libraryWindow();
+  const mains = [main];
 
   const sectionsOf = [];
   const menus = [];
@@ -515,8 +556,9 @@ function zoteroHost({
     Item,
     Prefs,
     Notifier,
+    CollectionTreeRow,
     getMainWindow: () => main,
-    getMainWindows: () => [main],
+    getMainWindows: () => [...mains],
     getActiveZoteroPane: () => main.ZoteroPane,
     Promise: {
       delay: (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -552,11 +594,14 @@ function zoteroHost({
     Tags: {
       getColors: () => colors,
       getColor: (_libraryID, tag) => colors.get(tag) ?? false,
-      getAll: async () => {
+      getAll: async (libraryID, types) => {
         const all = new Map();
         for (const item of items.values())
-          for (const { tag, type = 0 } of item.tags) all.set(tag, type);
-        return [...all].map(([tag, type]) => ({ tag, type }));
+          if (item.libraryID === libraryID)
+            for (const { tag, type = 0 } of item.tags) all.set(tag, type);
+        return [...all]
+          .map(([tag, type]) => ({ tag, type }))
+          .filter(({ type }) => !types || types.includes(type));
       },
     },
     Groups: { getGroupIDFromLibraryID: () => 99 },
@@ -659,6 +704,12 @@ function zoteroHost({
     prefObservers,
     select,
     browse,
+    /** another main window beside the first */
+    openMain() {
+      const more = libraryWindow();
+      mains.push(more.win);
+      return more;
+    },
     sections: sectionsOf,
     menus,
     /** the lines above the item list, and the button of one of them */
