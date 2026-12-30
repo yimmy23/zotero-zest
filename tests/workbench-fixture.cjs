@@ -9,6 +9,8 @@ const { clock, zoteroHost } = require("./zotero-fixture.cjs");
 function workbench({
   /** how the frames of the pages start: "loading" never gets further */
   frames = "complete",
+  /** the three sections beside the lists */
+  panes = true,
   ...options
 } = {}) {
   const time = clock();
@@ -42,6 +44,11 @@ function workbench({
   host.main.openDialog = openDialog;
 
   const harness = createHarness(host.options);
+  if (panes) {
+    harness.load("src/panes/readingSection.ts").registerReadingSection();
+    harness.load("src/panes/annotSection.ts").registerAnnotSection();
+    harness.load("src/panes/infoSection.ts").registerInfoSection();
+  }
   const api = harness.load("src/workbench/window.ts");
 
   const bench = () => opened.at(-1)?.win;
@@ -65,9 +72,8 @@ function workbench({
     openDialog,
     panel,
     PANEL_URL,
-    get bench() {
-      return bench();
-    },
+    /** the window opened last */
+    bench,
     page,
     find,
     all: (selector, id) => page(id).querySelectorAll(selector),

@@ -499,6 +499,10 @@ function zoteroHost({
         ) ?? false,
       getIDFromLibraryAndKey: (libraryID, key) =>
         Zotero.Items.getByLibraryAndKey(libraryID, key).id ?? false,
+      async trashTx(ids) {
+        for (const id of listOf(ids)) items.get(id).deleted = true;
+        await notify("trash", "item", ids);
+      },
     },
     Libraries: {
       userLibraryID: 1,
@@ -524,7 +528,17 @@ function zoteroHost({
     ItemFields: { getID: (name) => ({ extra: 22, DOI: 26 })[name] ?? 1 },
     CreatorTypes: { getPrimaryIDForType: () => 1, getName: () => "author" },
     DB: {
-      queryAsync: async () => [],
+      /** one field of every paper of a library: "… fieldID=?" */
+      queryAsync: async (sql, [libraryID, fieldID] = []) =>
+        !/fieldID ?= ?\?/.test(sql)
+          ? []
+          : standing()
+              .filter((item) => item.libraryID === libraryID)
+              .map((item) => ({
+                itemID: item.id,
+                value: item.fields[fieldID === 26 ? "DOI" : "extra"],
+              }))
+              .filter(({ value }) => value),
       valueQueryAsync: async () => 0,
       executeTransaction: async (fn) => fn(),
     },

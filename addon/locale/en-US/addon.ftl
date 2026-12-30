@@ -1186,7 +1186,7 @@ set-ai-sends-about = Locate evidence: your question and the PDF’s text
     Check against annotations: your notes and this paper’s annotations
     Compare: the annotations you picked
 set-ai-paste-hint = No key needed. Zest writes the prompt; paste it into the ChatGPT, Claude, DeepSeek or other chat you subscribe to, then paste the answer back to have it checked.
-set-ai-chatgpt-hint = Uses your ChatGPT plan; you sign in with the browser. OpenAI calls this a preview, and some accounts can’t use it yet. The sign-in is kept in the login manager.
+set-ai-chatgpt-hint = Uses your ChatGPT plan; you sign in with the browser. This is an OpenAI preview, and OpenAI decides who can use it. If it doesn’t work for you, choose Copy and paste. The sign-in is kept in the login manager.
 set-ai-openai-hint = From platform.openai.com. Billed by use, apart from a ChatGPT plan.
 set-ai-claude-hint = From platform.claude.com. Billed by use. A Claude plan can’t be signed in to other apps; to use yours, choose “Copy and paste”. The default model keeps requests for 30 days.
 set-ai-deepseek-hint = From platform.deepseek.com. Paid in advance.

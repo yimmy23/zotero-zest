@@ -1,11 +1,8 @@
-const { setImmediate } = require("node:timers");
 const { URL } = require("node:url");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
-const { windowFixture } = require("./dialog-fixture.cjs");
 
-const settle = () => new Promise((resolve) => setImmediate(resolve));
 const paper = (id, doi = `10.1/P${id}`) => ({
   id,
   libraryID: 1,
@@ -18,11 +15,15 @@ const W = (id) => `https://openalex.org/W${id}`;
 /** OpenAlex as a table: paper DOI → references, work ID → details. */
 function openAlex({ references, works, fail }) {
   const urls = [];
+  const asked = [];
   return {
     urls,
+    /** the options of each request */
+    asked,
     http: {
-      async requestResult(_method, url) {
+      async requestResult(_method, url, options) {
         urls.push(url);
+        asked.push(options);
         const failed = fail?.(url, urls.length);
         if (failed) return { kind: failed };
         const query = new URL(url).searchParams;
@@ -32,6 +33,7 @@ function openAlex({ references, works, fail }) {
           if (name === "doi" && references[value])
             results.push({
               id: W(900 + results.length + urls.length * 100),
+              doi: `https://doi.org/${value.toUpperCase()}`,
               referenced_works: references[value].map(W),
             });
           if (name === "openalex" && works[value])
@@ -100,7 +102,8 @@ test("works are ranked by how many of the papers cite them, with plain facts", a
       W3: detail("Cited once"),
     },
   });
-  const { findFoundationalWorks } = data(service);
+  const { findFoundationalWorks, keepFoundationalWorks, ...api } =
+    data(service);
   const { kind, value } = await findFoundationalWorks(
     [1, 2, 3, 4, 5].map((id) => paper(id)),
     { now: new Date("2026-12-01T00:00:00") },
@@ -115,7 +118,40 @@ test("works are ranked by how many of the papers cite them, with plain facts", a
       ["Review", 2, 0, undefined],
     ],
   );
-  assert.equal(value.works[0].authors, "A. Li et al.");
+  const [landmark, review] = value.works;
+  assert.deepEqual([landmark.author, landmark.others], ["A. Li", true]);
+  const citing = ({ by }) => Array.from(by, (at) => value.citing[at]);
+  assert.deepEqual(citing(landmark), ["10.1/p1", "10.1/p2", "10.1/p3"]);
+  assert.deepEqual(citing(review), ["10.1/p1", "10.1/p2"]);
+
+  // what is kept says the same when it is read back
+  keepFoundationalWorks("1/COLL", value);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(api.savedFoundationalWorks("1/COLL"))),
+    JSON.parse(JSON.stringify(value)),
+  );
+});
+
+test("a work with one author, and without a journal or a DOI, is still a work", async () => {
+  const service = openAlex({
+    references: { "10.1/p1": [1], "10.1/p2": [1] },
+    works: {
+      W1: detail("Old book", {
+        doi: null,
+        authorships: [{ author: { display_name: "Lynn Conway" } }, {}],
+        publication_year: null,
+      }),
+    },
+  });
+  const { value } = await data(service).findFoundationalWorks([
+    paper(1),
+    paper(2),
+  ]);
+  const [{ author, others, doi, year, venue, issn, title }] = value.works;
+  assert.deepEqual(
+    [title, author, others, doi, year, venue, issn],
+    ["Old book", "Lynn Conway", false, "", undefined, "", ""],
+  );
 });
 
 test("lookups go out in batches and stop at the first refusal", async () => {
@@ -140,6 +176,58 @@ test("lookups go out in batches and stop at the first refusal", async () => {
     "throttled",
   );
   assert.equal(refusing.urls.length, 2);
+});
+
+test("a long lookup shows what it knows after 1, 2, 4… requests and can be stopped", async () => {
+  const references = Object.fromEntries(
+    Array.from({ length: 260 }, (_, i) => [`10.1/p${i}`, i < 50 ? [1] : [2]]),
+  );
+  const items = Array.from({ length: 260 }, (_, i) => paper(i));
+  const service = openAlex({
+    references,
+    works: { W1: detail("First"), W2: detail("Second") },
+  });
+  const partial = [];
+  const outcome = await data(service).findFoundationalWorks(items, {
+    onPartial: ({ covered, works }) =>
+      partial.push([covered, Array.from(works, ({ title }) => title)]),
+  });
+  assert.deepEqual(partial, [
+    [50, ["First"]],
+    [100, ["First", "Second"]],
+    [200, ["Second", "First"]],
+  ]);
+  assert.equal(outcome.value.covered, 260);
+  const details = service.urls.filter((url) => url.includes("filter=openalex"));
+  assert.equal(details.length, 2, "nothing is asked twice");
+
+  let going = true;
+  const stopping = openAlex({
+    references,
+    works: { W1: detail("First") },
+    fail: () => !going && "cancelled",
+  });
+  const stopped = await data(stopping).findFoundationalWorks(items, {
+    shouldContinue: () => going,
+    onPartial: () => (going = false),
+  });
+  assert.equal(stopped.kind, "cancelled");
+  assert.equal(stopping.urls.length, 3, "two answers, and the one refused");
+  assert.ok(stopping.asked.every((options) => !options.shouldContinue()));
+});
+
+test("asking again asks OpenAlex, not the last answer in memory", async () => {
+  const service = openAlex({
+    references: { "10.1/p1": [1], "10.1/p2": [1] },
+    works: { W1: detail("Base") },
+  });
+  const { findFoundationalWorks } = data(service);
+  await findFoundationalWorks([paper(1), paper(2)]);
+  await findFoundationalWorks([paper(1), paper(2)], { fresh: true });
+  assert.deepEqual(
+    service.asked.map(({ noCache }) => !!noCache),
+    [false, false, true, true],
+  );
 });
 
 test("papers without a usable DOI never reach the service", async () => {
@@ -169,157 +257,4 @@ test("a stored answer is checked again when it is read back", () => {
   assert.equal(saved.works.length, 1);
   assert.equal(saved.works[0].doi, "");
   assert.equal(api.savedFoundationalWorks("1/B"), undefined);
-});
-
-function page({ outcome, saved, dois = [] }) {
-  const win = windowFixture();
-  const calls = { find: 0, add: [], open: [], kept: [] };
-  const papers = [paper(1), paper(2)];
-  const collection = {
-    id: 5,
-    key: "COLL",
-    libraryID: 1,
-    name: "Field",
-    level: 0,
-    getDescendents: () => papers.map(({ id }) => ({ id })),
-  };
-  const held = { ...paper(77), title: "held" };
-  const index = new Map(dois.map((doi) => [doi, 77]));
-  const host = {
-    closed: false,
-    focus() {},
-    ZoteroPane: {
-      itemsView: {
-        collectionTreeRows: [{ ref: collection, isCollection: () => true }],
-        getSortedItems: () => papers,
-      },
-    },
-  };
-  const { mountWorksPage } = createHarness({
-    globals: {
-      Zotero: {
-        Collections: {
-          getByLibrary: () => [collection],
-          get: () => collection,
-        },
-        Items: {
-          get: (ids) =>
-            Array.isArray(ids)
-              ? papers.filter(({ id }) => ids.includes(id))
-              : held,
-        },
-        launchURL: (url) => calls.open.push(url),
-      },
-      ztoolkit: { log: (...args) => assert.fail(String(args[1])) },
-    },
-    mocks: {
-      "src/utils/locale.ts": {
-        getString: (key, options) =>
-          [key, ...Object.values(options?.args ?? {})].join(" "),
-      },
-      "src/api.ts": { api: { journalRank: () => "Q1" } },
-      "src/reading/status.ts": {
-        effectiveStatus: () => ({ source: "none", status: "" }),
-        statusLabel: String,
-      },
-      "src/utils/items.ts": {
-        bestAttachment: () => ({ id: 78 }),
-        openAttachment: async (item) => calls.open.push(item.id),
-      },
-      "src/works/foundational.ts": {
-        MAX_PAPERS: 1000,
-        doiIndex: async () => index,
-        findFoundationalWorks: (items, options) => {
-          calls.find++;
-          calls.options = options;
-          return outcome;
-        },
-        savedFoundationalWorks: (key) => (key === "1/COLL" ? saved : undefined),
-        keepFoundationalWorks: (key) => calls.kept.push(key),
-        addByDOI: async (...args) => {
-          calls.add.push(args);
-          return { id: 77 };
-        },
-      },
-    },
-  }).load("src/workbench/worksPage.ts");
-  const mount = mountWorksPage(win, { host, library: () => host });
-  return {
-    win,
-    calls,
-    mount,
-    text: () => win.document.body.textContent,
-    button: (text) =>
-      win.document
-        .querySelectorAll("button")
-        .find((node) => node.textContent.startsWith(text)),
-  };
-}
-const work = (id, over) => ({
-  id: `W${id}`,
-  doi: `10.9/${id}`,
-  title: `Work ${id}`,
-  authors: "A",
-  type: "review",
-  count: 2,
-  citedBy: 9,
-  recent: 1,
-  ...over,
-});
-const answer = (...works) => ({ papers: 2, covered: 2, at: 1e12, works });
-
-test("opening the page shows the last answer and asks nothing", async () => {
-  const app = page({ saved: answer(work(1), work(2)), dois: ["10.9/1"] });
-  await settle();
-  assert.equal(app.calls.find, 0);
-  assert.match(app.text(), /works-held.*Work 1.*works-missing.*Work 2/s);
-  assert.match(app.text(), /works-type-review/);
-  app.button("works-read").click();
-  await settle();
-  assert.deepEqual(app.calls.open, [78]);
-});
-
-test("a work added to the library moves to the works you have", async () => {
-  const app = page({ saved: answer(work(2)) });
-  await settle();
-  app.button("works-add").click();
-  await settle();
-  assert.deepEqual(app.calls.add, [["10.9/2", 1, 5]]);
-  assert.match(app.text(), /works-held/);
-  assert.doesNotMatch(app.text(), /works-missing/);
-});
-
-test("a lookup can be cancelled, and its late answer is ignored", async () => {
-  let finish;
-  const app = page({ outcome: new Promise((resolve) => (finish = resolve)) });
-  await settle();
-  app.button("works-find").click();
-  await settle();
-  assert.equal(app.calls.options.shouldContinue(), true);
-  app.button("works-cancel").click();
-  await settle();
-  assert.equal(app.calls.options.shouldContinue(), false);
-  finish({ kind: "ok", value: answer(work(1)) });
-  await settle();
-  assert.doesNotMatch(app.text(), /Work 1/);
-  assert.deepEqual(app.calls.kept, []);
-});
-
-test("a finished lookup is kept for the collection; a refusal is explained", async () => {
-  const good = page({
-    outcome: Promise.resolve({ kind: "ok", value: answer(work(1)) }),
-  });
-  await settle();
-  good.button("works-find").click();
-  await settle();
-  await settle();
-  assert.match(good.text(), /Work 1/);
-  assert.deepEqual(good.calls.kept, ["1/COLL"]);
-  const bad = page({ outcome: Promise.resolve({ kind: "throttled" }) });
-  await settle();
-  bad.button("works-find").click();
-  await settle();
-  assert.match(bad.text(), /works-throttled/);
-  bad.mount.dispose();
-  assert.equal(bad.text(), "");
 });

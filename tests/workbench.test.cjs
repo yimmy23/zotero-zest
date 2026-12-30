@@ -41,16 +41,16 @@ function setup({ broken = new Set(), ...options } = {}) {
     mocks,
     ...options,
   });
-  const tab = (id, win = app.bench) =>
+  const tab = (id, win = app.bench()) =>
     win.document.querySelector(`#zest-wb-tab-${id}`);
-  const front = (win = app.bench) =>
+  const front = (win = app.bench()) =>
     win.document
       .querySelectorAll(".zest-wb-page")
       .filter((node) => node.getAttribute("aria-hidden") === "false")
       .map((node) => node.id.replace("zest-wb-page-", ""));
   const scope = (name) =>
-    app.bench.document.querySelector(`[data-scope="${name}"]`);
-  return { ...app, app, mounted, tab, front, scope };
+    app.bench().document.querySelector(`[data-scope="${name}"]`);
+  return { ...app, mounted, tab, front, scope };
 }
 
 test("a page loads when it is first shown and rests while another is", async () => {
@@ -79,8 +79,8 @@ test("a page loads when it is first shown and rests while another is", async () 
   await t.pass(100);
   assert.equal(t.mounted.length, 2, "a loaded page is kept");
   assert.equal(t.mounted[0].calls.at(-1), true);
-  t.app.bench.document.hidden = true;
-  t.app.bench.document.dispatch("visibilitychange");
+  t.bench().document.hidden = true;
+  t.bench().document.dispatch("visibilitychange");
   assert.equal(t.mounted[0].calls.at(-1), false, "a hidden window rests");
   assert.deepEqual(t.did.logged, []);
 });
@@ -96,7 +96,7 @@ test("arrow keys, Home and End move through the tabs with one tab stop", async (
   const t = setup();
   await t.open();
   const press = (id, key) => t.tab(id).dispatch("keydown", { key });
-  const { document } = t.app.bench;
+  const { document } = t.bench();
   const chosen = () =>
     document.querySelectorAll('[aria-selected="true"]').map((node) => node.id);
   press("reading", "ArrowDown");
@@ -180,7 +180,7 @@ test("a page that fails or never loads says so and can be retried", async () => 
   const broken = new Set(["reading"]);
   const t = setup({ broken });
   await t.open();
-  const { document } = t.app.bench;
+  const { document } = t.bench();
   const message = document.querySelector(
     "#zest-wb-page-reading .zest-wb-message",
   );
@@ -208,9 +208,10 @@ test("a page that fails or never loads says so and can be retried", async () => 
     Date.now = real;
   }
   assert.match(
-    stuck.app.bench.document.querySelector(
-      "#zest-wb-page-reading .zest-wb-message",
-    ).textContent,
+    stuck
+      .bench()
+      .document.querySelector("#zest-wb-page-reading .zest-wb-message")
+      .textContent,
     /workbench-load-failed/,
   );
   assert.equal(stuck.time.waiting.size, 0, "a failed load leaves no timer");
@@ -221,7 +222,7 @@ test("closing disposes the pages, and shutdown also takes an older copy's window
   const before = t.observers.size;
   const prefs = t.prefObservers.size;
   await t.open();
-  const first = t.app.bench;
+  const first = t.bench();
   first.close();
   assert.equal(t.mounted[0].calls.at(-1), "dispose");
   assert.equal(t.time.waiting.size, 1, "only the store's own timer is left");
@@ -325,7 +326,7 @@ test("the library goes on beside it: its list and the paper chosen there are fol
 
   two.deleted = true;
   assert.equal(page.context.paper.current(), undefined);
-  t.app.bench.close();
+  t.bench().close();
   assert.equal(t.main.ZoteroPane.itemsView.onSelect.listeners.size, 0);
   assert.equal(t.main.ZoteroPane.itemsView.onRefresh.listeners.size, 0);
 });
@@ -338,7 +339,7 @@ test("keys in the sidebar belong to the page in front, and so does coming back",
   const [reading, synthesis] = t.mounted;
   reading.calls.length = synthesis.calls.length = 0;
   t.tab("synthesis").dispatch("keydown", { key: "/" });
-  t.app.bench.dispatch("activate");
+  t.bench().dispatch("activate");
   assert.deepEqual(reading.calls, []);
   assert.deepEqual(synthesis.calls, ["/", "returned"]);
 });
@@ -350,7 +351,7 @@ test("its text is as large and as tight as Zotero's, also after a change", async
   const root = t.main.document.documentElement;
   root.setAttribute("zoteroUIDensity", "compact");
   await t.open();
-  const roots = [t.app.bench.document, t.page()].map((d) => d.documentElement);
+  const roots = [t.bench().document, t.page()].map((d) => d.documentElement);
   const now = () =>
     roots.map((node) => [
       node.style.getPropertyValue("--zotero-font-size"),

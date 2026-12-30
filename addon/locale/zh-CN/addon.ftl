@@ -1072,7 +1072,7 @@ set-ai-sends-about = 定位证据：研究问题和 PDF 的文字
     对照批注：札记和这篇的标注
     比较异同：已选的标注
 set-ai-paste-hint = 不用密钥。Zest 写好提示词，你粘贴到自己订阅的 ChatGPT、Claude、DeepSeek 等对话里，再把回答贴回来核对。
-set-ai-chatgpt-hint = 用你的 ChatGPT 订阅额度，在浏览器里登录。这是 OpenAI 的预览功能，有些账号还不能用。登录信息存在系统的登录管理器里。
+set-ai-chatgpt-hint = 用你的 ChatGPT 订阅额度，在浏览器里登录。这是 OpenAI 的预览功能，能不能用由 OpenAI 决定；用不了时请选“复制粘贴”。登录信息存在系统的登录管理器里。
 set-ai-openai-hint = 在 platform.openai.com 创建，按用量付费，和 ChatGPT 订阅分开算。
 set-ai-claude-hint = 在 platform.claude.com 创建，按用量付费。Claude 订阅不能登录到别的应用里，想用订阅就选“复制粘贴”。默认模型会把请求保留 30 天。
 set-ai-deepseek-hint = 在 platform.deepseek.com 创建，要先充值。

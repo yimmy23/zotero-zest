@@ -172,7 +172,10 @@ export function mountWorksPage(
         strong: work.title,
         timeout: 12_000,
         action: undoAction("add", {
-          undo: () => Zotero.Items.trashTx([id]),
+          async undo() {
+            await Zotero.Items.trashTx([id]);
+            paint();
+          },
         }),
       });
     }

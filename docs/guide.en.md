@@ -573,12 +573,12 @@ three more buttons:
 
 ### Choose a service
 
-| Service                  | What you need                                                                                            |
-| ------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Copy and paste           | Any AI subscription. Copy the prompt into your chat and paste the reply back                             |
-| ChatGPT plan             | Choose **Sign in to ChatGPT** and finish in the browser. An OpenAI preview; not every account can use it |
-| OpenAI, Claude, DeepSeek | An API key from that platform, billed by use and separate from a subscription                            |
-| Ollama, LM Studio        | A model running on this computer. Nothing leaves it                                                      |
+| Service                  | What you need                                                                                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Copy and paste           | Any AI subscription. Copy the prompt into your chat and paste the reply back                                                                              |
+| ChatGPT plan             | Choose **Sign in to ChatGPT** and finish in the browser. An OpenAI preview: OpenAI decides who can use it. If it does not work, choose **Copy and paste** |
+| OpenAI, Claude, DeepSeek | An API key from that platform, billed by use and separate from a subscription                                                                             |
+| Ollama, LM Studio        | A model running on this computer. Nothing leaves it                                                                                                       |
 
 Claude plans cannot be used by signing in from other apps. To use one, choose
 **Copy and paste**. **Test connection** only lists the available models and uses
