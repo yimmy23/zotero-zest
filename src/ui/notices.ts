@@ -106,6 +106,11 @@ export class NoticeStack {
     node.hidden = true;
   }
 
+  /** a page behind another one has nobody to tell */
+  get inSight() {
+    return this.node.parentElement?.getClientRects?.().length !== 0;
+  }
+
   show(name: string, notice: Notice) {
     const doc = this.node.ownerDocument!;
     const line = draw(doc, notice);

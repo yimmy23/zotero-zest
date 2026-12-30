@@ -1,5 +1,5 @@
 import { csvCell } from "../utils/csv";
-import { noticeLine, progressNotice, say } from "../ui/say";
+import { noticeLine, progressNotice } from "../ui/say";
 import { getString } from "../utils/locale";
 import { readingStore, dayOf, type ReadingRecord } from "./store";
 
@@ -488,14 +488,15 @@ export async function exportReadingDataUI(
   format: "json" | "csv",
   win?: Window,
 ) {
+  const line = noticeLine(TRANSFER, win);
   await readingStore.load();
   if (!readingStore.loaded) {
-    say(TRANSFER, { kind: "error", text: getString("db-unavailable") });
+    line.show({ kind: "error", text: getString("db-unavailable") });
     return;
   }
   const items = collectExport();
   if (!items.length) {
-    say(TRANSFER, {
+    line.show({
       kind: "info",
       text: getString("export-nothing"),
       timeout: 6000,
@@ -514,7 +515,7 @@ export async function exportReadingDataUI(
   if (!path) return;
   const text = format === "json" ? toJSON(items) : toCSV(items);
   await Zotero.File.putContentsAsync(path, text);
-  say(TRANSFER, {
+  line.show({
     kind: "done",
     text: getString("export-done", { args: { count: items.length } }),
     timeout: 8000,
@@ -522,8 +523,10 @@ export async function exportReadingDataUI(
 }
 
 /** Ask merge mode: 0 = max, 1 = sum, 2 = cancel */
-export function askMergeMode(count: number): "max" | "sum" | null {
-  const win = Zotero.getMainWindow();
+export function askMergeMode(
+  count: number,
+  win: Window | null = Zotero.getMainWindow() as unknown as Window | null,
+): "max" | "sum" | null {
   const ps = Services.prompt as any;
   const flags =
     ps.BUTTON_POS_0 * ps.BUTTON_TITLE_IS_STRING +
@@ -543,13 +546,17 @@ export function askMergeMode(count: number): "max" | "sum" | null {
   return idx === 0 ? "max" : idx === 1 ? "sum" : null;
 }
 
-export async function importReadingDataUI() {
-  const picker = new ztoolkit.FilePicker(getString("import-title"), "open", [
-    ["JSON / CSV", "*.json; *.csv"],
-  ]);
+export async function importReadingDataUI(win?: Window) {
+  const picker = new ztoolkit.FilePicker(
+    getString("import-title"),
+    "open",
+    [["JSON / CSV", "*.json; *.csv"]],
+    undefined,
+    win,
+  );
   const path = await picker.open();
   if (!path) return;
-  const line = noticeLine(TRANSFER);
+  const line = noticeLine(TRANSFER, win);
   let items: ExportedItem[];
   try {
     const text = (await Zotero.File.getContentsAsync(path)) as string;
@@ -565,7 +572,7 @@ export async function importReadingDataUI() {
     line.show({ kind: "info", text: getString("import-nothing") });
     return;
   }
-  const mode = askMergeMode(items.length);
+  const mode = askMergeMode(items.length, win);
   if (!mode) return;
   const progress = (done: number) =>
     line.show(progressNotice(getString("import-busy"), done, items.length));

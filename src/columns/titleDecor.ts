@@ -151,15 +151,10 @@ function hideDuplicateStarTag(
   }
 }
 
-function addTitleRating(win: Window, item: Zotero.Item, cell: any) {
-  if (!ratingTitleDisplayEnabled() || !item.isRegularItem()) return;
-  const rating = getRating(item);
-  if (!rating) return; // no empty stars in the Title cell
-  const doc = cell.ownerDocument as Document | undefined;
-  if (!doc?.createElement) return;
+/** The stars in front of a title: only the ones that were given. */
+export function titleStars(doc: Document, rating: number): HTMLElement {
   const box = doc.createElement("span");
   box.className = "zest-title-rating";
-  box.title = getString("rating-title-tip", { args: { rating } });
   box.setAttribute("aria-hidden", "true");
   const mark = (getPref("rating.mark") as string) || "★";
   setHue(box, chosenHue("rating.color"));
@@ -169,6 +164,17 @@ function addTitleRating(win: Window, item: Zotero.Item, cell: any) {
     star.textContent = mark;
     box.appendChild(star);
   }
+  return box;
+}
+
+function addTitleRating(win: Window, item: Zotero.Item, cell: any) {
+  if (!ratingTitleDisplayEnabled() || !item.isRegularItem()) return;
+  const rating = getRating(item);
+  if (!rating) return; // no empty stars in the Title cell
+  const doc = cell.ownerDocument as Document | undefined;
+  if (!doc?.createElement) return;
+  const box = titleStars(doc, rating);
+  box.title = getString("rating-title-tip", { args: { rating } });
   const text = cell.querySelector?.(".cell-text");
   cell.insertBefore(box, text || null);
   rememberCell(win, cell);

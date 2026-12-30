@@ -23,7 +23,7 @@ export const CONTROLS_CSS = `
 
     .zest-field, .zest-select { appearance: none; box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 24px; margin: 0; padding: 1px 7px; border: 0; border-radius: var(--zest-control-radius);
       background-color: var(--fill-quinary); box-shadow: none; color: var(--fill-primary); font: inherit; font-size: calc(var(--zotero-font-size, 13px) * .962); line-height: 1.45; }
-    .zest-field::placeholder { color: var(--fill-tertiary); opacity: 1; }
+    .zest-field::placeholder { color: var(--fill-secondary); opacity: 1; }
     .zest-field:disabled, .zest-select:disabled { opacity: .45; }
     .zest-select { padding-inline-end: 22px; background-repeat: no-repeat; background-size: 4px 4px; background-position: right 11px center, right 7px center;
       background-image: linear-gradient(45deg, transparent 50%, var(--fill-secondary) 50%), linear-gradient(135deg, var(--fill-secondary) 50%, transparent 50%); }

@@ -3,10 +3,13 @@ import { getString } from "../utils/locale";
 import { config } from "../../package.json";
 import {
   formatAuthors,
+  formatCreators,
+  type AuthorPart,
   type FormatOptions,
   type NameRules,
   type SelectPolicy,
   type FormattedAuthors,
+  type NormalizedCreator,
 } from "../authors/pipeline";
 import { makeCell, rowItem, type ColumnSpec } from "./registry";
 
@@ -134,6 +137,26 @@ export function panelAuthorOptions(): FormatOptions {
   };
 }
 
+/** Creators that aren't an item's, as one of the three columns shows them. */
+export const sampleAuthors = (
+  creators: NormalizedCreator[],
+  preset: Preset = configuredPreset(),
+) => formatCreators(creators, optionsFor(preset)).parts;
+
+export function paintAuthors(node: HTMLElement, parts: AuthorPart[]) {
+  const doc = node.ownerDocument!;
+  for (const part of parts) {
+    if (!part.kind) {
+      node.appendChild(doc.createTextNode(part.text));
+      continue;
+    }
+    const span = doc.createElement("span");
+    span.className = `zest-author-${part.kind}`;
+    span.textContent = part.text;
+    node.appendChild(span);
+  }
+}
+
 /** cheap per-item stamp: any save (including a synced one) moves it */
 function modStamp(item: Zotero.Item): string {
   try {
@@ -198,16 +221,7 @@ function authorColumn(
       const item = rowItem(doc, index);
       const result = item ? compute(item, presetOf()) : undefined;
       if (!result?.parts.length) return cell;
-      for (const part of result.parts) {
-        if (!part.kind) {
-          textSpan.appendChild(doc.createTextNode(part.text));
-          continue;
-        }
-        const span = doc.createElement("span");
-        span.className = `zest-author-${part.kind}`;
-        span.textContent = part.text;
-        textSpan.appendChild(span);
-      }
+      paintAuthors(textSpan, result.parts);
       cell.title = getString("authors-cell-tip", {
         args: { count: result.total },
       });

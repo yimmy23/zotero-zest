@@ -14,8 +14,8 @@ import {
 
 /**
  * One line for one action, from its first word to its result. It appears where
- * the reader started it: above the item list, or above the list of the
- * workbench. It stays there, so nothing jumps when they move on meanwhile.
+ * the reader started it: above the item list, above the list of the workbench
+ * or in the settings. It stays there, so nothing jumps when they move on.
  *
  * With a PDF in front there is no list to put it over. Then Zotero's own small
  * window says it.
@@ -30,14 +30,25 @@ interface Place extends NoticeLine {
 }
 
 const pages = new Map<Window, NoticeStack>();
+/** once ours, always ours: a closed window can't be asked any more */
+const ours = new WeakSet<Window>();
 
 /** A window of ours, and the page now in front there. None: it is closing. */
 export function setNoticePage(win: Window, stack: NoticeStack | undefined) {
+  ours.add(win);
   if (stack) pages.set(win, stack);
   else pages.delete(win);
 }
 
-/** `name` is the action's: running it again replaces what it said before. */
+function pageOf(win: Window | null | undefined): NoticeStack | undefined {
+  const page = win ? pages.get(win) : undefined;
+  return page?.inSight ? page : undefined;
+}
+
+/**
+ * `name` is the action's: running it again replaces what it said before. `win`
+ * is where it was started, if not in the window that is in front.
+ */
 export function noticeLine(
   name: string,
   win = Zotero.getMainWindow() as unknown as Window | null,
@@ -73,20 +84,21 @@ export const progressNotice = (
 export const say = (name: string, notice: Notice, win?: Window) =>
   noticeLine(name, win).show(notice);
 
-const activePage = (): NoticeStack | undefined =>
-  pages.get((Services as any).focus?.activeWindow);
+const activePage = () => pageOf((Services as any).focus?.activeWindow);
 
 /** Whether the reader is in a list of ours, not in Zotero's. */
 export const pageInFront = () => !!activePage();
 
 function front(name: string, win: Window | null): Place | undefined {
-  const page = activePage();
+  const page = pageOf(win) ?? activePage();
   if (page)
     return {
       show: (notice) => page.show(name, notice),
       hide: () => page.hide(name),
       gone: () => page.gone,
     };
+  // what was started in the settings goes on after they are closed
+  if (win && ours.has(win)) win = Zotero.getMainWindow() as unknown as Window;
   if (!win || win.closed) return undefined;
   const host = libraryInFront(win) ? activeHost(win) : undefined;
   return (host && above(name, host)) || smallWindow();

@@ -9,7 +9,7 @@ import { getPref, setPref } from "../utils/prefs";
  */
 
 /** the reader's palette, in Zotero's order */
-const ORDER = [
+export const ANNOTATION_COLORS = [
   "#ffd400",
   "#ff6666",
   "#5fb236",
@@ -31,6 +31,12 @@ function names(): Record<string, string> {
     return {};
   }
 }
+
+/** What the reader called this colour, if anything. */
+export const ownColorName = (color: string): string => {
+  const name = names()[color];
+  return typeof name === "string" ? name : "";
+};
 
 /** Names for one repaint: the preference is parsed once, not per mark. */
 function colorNames(): (color: string) => string {
@@ -56,8 +62,8 @@ export function nameColors(colors: Iterable<string>, name: string) {
 /** Zotero's palette order first, then other colours as they appear. */
 function sortColors(colors: Iterable<string>): string[] {
   const rank = (color: string) => {
-    const at = ORDER.indexOf(color);
-    return at < 0 ? ORDER.length + (color ? 0 : 1) : at;
+    const at = ANNOTATION_COLORS.indexOf(color);
+    return at < 0 ? ANNOTATION_COLORS.length + (color ? 0 : 1) : at;
   };
   return [...new Set(colors)].sort((a, b) => rank(a) - rank(b));
 }

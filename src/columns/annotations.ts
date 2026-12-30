@@ -24,11 +24,6 @@ import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-export function annotStyle(): "bar" | "stack" | "circle" {
-  const v = String(getPref("annots.style") || "bar");
-  return v === "stack" || v === "circle" ? v : "bar";
-}
-
 function histogramPath(hist: number[], w: number, h: number): string {
   const max = Math.max(...hist);
   if (!max) return "";
@@ -95,6 +90,18 @@ function renderCircles(doc: Document, sum: AnnotSummary): Element | null {
   return wrap;
 }
 
+/** Where in the paper the annotations are, or which colours they have. */
+export function annotMark(doc: Document, sum: AnnotSummary): Element | null {
+  switch (getPref("annots.style")) {
+    case "stack":
+      return renderStack(doc, sum);
+    case "circle":
+      return renderCircles(doc, sum);
+    default:
+      return renderBar(doc, sum);
+  }
+}
+
 export function annotationsColumn(): ColumnSpec {
   return {
     key: "annots",
@@ -114,18 +121,8 @@ export function annotationsColumn(): ColumnSpec {
       const sum = item ? getSummary(item.id) : undefined;
       if (!sum || !sum.count) return cell;
       textSpan.textContent = String(sum.count);
-      let vis: Element | null;
-      switch (annotStyle()) {
-        case "stack":
-          vis = renderStack(doc, sum);
-          break;
-        case "circle":
-          vis = renderCircles(doc, sum);
-          break;
-        default:
-          vis = renderBar(doc, sum);
-      }
-      if (vis) cell.insertBefore(vis, textSpan);
+      const mark = annotMark(doc, sum);
+      if (mark) cell.insertBefore(mark, textSpan);
       cell.title = getString("annots-cell-tip", {
         args: { count: sum.count, chars: sum.chars },
       });

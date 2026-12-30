@@ -4,6 +4,20 @@ import { hueOf, type Hue } from "./hues";
 /** used until the preference is read */
 export const ACCENT_FALLBACK = "#3b6fd8";
 
+/**
+ * What is drawn from the accent. It belongs on the element that carries
+ * --zest-accent itself, so that another accent reaches all of it.
+ */
+export const ACCENT_CSS = `
+      --zest-control-radius: 5px;
+      /* on a filled button: black or white, by how light the accent is */
+      --zest-on-accent: lab(from var(--zest-accent) calc((62 - l) * 100) 0 0);
+      /* text and links: toward the theme's text colour, which is darker in the
+         light theme and lighter in the dark one */
+      --zest-accent-strong: color-mix(in srgb, var(--zest-accent) 72%, var(--fill-primary, #000));
+      /* selected rows of our own lists; the text on it keeps its colour */
+      --zest-accent-wash: color-mix(in srgb, var(--zest-accent) 14%, transparent);`;
+
 /** the accent the user picked, or the blue Zest ships with */
 export function accentColor(): string {
   const raw = String(getPref("ui.accent") || "").trim();

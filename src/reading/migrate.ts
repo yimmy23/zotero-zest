@@ -386,10 +386,11 @@ export async function applyLegacy(
 }
 
 /** From the settings: scan, ask, merge, say what came of it. */
-export async function migrateLegacyUI() {
-  const win = Zotero.getMainWindow() as unknown as Window | null;
+export async function migrateLegacyUI(
+  win = Zotero.getMainWindow() as unknown as Window | null,
+) {
   const title = getString("migrate-title");
-  const line = noticeLine(TRANSFER);
+  const line = noticeLine(TRANSFER, win);
   line.show({ kind: "busy", text: getString("migrate-scanning") });
   const found = await scanLegacy();
   const { report } = found;
@@ -425,7 +426,7 @@ export async function migrateLegacyUI() {
       if (!records.length) return;
     }
   }
-  const mode = askMergeMode(records.length);
+  const mode = askMergeMode(records.length, win);
   if (!mode) return;
   const progress = (done: number) =>
     line.show(progressNotice(getString("import-busy"), done, records.length));

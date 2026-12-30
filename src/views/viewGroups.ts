@@ -317,8 +317,8 @@ export function removeView(id: string) {
   });
 }
 
-/** From the menu: gone at once, and back in its place with one click. */
-function dropView(view: ViewGroup) {
+/** Gone at once, and back in its place with one click. */
+export function dropView(view: ViewGroup) {
   const at = views().findIndex(({ id }) => id === view.id);
   removeView(view.id);
   say(NOTICE, {

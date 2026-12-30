@@ -15,10 +15,6 @@ import { initLocale } from "./utils/locale";
 import { api } from "./api";
 import { startCitations, stopCitations } from "./cite";
 import {
-  registerPrefsScripts,
-  onPrefsCommand,
-} from "./modules/preferenceScript";
-import {
   registerDevEval,
   uninstallDevEval,
   installStartupConsoleProbe,
@@ -83,6 +79,7 @@ import { cancelSignIn } from "./ai/chatgpt";
 import { forgetAIReading } from "./panes/aiReading";
 import { closeWorkbenches } from "./workbench/window";
 import { closeRatingImport, closeAllRatingImports } from "./panes/ratingImport";
+import { disposeSettings, openSettings } from "./settings/pane";
 import { stopAuthorshipFetches } from "./authors/authorFetch";
 import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";
@@ -187,14 +184,7 @@ function watchPluginSweep() {
             for (const host of hostsOf(w)) installToolbarMenu(host);
           }
           syncTagPanes();
-          void Zotero.PreferencePanes.register({
-            pluginID: config.addonID,
-            src: rootURI + "content/preferences.xhtml",
-            label: config.addonName,
-            image: `chrome://${config.addonRef}/content/icons/favicon.png`,
-          }).then((id) => {
-            if (typeof id === "string") setPrefPaneID(id);
-          });
+          void registerSettings();
         } catch (e) {
           ztoolkit.log("[startup] re-registration failed", e);
         }
@@ -263,15 +253,7 @@ async function onStartup() {
   step("config", async () => {
     await configReady;
   });
-  step("prefsPane", async () => {
-    const id = await Zotero.PreferencePanes.register({
-      pluginID: config.addonID,
-      src: rootURI + "content/preferences.xhtml",
-      label: config.addonName,
-      image: `chrome://${config.addonRef}/content/icons/favicon.png`,
-    });
-    if (typeof id === "string") setPrefPaneID(id);
-  });
+  step("prefsPane", registerSettings);
   // storage: open DB + load the in-memory index (async; columns refresh
   // themselves when the store reports the load)
   const storeReady = (async () => {
@@ -503,6 +485,17 @@ async function bindLibraryView(host: LibraryHost): Promise<void> {
   installToolbarMenu(host);
 }
 
+/** Zest's own pane in Zotero's settings window. */
+async function registerSettings() {
+  const id = await Zotero.PreferencePanes.register({
+    pluginID: config.addonID,
+    src: rootURI + "content/preferences.xhtml",
+    label: config.addonName,
+    image: `chrome://${config.addonRef}/content/icons/favicon.png`,
+  });
+  if (typeof id === "string") setPrefPaneID(id);
+}
+
 /** Item-pane sections appear in the order they are registered. */
 function registerPanes() {
   registerReadingSection();
@@ -565,6 +558,7 @@ async function onShutdown() {
     cancelSignIn();
     forgetAIReading();
     closeAllRatingImports();
+    disposeSettings();
     uninstallAllTagTrees();
     uninstallAllTagOptionsMenus();
     uninstallAllViewMenus();
@@ -660,15 +654,9 @@ async function onNotify(
   // reserved (tracker and columns register their own observers)
 }
 
-async function onPrefsEvent(type: string, data: { [key: string]: any }) {
-  switch (type) {
-    case "load":
-      registerPrefsScripts(data.window);
-      break;
-    default:
-      await onPrefsCommand(type, data);
-      return;
-  }
+/** Zotero has put preferences.xhtml into its settings window. */
+function onPrefsEvent(type: string, { window }: { window: Window }) {
+  if (type === "load") openSettings(window);
 }
 
 export default {

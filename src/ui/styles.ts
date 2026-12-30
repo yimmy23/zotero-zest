@@ -1,11 +1,12 @@
 import { AI_CSS } from "./aiStyles";
 import { CONTROLS_CSS } from "./controls";
+import { listCSS } from "./listStyles";
 import { MARKS_CSS, releaseBadgeRows } from "./marks";
 import { NOTICE_CSS } from "./notices";
 import { TAG_TREE_CSS } from "./tagTreeStyles";
 import { PANE_CSS } from "./paneStyles";
 import { config } from "../../package.json";
-import { ACCENT_FALLBACK, accentColor } from "./accent";
+import { ACCENT_CSS, ACCENT_FALLBACK, accentColor } from "./accent";
 import { createDOMOwnership } from "../utils/domOwnership";
 
 const ownership = createDOMOwnership();
@@ -75,98 +76,11 @@ export function registerStyles(win: Window) {
   const style = doc.createElement("style");
   style.id = id;
   style.textContent = `
-    /* ---------- accent ----------
-       A blue close to Zotero's own, so Zest reads as part of it. On a
-       selected row, which Zotero paints in the system's selection blue, the
-       marks below switch to the row's text colour instead.
-       Every Zest surface below is drawn from these tokens; --zest-accent
-       itself is written onto the root element from the ui.accent preference
-       (see applyAccent), so the user can retune the whole plugin from one
-       colour picker. */
-    :root {
-      --zest-control-radius: 5px;
-      /* text on a filled accent button: black or white, by how light the
-         accent the user picked is */
-      --zest-on-accent: lab(from var(--zest-accent) calc((62 - l) * 100) 0 0);
-      --zest-accent: ${ACCENT_FALLBACK};
-      /* text and links: mixing toward the theme's text colour darkens it in
-         the light theme and lightens it in the dark one */
-      --zest-accent-strong: color-mix(in srgb, var(--zest-accent) 72%, var(--fill-primary, #000));
-      /* selected rows of our own lists; the text on it keeps its colour */
-      --zest-accent-wash: color-mix(in srgb, var(--zest-accent) 14%, transparent);
-    }
-
+    :root { --zest-accent: ${ACCENT_FALLBACK}; ${ACCENT_CSS} }
     ${CONTROLS_CSS}
     ${MARKS_CSS}
     ${AI_CSS}
-    /* ---------- item-tree cells ---------- */
-    .virtualized-table .cell.zest-cell { display: flex; align-items: center; position: relative; overflow: hidden; }
-    .virtualized-table .cell.zest-cell > .cell-text { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-
-    .virtualized-table .cell.zest-cell { font-variant-numeric: tabular-nums; }
-
-    /* Title: unread in bold, page heat as a thin strip under the text */
-    .virtualized-table .cell.primary.zest-unread .cell-text { font-weight: 600; }
-    .virtualized-table .cell.primary.zest-heat-cell { background-repeat: no-repeat; background-size: 100% 2px; background-position: 0 100%; background-origin: content-box; }
-
-    /* Status dot (see ui/marks.ts). A pseudo-element widens the click target
-       so the picker opens without pixel-hunting. */
-    .virtualized-table .cell.zest-status .zest-status-dot { margin-inline-end: 6px; cursor: pointer; position: relative; }
-    .virtualized-table .cell.zest-status .zest-status-dot::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
-    .virtualized-table .cell.zest-status .zest-status-dot:hover { outline: 2px solid var(--fill-quinary); outline-offset: 1px; }
-    .virtualized-table .cell.zest-status .zest-status-auto-text { color: var(--fill-secondary); }
-
-    /* Rating stars. The ones that aren't given yet show in the row that is
-       pointed at or selected; a preview follows the pointer. */
-    .virtualized-table .cell.zest-rating .zest-stars { display: inline-flex; flex: 0 0 auto; gap: 0; line-height: 1; letter-spacing: 0; }
-    .virtualized-table .cell.zest-rating .zest-star { color: var(--fill-quarternary); cursor: pointer; font-size: calc(var(--zotero-font-size, 13px) * .923); }
-    .virtualized-table .cell.zest-rating .zest-star.on { color: var(--zest-mark, var(--zest-gold)); }
-    .virtualized-table .row:not(:hover, .selected) .cell.zest-rating .zest-star:not(.on) { opacity: 0; }
-    .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star { color: var(--fill-quarternary); }
-    .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star:hover,
-    .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star:has(~ .zest-star:hover) { color: var(--zest-mark, var(--zest-gold)); }
-
-    /* Title rating: display only. The duplicate class is only put on a native
-       emoji swatch after its RAW tag was proved to be a legacy rating. */
-    .virtualized-table .cell.primary .zest-title-rating { display: inline-flex; flex: 0 0 auto; gap: 0; margin-inline-end: 4px; line-height: 1; letter-spacing: 0; }
-    .virtualized-table .cell.primary .zest-title-rating .zest-title-rating-star { color: var(--zest-mark, var(--zest-gold)); font-size: calc(var(--zotero-font-size, 13px) * .923); }
-    .virtualized-table .cell.primary .tag-swatch.emoji.zest-title-rating-duplicate { display: none !important; }
-
-    /* Annotations: histogram, colour shares or dots, then the count */
-    .virtualized-table .cell.zest-annots > .cell-text { margin-inline-start: 5px; }
-    .virtualized-table .cell.zest-annots .zest-annot-bars { flex: 0 0 auto; width: 44px; height: 11px; overflow: visible; fill: var(--zest-mark, var(--zest-accent)); fill-opacity: .6; }
-    .virtualized-table .cell.zest-annots .zest-annot-stack { display: flex; gap: 1px; flex: 0 0 auto; width: 44px; height: 6px; border-radius: 3px; overflow: hidden; }
-    .virtualized-table .cell.zest-annots .zest-annot-stack > span { flex: 1 1 0; background-color: var(--zest-mark); }
-    .virtualized-table .cell.zest-annots .zest-annot-dots { display: inline-flex; gap: 2px; }
-
-    /* Author marks: decoration only, never part of the sort key */
-    .virtualized-table .cell.zest-authors .zest-author-self,
-    .virtualized-table .cell.zest-firstauthor .zest-author-self,
-    .virtualized-table .cell.zest-lastauthor .zest-author-self { font-weight: 600; }
-    .virtualized-table .cell .zest-author-mark { color: var(--fill-secondary); }
-
-    /* Coloured tags */
-    .virtualized-table .cell.zest-tags :is(.zest-dot, .zest-tag-emoji) { margin-inline-end: 4px; }
-    .virtualized-table .cell.zest-tags .zest-tag-emoji { font-size: calc(var(--zotero-font-size, 13px) * .923); }
-
-    /* Numbers line up on the right. A count we have not refreshed in a while
-       is dimmed, not hidden. */
-    .virtualized-table .cell:is(.zest-if, .zest-citations) { justify-content: flex-end; gap: .4em; }
-    .virtualized-table .cell.zest-if > .zest-if-kind { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; opacity: .65; font-size: .85em; white-space: nowrap; }
-    .virtualized-table .cell.zest-if > .cell-text { flex: 0 0 auto; }
-    .virtualized-table .cell.zest-citations .zest-stale { opacity: .55; }
-
-    /* On the selected row, which Zotero paints in the system's selection
-       colour, marks that are drawn in the accent follow the text; labels and
-       status dots keep their colours on a light ground. */
-    .virtualized-table .row.selected .cell.zest-reading .zest-bars-read { fill: currentColor; fill-opacity: .85; }
-    .virtualized-table .row.selected .cell.zest-reading .zest-bars-rest { fill: currentColor; fill-opacity: .5; }
-    .virtualized-table .row.selected .cell.primary.zest-heat-cell { --zest-mark: currentColor; }
-    .virtualized-table .row.selected .cell.zest-annots .zest-annot-bars { fill: currentColor; }
-    .virtualized-table .row.selected .cell.zest-rating .zest-stars:not(:hover) .zest-star:not(.on) { color: currentColor; opacity: .45; }
-    .virtualized-table .row.selected .cell.zest-status .zest-status-dot { outline: 1.5px solid var(--material-background, #fff); background-color: var(--material-background, #fff); }
-    .virtualized-table .row.selected .cell.zest-status .zest-status-dot:is(.zest-status-read, .zest-status-custom) { background-color: var(--zest-mark); }
-
+    ${listCSS(".virtualized-table")}
     .zest-icon { flex: 0 0 auto; }
     ${TAG_TREE_CSS}
     /* toolbar button: Zotero's own chrome.

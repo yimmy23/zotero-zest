@@ -2,8 +2,8 @@
 column-reading = Reading
 column-status = Status
 column-rating = Rating
-column-tags = Tags
-column-texttags = #Tags
+column-tags = Colored Tags
+column-texttags = Tags
 column-annots = Annotations
 annots-cell-tip = { $count } annotations · { $chars } characters highlighted or commented
 
@@ -124,7 +124,7 @@ import-mode-question = { $count ->
     } found. What should happen where they overlap with yours?
 import-mode-max = Keep the larger
 import-mode-sum = Add them up
-import-parse-failed = This file can't be read: { $error }
+import-parse-failed = This file can’t be read: { $error }
 import-nothing = There are no reading records in this file
 import-result = Imported { $count ->
     [one] 1 paper
@@ -136,7 +136,7 @@ import-result = Imported { $count ->
     [0] {""}
    *[other] {" "}({ $ambiguous } with several matches)
     }
-import-write-failed = Nothing was imported: the database didn't save, and your records are unchanged. { $error }
+import-write-failed = Nothing was imported: the database didn’t save, and your records are unchanged. { $error }
 
 migrate-title = Import reading records from Zotero Style
 migrate-scanning = Looking for Zotero Style reading records in every library
@@ -150,7 +150,7 @@ migrate-report-line = Data items { $parents }, notes { $notes }, files { $files 
 import-sum-unallocated = These histories have different page and date coverage, so their sum cannot be preserved exactly. No changes were made to this record. Use the larger-value (max) merge, or import matching page/date detail.
 migrate-legacy-kept = The old notes and files are unchanged. Once everything looks right you can move “Addon Item” to the trash yourself.
 
-db-unavailable = The reading database can't be opened. Time is kept in memory and written as soon as it opens.
+db-unavailable = The reading database can’t be opened. Time is kept in memory and written as soon as it opens.
 
 # ---- nested tag tree ----
 tags-view-label = Tag view
@@ -159,9 +159,9 @@ tags-remove-selection = Remove filter: { $path }
 tags-expand-all = Expand all groups
 tags-collapse-all = Collapse all groups
 tags-loading = Loading tags…
-tags-load-failed = Tags could not be loaded
+tags-load-failed = The tags could not be loaded
 tags-retry = Retry
-tags-no-results = No matching tags. Try another keyword.
+tags-no-results = No matching tags
 tags-sort-tip = Sort order — click to cycle
 tags-sort-az = Sorting: tag A→Z
 tags-sort-za = Sorting: tag Z→A
@@ -179,7 +179,7 @@ tags-row-tip = { $path } · { $items } papers · { $tags } tags in this branch
 tags-menu-rename = Rename branch…
 tags-menu-copy = Copy tag
 tags-menu-copy-full = Copy full tag
-tags-menu-color = Colour
+tags-menu-color = Color
 tags-menu-color-clear = Automatic
 tags-menu-emoji = Set an emoji…
 tags-menu-delete = Delete tags…
@@ -188,7 +188,7 @@ tags-rename-label = New prefix for { $count } tags
 tags-rename-confirm-merge = { $merges ->
     [one] 1 of the new names is already a tag. The two will be merged,
    *[other] { $merges } of the new names are already tags. They will be merged,
-    } which can't be undone.
+    } which can’t be undone.
 tags-rename-merge-title = Merge tags?
 tags-rename-merge-button = Merge tags
 tags-rename-busy = Renaming tags
@@ -207,7 +207,7 @@ tags-delete-title = Delete { $count ->
     [one] 1 tag
    *[other] { $count } tags
     }?
-tags-delete-text = “{ $path }” and the tags under it are taken off every paper in this library. This can't be undone.
+tags-delete-text = “{ $path }” and the tags under it are taken off every paper in this library. This can’t be undone.
 tags-delete-button = Delete tags
 tags-delete-busy = Deleting tags
 tags-delete-done = Deleted { $count ->
@@ -234,7 +234,7 @@ anno-page = p. { $page }
 anno-copy = Copy text
 anno-pick = Add to the picks for Evidence Synthesis
 anno-unpick = Remove from the picks
-anno-color-filter = Show only this colour; click again to clear
+anno-color-filter = Show only this color; click again to clear
 anno-rest = Show { $count } more
 anno-no-text = { $type } annotation, open it to see it
 anno-empty-no-attachment = No PDF or EPUB attached.
@@ -242,7 +242,7 @@ anno-empty-no-annotation = No annotations yet.
 anno-empty-filtered = No annotation has the tags selected in the tag tree.
 
 # ---- journal rank columns ----
-column-pubtags = Publication Tags
+column-pubtags = Journal Rank
 column-if = IF
 column-venue = Venue
 if-cell-tip = { $field } = { $value } (source: { $source })
@@ -250,9 +250,9 @@ if-marker-five-year = 5Y
 if-marker-oa = OA 2y
 if-name-five-year = Five-year Journal Impact Factor
 if-name-oa = OpenAlex two-year mean citation count
-if-standard-missing = No standard Journal Impact Factor available. This column is set to show standard JIF only.
+if-standard-missing = No standard impact factor. This column is set to use only the standard JIF.
 if-jcr-detail = JCR { $year } · { $category }: P{ $percentile } · Rank: { $rank }
-if-percentile-missing = JCR percentile not provided; quartiles cannot determine the exact percentile.
+if-percentile-missing = No JCR percentile, only the quartile.
 if-percentile-not-applicable = This metric is not the standard JIF; JCR JIF percentiles do not apply.
 rank-badge-tip = { $value } (field: { $field }; source: { $source })
 rank-category-medicine = Medicine
@@ -318,49 +318,24 @@ views-restore = Bring the earlier columns back
 views-untitled = New layout
 views-previous = Earlier columns
 
-# ---- settings pane (rendered from JS) ----
-pref-key-save = Save
-pref-rank-clear = Clear ranking cache
-pref-dataset-import = Import dataset…
-pref-config-export = Export configuration…
-pref-config-import = Import configuration…
-pref-key-plaintext = Stored in plain text: the login manager was unavailable
-pref-key-saved = Key stored in the login manager
-pref-key-cleared = Key removed
-pref-key-clear-pending = Key disabled in Zest. The login manager could not confirm deletion; unlock it and click Save again to retry removal.
-pref-key-stored = A key is stored (in the system login manager; never shown back here). Click into the box and type to replace it, or clear it and save to remove it.
-pref-key-none = No key stored yet
-pref-key-testing = Checking…
-pref-key-valid = Key works ({ $detail })
-pref-key-invalid = The service rejected this key — wrong or expired
-pref-key-rate = The service is rate-limiting right now; the key may still be fine — try again in a minute
-pref-key-network = Could not reach the service (offline, proxy, or blocked)
-pref-datasets-empty = No local dataset imported yet
-pref-dataset-remove = Remove
-pref-dataset-empty = No usable rows in that file
-pref-dataset-import-done = Imported “{ $name }”: { $rows } journals, { $fields } fields
-pref-views-empty = No saved column views yet
-pref-view-rename = Rename
-pref-view-remove = Delete
-pref-config-export-done = Exported { $prefs } preferences, { $views } views and { $rules } tag rules
-pref-config-import-done = Imported { $prefs } preferences · { $views } views · { $rules } tag rules · { $skipped } entries skipped
-pref-rank-cleared = Journal cache cleared
-
 # ---- author columns ----
 column-authors = Authors
 column-first-author = First Author
 column-last-author = Last Author
 authors-cell-tip = { $count } creators
-authors-import-done = Imported from better-authors: { $applied }; not mapped: { $skipped }
+authors-import-done = Took over { $applied } settings from Better Authors{ $skipped ->
+    [0] {""}
+   *[other] ; { $skipped } have no match here
+    }
 
 # ---- citation counts ----
 column-citations = Citations
 citations-cell-tip = { $count } citations · { $source } · { $date }
 
-# ---- remark ----
-column-remark = Remark
-remark-tip = Double-click to edit this one-line remark (stored in Extra)
-remark-prompt = Your one-sentence takeaway
+# ---- finding ----
+column-remark = Finding
+remark-tip = Double-click to write the finding in one line. It is kept in the Extra field.
+remark-prompt = Its most important result in one sentence
 
 # ---- literature info panel ----
 info-section-header =
@@ -374,14 +349,14 @@ info-figure-cited = citations
 info-figure-top = in its field
 info-figure-top-value = Top { $percent }%
 info-figure-top-tip = The journal ranks { $rank } in { $category } (JCR { $year })
-info-no-doi = No DOI, so its journal and citations can't be looked up.
+info-no-doi = No DOI, so its journal and citations can’t be looked up.
 info-add-doi = Add DOI
 info-authors = Authors
 info-authors-all = All { $count } authors
 info-author-first = First
 info-author-corresponding = Corresponding
 info-author-last = Last
-info-author-last-tip = No explicit correspondence marker; showing the last author in this item's creator list
+info-author-last-tip = No corresponding author is marked; this is the last one
 info-affiliation-first = First author
 info-affiliation-corresponding = Corresponding author
 info-affiliation-last = Last author
@@ -416,7 +391,7 @@ info-abstract-translation-throttled = Too many translation requests. Please try 
 info-abstract-translation-error = Translation unavailable. Please try again.
 info-affiliations = Affiliations
 info-affiliations-fetch = Fetch affiliations
-info-affiliations-fetch-tip = Send this item's DOI to OpenAlex to look up author affiliations
+info-affiliations-fetch-tip = Send this paper’s DOI to OpenAlex to look up affiliations
 info-affiliations-loading = Fetching…
 info-affiliations-unavailable = No affiliations available yet. Try again later.
 info-citation-key = Citation key
@@ -539,7 +514,7 @@ synthesis-about = { $scope } · { $papers ->
         [one] 1 annotation
        *[other] { $count } annotations
     }
-matrix-partial = Some annotations could not be read. The { $shown } here can't be exported yet.
+matrix-partial = Some annotations could not be read. The { $shown } here can’t be exported yet.
 matrix-export-csv = Export CSV…
 matrix-export-md = Export Markdown…
 matrix-copy-md = Copy as Markdown
@@ -576,20 +551,13 @@ matrix-type-text = Text
 matrix-type-image = Image
 matrix-type-ink = Ink
 
-# Accent presets (settings pane swatches)
-pref-accent-preset-blue = Blue
-pref-accent-preset-green = GitHub green
-pref-accent-preset-teal = Teal
-pref-accent-preset-violet = Violet
-pref-accent-preset-wood = Terracotta
-pref-accent-preset-grey = Graphite
-config-damaged = zest-config.json can't be read. Layouts and tag colours are unavailable for now, and Zest won't overwrite the file.
+config-damaged = zest-config.json can’t be read. Layouts and tag colors are unavailable for now, and Zest won’t overwrite the file.
 tags-tree-label = Nested tag tree
 views-layout-triage = Choosing
 views-layout-reading = Reading
 views-layout-review = Looking back
-rank-offline-tip = No local journal data is available for this item. Download ShowJCR or import a table in Zest Settings → Local Journal Datasets, or enable online journal lookups from the toolbar menu.
-rank-empty-tip = No ranking data found for this journal yet. Right-click the cell to look it up again; the Chinese ranking systems need an easyScholar key.
+rank-offline-tip = Nothing on this journal yet. In Zest’s settings, under Data, download ShowJCR, import your own table, or turn on “Look up by itself”.
+rank-empty-tip = No rank was found for this journal. Chinese rankings need an easyScholar key. To look again, right-click and choose “Update citations and journal data”.
 
 # ---- author menu ----
 author-click-tip = Click to filter the library or search online
@@ -613,14 +581,10 @@ migrate-idmatch-skip = Skip them
 tags-rename-skipped = { $count ->
     [one] 1 tag was
    *[other] { $count } tags were
-    } left alone: the name shown can't be traced back to the tag
-tags-rename-invalid = These tag names cannot be renamed safely in sequence. Choose a different branch name or matching rule.
+    } left alone: the name shown can’t be traced back to the tag
+tags-rename-invalid = Nothing was renamed: the new names would clash. Try another name, or change the rule of the Tags column in the settings.
 
 if-jcr-showjcr-derived = ShowJCR · Percentiles calculated from category ranks
-pref-showjcr-title = ShowJCR data
-pref-showjcr-loading = Downloading and validating ShowJCR data…
-pref-showjcr-failed = Update failed. Previous data has been retained.
-pref-showjcr-summary = { $name } · { $rows } journals
 
 info-jcr-heading = JCR { $year } · { $count ->
     [one] 1 category
@@ -821,10 +785,8 @@ ai-signing-in = Finish signing in in your browser…
 ai-signed-in = Signed in: { $account }
 ai-signed-out = Signed out.
 ai-signed-out-unconfirmed = Signed out on this computer, but OpenAI did not confirm it. You can disconnect Zest in ChatGPT settings.
-ai-test-ok = Connected. Available models: { $models }
-ai-test-no-model = Connected, but the model you entered was not found. Available models: { $models }
 
-# ---- colour names ----
+# ---- color names ----
 hue-red = Red
 hue-orange = Orange
 hue-yellow = Yellow
@@ -894,7 +856,7 @@ refresh-show-missing = Show { $count ->
     [one] it
    *[other] these { $count }
     }
-refresh-silent = The source isn't answering for now; { $count ->
+refresh-silent = The source isn’t answering for now; { $count ->
     [one] 1 item is
    *[other] { $count } items are
     } still to update
@@ -902,7 +864,7 @@ clear-reading-title = Clear the reading record of { $count ->
     [one] 1 paper
    *[other] { $count } papers
     }?
-clear-reading-text = The time per page and per day is deleted and can't be brought back. Status, rating and notes stay.
+clear-reading-text = The time per page and per day is deleted and can’t be brought back. Status, rating and notes stay.
 clear-reading-button = Clear record
 clear-reading-busy = Clearing the reading record
 clear-reading-done = Cleared the reading record of { $count ->
@@ -974,3 +936,280 @@ works-filter-recent = Last ten years only
 works-copy = Copy reference
 works-copied = Copied
 works-added = Added to your library: { $title }
+
+# ---- settings ----
+set-groups = Zest settings
+set-group-list = List
+set-group-side = Side pane
+set-group-workbench = Workbench
+set-group-colors = Colors
+set-group-data = Data
+set-group-ai = AI
+set-more = More for { $name }
+set-custom = Custom…
+set-automatic = Automatic
+set-days-unit = days
+set-minutes-unit = minutes
+set-import = Import…
+set-export = Export
+set-export-file = Export…
+set-column-title = Title
+set-title-about = Zest only adds marks
+set-title-bold = Bold titles
+set-title-bold-no = Never bold
+set-title-bold-unread = Bold if new
+set-title-bold-empty = Bold if new or no status
+set-reading-about = Time spent and page heat
+set-reading-strip = Without this column, draw page heat under the title
+set-status-about = From New to Read
+set-status-derive = Without a status
+set-status-derive-on = Work it out if not set
+set-status-derive-off = Only what I set
+set-status-write = Change the status as I read
+set-status-write-hint = Opening a new paper makes it In Progress; enough pages and time make it Read. Kept in the paper’s Extra field, which Zotero syncs.
+set-status-write-empty = Also for papers without a status
+set-status-pages = Read once I have seen
+set-status-pages-unit = % of the pages
+set-status-minutes = and spent at least
+set-rating-about = Click a star to rate
+set-rating-place = Where ratings show
+set-rating-place-column = In the Rating column
+set-rating-place-title = Before the title
+set-rating-place-both = In both places
+set-rating-mark = Given stars
+set-rating-empty = Empty stars
+set-rating-line = Name in the Extra field
+set-rating-line-hint = Used another rating plugin? Pick the name it writes.
+set-rating-import = Import star tags…
+set-tags-about = Same colors as the tag tree
+set-tags-which = Which tags show
+set-tags-hash = Tags starting with #
+set-tags-all = All tags
+set-tags-rule = Rule
+set-tags-rule-hint = # shows tags that start with #, without it. ~~/ shows tags that don’t start with /; several characters are fine. /^#(.+)/ is a regular expression and shows the part in brackets. The tag tree follows the same rule.
+set-tags-colored = Add a column for colored tags
+set-tags-colored-hint = Only tags with a color in Zotero. You can sort by it.
+set-tags-title = Hide colored tags before the title
+set-annots-about = Count and colors; the first sort is slow
+set-annots-style = How annotations are drawn
+set-annots-bar = Bars
+set-annots-stack = Color shares
+set-annots-circle = Dots
+set-ranks-about = JCR quartiles, XinRui, CAS
+set-ranks-which = Which ranks show
+set-ranks-xr = JCR first
+set-ranks-cas = CAS first
+set-ranks-jcr = JCR only
+set-ranks-fields = Fields
+set-ranks-fields-hint = Separated by commas, shown in this order. xr is XinRui, sciUp is CAS, sci is JCR. For others see easyScholar or your own table.
+set-ranks-sort = Sort by
+set-ranks-sort-hint = For example sci, -sciif. A minus sorts from high to low. Journals without a value come last.
+set-ranks-map = Rewrite
+set-ranks-map-hint = For example /^Q([1-4])$/=JCR $1. Nothing after the equals sign hides the value. Separate rules with commas.
+set-metric-about = The number and its percentile
+set-metric-which = Which impact factor
+set-metric-jif = Standard JIF only
+set-metric-any = Another value without a JIF
+set-metric-five = Five-year JIF first
+set-metric-openalex = OpenAlex two-year mean first
+set-metric-field = Field
+set-metric-field-hint = Name a column of your own table to show its numbers.
+set-venue-about = Journal, conference, book or publisher
+set-cited-about = Looked up only when you ask
+set-cited-from = Where counts come from
+set-cited-all = All three
+set-cited-none = None
+set-cited-stale = Out of date after
+set-cited-stale-hint = Older counts are dimmed and looked up again when you update.
+set-authors-about = Format and order
+set-authors-which = Which authors show
+set-authors-first-last = { $count ->
+    [1] First and last
+   *[other] First { $count } and last
+    }
+set-authors-first-few = { $count ->
+    [1] First et al.
+   *[other] First { $count }
+    }
+set-authors-all = All authors
+set-authors-advisor = Thesis advisor
+set-authors-count = How many first
+set-authors-order = Name order
+set-authors-order-auto = By script: 王小明, John Smith
+set-authors-order-given = Given name first
+set-authors-order-family = Family name first
+set-authors-given = Given names
+set-authors-given-full = In full
+set-authors-given-initials = Initials
+set-authors-given-none = Leave out
+set-authors-self = My name
+set-authors-self-hint = As it appears in the list; it is shown in bold. Separate spellings with commas.
+set-authors-mark-last = Mark the last author
+set-authors-column-first = Add a column for the first author
+set-authors-column-last = Add a column for the last author
+set-authors-separator = Between names
+set-authors-others = For “et al.”
+set-authors-omitted = For omitted names
+set-authors-import = Use my Better Authors settings
+set-remark-about = The one line from your notes
+set-tree = Tag tree
+set-tree-about = Replaces the tag panel
+set-tree-sort = Order of the tag tree
+set-tree-az = A to Z
+set-tree-za = Z to A
+set-tree-most = Most used first
+set-tree-least = Least used first
+set-tree-link = Level separator
+set-tree-link-hint = The tag “Method/Cohort” shows as “Cohort” under “Method”.
+set-tree-children = Include tags on files, notes and annotations
+set-layouts-about = Switch in Zest’s toolbar menu
+set-layouts-none = No layouts of your own yet. Right-click a column header and choose “Zest column layout” to save the columns you have now.
+set-layouts-name = Name of the layout
+set-layouts-columns = { $count ->
+        [one] 1 column
+       *[other] { $count } columns
+    }
+set-layouts-remove = Delete “{ $name }”
+set-side-reading-about = Progress, status, rating and notes
+set-side-annots-about = Annotations by color; click one to open it
+set-side-info-about = Ranks, impact factor, citations, abstract
+set-side-abstract = Show the abstract
+set-side-institutions = Look up institutions by itself
+set-side-institutions-hint = Sends the DOI to OpenAlex once a paper stays selected. Without it, you can still ask in the side pane.
+set-tracker = Reading time
+set-tracker-about = Timed by page while a PDF or EPUB is in front
+set-tracker-pause = Pause when I am away for
+set-tracker-pause-minutes = Pause after { $minutes ->
+        [one] 1 minute
+       *[other] { $minutes } minutes
+    } away
+set-tracker-pause-seconds = Pause after { $seconds } seconds away
+set-goal = Reading goal
+set-goal-about = What the statistics measure against
+set-goal-daily = Minutes a day
+set-goal-weekly = Days a week
+set-color-names = Highlight colors
+set-color-names-about = Name what each color means; used in the side pane and Evidence Synthesis
+set-color-name = Name for { $color }
+set-accent = Accent
+set-accent-about = Buttons, progress and page heat
+set-accent-blue = Blue
+set-accent-green = Green
+set-accent-teal = Teal
+set-accent-violet = Violet
+set-accent-clay = Clay
+set-accent-gray = Graphite
+set-accent-other = Another color
+set-rank-colors-about = Click a grade to change its color
+set-rank-other = Other
+set-rank-color = { $grade }: { $color }
+set-colors-reset = One palette
+set-colors-reset-about = Drop the colors you changed one by one
+set-colors-reset-button = Use the palette
+set-colors-reset-done = The palette is back
+set-tag-colors = Change a tag’s color in the tag tree: right-click it and choose “Color”.
+set-data-own = Your record and settings
+set-record = Reading record
+set-record-about = Stays on this computer, not synced
+set-export-json = JSON, to import again
+set-export-csv = CSV, for spreadsheets
+set-record-place = Where it is: { $path }
+set-record-migrate = Import from Zotero Style…
+set-config = All settings
+set-config-about = Without keys
+set-config-export-title = Export Zest settings
+set-config-import-title = Import Zest settings
+set-config-exported = Exported settings, layouts ({ $views }) and tag colors ({ $rules })
+set-config-export-failed = Not exported: the file could not be written.
+set-config-imported = Imported { $prefs } settings. Layouts: { $views }, tag colors: { $rules }{ $skipped ->
+        [0] {""}
+       *[other] . Skipped { $skipped }
+    }
+set-config-import-failed = Not imported: this is not a Zest settings file.
+set-data-journals = Journals and citations
+set-showjcr-about = JCR { $year } impact factors and quartiles, offline once downloaded
+set-showjcr-here = Impact factors and quartiles of { $count } journals
+set-showjcr-get = Download
+set-showjcr-again = Download again
+set-showjcr-busy = Downloading ShowJCR
+set-showjcr-done = Downloaded { $count } journals
+set-showjcr-failed = ShowJCR could not be downloaded. What you had is unchanged.
+set-table = Your own table
+set-table-about = CSV or JSON, used first
+set-table-import-title = Import a journal table
+set-table-size = { $count } journals: { $fields }
+set-table-done = Imported { $name }, { $count } journals
+set-table-empty = No journals in this file. It needs a column called name or issn; every other column is one kind of data.
+set-table-failed = Not imported: { $error }
+set-table-remove = Remove
+set-table-remove-title = Remove “{ $name }”?
+set-table-remove-text = Its data no longer shows in the list. To use it again, import or download it again.
+set-table-remove-button = Remove
+set-easyscholar-about = Chinese rankings; needs a key
+set-easyscholar-hint = Free at easyscholar.cc.
+set-openalex-about = Two-year mean citedness; no key
+set-lookup = Look up by itself
+set-lookup-about = Fills in journals as you browse the list
+set-lookup-days = Keep results for
+set-lookup-clear = Clear results
+set-lookup-cleared = Cleared the journal data that was looked up
+set-semanticscholar-about = Counts and contexts, key optional
+set-semanticscholar-hint = Without a key you share a limit with everyone and may be refused. Free at semanticscholar.org/product/api.
+set-data-papers = Exporting papers
+set-strip = Papers only
+set-strip-about = No status, rating or finding in BibTeX and other files
+set-about-guide = Guide
+set-about-report = Report a problem
+set-key = Key
+set-key-save = Save
+set-key-check = Check
+set-key-has = Key saved
+set-key-has-none = No key
+set-key-stored = Kept in the login manager and never shown. Type a new one to replace it, or empty the field and save to delete it.
+set-key-saved = Saved in the login manager.
+set-key-removed = Key deleted.
+set-key-pending = Zest no longer uses this key, but the login manager has not deleted it. Unlock it and press “Save” again.
+set-key-plain = The login manager is not available, so the key is stored in plain text.
+set-key-none = No key saved yet.
+set-key-checking = Checking…
+set-key-works = The key works.
+set-key-refused = The service refused this key. It may be mistyped or expired.
+set-key-busy = The service is limiting requests. Check again in a minute.
+set-key-network = The service could not be reached. Check your connection.
+set-ai = AI help
+set-ai-about = Sends only when you ask, after showing you all of it. Nothing is written to your library by itself
+set-ai-service = Service
+set-ai-sends = What is sent
+set-ai-sends-about = Locate evidence: your question and the PDF’s text
+    Check against annotations: your notes and this paper’s annotations
+    Compare: the annotations you picked
+set-ai-paste-hint = No key needed. Zest writes the prompt; paste it into the ChatGPT, Claude, DeepSeek or other chat you subscribe to, then paste the answer back to have it checked.
+set-ai-chatgpt-hint = Uses your ChatGPT plan; you sign in with the browser. OpenAI calls this a preview, and some accounts can’t use it yet. The sign-in is kept in the login manager.
+set-ai-openai-hint = From platform.openai.com. Billed by use, apart from a ChatGPT plan.
+set-ai-claude-hint = From platform.claude.com. Billed by use. A Claude plan can’t be signed in to other apps; to use yours, choose “Copy and paste”. The default model keeps requests for 30 days.
+set-ai-deepseek-hint = From platform.deepseek.com. Paid in advance.
+set-ai-local-hint = The model runs on this computer or your network, and nothing leaves it.
+set-ai-address = Address
+set-ai-model = Model
+set-ai-model-first = Empty: the first one
+set-ai-pick = Choose…
+set-ai-check = Test the connection
+set-ai-checking = Connecting…
+set-ai-works = Connected.
+set-ai-no-models = Connected, but this service has no models yet.
+set-ai-wrong-model = Connected, but there is no model called “{ $model }”.
+set-ai-signin = Sign in to ChatGPT
+set-ai-signout = Sign out
+set-sample-1-title = Neoadjuvant immunotherapy in resectable lung cancer
+set-sample-1-authors = Keller, Anna; Rossi, Marco; Tanaka, Yui; Olsen, Erik
+set-sample-1-venue = Frontiers of Clinical Oncology
+set-sample-2-title = Reading time as a predictor of recall: a cohort study
+set-sample-2-authors = Novak, Petra; Hughes, Daniel
+set-sample-2-venue = Learning and Cognition
+set-sample-3-title = Methods for evidence synthesis: a review
+set-sample-3-authors = Moreau, Claire; Berg, Lars, contributor
+set-sample-3-venue = Methods Letters
+set-sample-remark = Event-free survival was longer
+set-sample-tag-topic = Lung cancer
+set-sample-tag-method = Method/Cohort
+set-sample-tag-kind = Review

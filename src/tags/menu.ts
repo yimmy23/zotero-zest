@@ -1,7 +1,7 @@
 import { runBatch } from "../ui/batch";
 import { confirmAction } from "../ui/confirm";
-import { HUE_NAMES } from "../ui/hueNames";
-import { hueOf, HUES, hueSwatch, SAVED_COLORS } from "../ui/hues";
+import { hueLines } from "../ui/hueNames";
+import { hueOf, SAVED_COLORS } from "../ui/hues";
 import { openPopup } from "../ui/popup";
 import { say } from "../ui/say";
 import { undoAction } from "../ui/undo";
@@ -53,14 +53,9 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
       {
         label: getString("tags-menu-color"),
         menu: [
-          ...HUES.map((hue) => ({
-            label: getString(HUE_NAMES[hue]),
-            image: hueSwatch(hue),
-            type: "radio" as const,
-            checked: current === hue,
-            run: () =>
-              style({ color: SAVED_COLORS[hue], textColor: undefined }),
-          })),
+          ...hueLines(current, (hue) =>
+            style({ color: SAVED_COLORS[hue], textColor: undefined }),
+          ),
           "separator",
           // only the colour: the branch may carry an emoji as well
           {

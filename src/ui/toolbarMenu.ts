@@ -80,7 +80,7 @@ function lines(host: LibraryHost): MenuLines {
     {
       label: getString("menu-settings", "label"),
       image: menuIcon("settings"),
-      run: openZestPreferences,
+      run: () => openZestPreferences(),
     },
   ];
 }

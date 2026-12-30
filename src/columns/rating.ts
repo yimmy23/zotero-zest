@@ -56,6 +56,24 @@ export async function setRating(item: Zotero.Item, n: number): Promise<void> {
   );
 }
 
+/** Five stars, the first `n` of them given. */
+export function drawStars(doc: Document, n: number) {
+  const box = doc.createElement("span");
+  box.className = "zest-stars";
+  setHue(box, chosenHue("rating.color"));
+  const mark = (getPref("rating.mark") as string) || "★";
+  const option = (getPref("rating.option") as string) || mark;
+  const stars = [1, 2, 3, 4, 5].map((k) => {
+    const star = doc.createElement("span");
+    star.className = `zest-star${k <= n ? " on" : ""}`;
+    star.textContent = k <= n ? mark : option;
+    star.dataset.value = String(k);
+    box.appendChild(star);
+    return star;
+  });
+  return { box, stars };
+}
+
 export function ratingColumn(): ColumnSpec {
   return {
     key: "rating",
@@ -70,17 +88,10 @@ export function ratingColumn(): ColumnSpec {
     renderCell: (index, data, column, _first, doc) => {
       const n = data ? Number(data) : 0;
       const { cell, textSpan } = makeCell(doc, column, "rating");
-      const box = doc.createElement("span");
-      box.className = "zest-stars";
+      const { box, stars } = drawStars(doc, n);
       box.title = getString("rating-tip");
-      const mark = (getPref("rating.mark") as string) || "★";
-      const option = (getPref("rating.option") as string) || mark;
-      setHue(box, chosenHue("rating.color"));
-      for (let k = 1; k <= 5; k++) {
-        const star = doc.createElement("span");
-        star.className = `zest-star${k <= n ? " on" : ""}`;
-        star.textContent = k <= n ? mark : option;
-        star.dataset.value = String(k);
+      for (const [i, star] of stars.entries()) {
+        const k = i + 1;
         for (const t of ["mousedown", "mouseup", "dblclick"]) {
           star.addEventListener(t, (ev: Event) => {
             // a modified click is a selection gesture — let Zotero have it
@@ -95,7 +106,6 @@ export function ratingColumn(): ColumnSpec {
           const cur = getRating(item);
           void setRating(item, cur === k ? 0 : k);
         });
-        box.appendChild(star);
       }
       cell.insertBefore(box, textSpan);
       // sortable text kept invisible for accessibility / type-to-find

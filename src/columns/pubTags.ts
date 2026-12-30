@@ -128,6 +128,31 @@ function emptyJournalCell(
   return cell;
 }
 
+/** A journal's ranks as labels; undefined when nothing is known about it. */
+export function rankBadges(
+  doc: Document,
+  rec: ReturnType<typeof getJournalRecord>,
+  /** the impact factor has a column of its own beside this one */
+  apart: boolean,
+): HTMLElement | undefined {
+  const shown = shownValues(rec);
+  if (!shown.length) return undefined;
+  return badgeRow(
+    doc,
+    shown
+      .filter(
+        (value) =>
+          !apart ||
+          value.customized ||
+          value.sourceField.toLowerCase() !== "sciif",
+      )
+      .map((value) => {
+        const { text, hue, title } = describeRank(value);
+        return badge(doc, text, hue, title);
+      }),
+  );
+}
+
 export function publicationTagsColumn(): ColumnSpec {
   return {
     key: "pubtags",
@@ -161,20 +186,13 @@ export function publicationTagsColumn(): ColumnSpec {
       const { cell, textSpan } = makeCell(doc, column, "pubtags");
       const item = rowItem(doc, index);
       if (!data) return emptyJournalCell(cell, item);
-      const rec = item ? getJournalRecord(item) : undefined;
-      let shown = shownValues(rec);
-      if (!shown.length) return emptyJournalCell(cell, item);
-      // The column beside it already says the impact factor.
-      if (columnShown(drawingItemsView(doc.defaultView), "if"))
-        shown = shown.filter(
-          (value) =>
-            value.customized || value.sourceField.toLowerCase() !== "sciif",
-        );
-      const labels = shown.map((value) => {
-        const { text, hue, title } = describeRank(value);
-        return badge(doc, text, hue, title);
-      });
-      cell.insertBefore(badgeRow(doc, labels), textSpan);
+      const labels = rankBadges(
+        doc,
+        item ? getJournalRecord(item) : undefined,
+        columnShown(drawingItemsView(doc.defaultView), "if"),
+      );
+      if (!labels) return emptyJournalCell(cell, item);
+      cell.insertBefore(labels, textSpan);
       return cell;
     },
   };
@@ -214,62 +232,72 @@ export function impactFactorColumn(): ColumnSpec {
     renderCell: (index, data, column, _first, doc) => {
       const { cell, textSpan } = makeCell(doc, column, "if");
       const item = rowItem(doc, index);
-      if (!data) return emptyJournalCell(cell, item);
-      const rec = item ? getJournalRecord(item) : undefined;
-      const metric = columnMetric(rec);
-      if (!metric) return emptyJournalCell(cell, item);
-      textSpan.textContent = metricText(metric.value);
-      const summary = getString("if-cell-tip", {
-        args: {
-          field: metric.field,
-          value: metric.raw,
-          source: metric.source,
-        },
-      });
-      const details = [summary];
-      const label = metricName(metric.field);
-      if (label) {
-        const kind = doc.createElement("span");
-        kind.className = "zest-if-kind";
-        kind.textContent = label.short;
-        kind.setAttribute("aria-hidden", "true");
-        cell.insertBefore(kind, textSpan);
-        // The accessible description also includes the complete source field.
-        if (label.name) details.unshift(label.name);
-      }
-      const jcr = metric.jcr;
-      let best = "";
-      if (jcr) {
-        if (jcr.provider === "showjcr" && jcr.percentileMethod === "rank")
-          details.push(getString("if-jcr-showjcr-derived"));
-        for (const category of jcr.categories) {
-          const line = getString("if-jcr-detail", {
-            args: {
-              year: String(jcr.year),
-              category: category.quartile
-                ? `${category.name} · ${category.quartile}`
-                : category.name,
-              percentile: Number(category.percentile.toFixed(1)),
-              rank: category.rank || "—",
-            },
-          });
-          best ||= line;
-          details.push(line);
-        }
-      } else {
-        details.push(
-          getString(
-            metric.field.toLowerCase() === "sciif"
-              ? "if-percentile-missing"
-              : "if-percentile-not-applicable",
-          ),
-        );
-      }
-      cell.title = [summary, best].filter(Boolean).join("\n");
-      cell.setAttribute("aria-label", details.join("\n"));
-      return cell;
+      const rec = data && item ? getJournalRecord(item) : undefined;
+      return paintMetric(cell, textSpan, rec)
+        ? cell
+        : emptyJournalCell(cell, item);
     },
   };
+}
+
+/** The number, and what kind it is if it isn't the standard one. */
+export function paintMetric(
+  cell: HTMLElement,
+  textSpan: HTMLElement,
+  rec: ReturnType<typeof getJournalRecord>,
+): boolean {
+  const metric = columnMetric(rec);
+  if (!metric) return false;
+  textSpan.textContent = metricText(metric.value);
+  const summary = getString("if-cell-tip", {
+    args: {
+      field: metric.field,
+      value: metric.raw,
+      source: metric.source,
+    },
+  });
+  const details = [summary];
+  const label = metricName(metric.field);
+  if (label) {
+    const kind = cell.ownerDocument!.createElement("span");
+    kind.className = "zest-if-kind";
+    kind.textContent = label.short;
+    kind.setAttribute("aria-hidden", "true");
+    cell.insertBefore(kind, textSpan);
+    // The accessible description also includes the complete source field.
+    if (label.name) details.unshift(label.name);
+  }
+  const jcr = metric.jcr;
+  let best = "";
+  if (jcr) {
+    if (jcr.provider === "showjcr" && jcr.percentileMethod === "rank")
+      details.push(getString("if-jcr-showjcr-derived"));
+    for (const category of jcr.categories) {
+      const line = getString("if-jcr-detail", {
+        args: {
+          year: String(jcr.year),
+          category: category.quartile
+            ? `${category.name} · ${category.quartile}`
+            : category.name,
+          percentile: Number(category.percentile.toFixed(1)),
+          rank: category.rank || "—",
+        },
+      });
+      best ||= line;
+      details.push(line);
+    }
+  } else {
+    details.push(
+      getString(
+        metric.field.toLowerCase() === "sciif"
+          ? "if-percentile-missing"
+          : "if-percentile-not-applicable",
+      ),
+    );
+  }
+  cell.title = [summary, best].filter(Boolean).join("\n");
+  cell.setAttribute("aria-label", details.join("\n"));
+  return true;
 }
 
 export function venueColumn(): ColumnSpec {
