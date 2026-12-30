@@ -85,7 +85,7 @@ import { closeRatingImport, closeAllRatingImports } from "./panes/ratingImport";
 import { stopAuthorshipFetches } from "./authors/authorFetch";
 import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";
-import { getPref } from "./utils/prefs";
+import { getPref, setPref } from "./utils/prefs";
 import { zestDB } from "./core/db";
 import { cache } from "./core/storage";
 import { zestConfig } from "./core/config";
@@ -119,26 +119,25 @@ function stopPluginSweep() {
   pluginObserver = undefined;
 }
 
-/**
- * Preference keys that changed meaning between releases, migrated once.
- * Legacy IF heat/bar displays become percentile markers; number-only stays.
- * The older `if.progress=false` setting also keeps a bare number.
- */
+/** Settings that were dropped with the choice they stood for. */
+const RETIRED_PREFS = [
+  "heat.opacity",
+  "if.progress",
+  "if.style",
+  "rank.opacity",
+  "rank.textColor",
+  "textTags.textColor",
+];
+
+/** Preferences that changed meaning between releases, each moved over once. */
 function migratePrefs() {
   const P = config.prefsPrefix;
   try {
-    const old = `${P}.if.progress`;
-    if (Services.prefs.prefHasUserValue(old)) {
-      const on = Zotero.Prefs.get(old, true);
-      if (on === false && !Services.prefs.prefHasUserValue(`${P}.if.style`)) {
-        Zotero.Prefs.set(`${P}.if.style`, "none", true);
-      }
-      Zotero.Prefs.clear(old, true);
-    }
-    const style = Zotero.Prefs.get(`${P}.if.style`, true);
-    if (style === "heat" || style === "bar") {
-      Zotero.Prefs.set(`${P}.if.style`, "percentile", true);
-    }
+    for (const name of RETIRED_PREFS) Zotero.Prefs.clear(`${P}.${name}`, true);
+    if ((getPref("migrated") as number) >= 1) return;
+    // one switch used to stand for everything but the annotations
+    if (getPref("info.enable") === false) setPref("reading.section", false);
+    setPref("migrated", 1);
   } catch (e) {
     ztoolkit.log("[startup] pref migration failed", e);
   }
@@ -356,6 +355,8 @@ async function onStartup() {
         `${P}.nestedTags.sort`,
         // the tree parses the same match rule as the #Tags column
         `${P}.textTags.match`,
+        // a colour set before Zest had its own palette
+        `${P}.textTags.color`,
         // the tree follows Zotero's own "Display All Tags" switch
         "extensions.zotero.tagSelector.displayAllTags",
       ].map((p) =>
@@ -378,10 +379,19 @@ async function onStartup() {
       ),
       // the panel reads these while rendering; a change repaints the open panes
       ...[
+        "reading.section",
+        "annots.section",
         "info.enable",
         "info.abstract",
         "info.affiliations.autoFetch",
         "if.field",
+        "rank.colors",
+        "rank.defaultColor",
+        "rating.mark",
+        "rating.option",
+        "rating.color",
+        "heat.color",
+        "matrix.colorNames",
         "ai.enable",
         "ai.service",
       ].map((p) =>

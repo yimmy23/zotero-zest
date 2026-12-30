@@ -82,12 +82,13 @@ import * as pubTags from "../columns/pubTags";
 import * as impactFactor from "../rank/impactFactor";
 import * as journalMetrics from "../panes/journalMetrics";
 import * as authorMenu from "../authors/authorMenu";
+import * as bulk from "./bulk";
 import * as menus from "./menus";
 import * as tagMatch from "../tags/match";
 import * as tagBranches from "../tags/branchFilter";
 import * as rankTypes from "../rank/types";
 import * as annotationActions from "../annots/actions";
-import * as uiColor from "../ui/color";
+import * as hues from "../ui/hues";
 import * as dialogTheme from "../ui/dialogTheme";
 import * as citationKey from "../utils/citationKey";
 
@@ -220,7 +221,8 @@ export function registerDevEval() {
             rankTypes,
             citationKey,
             annotationActions,
-            uiColor,
+            hues,
+            bulk,
             dialogTheme,
             startupConsole,
             cache,

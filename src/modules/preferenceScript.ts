@@ -33,8 +33,9 @@ import { setPref } from "../utils/prefs";
 import { setTimeout } from "../utils/timers";
 import { ACCENT_FALLBACK, accentColor } from "../ui/accent";
 import { syncAccent } from "../ui/styles";
-import { HEAT_COLOR_DEFAULT, BADGE_COLOR_DEFAULT } from "../ui/palette";
-import { DEFAULT_RANK_COLOR } from "../rank/rank";
+const HEAT_COLOR_DEFAULT = "";
+const BADGE_COLOR_DEFAULT = "";
+const DEFAULT_RANK_COLOR = "";
 import { refreshAllRows } from "../columns";
 import { openRatingImport } from "../panes/ratingImport";
 

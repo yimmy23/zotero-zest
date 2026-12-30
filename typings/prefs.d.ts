@@ -42,14 +42,13 @@ declare namespace _ZoteroTypes {
       "stats.dailyGoalMinutes": number;
       "stats.weeklyGoalDays": number;
       "heat.color": string;
-      "heat.opacity": string;
       "titleDecor.heat": boolean;
       "titleDecor.unreadBold": boolean;
       "titleDecor.unreadIncludesEmpty": boolean;
       "tags.hideInTitle": boolean;
       "textTags.match": string;
       "textTags.color": string;
-      "textTags.textColor": string;
+      "tags.hues": string;
       "rating.mark": string;
       "rating.option": string;
       "rating.color": string;
@@ -72,8 +71,6 @@ declare namespace _ZoteroTypes {
       "rank.map": string;
       "rank.colors": string;
       "rank.defaultColor": string;
-      "rank.textColor": string;
-      "rank.opacity": string;
       "rank.ttlDays": number;
       "rank.useEasyScholar": boolean;
       "rank.useOpenAlex": boolean;
@@ -81,7 +78,6 @@ declare namespace _ZoteroTypes {
       "secret.easyscholar": string;
       "if.field": string;
       "if.standardOnly": boolean;
-      "if.style": string;
       "column.authors.enable": boolean;
       "column.firstAuthor.enable": boolean;
       "column.lastAuthor.enable": boolean;
@@ -103,9 +99,12 @@ declare namespace _ZoteroTypes {
       "cite.staleDays": number;
       "secret.semanticscholar": string;
       "column.remark.enable": boolean;
+      "reading.section": boolean;
+      "annots.section": boolean;
       "info.enable": boolean;
       "info.affiliations.autoFetch": boolean;
       "info.abstract": boolean;
+      "migrated": number;
     };
   }
 }

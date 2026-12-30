@@ -42,14 +42,13 @@ pref("matrix.layout", "papers");
 pref("matrix.colorNames", "{}");
 
 // Reading heat (Reading column + optional title decoration)
-// Accent colour for every Zest surface (heat map and #tag badges have their
-// own colours; the settings pane can push this one onto them)
+// Accent colour for every Zest surface. The other colour preferences are empty
+// unless the user set one before Zest had a palette of its own.
 pref("ui.accent", "#3B6FD8");
 // Reading dashboard targets; editable only by the user in its goal controls.
 pref("stats.dailyGoalMinutes", 30);
 pref("stats.weeklyGoalDays", 5);
-pref("heat.color", "#3B6FD8");
-pref("heat.opacity", "0.62");
+pref("heat.color", "");
 pref("titleDecor.heat", true);
 pref("titleDecor.unreadBold", true);
 pref("titleDecor.unreadIncludesEmpty", false);
@@ -57,8 +56,9 @@ pref("titleDecor.unreadIncludesEmpty", false);
 // Tags
 pref("tags.hideInTitle", false);
 pref("textTags.match", "#");
-pref("textTags.color", "#3B6FD8");
-pref("textTags.textColor", "auto");
+pref("textTags.color", "");
+// which hue each top-level tag was given, so that it keeps it
+pref("tags.hues", "{}");
 
 // Rating
 pref("rating.mark", "★");
@@ -94,8 +94,6 @@ pref("rank.sortBy", "");
 pref("rank.map", "");
 pref("rank.colors", "");
 pref("rank.defaultColor", "");
-pref("rank.textColor", "auto");
-pref("rank.opacity", "0.15");
 pref("rank.ttlDays", 30);
 pref("rank.useEasyScholar", true);
 pref("rank.useOpenAlex", true);
@@ -106,8 +104,6 @@ pref("secret.easyscholar", "");
 // IF column
 pref("if.field", "sciif");
 pref("if.standardOnly", false);
-// percentile (IF above the JCR percentile marker) | none (number only)
-pref("if.style", "percentile");
 
 // Author columns (all off by default; Zotero's own Creator column stays)
 pref("column.authors.enable", false);
@@ -136,11 +132,14 @@ pref("cite.useSemanticScholar", false);
 pref("cite.staleDays", 90);
 pref("secret.semanticscholar", "");
 
-// Remark column and the literature info panel
+// Remark column and the sections of the item pane
 pref("column.remark.enable", false);
+pref("reading.section", true);
+pref("annots.section", true);
 pref("info.enable", true);
 pref("info.affiliations.autoFetch", false);
 // One abstract body; translation is displayed only after an explicit click.
 pref("info.abstract", true);
 
-// Optional item-pane tools; hiding them never disables their standalone menus.
+// how far the preferences above have been moved over from older releases
+pref("migrated", 0);

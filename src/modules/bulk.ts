@@ -175,14 +175,13 @@ export async function refreshDataFor(
       done: (batch) => refreshed(batch, tally, [...left], missing),
     },
   );
-  return (
-    result && {
-      ...tally,
-      failed: tally.failed + result.fail,
-      left: left.size,
-      cancelled: !!result.cancelled,
-    }
-  );
+  if (!result) return undefined;
+  return {
+    ...tally,
+    failed: tally.failed + result.fail,
+    left: left.size,
+    cancelled: !!result.cancelled,
+  };
 }
 
 function refreshed(
