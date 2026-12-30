@@ -106,11 +106,21 @@ export function dayText(seconds: number, now = new Date()): string {
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
 
-/** "Roy S. Herbst" → "Herbst"; a name written in characters stays whole. */
+const INITIALS = /^(?:\p{Lu}[.-]*){1,3}$/u;
+
+/**
+ * "Roy S. Herbst" → "Herbst", and as references print it: "de Boer RA" →
+ * "de Boer". A name written in characters stays whole.
+ */
 export function familyName(name: string): string {
   const [family, given] = name.split(",");
   if (given || CJK.test(name)) return family.trim();
-  return name.trim().split(/\s+/).pop() ?? "";
+  const words = name.trim().split(/\s+/);
+  if (words.length < 2 || INITIALS.test(words[0])) return words.pop() ?? "";
+  const last = words.findLastIndex((word) => !INITIALS.test(word));
+  return last < words.length - 1
+    ? words.slice(0, last + 1).join(" ")
+    : words[last];
 }
 
 /** "Gandhi 2018", "王伟 2015": enough to know which paper it is. */

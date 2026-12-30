@@ -33,7 +33,11 @@ src/
                                last-read stamp), the status picker popup, automation, import/export
   annots/                      annotation summaries for the column and the panel cards (density),
                                and what 证据综合 shows (matrixSource, matrixModel, picks)
-  works/                       奠基文献: which works the papers of a list have in common
+  works/                       奠基文献: which works the papers of a list have in common.
+                               foundational.ts asks and describes, tally.ts counts (one work under
+                               several names, one paper counted once), holdings.ts knows which of
+                               them the library has and adds the others
+  links/                       the sibling plugin Refs, should it be there: refs.ts
   ai/                          the optional AI layer: service.ts (services, prefs), client.ts (one
                                request per service, one error type), tasks.ts (prompts, reply
                                checks), card.ts (confirm, paste, results)
@@ -135,6 +139,11 @@ These are not style preferences. Breaking one is a bug even if everything still 
     copied or adapted from AGPL or GPL code: Zotero, zotero-plugin-template and other plugins
     included. Reading their file formats and preferences is fine. A bundled library needs a
     permissive licence and an entry in `THIRD-PARTY-NOTICES.md`.
+11. **Zest is whole without Refs.** Refs is a plugin of its own that can be missing, disabled, older
+    or replaced at any moment. `links/refs.ts` is the only file that touches it: it looks Refs up at
+    every use, checks and copies what it answers, keeps nothing of it and never throws. Where Refs
+    can't help there is no button, no gap and no error, and what Zest found by itself still counts.
+    Refs is asked to look something up only when the user pressed a button for just that.
 
 ## Conventions
 

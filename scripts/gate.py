@@ -32,6 +32,8 @@ PROBES = {
         "matrix.passiveAdditionKeepsOneOfThree",
         "matrix.incompleteScanPreservesReadableSibling",
         "matrix.retryRestoresExactPick",
+        "workbench.worksCountsEachPaperOnce",
+        "workbench.worksGoesOnWithoutRefs",
         "workbench.locateUsesItsOwnWindow",
         "workbench.closingOneKeepsOther",
     },

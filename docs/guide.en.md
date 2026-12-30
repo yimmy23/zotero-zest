@@ -364,7 +364,8 @@ names one.
 2. Press **Find them**. Zest sends the DOIs of these papers to OpenAlex to look up their
    references.
 3. The results are sorted by how many of your papers cite them, in two groups: **Not in
-   your library** and **In your library**.
+   your library** and **In your library**. An item without a DOI is recognised by its title
+   and year.
 
 Select one to see which of your papers cite it, where it stands among papers of its year
 and field, and whether it is still cited. **Add to library** puts a missing work into the
@@ -373,6 +374,15 @@ and guidelines, or the last ten years.
 
 One search covers up to 1000 papers, and a focused collection gives the most useful list.
 Results for a collection are kept. **Look again** updates them.
+
+**With Refs** (newer than 1.5.1; everything works without it too):
+
+- References that Refs has found before are counted first, and OpenAlex adds the rest. So
+  papers without a DOI, books and Chinese papers count as well.
+- What both of them know is counted once. Select a study to see under **Sources** how many
+  papers each of them names.
+- When some papers still lack their references, **Look up n more** appears in the bar. Only
+  when you press it does Refs read the PDFs and ask its online sources.
 
 ### Guided Reading: read with a question
 

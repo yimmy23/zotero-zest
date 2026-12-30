@@ -16,7 +16,8 @@ export interface Column<T> {
   largest?: boolean;
   /** gives way to the title when the list is narrow, those with 1 first */
   yields?: 1 | 2;
-  sort?(row: T): number | string;
+  /** `undefined`: not known, which comes last either way */
+  sort?(row: T): number | string | undefined;
   cell(row: T, node: HTMLElement): void;
 }
 
@@ -135,6 +136,9 @@ export function createTable<T>(
     return rows
       .map((row, at) => ({ row, at, value: by(row) }))
       .sort((a, b) => {
+        const unknown =
+          Number(a.value === undefined) - Number(b.value === undefined);
+        if (unknown) return unknown;
         const order =
           typeof a.value === "number" && typeof b.value === "number"
             ? a.value - b.value
@@ -263,10 +267,13 @@ export function createTable<T>(
     get selected() {
       return find();
     },
-    /** Replace the rows. The selection stays on its row, else goes to the first. */
-    set(next: Group<T>[]) {
+    /**
+     * Replace the rows. The selection stays on its row, else goes to the
+     * first; `anew`: to the first anyway, for nobody has chosen a row yet.
+     */
+    set(next: Group<T>[], anew = false) {
       groups = next;
-      if (!find()) {
+      if (anew || !find()) {
         const first = groups.find(
           ({ id, rows }) => rows.length && !folded.has(id),
         );

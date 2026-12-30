@@ -38,7 +38,9 @@ sections are on by default.
 ## Requirements
 
 - **Zotero 10.x or 11.x**.
-- Install Refs 1.4.0 or later to see local Zest journal metrics on reference cards.
+- Works on its own; no other plugin is needed.
+- With Refs 1.4.0 or later, reference cards show local Zest journal metrics. With a Refs
+  newer than 1.5.1, Foundational Works uses the references it has found.
 - Core reading and organisation features work locally.
 - Online data and translation need access to their services. Some sources also
   require an API key.

@@ -2,6 +2,7 @@ const { URL } = require("node:url");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { workbench } = require("./workbench-fixture.cjs");
+const { refsPlugin, list } = require("./refs-fixture.cjs");
 
 const W = (id) => `https://openalex.org/W${id}`;
 const WORKS = {
@@ -33,6 +34,12 @@ const WORKS = {
     cited_by_count: 40,
     authorships: [],
   },
+};
+/** cited by title, or with a PMID, and unknown to OpenAlex */
+const THESIS = {
+  title: "Immune escape in lung cancer",
+  authors: ["Kroemer G"],
+  year: 2004,
 };
 const REFERENCES = {
   "10.1000/a": [1, 2, 3],
@@ -101,18 +108,20 @@ function setup({ answer, extra = [], store = new Map(), ...options } = {}) {
           (node.textContent === label ||
             node.getAttribute("aria-label") === label),
       );
+  app.identifiers = [];
   /** Zotero's "Add by identifier" */
   app.Zotero.Translate = {
     Search: class {
-      setIdentifier({ DOI }) {
-        this.doi = DOI;
+      setIdentifier(identifier) {
+        app.identifiers.push(identifier);
+        this.doi = identifier.DOI;
       }
       async getTranslators() {
         return ["Crossref"];
       }
       setTranslator() {}
       async translate({ libraryID, collections }) {
-        const { title } = WORKS[`W${this.doi.at(-1)}`];
+        const { title } = WORKS[`W${this.doi?.at(-1)}`] ?? THESIS;
         const item = app.paper({ title, doi: this.doi, libraryID });
         item.collections = collections || [];
         app.library.push(item);
@@ -357,6 +366,275 @@ test("beside a work stand the papers that cite it, newest first, and lead to the
   await t.pass(300);
   assert.deepEqual(t.chosen(), ["Landmark trial"]);
   assert.match(t.find(".zest-inspector").textContent, /works-cited-by\[3\]/);
+});
+
+test("a work without a DOI is found in the library by its title and year", async () => {
+  WORKS.W3.title = "The old book of tumour immunology";
+  try {
+    const t = setup({
+      extra: [
+        { title: "The Old Book of Tumour-Immunology.", year: 1999 },
+        { title: "The old book of tumour immunology", year: 2012 },
+      ],
+    });
+    await t.lookUp();
+    assert.deepEqual(t.groups(), ["works-missing1", "works-held2"]);
+    await t.click(t.row("The old book"));
+    await t.click(t.button("workbench-reveal"));
+    assert.deepEqual(
+      t.main.ZoteroPane.getSelectedItems().map((item) =>
+        Number(item.getField("year")),
+      ),
+      [1999],
+      "another edition is another book",
+    );
+  } finally {
+    WORKS.W3.title = "The old book";
+  }
+});
+
+/* ---- with the Refs plugin ---- */
+
+/** Refs has read the papers named in `saved` and can find those in `online`. */
+function withRefs({ saved = {}, online = {}, wait, ...options } = {}) {
+  const t = setup(options);
+  const byID = (lists) =>
+    Object.fromEntries(
+      Object.entries(lists).map(([title, value]) => [
+        t.library.find((item) => item.fields.title === title).id,
+        value,
+      ]),
+    );
+  const refs = refsPlugin({ saved: byID(saved), online: byID(online), wait });
+  t.Zotero.Refs = refs;
+  const bar = () => t.find(".zest-page-bar");
+  return {
+    ...t,
+    refs,
+    bar,
+    /** the button that has Refs look for more, should it be there */
+    fill: () =>
+      t
+        .all("button")
+        .find((node) => /^works-fill\[/.test(node.textContent) && node.shown),
+  };
+}
+const REVIEW = { doi: "10.9999/w2" };
+
+test("lists that Refs has read are counted too, and every work says who knows of it", async () => {
+  const t = withRefs({
+    saved: {
+      Beta: list([REVIEW, THESIS]),
+      Gamma: list([REVIEW, THESIS, { text: "4. Data on file.", keys: [] }]),
+    },
+  });
+  await t.open("works", "library");
+  assert.match(t.explained(), /works-intro-how-refs/);
+  assert.equal(t.refs.asked.length, 0, "nothing is read until it is asked for");
+  await t.click(t.button("works-find"));
+  assert.deepEqual(t.rows(), [
+    "A review of it all",
+    "The old book",
+    THESIS.title,
+    "Landmark trial",
+  ]);
+  const cells = (title) =>
+    t.row(title).childNodes.map((node) => node.textContent);
+  assert.equal(cells("A review")[0], "3 / 3", "Beta cites it once");
+  assert.equal(
+    t.row("A review").querySelector(".zest-cell-count").title,
+    "works-from[2, 2]",
+  );
+  const [count, , author, recent, all] = cells(THESIS.title);
+  assert.deepEqual(
+    [count, author, recent, all],
+    ["2 / 3", "Kroemer 2004", "", ""],
+    "what is not known is not a zero",
+  );
+  await t.click(t.row(THESIS.title));
+  const beside = t.find(".zest-inspector").textContent;
+  assert.match(beside, /works-unknown/);
+  assert.match(beside, /works-from\[0, 2\]/);
+  assert.match(beside, /Gamma/);
+  assert.match(t.bar().textContent, /works-coverage\[3, /);
+  assert.ok(
+    t
+      .all(".zest-page-note")
+      .some((node) => node.title === "works-coverage-tip[3, 2]"),
+  );
+  assert.equal(t.refs.read.length, 0);
+  assert.deepEqual(t.did.logged, []);
+
+  // works that nobody counted stay last, from whichever end one looks
+  const head = (name) =>
+    t.all(".zest-table-sort").find((node) => node.textContent === name);
+  for (const expected of [
+    ["A review of it all", "The old book", THESIS.title],
+    ["The old book", "A review of it all", THESIS.title],
+  ]) {
+    await t.click(head("works-col-all"));
+    assert.deepEqual(t.rows().slice(0, 3), expected);
+  }
+});
+
+test("a work known by its PMID can be added; one known by its title says why it can't", async () => {
+  const cited = { ...THESIS, pmid: "123" };
+  const t = withRefs({
+    saved: {
+      Alpha: list([cited, { ...THESIS, title: "Lost and found", year: 1990 }]),
+      Beta: list([cited, { ...THESIS, title: "Lost and found", year: 1990 }]),
+    },
+  });
+  await t.lookUp();
+  await t.click(t.row("Lost and found"));
+  const button = t.button("works-add");
+  assert.deepEqual(
+    [button.disabled, button.title],
+    [true, "works-add-no-identifier"],
+  );
+  await t.click(t.button("works-open"));
+  await t.click(t.button("works-copy"));
+  await t.click(t.row(THESIS.title));
+  assert.deepEqual([button.disabled, button.title], [false, "works-add"]);
+  await t.click(t.button("works-open"));
+  assert.deepEqual(t.did.launched, [
+    "https://scholar.google.com/scholar?q=Lost%20and%20found",
+    "https://pubmed.ncbi.nlm.nih.gov/123/",
+  ]);
+  assert.deepEqual(t.did.copied, ["Kroemer G. Lost and found. 1990"]);
+  await t.click(button);
+  assert.deepEqual({ ...t.identifiers[0] }, { PMID: "123" });
+  assert.equal(t.said().at(-1), `works-added[${THESIS.title}]`);
+  assert.ok(t.groups().includes("works-held2"), t.groups().join());
+});
+
+test("Refs looks for the references nobody has, when it is told to and only once", async () => {
+  const waiting = [];
+  const t = withRefs({
+    extra: [{ title: "Delta" }, { title: "Epsilon" }],
+    online: { Delta: list([REVIEW]) },
+    wait: () => new Promise((resolve) => waiting.push(resolve)),
+  });
+  await t.lookUp();
+  assert.match(t.bar().textContent, /works-coverage\[3, /);
+  // the landmark trial itself, Delta and Epsilon
+  assert.equal(t.fill().textContent, "works-fill[3]");
+  assert.equal(t.refs.read.length, 0);
+  await t.click(t.fill());
+  assert.deepEqual(t.said(), ["works-fill-progress[0, 3]"]);
+  assert.equal(t.fill().disabled, true);
+  waiting.shift()();
+  await t.pass(10);
+  assert.deepEqual(t.said(), ["works-fill-progress[1, 3]"]);
+  while (waiting.length) {
+    waiting.shift()();
+    await t.pass(10);
+  }
+  await t.pass(50);
+  assert.deepEqual(t.said(), ["works-fill-some[1, 2]"]);
+  assert.match(t.bar().textContent, /works-coverage\[4, /);
+  assert.equal(
+    t.row("A review").querySelector(".zest-cell-count").textContent,
+    "3 / 4",
+  );
+  assert.equal(t.fill(), undefined, "what wasn't found isn't offered again");
+  assert.equal(t.asked.length, 4, "OpenAlex answers from memory");
+  assert.equal(t.store.size, 1);
+});
+
+test("stopping Refs counts what it has read by then", async () => {
+  const waiting = [];
+  const t = withRefs({
+    extra: [{ title: "Delta" }, { title: "Epsilon" }],
+    online: { "Landmark trial": list([REVIEW]), Delta: list([REVIEW]) },
+    wait: () => new Promise((resolve) => waiting.push(resolve)),
+  });
+  await t.lookUp();
+  await t.click(t.fill());
+  waiting.shift()();
+  await t.pass(10);
+  await t.click(t.button("batch-stop"));
+  await t.pass(50);
+  assert.deepEqual(t.said(), []);
+  assert.match(t.bar().textContent, /works-coverage\[4, /);
+  assert.equal(t.fill().textContent, "works-fill[2]");
+  waiting.shift()?.();
+  await t.pass(50);
+  assert.match(t.bar().textContent, /works-coverage\[4, /);
+});
+
+test("Refs without a connection can be asked again; one that goes away is no longer offered", async () => {
+  const cut = list([], { complete: false });
+  const t = withRefs({ online: { "Landmark trial": cut } });
+  await t.lookUp();
+  await t.click(t.fill());
+  assert.deepEqual(t.said(), ["works-fill-unreachable[1]"]);
+  assert.equal(t.fill().textContent, "works-fill[1]");
+  t.refs.api.readReferences = () => new Promise(() => {});
+  await t.click(t.button("workbench-retry"));
+  assert.deepEqual(t.said(), ["works-fill-progress[0, 1]"]);
+  t.Zotero.Refs = undefined;
+  await t.pass(700);
+  assert.deepEqual(t.said(), ["works-fill-gone"]);
+  assert.equal(t.fill(), undefined);
+  assert.equal(t.rows().length, 3, "what was found stays");
+
+  // switched on again while the workbench was behind another window
+  t.Zotero.Refs = t.refs;
+  t.bench().dispatch("activate");
+  await t.pass(50);
+  assert.equal(t.fill().textContent, "works-fill[1]");
+});
+
+test("without OpenAlex the works Refs knows are shown, and not kept as the whole answer", async () => {
+  let down = true;
+  const t = withRefs({
+    saved: { Alpha: list([REVIEW]), Beta: list([REVIEW]) },
+    answer: () => down && { kind: "unreachable" },
+  });
+  await t.lookUp();
+  assert.deepEqual(t.said(), ["works-unreachable"]);
+  assert.match(t.bar().textContent, /works-coverage-part\[0, 4\]/);
+  assert.equal(t.fill(), undefined);
+  assert.equal(t.store.size, 0);
+  down = false;
+  await t.click(t.button("workbench-retry"));
+  assert.deepEqual(t.said(), []);
+  assert.equal(t.rows().length, 3);
+  // and the whole answer is not given up for half of one
+  down = true;
+  await t.click(t.button("works-update"));
+  assert.equal(t.rows().length, 3);
+  assert.match(t.bar().textContent, /works-coverage\[3, /);
+});
+
+test("papers without a DOI are no dead end where Refs can look for them", async () => {
+  const papers = { extra: [{ title: "Delta" }, { title: "Epsilon" }] };
+  const t = withRefs({
+    ...papers,
+    online: { Delta: list([THESIS]), Epsilon: list([THESIS]) },
+  });
+  for (const item of t.library.slice(4)) item.collections = [11];
+  await t.open("works", "library");
+  const scope = t
+    .bench()
+    .document.querySelector('[data-scope="collection-11"]');
+  await t.click(scope);
+  await t.click(t.button("works-find"));
+  assert.match(t.explained(), /works-no-lists.*works-fill\[2\]/);
+  assert.equal(t.asked.length, 0);
+  await t.click(t.fill());
+  assert.deepEqual(t.rows(), [THESIS.title]);
+  assert.deepEqual(t.said(), ["works-fill-all[2]"]);
+
+  const alone = setup(papers);
+  for (const item of alone.library.slice(4)) item.collections = [11];
+  await alone.open("works", "library");
+  await alone.click(
+    alone.bench().document.querySelector('[data-scope="collection-11"]'),
+  );
+  await alone.click(alone.button("works-find"));
+  assert.deepEqual(alone.said(), ["works-no-identifier"]);
 });
 
 test("each list of papers has its own answer; an empty one says where to look instead", async () => {

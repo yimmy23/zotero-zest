@@ -654,14 +654,18 @@ works-scope-view = Current library list
 works-find = Find them
 works-update = Look again
 works-source-tip = Sends the DOIs of these papers to OpenAlex to look up their references
+works-source-tip-refs = Takes the references Refs has already, then sends the DOIs of these papers to OpenAlex
 works-intro = Find the studies that { $count ->
         [one] this paper cites
        *[other] these { $count } papers cite in common
     }
 works-intro-how = This sends their DOIs to OpenAlex.
+works-intro-how-refs = This takes the references Refs has already, then sends the DOIs to OpenAlex for the rest.
 works-none = No study is cited by two or more of these papers
 works-none-how = Try a larger collection.
+works-no-lists = No references were found for these papers
 works-coverage = References found for { $covered } · { $date }
+works-coverage-tip = OpenAlex has the references of { $openalex }, Refs of { $refs }. A paper that both have counts once.
 works-progress = Looking up references { $done } / { $total }
 works-truncated = Only the first { $max } papers were checked.
 works-held = In your library
@@ -670,6 +674,7 @@ works-type-review = Review
 works-type-guideline = Guideline
 works-open = Open web page
 works-add = Add to library
+works-add-no-identifier = It has no DOI, PMID or arXiv ID to add it by
 works-adding = Adding to your library…
 works-add-failed = Could not add it. Open the web page and save it with the browser connector.
 works-no-identifier = None of these papers has a DOI, so there is nothing to look up.
@@ -916,7 +921,27 @@ works-about = { $scope } · what { $count ->
        *[other] { $count } papers rest
     } on
 works-no-papers = No papers in this scope
-works-coverage-part = Stopped at { $done } / { $total }
+works-coverage-part = OpenAlex: only { $done } / { $total } checked
+works-fill = Look up { $count } more
+works-fill-tip = The references of { $count ->
+        [one] one paper are
+       *[other] { $count } papers are
+    } not counted yet. Refs looks for them in the PDFs, then in its online sources.
+works-fill-progress = Refs is looking up references { $done } / { $total }
+works-fill-all = Refs found the references of { $count ->
+        [one] this paper; it is
+       *[other] these { $count } papers; they are
+    } counted now
+works-fill-some = Refs found references for { $found } of these papers, but none for { $rest }
+works-fill-none = Refs found no references for { $count ->
+        [one] this paper
+       *[other] these { $count } papers
+    } either
+works-fill-unreachable = Refs could not reach its online sources. { $count ->
+        [one] One paper is
+       *[other] { $count } papers are
+    } still without references.
+works-fill-gone = The lookup was cut off. Refs may have been turned off or updated.
 works-col-count = Shared by
 works-col-count-tip = How many of the papers with known references cite it
 works-col-recent = Cited lately
@@ -925,6 +950,9 @@ works-col-all = All
 works-figure-top = of its year and field
 works-authors = { $author } et al.
 works-cited-by = { $count } of your papers cite it
+works-from = Sources: OpenAlex { $openalex }, Refs { $refs }
+works-from-tip = A paper that both know about counts once
+works-unknown = OpenAlex does not have it, so its citations are not known
 works-filter-review = Reviews and guidelines only
 works-filter-recent = Last ten years only
 works-copy = Copy reference

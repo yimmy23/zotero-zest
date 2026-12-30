@@ -33,6 +33,9 @@ export function openLinks(item: Zotero.Item): OutboundLink[] {
   return linksFor({ doi, title, pmid, arxiv });
 }
 
+export const scholarSearch = (title: string) =>
+  `https://scholar.google.com/scholar?q=${encodeURIComponent(title)}`;
+
 /** The same row for a paper that isn't in the library. */
 export function linksFor({
   doi,
@@ -62,12 +65,7 @@ export function linksFor({
   }
   if (arxiv)
     out.push({ label: "arXiv", url: `https://arxiv.org/abs/${arxiv}` });
-  if (title) {
-    out.push({
-      label: "Google Scholar",
-      url: `https://scholar.google.com/scholar?q=${q}`,
-    });
-  }
+  if (title) out.push({ label: "Google Scholar", url: scholarSearch(title) });
   if (doi) {
     out.push({
       label: "Semantic Scholar",

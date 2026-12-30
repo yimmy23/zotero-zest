@@ -2,9 +2,11 @@ const { URL } = require("node:url");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
+const { refsPlugin, list } = require("./refs-fixture.cjs");
 
 const paper = (id, doi = `10.1/P${id}`) => ({
   id,
+  key: `KEY${id}`,
   libraryID: 1,
   deleted: false,
   isRegularItem: () => true,
@@ -38,6 +40,8 @@ function openAlex({ references, works, fail }) {
             });
           if (name === "openalex" && works[value])
             results.push({ id: W(value.slice(1)), ...works[value] });
+          if (name === "doi" && works[value])
+            results.push({ doi: `https://doi.org/${value}`, ...works[value] });
         }
         return { kind: "ok", value: { results } };
       },
@@ -121,8 +125,9 @@ test("works are ranked by how many of the papers cite them, with plain facts", a
   const [landmark, review] = value.works;
   assert.deepEqual([landmark.author, landmark.others], ["A. Li", true]);
   const citing = ({ by }) => Array.from(by, (at) => value.citing[at]);
-  assert.deepEqual(citing(landmark), ["10.1/p1", "10.1/p2", "10.1/p3"]);
-  assert.deepEqual(citing(review), ["10.1/p1", "10.1/p2"]);
+  assert.deepEqual(citing(landmark), ["1/KEY1", "1/KEY2", "1/KEY3"]);
+  assert.deepEqual(citing(review), ["1/KEY1", "1/KEY2"]);
+  assert.deepEqual({ ...value.from }, { openAlex: 3, refs: 0 });
 
   // what is kept says the same when it is read back
   keepFoundationalWorks("1/COLL", value);
@@ -198,8 +203,12 @@ test("a long lookup shows what it knows after 1, 2, 4… requests and can be sto
     [200, ["Second", "First"]],
   ]);
   assert.equal(outcome.value.covered, 260);
-  const details = service.urls.filter((url) => url.includes("filter=openalex"));
-  assert.equal(details.length, 2, "nothing is asked twice");
+  const details = ({ urls }) =>
+    urls.filter((url) => url.includes("filter=openalex")).length;
+  assert.equal(details(service), 2, "nothing is asked twice");
+  const without = openAlex({ references, works: { W1: detail("First") } });
+  await data(without).findFoundationalWorks(items, { onPartial() {} });
+  assert.equal(details(without), 2, "nor what OpenAlex doesn't have");
 
   let going = true;
   const stopping = openAlex({
@@ -241,20 +250,253 @@ test("papers without a usable DOI never reach the service", async () => {
   assert.equal(service.urls.length, 0);
 });
 
+test("references go to the paper with that DOI, however it is written, and to no other", async () => {
+  const service = openAlex({
+    references: { "10.1/a<b>": [1], "10.1/p2": [1] },
+    works: { W1: detail("Base") },
+  });
+  const { requestResult } = service.http;
+  service.http.requestResult = async (...args) => {
+    const answer = await requestResult(...args);
+    // a record that says nothing about the paper it is for
+    answer.value.results.push({
+      id: W(5),
+      doi: null,
+      referenced_works: [W(1)],
+    });
+    return answer;
+  };
+  const { value } = await data(service).findFoundationalWorks([
+    paper(1, "https://doi.org/10.1/A%3Cb%3E"),
+    paper(2),
+    paper(3, ""),
+  ]);
+  assert.deepEqual([...value.citing], ["1/KEY1", "1/KEY2"]);
+  assert.equal(value.works[0].count, 2);
+});
+
 test("a stored answer is checked again when it is read back", () => {
   const api = data(openAlex({ references: {}, works: {} }));
   api.store.set("1/A", {
     papers: 3,
     covered: "many",
     at: 5,
+    citing: ["1/KEY1"],
     works: [
-      { id: "W1", title: "Ok", doi: "javascript:x", count: 2 },
+      { id: "W1", title: "Ok", doi: "javascript:x", count: 2, held: "../x" },
       { id: 7 },
     ],
   });
   const saved = api.savedFoundationalWorks("1/A");
   assert.equal(saved.covered, 0);
   assert.equal(saved.works.length, 1);
-  assert.equal(saved.works[0].doi, "");
+  const [{ doi, held, citedBy, from }] = saved.works;
+  assert.deepEqual([doi, held, citedBy], ["", undefined, undefined]);
+  assert.deepEqual({ ...from }, { openAlex: 0, refs: 0 });
   assert.equal(api.savedFoundationalWorks("1/B"), undefined);
+  // one that doesn't say which papers it was made from
+  api.store.set("1/C", { ...api.store.get("1/A"), citing: ["10.1/p1"] });
+  assert.equal(api.savedFoundationalWorks("1/C"), undefined);
+});
+
+/* ---- with the Refs plugin ---- */
+
+const LANDMARK = {
+  title: "Landmark trial of a new drug",
+  authors: ["Martin Reck"],
+  year: 2010,
+};
+const BOOK = {
+  title: "Molecular oncology",
+  authors: ["Kroemer G", "Galluzzi L"],
+  year: 2008,
+  venue: "Springer",
+};
+const landmark = detail(LANDMARK.title, {
+  doi: "https://doi.org/10.9999/L",
+  authorships: [{ author: { display_name: "Martin Reck" } }],
+});
+const DATA_ON_FILE = { text: "4. Data on file, 2017." };
+/** what the counting says: title, papers, and how many each source knows */
+const counted = ({ works }) =>
+  Array.from(works, ({ title, count, from }) => [
+    title,
+    count,
+    from.openAlex,
+    from.refs,
+  ]);
+
+test("what Refs has read and what OpenAlex knows are counted together, each paper once", async () => {
+  const service = openAlex({
+    references: { "10.1/p1": [1, 2], "10.1/p2": [1] },
+    works: {
+      W1: landmark,
+      "10.9999/d": detail("Known by its DOI", {
+        id: W(5),
+        doi: "https://doi.org/10.9999/D",
+      }),
+    },
+  });
+  const Refs = refsPlugin({
+    saved: {
+      1: list([{ doi: "10.9999/L" }, { doi: "10.9999/d" }, DATA_ON_FILE]),
+      // twice in one list, under two names
+      3: list([
+        LANDMARK,
+        { doi: "10.9999/l" },
+        BOOK,
+        { doi: "10.9999/d" },
+        DATA_ON_FILE,
+      ]),
+      4: list([{ openAlex: "W1", doi: "10.9999/l" }, BOOK, DATA_ON_FILE]),
+    },
+  });
+  const { findFoundationalWorks, papersWithout } = data(service, { Refs });
+  const papers = [paper(1), paper(2), paper(3), paper(4, ""), paper(5)];
+  const { kind, value } = await findFoundationalWorks(papers);
+  assert.equal(kind, "ok");
+  assert.deepEqual(counted(value), [
+    [LANDMARK.title, 4, 2, 3],
+    ["Known by its DOI", 2, 0, 2],
+    ["Molecular oncology", 2, 0, 2],
+  ]);
+  assert.deepEqual({ ...value.from }, { openAlex: 2, refs: 3 });
+  assert.equal(value.covered, 4);
+  assert.deepEqual([...value.citing], ["1/KEY1", "1/KEY2", "1/KEY3", "1/KEY4"]);
+  assert.deepEqual([...papersWithout(papers, value).map(({ id }) => id)], [5]);
+  const [, byDOI, book] = value.works;
+  assert.deepEqual([byDOI.id, byDOI.citedBy], ["W5", 500]);
+  // OpenAlex doesn't have the book: it is as the papers cite it
+  assert.deepEqual(
+    [book.author, book.others, book.year, book.venue],
+    ["Kroemer G", true, 2008, "Springer"],
+  );
+  assert.deepEqual([book.citedBy, book.recent], [undefined, undefined]);
+  assert.match(book.id, /^title:/);
+});
+
+test("two works that turn out to be one stay one", async () => {
+  const byDOI = { doi: "10.9999/l", text: "10.9999/l" };
+  const byTitle = LANDMARK;
+  const both = { ...LANDMARK, doi: "10.9999/l" };
+  const Refs = refsPlugin({
+    saved: Object.fromEntries(
+      [byDOI, byTitle, both, byTitle, byDOI].map((one, i) => [i, list([one])]),
+    ),
+  });
+  const service = openAlex({ references: {}, works: {} });
+  const { value } = await data(service, { Refs }).findFoundationalWorks(
+    [0, 1, 2, 3, 4].map((id) => paper(id)),
+  );
+  assert.deepEqual(counted(value), [[LANDMARK.title, 5, 0, 5]]);
+});
+
+test("a study with two DOIs is one work, under the one most papers name", async () => {
+  const preprint = { ...LANDMARK, doi: "10.48550/preprint", arxiv: "1706.1" };
+  const published = { ...LANDMARK, doi: "10.9999/l", pmid: "77" };
+  // one list says little about it
+  const barely = { doi: "10.9999/l", text: "[7] 10.9999/l", number: 7 };
+  for (const lists of [
+    [preprint, barely, published],
+    [barely, published, preprint],
+  ]) {
+    const service = openAlex({ references: {}, works: {} });
+    const Refs = refsPlugin({
+      saved: Object.fromEntries(lists.map((one, i) => [i + 1, list([one])])),
+    });
+    const { value } = await data(service, { Refs }).findFoundationalWorks(
+      [1, 2, 3].map((id) => paper(id)),
+    );
+    assert.deepEqual(counted(value), [[LANDMARK.title, 3, 0, 3]]);
+    const [{ doi, pmid, arxiv, id, author, year }] = value.works;
+    assert.deepEqual([doi, pmid, arxiv], ["10.9999/l", "77", "1706.1"]);
+    assert.deepEqual([author, year], ["Martin Reck", 2010]);
+    assert.match(id, /^doi:/);
+  }
+});
+
+test("a paper without a DOI counts by its list, and one that is there twice counts once", async () => {
+  const service = openAlex({ references: {}, works: {} });
+  const saved = { 2: list([BOOK]), 3: list([BOOK]), 4: list([]) };
+  const api = data(service, { Refs: refsPlugin({ saved }) });
+  const twins = [paper(1, "10.1/TWIN"), paper(2, "10.1/twin")];
+  const papers = [...twins, paper(3, ""), paper(4, "")];
+  const { value } = await api.findFoundationalWorks(papers);
+  assert.deepEqual([value.papers, value.covered], [3, 2]);
+  assert.deepEqual([...value.citing], ["1/KEY1", "1/KEY3"]);
+  assert.deepEqual(counted(value), [[BOOK.title, 2, 0, 2]]);
+  assert.deepEqual(
+    [...api.papersWithout(papers, value).map(({ id }) => id)],
+    [4],
+    "an empty list is not coverage",
+  );
+
+  // nothing to ask for and nothing to count: an answer all the same
+  const none = await api.findFoundationalWorks([paper(8, ""), paper(9, "")]);
+  assert.deepEqual([none.kind, none.value.covered], ["ok", 0]);
+});
+
+test("when OpenAlex can't be asked, what Refs has read is counted all the same", async () => {
+  const down = () =>
+    openAlex({ references: {}, works: {}, fail: () => "unreachable" });
+  const papers = [paper(1), paper(2)];
+  const Refs = refsPlugin({ saved: { 1: list([BOOK]), 2: list([BOOK]) } });
+  const outcome = await data(down(), { Refs }).findFoundationalWorks(papers);
+  assert.deepEqual([outcome.kind, outcome.failed], ["ok", "unreachable"]);
+  assert.deepEqual(counted(outcome.value), [[BOOK.title, 2, 0, 2]]);
+  for (const Zotero of [{}, { Refs: {} }, { Refs: refsPlugin() }]) {
+    const alone = await data(down(), Zotero).findFoundationalWorks(papers);
+    assert.equal(alone.kind, "unreachable");
+  }
+});
+
+test("what Refs has is shown before anything is asked, and a stop is heard", async () => {
+  const service = openAlex({
+    references: { "10.1/p1": [1], "10.1/p2": [1] },
+    works: { W1: landmark },
+  });
+  const Refs = refsPlugin({
+    saved: { 1: list([BOOK]), 2: list([BOOK, LANDMARK]) },
+  });
+  const { findFoundationalWorks } = data(service, { Refs });
+  const papers = [paper(1), paper(2)];
+  const first = [];
+  const outcome = await findFoundationalWorks(papers, {
+    onPartial: (value) => first.push([service.urls.length, counted(value)]),
+  });
+  assert.deepEqual(first, [[0, [[BOOK.title, 2, 0, 2]]]]);
+  assert.deepEqual(counted(outcome.value), [
+    [LANDMARK.title, 2, 2, 1],
+    [BOOK.title, 2, 0, 2],
+  ]);
+  service.urls.length = 0;
+  const stopped = await findFoundationalWorks(papers, {
+    shouldContinue: () => false,
+  });
+  assert.equal(stopped.kind, "cancelled");
+  assert.equal(service.urls.length, 0);
+
+  let going = true;
+  const stopping = openAlex({
+    references: {},
+    works: {},
+    fail: () => !going && "cancelled",
+  });
+  const later = await data(stopping, { Refs }).findFoundationalWorks(papers, {
+    shouldContinue: () => going,
+    onPartial: () => (going = false),
+  });
+  assert.equal(later.kind, "cancelled", "on the way it is a stop as well");
+});
+
+test("the library's own copy is remembered by its key", async () => {
+  const service = openAlex({ references: {}, works: {} });
+  const held = { ...BOOK, itemID: 7 };
+  const Refs = refsPlugin({ saved: { 1: list([BOOK]), 2: list([held]) } });
+  const Items = { get: (id) => id === 7 && paper(7) };
+  const api = data(service, { Refs, Items });
+  const { value } = await api.findFoundationalWorks([paper(1), paper(2)]);
+  assert.equal(value.works[0].held, "1/KEY7");
+  api.keepFoundationalWorks("1", value);
+  assert.equal(api.savedFoundationalWorks("1").works[0].held, "1/KEY7");
 });

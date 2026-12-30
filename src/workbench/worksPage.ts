@@ -1,7 +1,8 @@
 import type { FluentMessageId } from "../../typings/i10n";
 import { describeRank } from "../columns/pubTags";
+import { readReferences, refsCanRead, refsIsThere } from "../links/refs";
 import { commandLines, paperCommands } from "../modules/paperMenu";
-import { linksFor } from "../panes/infoLinks";
+import { linksFor, scholarSearch } from "../panes/infoLinks";
 import { paperTitle } from "../panes/infoSection";
 import { displayValuesForUI, journalForCitation } from "../rank";
 import { rankFieldsForDisplay } from "../rank/display";
@@ -17,16 +18,22 @@ import { guard } from "../utils/guard";
 import { hasReadableAttachment } from "../utils/items";
 import { getString } from "../utils/locale";
 import {
-  addByDOI,
-  doiIndex,
   findFoundationalWorks,
   keepFoundationalWorks,
+  papersWithout,
   savedFoundationalWorks,
   MAX_PAPERS,
+  type Failure,
   type FoundationalOutcome,
   type FoundationalResult,
   type FoundationalWork,
 } from "../works/foundational";
+import {
+  addByIdentifier,
+  Holdings,
+  identifierOf,
+  itemNamed,
+} from "../works/holdings";
 import { continuePaper, revealPaper } from "./actions";
 import { listArrival } from "./arrival";
 import { authorYear, barCell, dayText, familyName, statusCell } from "./cells";
@@ -44,10 +51,7 @@ const FAILURES = {
   unreachable: "works-unreachable",
   error: "works-failed",
   cancelled: "works-failed",
-} as const satisfies Record<
-  Exclude<FoundationalOutcome["kind"], "ok">,
-  FluentMessageId
->;
+} as const satisfies Record<Failure, FluentMessageId>;
 
 const RECENT_YEARS = 10;
 const FILTERS = {
@@ -67,14 +71,19 @@ interface Row {
 /** What a list of papers was found to rest on. */
 interface Answer {
   value: FoundationalResult;
-  /** how many papers were asked about before it was stopped */
+  /** how many papers OpenAlex was asked about before that ended early */
   reached?: number;
 }
 
+/** The name a work keeps while more becomes known about it. */
+const nameOf = ({ doi, id }: FoundationalWork) => doi || id;
+
 /**
- * 奠基文献 / Foundational Works: what the papers in the scope rest on. Nothing
- * is asked of OpenAlex until the reader says so; the last whole answer for a
- * collection or a library is kept.
+ * 奠基文献 / Foundational Works: what the papers in the scope rest on, by the
+ * reference lists that Refs has read and by OpenAlex. Nothing is counted and
+ * nothing is asked until the reader says so, and Refs only looks for a list
+ * when it is told to; the last whole answer for a collection or a library is
+ * kept.
  */
 export function mountWorksPage(
   win: Window,
@@ -97,12 +106,19 @@ export function mountWorksPage(
   const answers = new Map<string, Answer>();
   /** the lookup under way; cleared to stop it */
   let run: object | undefined;
-  /** lower-case DOI → item, in the scope's library */
-  let owned = new Map<string, number>();
+  /** what the scope's library has of them */
+  let owned = Holdings.none;
   const adding = new Set<string>();
+  /** papers without references that Refs could look for, and has looked for */
+  let lacking: Zotero.Item[] = [];
+  const tried = new Set<number>();
+  /** Refs could do so when this was drawn */
+  let helped = refsCanRead();
   let shown: Row[] = [];
   /** the paper chosen on another page that this one has already gone to */
   let followed: number | undefined;
+  /** the reader is at a row; until then the first one stays selected */
+  let picked = false;
   let query = "";
   const filters = new Set<Filter>();
 
@@ -110,10 +126,16 @@ export function mountWorksPage(
 
   const failed = (name: string, text: FluentMessageId) => () =>
     notices.show(name, { kind: "error", text: getString(text), timeout: 8000 });
-  const webOf = ({ doi, id }: FoundationalWork) =>
-    doi ? `https://doi.org/${encodeURI(doi)}` : `https://openalex.org/${id}`;
+  /** the page of the work itself; one known by its title only has none */
+  const webOf = ({ doi, pmid, arxiv, id }: FoundationalWork) => {
+    if (doi) return `https://doi.org/${encodeURI(doi)}`;
+    if (/^W\d/.test(id)) return `https://openalex.org/${id}`;
+    return pmid || arxiv
+      ? linksFor({ doi, title: "", pmid, arxiv })[0].url
+      : undefined;
+  };
   const web = (work = table.selected?.work) => {
-    if (work) Zotero.launchURL(webOf(work));
+    if (work) Zotero.launchURL(webOf(work) ?? scholarSearch(work.title));
   };
   const resume = async (item = table.selected?.item) => {
     if (item && !(await continuePaper(context, item)))
@@ -133,8 +155,8 @@ export function mountWorksPage(
         [venue, year].filter(Boolean).join(", "),
         webOf(work),
       ]
-        .filter(Boolean)
-        .map((part) => part.replace(/\.$/, ""))
+        .filter((part) => !!part)
+        .map((part) => part!.replace(/\.$/, ""))
         .join(". "),
     );
     notices.show("copy", {
@@ -144,29 +166,30 @@ export function mountWorksPage(
     });
   };
   const add = async (work = table.selected?.work) => {
-    if (!work?.doi || adding.has(work.id) || itemFor(work)) return;
+    const identifier = work && identifierOf(work);
+    if (!identifier || adding.has(nameOf(work)) || owned.copyOf(work)) return;
     const { libraryID } = context.scope.current();
     const collection = context.scope.collection();
-    adding.add(work.id);
+    adding.add(nameOf(work));
     paint();
     notices.show("add", { kind: "busy", text: getString("works-adding") });
     let added: Zotero.Item | undefined;
     try {
-      added = await addByDOI(work.doi, libraryID, collection?.id);
+      added = await addByIdentifier(identifier, libraryID, collection?.id);
     } catch (e) {
       ztoolkit.log("[workbench] adding a work failed", e);
     }
-    adding.delete(work.id);
+    adding.delete(nameOf(work));
     if (disposed) return;
-    const id = added?.id;
-    if (id === undefined)
+    if (!added)
       notices.show("add", {
         kind: "error",
         text: getString("works-add-failed"),
         action: { label: getString("works-open"), run: () => web(work) },
       });
     else {
-      owned.set(work.doi.toLowerCase(), id);
+      const { id } = added;
+      owned.add(work, added);
       notices.show("add", {
         kind: "done",
         text: getString("works-added", { args: { title: work.title } }),
@@ -218,13 +241,14 @@ export function mountWorksPage(
   page.start.append(separator(), ...Object.values(tools));
 
   const coverage = el("span", "zest-page-note");
+  const fill = action("", { name: "fill", run: () => void askRefs() });
+  fill.classList.add("zest-btn-offer");
   const refresh = action(getString("works-update"), {
     name: "update",
     icon: "refresh",
     quiet: true,
     run: () => void lookup(),
   });
-  refresh.title = `${getString("works-update")}\n${getString("works-source-tip")}`;
   const find = search((next) => {
     query = next;
     paint();
@@ -249,7 +273,7 @@ export function mountWorksPage(
     ],
     () => filters.size > 0,
   );
-  page.end.append(coverage, refresh, narrow.node, find.node);
+  page.end.append(coverage, fill, refresh, narrow.node, find.node);
 
   function clearFilters() {
     filters.clear();
@@ -267,7 +291,7 @@ export function mountWorksPage(
   });
   const table = createTable<Row>(doc, {
     label: getString("works-title"),
-    key: ({ work }) => work.id,
+    key: ({ work }) => nameOf(work),
     sort: { id: "count", descending: true },
     columns: [
       {
@@ -280,6 +304,7 @@ export function mountWorksPage(
         cell: ({ work }, node) => {
           const all = el("span", "", ` / ${answer!.value.covered}`);
           node.classList.add("zest-cell-count");
+          node.title = sourcesOf(work);
           node.append(el("b", "", String(work.count)), all);
         },
       },
@@ -310,8 +335,10 @@ export function mountWorksPage(
         largest: true,
         yields: 1,
         sort: ({ work }) => work.recent,
-        cell: ({ work }, node) =>
-          barCell(node, work.recent / most, work.recent.toLocaleString()),
+        cell: ({ work: { recent } }, node) =>
+          recent === undefined
+            ? unknown(node)
+            : barCell(node, recent / most, recent.toLocaleString()),
       },
       {
         id: "all",
@@ -320,9 +347,10 @@ export function mountWorksPage(
         end: true,
         yields: 2,
         sort: ({ work }) => work.citedBy,
-        cell: ({ work }, node) => {
+        cell: ({ work: { citedBy } }, node) => {
           node.classList.add("zest-cell-quiet");
-          node.textContent = work.citedBy.toLocaleString();
+          if (citedBy === undefined) unknown(node);
+          else node.textContent = citedBy.toLocaleString();
         },
       },
       {
@@ -332,11 +360,12 @@ export function mountWorksPage(
         end: true,
         cell: ({ work, item }, node) => {
           if (item) statusCell(node, item, readingStore.getForItem(item), true);
-          else if (work.doi) node.append(plus(work));
+          else if (identifierOf(work)) node.append(plus(work));
         },
       },
     ],
     selected: (row, chosen) => {
+      picked ||= chosen;
       if (chosen && row?.item) {
         context.paper.choose(row.item);
         followed = row.item.id;
@@ -353,7 +382,7 @@ export function mountWorksPage(
           : [
               {
                 label: getString("works-add"),
-                disabled: !work.doi || adding.has(work.id),
+                disabled: !identifierOf(work) || adding.has(nameOf(work)),
                 run: () => add(work),
               },
               { label: getString("works-open"), run: () => web(work) },
@@ -363,18 +392,31 @@ export function mountWorksPage(
       ),
   });
   const inspector = createInspector(win, context);
+  inspector.node.addEventListener("focusin", () => {
+    picked = true;
+  });
   page.main.append(table.node);
   page.root.append(inspector.node);
 
   const shortName = ({ author, year }: FoundationalWork) =>
     [familyName(author), year].filter(Boolean).join(" ");
+  const unknown = (node: HTMLElement) => {
+    node.title = getString("works-unknown");
+  };
+  /** who says that it is cited, where there is more than one to say it */
+  const sourcesOf = ({ from }: FoundationalWork) =>
+    answer?.value.from.refs
+      ? getString("works-from", {
+          args: { openalex: from.openAlex, refs: from.refs },
+        })
+      : "";
 
   /** adds the paper of a row that is already selected */
   function plus(work: FoundationalWork) {
     const button = el("button", "zest-cell-add");
     button.type = "button";
     button.tabIndex = -1;
-    button.disabled = adding.has(work.id);
+    button.disabled = adding.has(nameOf(work));
     button.title = getString("works-add");
     button.setAttribute("aria-label", button.title);
     button.append(icon(doc, "plus", 14));
@@ -387,12 +429,6 @@ export function mountWorksPage(
     return button;
   }
 
-  const itemFor = ({ doi }: { doi: string }): Zotero.Item | undefined => {
-    const id = doi && owned.get(doi.toLowerCase());
-    const item = id && (Zotero.Items.get(id) as Zotero.Item | false);
-    return item && !item.deleted ? item : undefined;
-  };
-
   /**
    * How much it is cited, by which of the reader's papers. A work that isn't in
    * the library also needs a title, and has nowhere else to show its ranks.
@@ -402,7 +438,9 @@ export function mountWorksPage(
     if (!item) block.append(heading(work));
     const figures = el("div", "zest-info-figures");
     figures.append(
-      figure(work.citedBy.toLocaleString(), getString("info-figure-cited")),
+      work.citedBy === undefined
+        ? el("p", "zest-page-note", getString("works-unknown"))
+        : figure(work.citedBy.toLocaleString(), getString("info-figure-cited")),
     );
     if (work.top)
       figures.append(
@@ -460,13 +498,20 @@ export function mountWorksPage(
     return node;
   }
 
-  function citing({ by, count }: FoundationalWork) {
+  function citing(work: FoundationalWork) {
+    const { by, count } = work;
     const block = el("section", "zest-block");
     block.append(
       el("h2", "", getString("works-cited-by", { args: { count } })),
     );
+    const sources = sourcesOf(work);
+    if (sources) {
+      const line = el("p", "zest-page-note", sources);
+      line.title = getString("works-from-tip");
+      block.append(line);
+    }
     const known = by
-      .map((at) => itemFor({ doi: answer?.value.citing[at] ?? "" }))
+      .map((at) => itemNamed(answer?.value.citing[at]))
       .filter((item) => !!item)
       .sort((a, b) => yearNumber(b) - yearNumber(a));
     for (const item of known) {
@@ -495,15 +540,35 @@ export function mountWorksPage(
   function update() {
     const row = table.selected;
     const item = row?.item;
+    const known = !row || !!identifierOf(row.work);
     tools.add.hidden = !!item;
-    tools.add.disabled = !row?.work.doi || adding.has(row.work.id);
+    tools.add.disabled = !row || !known || adding.has(nameOf(row.work));
+    tools.add.title = getString(
+      known ? "works-add" : "works-add-no-identifier",
+    );
     tools.resume.hidden = tools.reveal.hidden = !item;
     tools.resume.disabled = !item || !hasReadableAttachment(item);
     tools.web.disabled = tools.copy.disabled = !row;
     refresh.hidden = !answer;
     refresh.disabled = !!run || !papers?.length;
+    refresh.title = [
+      getString("works-update"),
+      getString(refsIsThere() ? "works-source-tip-refs" : "works-source-tip"),
+      // a narrow bar has no room for it
+      coverage.textContent,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    // where nothing is known at all, the page says so and has the button
+    fill.hidden = !lacking.length || !answer?.value.covered;
+    fill.disabled = !!run;
+    fill.querySelector("span")!.textContent = fillText("works-fill");
+    fill.title = fillText("works-fill-tip");
     narrow.update();
   }
+
+  const fillText = (id: "works-fill" | "works-fill-tip") =>
+    getString(id, { args: { count: lacking.length } });
 
   const matches = (row: Row) => {
     for (const id of filters) if (!FILTERS[id](row)) return false;
@@ -516,9 +581,9 @@ export function mountWorksPage(
     if (disposed || !papers) return;
     const works = answer?.value.works ?? [];
     const rows = (shown = works
-      .map((work): Row => ({ work, item: itemFor(work) }))
+      .map((work): Row => ({ work, item: owned.copyOf(work) }))
       .filter(matches));
-    most = Math.max(1, ...works.map(({ recent }) => recent));
+    most = Math.max(1, ...works.map(({ recent = 0 }) => recent));
     page.note.textContent = getString(
       answer ? "works-about" : "workbench-about",
       {
@@ -540,20 +605,29 @@ export function mountWorksPage(
         : getString("works-coverage-part", {
             args: { done: answer.reached, total: papers.length },
           });
+    const from = answer?.value.from;
+    coverage.title = from?.refs
+      ? getString("works-coverage-tip", {
+          args: { openalex: from.openAlex, refs: from.refs },
+        })
+      : "";
     table.node.hidden = !rows.length;
     explain(works.length > 0, rows.length > 0);
-    table.set([
-      {
-        id: "missing",
-        title: getString("works-missing"),
-        rows: rows.filter(({ item }) => !item),
-      },
-      {
-        id: "held",
-        title: getString("works-held"),
-        rows: rows.filter(({ item }) => item),
-      },
-    ]);
+    table.set(
+      [
+        {
+          id: "missing",
+          title: getString("works-missing"),
+          rows: rows.filter(({ item }) => !item),
+        },
+        {
+          id: "held",
+          title: getString("works-held"),
+          rows: rows.filter(({ item }) => item),
+        },
+      ],
+      !picked,
+    );
     follow();
     update();
     context.arrived();
@@ -565,7 +639,9 @@ export function mountWorksPage(
     if (known === followed) return;
     followed = known;
     const row = shown.find(({ item }) => item?.id === known);
-    if (row) table.select(row.work.id);
+    if (!row) return;
+    picked = true;
+    table.select(nameOf(row.work));
   }
 
   /** Why the list is empty, and what can be done about it. */
@@ -575,15 +651,29 @@ export function mountWorksPage(
       kind === "library" && !use
         ? undefined
         : way("workbench-whole-library", context.wholeLibrary);
-    if (shown || (!answer && run)) page.say();
+    // what is found on the way there is not yet an answer
+    if (shown || (!found && run)) page.say();
     else if (!papers!.length) page.say(getString("works-no-papers"), "", wider);
     else if (!answer)
       page.say(
         getString("works-intro", {
           args: { count: Math.min(papers!.length, MAX_PAPERS) },
         }),
-        getString("works-intro-how"),
+        getString(refsIsThere() ? "works-intro-how-refs" : "works-intro-how"),
         way("works-find", () => void lookup(), true),
+      );
+    else if (!answer.value.covered)
+      page.say(
+        getString("works-no-lists"),
+        lacking.length ? fillText("works-fill-tip") : "",
+        lacking.length
+          ? action(fillText("works-fill"), {
+              name: "fill",
+              focus: "works-fill",
+              primary: true,
+              run: () => void askRefs(),
+            })
+          : wider,
       );
     else if (!found)
       page.say(
@@ -603,7 +693,8 @@ export function mountWorksPage(
 
   /* ---- looking up ---- */
 
-  async function lookup() {
+  /** `again`: whatever OpenAlex answered a while ago */
+  async function lookup(again = true) {
     if (disposed || run || !papers?.length) return;
     const asked = papers;
     const { key, lasting } = place;
@@ -627,7 +718,7 @@ export function mountWorksPage(
     try {
       outcome = await findFoundationalWorks(asked, {
         // one that was stopped goes on with what is known already
-        fresh: before !== undefined && before.reached === undefined,
+        fresh: again && before !== undefined && before.reached === undefined,
         shouldContinue: wanted,
         onProgress: (done, known) => {
           if (!wanted()) return;
@@ -648,22 +739,32 @@ export function mountWorksPage(
     if (!wanted()) return;
     run = undefined;
     notices.hide("lookup");
-    if (outcome.kind !== "ok") {
+    const failure = outcome.kind === "ok" ? outcome.failed : outcome.kind;
+    if (failure)
       say({
         kind: "error",
-        text: getString(FAILURES[outcome.kind]),
+        text: getString(FAILURES[failure]),
         action:
-          outcome.kind === "no-identifier"
+          failure === "no-identifier"
             ? undefined
             : {
                 label: getString("workbench-retry"),
                 run: () => {
                   notices.hide("lookup");
-                  void lookup();
+                  void lookup(again);
                 },
               },
       });
-      paint();
+    if (outcome.kind !== "ok") return paint();
+    if (failure) {
+      // what Refs knows is better than nothing, but not than what was there
+      const { covered } = outcome.value;
+      if (
+        !before ||
+        (before.reached !== undefined && before.value.covered < covered)
+      )
+        await take(key, { value: outcome.value, reached });
+      else paint();
       return;
     }
     if (lasting) keepFoundationalWorks(key, outcome.value);
@@ -683,6 +784,92 @@ export function mountWorksPage(
     paint();
   }
 
+  /** Have Refs look for the references nobody has, then count again. */
+  async function askRefs() {
+    if (disposed || run || !lacking.length) return;
+    const asked = lacking;
+    const mine = (run = {});
+    const wanted = () => !disposed && run === mine;
+    const total = asked.length;
+    let done = 0;
+    const say = (notice: Notice) => notices.show("lookup", notice);
+    const count = () =>
+      say({
+        kind: "busy",
+        text: getString("works-fill-progress", { args: { done, total } }),
+        progress: done / total,
+        action: {
+          label: getString("batch-stop"),
+          run: () => {
+            stop();
+            // Refs keeps what it has read, so that much can be counted
+            if (done) void lookup(false);
+          },
+        },
+      });
+    count();
+    paint();
+    const lists = await readReferences(
+      asked.map(({ id }) => id),
+      {
+        onProgress: (now) => {
+          if (!wanted()) return;
+          done = now;
+          count();
+        },
+        shouldContinue: wanted,
+      },
+    );
+    if (!wanted()) return;
+    run = undefined;
+    notices.hide("lookup");
+    if (!lists) {
+      notices.show("fill", {
+        kind: "error",
+        text: getString("works-fill-gone"),
+        timeout: 10_000,
+      });
+      return recognise();
+    }
+    const found = lists.filter((list) => list?.references.length).length;
+    // an empty list that isn't complete: its sources could not be reached
+    const failed = lists.map(
+      (list) => !!list && !list.complete && !list.references.length,
+    );
+    asked.forEach(({ id }, at) => failed[at] || tried.add(id));
+    if (found) await lookup(false);
+    else await recognise();
+    if (disposed) return;
+    const missed = failed.filter(Boolean).length;
+    const rest = total - found;
+    notices.show(
+      "fill",
+      missed
+        ? {
+            kind: "error",
+            text: getString("works-fill-unreachable", {
+              args: { count: missed },
+            }),
+            action: {
+              label: getString("workbench-retry"),
+              run: () => {
+                notices.hide("fill");
+                void askRefs();
+              },
+            },
+          }
+        : {
+            kind: found ? "done" : "info",
+            text: !found
+              ? getString("works-fill-none", { args: { count: rest } })
+              : rest
+                ? getString("works-fill-some", { args: { found, rest } })
+                : getString("works-fill-all", { args: { count: found } }),
+            timeout: 10_000,
+          },
+    );
+  }
+
   async function take(key: string, next: Answer) {
     answers.set(key, next);
     if (place.key !== key) return;
@@ -690,18 +877,26 @@ export function mountWorksPage(
     await recognise();
   }
 
-  /** Which of these works, and of the papers citing them, are in the library. */
+  /** Which of these works are in the library, and which papers told nothing. */
   async function recognise() {
     const mine = (matching = {});
     if (answer?.value.works.length) {
       try {
-        const index = await doiIndex(context.scope.current().libraryID);
+        const holdings = await Holdings.of(context.scope.current().libraryID);
         if (disposed || matching !== mine) return;
-        owned = index;
+        owned = holdings;
       } catch (e) {
-        ztoolkit.log("[workbench] library DOIs unavailable", e);
+        ztoolkit.log("[workbench] what the library has is unavailable", e);
       }
     }
+    // half an answer is completed by going on with it, not by Refs
+    helped = refsCanRead();
+    lacking =
+      answer && answer.reached === undefined && helped
+        ? papersWithout(papers ?? [], answer.value).filter(
+            ({ id }) => !tried.has(id),
+          )
+        : [];
     paint();
   }
 
@@ -745,13 +940,16 @@ export function mountWorksPage(
       );
       if (disposed || request !== mine) return;
       const next = placeOf(items);
-      if (quiet && papers?.length === items.length && next.key === place.key)
-        return arrival.end();
+      if (quiet && papers?.length === items.length && next.key === place.key) {
+        arrival.end();
+        return lookForRefs();
+      }
       papers = items;
       if (next.key !== place.key) {
         // a lookup is for the papers it was started with
         if (run) stop();
         place = next;
+        picked = false;
         const saved = next.lasting && savedFoundationalWorks(next.key);
         answer =
           answers.get(next.key) ?? (saved ? { value: saved } : undefined);
@@ -771,9 +969,18 @@ export function mountWorksPage(
     }
   }
 
+  /** Refs may have come or gone since the page was drawn. */
+  function lookForRefs() {
+    if (active && papers && helped !== refsCanRead()) void recognise();
+  }
+
   const stopWatching = watchPapers("works", (ids, list) => {
     if (list || !active) void load();
-    else if ([...owned.values()].some((id) => ids.has(id))) paint();
+    else if (
+      papers?.some(({ id }) => ids.has(id)) ||
+      shown.some(({ item }) => item && ids.has(item.id))
+    )
+      paint();
   });
   const key = pageKeys(doc, {
     l: () => void reveal(),
@@ -792,6 +999,7 @@ export function mountWorksPage(
     refresh: () => void load(),
     returned: () => {
       if (dirty || context.scope.live()) void load(!dirty);
+      else lookForRefs();
     },
     focus: () => table.focus(),
     chosen: follow,

@@ -559,22 +559,179 @@ if (evidence) {
     );
     check("ai.readPages", ["pages", "scan"].includes(outcome), outcome);
   }
-  dev.workbench.openWorkbench(win, "works");
+}
+
+/* ---------- foundational works: with Refs, without it, and when it goes ---------- */
+// Refs is a plugin of its own. A pretend one, and a pretend OpenAlex, answer
+// for two papers here; no other request gets out.
+{
+  const { http } = dev.httpMod;
+  const request = http.requestResult;
+  const refsBefore = Object.getOwnPropertyDescriptor(Zotero, "Refs");
+  const view = () => dev.library.itemsViewOf(libraryHost);
+  const before = win.ZoteroPane.getSelectedItems().map((item) => item.id);
+  const DOI = "10.5555/zest-probe-";
+  const TITLE = "Phase-e works: what two papers of this library rest on";
+  const WORK = "W4200000001";
+  const papers = [
+    await mk({ title: "phase-e works: both know it", DOI: `${DOI}citing` }),
+    await mk({ title: "phase-e works: only Refs knows it" }),
+    // the work itself, kept without a DOI; nobody has its references
+    await mk({ title: TITLE.toUpperCase(), date: "2016" }),
+  ];
+  trash.push(...papers);
+  const [both, onlyRefs, itself] = papers;
+  http.requestResult = async (method, url) => {
+    const { origin, searchParams } = new win.URL(url);
+    if (origin !== "https://api.openalex.org")
+      return { kind: "cancelled", status: 0, value: null };
+    const filter = searchParams.get("filter");
+    const results = /referenced_works/.test(searchParams.get("select"))
+      ? [
+          {
+            doi: `https://doi.org/${DOI}citing`,
+            referenced_works: [`https://openalex.org/${WORK}`],
+          },
+        ]
+      : filter.includes(WORK) || filter.includes(`${DOI}work`)
+        ? [
+            {
+              id: `https://openalex.org/${WORK}`,
+              doi: `https://doi.org/${DOI}work`,
+              title: TITLE,
+              publication_year: 2016,
+              authorships: [{ author: { display_name: "Ada Lovelace" } }],
+              cited_by_count: 1234,
+            },
+          ]
+        : [];
+    return { kind: "ok", status: 200, value: { results } };
+  };
+  const cited = {
+    keys: [`doi:${DOI}work`],
+    doi: `${DOI}work`,
+    title: TITLE,
+    authors: ["Ada Lovelace"],
+    year: 2016,
+  };
+  let readings = 0;
+  const pretend = {
+    api: {
+      version: 1,
+      async savedReferences(ids) {
+        return ids.map((id) =>
+          id === both.id || id === onlyRefs.id
+            ? { at: Date.now(), complete: true, refs: [cited, cited] }
+            : null,
+        );
+      },
+      async readReferences(ids, { onProgress }) {
+        readings++;
+        onProgress(ids.length, ids.length);
+        return ids.map(() => ({ at: Date.now(), complete: true, refs: [] }));
+      },
+    },
+  };
+  const page = () => dev.workbench.pageWindow(win, "works");
+  const shown = (selector) =>
+    [...(page()?.document.querySelectorAll(selector) ?? [])].filter(visible);
+  const calm = () => !shown(".zest-notice-busy, .zest-notice-error").length;
+  const again = () =>
+    shown(".zest-page-tools-end > .zest-btn[aria-label]")[0]?.click();
   try {
+    delete Zotero.Refs;
+    await dev.reveal.clearZestFilters(libraryHost);
+    await win.ZoteroPane.collectionsView.selectByID("L1");
+    const ids = papers.map(({ id }) => id);
     await waitFor(() => {
-      const page = dev.workbench.pageWindow(win, "works")?.document;
-      return (
-        !!page?.querySelector(".zest-page-works .zest-page-bar") &&
-        [...page.querySelectorAll(".zest-page-empty, .zest-table")].some(
-          visible,
-        )
-      );
-    }, "foundational works page");
+      const listed = (view()?.getSortedItems() ?? []).map(({ id }) => id);
+      return ids.every((id) => listed.includes(id));
+    }, "the papers in the list");
+    await view().selectItems(ids, true, true);
+    dev.workbench.openWorkbench(win, "works", libraryHost, "selected");
+    const find = () => shown(".zest-page-empty > .zest-btn-primary")[0];
+    await waitFor(find, "the works page");
     check("workbench.worksPageRenders", true);
+    find().click();
+    // one paper has its references, so no work is shared yet
+    await waitFor(
+      () => calm() && !find() && shown(".zest-page-empty").length,
+      "the answer of OpenAlex alone",
+    );
+    check(
+      "workbench.worksCountsWithoutRefs",
+      !shown(".zest-table-row, .zest-btn-offer").length,
+    );
+
+    Zotero.Refs = pretend;
+    again();
+    await waitFor(
+      () => calm() && shown(".zest-table-row").length,
+      "the answer of both",
+    );
+    const [row, ...more] = shown(".zest-table-row");
+    const count = row
+      .querySelector(".zest-cell-count")
+      .textContent.replace(/\s/g, "");
+    check(
+      "workbench.worksCountsEachPaperOnce",
+      count === "2/2" && !more.length,
+      count,
+    );
+    check(
+      "workbench.worksKnowsTheLibrarysOwnCopy",
+      !row.querySelector(".zest-cell-add"),
+    );
+    check(
+      "workbench.worksAsksRefsOnlyWhenTold",
+      readings === 0 && shown(".zest-btn-offer").length === 1,
+    );
+
+    // the bar has all it can have now, and what it says depends on the language
+    const bench = page().top;
+    const size = [bench.outerWidth, bench.outerHeight];
+    const outside = () =>
+      shown(".zest-page-bar button, .zest-page-bar input").filter((node) => {
+        const { left, right } = node.getBoundingClientRect();
+        return left < -1 || right > page().innerWidth + 1;
+      });
+    const wide = [];
+    for (const width of [1280, 1100, 900, 700, 560]) {
+      bench.resizeTo(width, 760);
+      await delay(150);
+      await waitFor(() => !outside().length, `${width}`).catch(() =>
+        wide.push(`${outside().length} at ${width}`),
+      );
+    }
+    bench.resizeTo(...size);
+    check(
+      "workbench.theFullestBarFitsEveryWindow",
+      !wide.length,
+      wide.join(", "),
+    );
+
+    shown(".zest-btn-offer")[0]?.click();
+    await waitFor(
+      () => calm() && !shown(".zest-btn-offer").length,
+      "the answer of Refs",
+    );
+    check("workbench.worksHasRefsLookOnce", readings === 1, `${readings}`);
+
+    delete Zotero.Refs;
+    again();
+    await waitFor(
+      () => calm() && !shown(".zest-table-row").length,
+      "the answer after Refs has gone",
+    );
+    check("workbench.worksGoesOnWithoutRefs", true);
   } catch (e) {
-    check("workbench.worksPageRenders", false, String(e));
+    check("workbench.worksCompleted", false, String(e));
   } finally {
+    http.requestResult = request;
+    if (refsBefore) Object.defineProperty(Zotero, "Refs", refsBefore);
+    else delete Zotero.Refs;
     dev.workbench.closeWorkbenches();
+    await view().selectItems(before, true, true);
   }
 }
 

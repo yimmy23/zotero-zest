@@ -22,6 +22,7 @@ const listOf = (value) => (Array.isArray(value) ? value : [value]);
 
 /** the type of an item that has no field for a DOI */
 const BOOK = 7;
+const FIELDS = { 1: "title", 22: "extra", 26: "DOI" };
 
 /** Let everything that is already on its way arrive. */
 const settle = async (ms = 0) => {
@@ -615,7 +616,8 @@ function zoteroHost({
       getLocalUserKey: () => "aBcD1234",
     },
     ItemFields: {
-      getID: (name) => ({ extra: 22, DOI: 26 })[name] ?? 1,
+      getID: (name) =>
+        Number(Object.keys(FIELDS).find((id) => FIELDS[id] === name) ?? 1),
       isValidForType: (field, type) => field !== 26 || type !== BOOK,
     },
     CreatorTypes: { getPrimaryIDForType: () => 1, getName: () => "author" },
@@ -629,7 +631,7 @@ function zoteroHost({
           .filter((item) => !named || item.libraryID === libraryID)
           .map((item) => ({
             itemID: item.id,
-            value: item.fields[fieldID === 26 ? "DOI" : "extra"],
+            value: item.fields[FIELDS[fieldID]],
           }))
           .filter(({ value }) => value);
       },
