@@ -1,78 +1,62 @@
-/**
- * Most of this code is from Zotero team's official Make It Red example[1]
- * or the Zotero 7 documentation[2].
- * [1] https://github.com/zotero/make-it-red
- * [2] https://www.zotero.org/support/dev/zotero_7_for_developers
- */
-
-var chromeHandle;
-/**
- * This copy's own addon object. Every hook below goes through it rather than
+/* Zotero calls the functions below by name. They only load Zest's bundle and
+ * pass each event on to it; the work is in src/hooks.ts.
+ *
+ * `zest` is this copy's own object. The functions go through it rather than
  * through `Zotero.__addonInstance__`: during an in-place upgrade two copies of
  * the plugin overlap, the global may already belong to the incoming copy, and
  * the outgoing copy's shutdown must tear down ITSELF, not the newcomer.
  */
-var addonInstance;
+var zest = null;
+/** Makes chrome://__addonRef__/content/ point at our files until destructed. */
+var chromeURLs = null;
 
-function install(data, reason) {}
+function install() {}
 
-async function startup({ id, version, resourceURI, rootURI }, reason) {
-  var aomStartup = Components.classes[
+function uninstall() {}
+
+async function startup({ rootURI }) {
+  const { classes, interfaces } = Components;
+  const registry = classes[
     "@mozilla.org/addons/addon-manager-startup;1"
-  ].getService(Components.interfaces.amIAddonManagerStartup);
-  var manifestURI = Services.io.newURI(rootURI + "manifest.json");
-  chromeHandle = aomStartup.registerChrome(manifestURI, [
-    ["content", "__addonRef__", rootURI + "content/"],
-  ]);
-
-  /**
-   * Global variables for plugin code.
-   * The `_globalThis` is the global root variable of the plugin sandbox environment
-   * and all child variables assigned to it is globally accessible.
-   * See `src/index.ts` for details.
-   */
-  const ctx = { rootURI };
-  ctx._globalThis = ctx;
-
-  Services.scriptloader.loadSubScript(
-    `${rootURI}/content/scripts/__addonRef__.js`,
-    ctx,
+  ].getService(interfaces.amIAddonManagerStartup);
+  chromeURLs = registry.registerChrome(
+    Services.io.newURI(`${rootURI}manifest.json`),
+    [["content", "__addonRef__", `${rootURI}content/`]],
   );
-  addonInstance = ctx.addon || Zotero.__addonInstance__;
-  await addonInstance.hooks.onStartup();
+
+  // What the bundle finds as its globals, typed in typings/global.d.ts.
+  const scope = { rootURI };
+  scope.zestScope = scope;
+  const bundle = `${rootURI}content/scripts/__addonRef__.js`;
+  Services.scriptloader.loadSubScript(bundle, scope);
+
+  zest = scope.addon;
+  await zest.hooks.onStartup();
 }
 
-async function onMainWindowLoad({ window }, reason) {
-  await addonInstance?.hooks.onMainWindowLoad(window);
+async function shutdown(_plugin, reason) {
+  // Zotero awaits plugin shutdown before closing its own DB: flush and
+  // close the plugin database here, skip the UI teardown.
+  if (reason === APP_SHUTDOWN) return zest?.hooks.onAppShutdown();
+
+  await zest?.hooks.onShutdown();
+  chromeURLs?.destruct();
+  chromeURLs = null;
 }
 
-async function onMainWindowUnload({ window }, reason) {
-  await addonInstance?.hooks.onMainWindowUnload(window);
+function onMainWindowLoad({ window }) {
+  return zest?.hooks.onMainWindowLoad(window);
+}
+
+function onMainWindowUnload({ window }) {
+  return zest?.hooks.onMainWindowUnload(window);
 }
 
 // Zotero 11: a window can hold several library views, or none
-async function onLibraryViewLoad({ libraryView }) {
-  await addonInstance?.hooks.onLibraryViewLoad?.(libraryView);
+function onLibraryViewLoad({ libraryView }) {
+  return zest?.hooks.onLibraryViewLoad(libraryView);
 }
 
-async function onLibraryViewUnload({ libraryView }) {
-  await addonInstance?.hooks.onLibraryViewUnload?.(libraryView);
+function onLibraryViewUnload({ libraryView }) {
+  return zest?.hooks.onLibraryViewUnload(libraryView);
 }
-
-async function shutdown({ id, version, resourceURI, rootURI }, reason) {
-  if (reason === APP_SHUTDOWN) {
-    // Zotero awaits plugin shutdown before closing its own DB: flush and
-    // close the plugin database here, skip the UI teardown.
-    await addonInstance?.hooks.onAppShutdown?.();
-    return;
-  }
-
-  await addonInstance?.hooks.onShutdown();
-
-  if (chromeHandle) {
-    chromeHandle.destruct();
-    chromeHandle = null;
-  }
-}
-
-async function uninstall(data, reason) {}

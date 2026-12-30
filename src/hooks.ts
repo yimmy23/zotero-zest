@@ -197,11 +197,11 @@ function watchPluginSweep() {
 
 async function onStartup() {
   installStartupConsoleProbe();
-  await Promise.all([
-    Zotero.initializationPromise,
-    Zotero.unlockPromise,
-    Zotero.uiReadyPromise,
-  ]);
+  // the library can be read, then its window can be filled
+  const { initializationPromise, unlockPromise, uiReadyPromise } = Zotero;
+  await initializationPromise;
+  await unlockPromise;
+  await uiReadyPromise;
   if (!addon.data.alive) return;
   // An outgoing copy may still be committing a local dataset. Do not load a
   // stale config snapshot or start another writer until its shutdown settles.
@@ -400,9 +400,9 @@ async function onStartup() {
     );
   });
 
-  await Promise.all(
-    Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
-  );
+  // windows that opened before Zest did; Zotero announces the later ones
+  const open = Zotero.getMainWindows();
+  await Promise.all(open.map((win) => onMainWindowLoad(win)));
   devMark("windows loaded");
   addon.data.initialized = true;
 }
@@ -488,11 +488,12 @@ async function bindLibraryView(host: LibraryHost): Promise<void> {
 
 /** Zest's own pane in Zotero's settings window. */
 async function registerSettings() {
+  const files = `chrome://${config.addonRef}/content`;
   const id = await Zotero.PreferencePanes.register({
-    pluginID: config.addonID,
-    src: rootURI + "content/preferences.xhtml",
     label: config.addonName,
-    image: `chrome://${config.addonRef}/content/icons/favicon.png`,
+    image: `${files}/icons/favicon.png`,
+    src: `${rootURI}content/preferences.xhtml`,
+    pluginID: config.addonID,
   });
   if (typeof id === "string") setPrefPaneID(id);
 }
@@ -594,17 +595,14 @@ async function onShutdown() {
     }
     await zestDB.close();
     await cache.shutdown();
-    ztoolkit.unregisterAll();
     // Hand the name back only if we still hold it. On an upgrade the new copy
     // has already claimed `Zotero.Zest`, and deleting it here would leave the
     // RUNNING plugin without its handle: columns and the tag pane keep working
     // (the new copy installed those), but `Zotero.Zest.api` is gone and every
     // note template or script that calls it breaks until the next restart.
-    // @ts-expect-error - Plugin instance is not typed
-    if (Zotero[config.addonInstance] === addon) {
-      // @ts-expect-error - Plugin instance is not typed
-      delete Zotero[config.addonInstance];
-    }
+    const shared = Zotero as any;
+    if (shared[config.addonInstance] === addon)
+      delete shared[config.addonInstance];
   } finally {
     await finishDatasetSession(configSettled);
   }
@@ -646,18 +644,9 @@ async function onAppShutdown() {
   }
 }
 
-async function onNotify(
-  _event: string,
-  _type: string,
-  _ids: Array<string | number>,
-  _extraData: { [key: string]: any },
-) {
-  // reserved (tracker and columns register their own observers)
-}
-
 /** Zotero has put preferences.xhtml into its settings window. */
-function onPrefsEvent(type: string, { window }: { window: Window }) {
-  if (type === "load") openSettings(window);
+function onSettingsLoad(window: Window) {
+  openSettings(window);
 }
 
 export default {
@@ -668,6 +657,5 @@ export default {
   onMainWindowUnload,
   onLibraryViewLoad,
   onLibraryViewUnload,
-  onNotify,
-  onPrefsEvent,
+  onSettingsLoad,
 };

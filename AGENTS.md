@@ -114,6 +114,10 @@ These are not style preferences. Breaking one is a bug even if everything still 
    IDs directly for per-view work.
 9. **No AI attribution** in commits, PRs or issues, and **no version bumps or releases** unless the
    maintainer asks for one.
+10. **Every line here is ours to license.** Zest is under PolyForm Noncommercial, so nothing may be
+    copied or adapted from AGPL or GPL code: Zotero, zotero-plugin-template and other plugins
+    included. Reading their file formats and preferences is fine. A bundled library needs a
+    permissive licence and an entry in `THIRD-PARTY-NOTICES.md`.
 
 ## Conventions
 
