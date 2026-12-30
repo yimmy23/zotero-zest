@@ -41,7 +41,8 @@ export function pageElements(doc: Document) {
     if (options.icon) node.append(icon(doc, options.icon, 15));
     if (quiet) node.setAttribute("aria-label", text);
     else node.append(el("span", "", text));
-    if (quiet || key) node.title = key ? `${text} (${key})` : text;
+    // also for words that give way to their icon in a narrow bar
+    if (options.icon) node.title = key ? `${text} (${key})` : text;
     if (focus) node.dataset.focus = focus;
     let busy = false;
     node.addEventListener(
@@ -197,6 +198,44 @@ export function stressed(node: HTMLElement, text: string, part: string) {
 }
 
 /**
+ * What gives way when a bar is too narrow, one after the other: the words
+ * beside icons, the notes, the name of the scope; then it takes a second line.
+ * How much room there is depends on the language, so it is measured.
+ */
+const TIGHT = [1, 2, 3, 4].map((step) => `zest-tight-${step}`);
+/** px: with less than this, a name that is cut says nothing any more */
+const ENOUGH = 80;
+
+function fitBar(
+  win: Window,
+  bar: HTMLElement,
+  name: HTMLElement,
+  tools: HTMLElement[],
+) {
+  const { ResizeObserver } = win as any;
+  if (!ResizeObserver) return () => undefined;
+  const cut = (node: HTMLElement) => node.scrollWidth > node.clientWidth;
+  const fit = guard("workbench bar", () => {
+    bar.classList.remove(...TIGHT);
+    for (const step of TIGHT) {
+      if (!cut(bar) && !(cut(name) && name.clientWidth < ENOUGH)) return;
+      bar.classList.add(step);
+    }
+  });
+  // not at once: what is watched must not change while that is told
+  let frame = 0;
+  const watcher = new ResizeObserver(() => {
+    win.cancelAnimationFrame(frame);
+    frame = win.requestAnimationFrame(fit);
+  });
+  for (const part of [bar, name, ...tools]) watcher.observe(part);
+  return () => {
+    win.cancelAnimationFrame(frame);
+    watcher.disconnect();
+  };
+}
+
+/**
  * What every page consists of: a bar with the page's name and its actions, one
  * line per message, then the page's own contents.
  */
@@ -212,6 +251,7 @@ export function pageFrame(win: Window, id: PageID, title: string) {
   const start = el("div", "zest-page-tools");
   const end = el("div", "zest-page-tools zest-page-tools-end");
   bar.append(el("h1", "", title), note, start, end);
+  const unwatch = fitBar(win, bar, note, [start, end]);
   const main = el("div", "zest-page-main");
   const messages = el("div");
   const notices = new NoticeStack(messages, () =>
@@ -250,6 +290,7 @@ export function pageFrame(win: Window, id: PageID, title: string) {
       state.append(button);
     },
     dispose() {
+      unwatch();
       notices.dispose();
       root.remove();
       style.remove();

@@ -187,6 +187,49 @@ test("the same list is read again without a word", async () => {
   assert.equal(t.all(".zest-table-row").length, 3);
 });
 
+test("a bar without room gives way step by step and gets everything back", async () => {
+  const t = setup();
+  await t.open("reading");
+  const { observers } = t.page().defaultView;
+  const bar = t.find(".zest-page-bar");
+  const watcher = [...observers].find(({ nodes }) => nodes.has(bar));
+  const steps = () => bar.className.match(/zest-tight-\d/g) ?? [];
+  // what the bar needs with nothing given up, with the first step, and so on
+  const needs = [900, 700, 600, 500, 300];
+  Object.defineProperty(bar, "scrollWidth", {
+    get: () => Math.max(bar.clientWidth, needs[steps().length]),
+  });
+  const at = async (width) => {
+    bar.clientWidth = width;
+    watcher.callback([]);
+    watcher.callback([]);
+    await t.pass(20);
+    return steps()
+      .map((name) => name.at(-1))
+      .join("");
+  };
+  assert.equal(await at(900), "");
+  assert.equal(await at(899), "1");
+  assert.equal(await at(640), "12");
+  assert.equal(await at(500), "123");
+  assert.equal(await at(200), "1234");
+  assert.equal(await at(1200), "", "nothing is given up for good");
+  const name = t.find(".zest-page-scope");
+  Object.assign(name, { scrollWidth: 120, clientWidth: 100 });
+  assert.equal(await at(900), "", "a name may be cut");
+  // three letters of it are no use, so the rest makes room
+  Object.defineProperty(name, "clientWidth", {
+    get: () => [40, 60, 90][steps().length],
+  });
+  assert.equal(await at(900), "12");
+  // a button without its word still says what it does
+  for (const button of bar.querySelectorAll(".zest-page-tools > .zest-btn"))
+    if (button.querySelector(".zest-icon")) assert.ok(button.title);
+  t.bench().close();
+  assert.ok(!observers.has(watcher));
+  assert.deepEqual(t.did.logged, []);
+});
+
 /* ------------------------------------------------------------------ */
 
 function pressing() {

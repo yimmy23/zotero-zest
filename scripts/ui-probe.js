@@ -445,14 +445,12 @@ try {
     );
     await delay(300);
     for (const text of nameless(page.document.body)) missing.add(text);
-    for (const width of [1280, 900, 700, 560]) {
-      bench.resizeTo(width, 760);
-      await delay(180);
+    const troubles = () => {
       const edge = page.innerWidth;
       const root = page.document.documentElement;
-      const where = `${id} at ${width}`;
+      const found = [];
       if (root.scrollWidth > root.clientWidth + 1)
-        problems.push(`${where}: scrolls to ${root.scrollWidth}/${edge}`);
+        found.push(`scrolls to ${root.scrollWidth}/${edge}`);
       for (const node of page.document.querySelectorAll(
         ".zest-page-bar button, .zest-page-bar input, .zest-inspector button, .zest-picked button",
       )) {
@@ -462,15 +460,30 @@ try {
           .trim()
           .slice(0, 24);
         if (left < -1 || right > edge + 1)
-          problems.push(
-            `${where}: "${name}" outside (${Math.round(right)}/${edge})`,
-          );
+          found.push(`"${name}" outside (${Math.round(right)}/${edge})`);
         else if (
           node.localName === "button" &&
           node.scrollWidth > node.clientWidth + 1
         )
-          problems.push(`${where}: "${name}" cut`);
+          found.push(`"${name}" cut`);
       }
+      // the names of the pages are always there in full
+      for (const {
+        firstElementChild: icon,
+        lastElementChild: name,
+      } of bench.document.querySelectorAll(".zest-wb-tab"))
+        if (icon !== name && name.scrollWidth > name.clientWidth + 1)
+          found.push(`"${name.textContent}" cut`);
+      return found;
+    };
+    for (const width of [1280, 1100, 900, 700, 560]) {
+      bench.resizeTo(width, 760);
+      await delay(180);
+      // a bar makes room for itself in the next frame, which can take a while
+      // in a window that is behind others
+      await until(() => !troubles().length, 2500);
+      for (const trouble of troubles())
+        problems.push(`${id} at ${width}: ${trouble}`);
     }
   }
   for (const text of nameless(bench.document.body)) missing.add(text);

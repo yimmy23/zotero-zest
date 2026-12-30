@@ -31,7 +31,7 @@ export function workbenchCSS(): string {
     .zest-wb-page[aria-hidden="true"] { visibility: hidden; }
     .zest-wb-frame { display: block; width: 100%; height: 100%; border: 0; }
     .zest-wb-message { position: absolute; inset-inline: 0; top: 0; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 14px; color: var(--fill-secondary); }
-    @media (max-width: 760px) { .zest-workbench { grid-template-columns: 10rem minmax(0, 1fr); } }
+    @media (max-width: 760px) { .zest-workbench { grid-template-columns: minmax(10rem, max-content) minmax(0, 1fr); } }
   `;
 }
 
@@ -51,10 +51,19 @@ export function pageCSS(): string {
     .zest-page-separator { flex: none; width: 1px; height: 16px; margin: 0 8px; background-color: var(--zest-line); }
     .zest-page-note { margin: 0; color: var(--fill-secondary); font-size: .923rem; }
     .zest-page-tools > .zest-page-note { margin-inline-end: 6px; white-space: nowrap; }
+    .zest-page-tools > .zest-btn.zest-btn-offer:not(:disabled) { color: var(--zest-accent-strong); }
     .zest-page-search { position: relative; flex: none; width: 11.5rem; margin-inline-start: 4px; }
     .zest-page-search > .zest-field { width: 100%; padding-inline: 25px 22px; }
+    .zest-page-search > .zest-field:placeholder-shown { padding-inline-end: 8px; }
     .zest-page-search > .zest-icon { position: absolute; inset-block-start: 5px; inset-inline-start: 7px; color: var(--fill-tertiary); pointer-events: none; }
     .zest-page-search > .zest-btn { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; min-width: 20px; min-height: 20px; padding: 0 4px; }
+    /* a bar that is too narrow for everything, see fitBar */
+    .zest-tight-1 .zest-btn:has(> .zest-icon) { position: relative; padding-inline: 4px; }
+    .zest-tight-1 .zest-btn > .zest-icon + span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .zest-tight-1 .zest-page-search { width: 8rem; }
+    .zest-tight-2 .zest-page-tools > .zest-page-note, .zest-tight-3 > .zest-page-scope { display: none; }
+    .zest-tight-3 .zest-page-search { width: 6.5rem; }
+    .zest-page-bar.zest-tight-4 { flex-wrap: wrap; padding-block: 4px; }
     .zest-page-main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .zest-page-main > .zest-notices { padding: 5px 9px; border-bottom: 1px solid var(--zest-line); }
     .zest-page-empty { display: grid; gap: 3px; justify-items: start; margin: 0; padding: 14px; color: var(--fill-secondary); }
@@ -268,14 +277,12 @@ export function pageCSS(): string {
     }
     @media (max-width: 860px) {
       .zest-page { grid-template-columns: minmax(0, 1fr) 21.5rem; }
-      .zest-page-search { width: 8rem; }
       .zest-page-stats { grid-template-columns: minmax(0, 1fr); }
       .zest-stats { grid-template-columns: minmax(0, 1fr) 15rem; }
     }
     @media (max-width: 620px) {
       .zest-page { grid-template: auto minmax(0, 1fr) minmax(0, 42%) / minmax(0, 1fr); }
       .zest-inspector { border-inline-start: 0; border-top: 1px solid var(--zest-line); }
-      .zest-page-bar { flex-wrap: wrap; padding-block: 4px; }
       .zest-page-stats { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
       .zest-stats { grid-template-columns: minmax(0, 1fr); }
       .zest-stats-week, .zest-stats-milestones { border-inline-start: 0; }
