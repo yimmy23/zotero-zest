@@ -71,8 +71,7 @@ export function ratingColumn(): ColumnSpec {
       const n = data ? Number(data) : 0;
       const { cell, textSpan } = makeCell(doc, column, "rating");
       const box = doc.createElement("span");
-      // unrated rows only reveal the empty stars on hover / selection
-      box.className = n ? "zest-stars" : "zest-stars zest-stars-empty";
+      box.className = "zest-stars";
       box.title = getString("rating-tip");
       const mark = (getPref("rating.mark") as string) || "★";
       const option = (getPref("rating.option") as string) || mark;

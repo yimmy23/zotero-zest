@@ -441,9 +441,12 @@ export function mountStats(
       total: durationText(totalSeconds),
       average: durationText(averageSeconds),
     };
-    const change = previousSeconds
-      ? Math.round((totalSeconds / previousSeconds - 1) * 100)
-      : 0;
+    const ratio = previousSeconds ? totalSeconds / previousSeconds : 1;
+    if (ratio >= 2)
+      return getString("stats-period-times", {
+        args: { ...args, times: Math.round(ratio * 10) / 10 },
+      });
+    const change = Math.round((ratio - 1) * 100);
     if (!change) return getString("stats-period-sum", { args });
     return getString(change > 0 ? "stats-period-more" : "stats-period-less", {
       args: { ...args, percent: Math.abs(change) },
@@ -599,7 +602,7 @@ export function mountStats(
       {
         id: "time",
         title: getString("workbench-col-time"),
-        width: "4.5rem",
+        width: "5.1rem",
         end: true,
         sort: ({ seconds }) => seconds,
         cell: ({ seconds }, node) => {
@@ -754,7 +757,7 @@ export function mountStats(
     paintPapers(current);
     paintMilestones();
     notes.textContent = [
-      stats.undatedSeconds > 0 &&
+      stats.undatedSeconds >= 60 &&
         getString("stats-undated", {
           args: { time: durationText(stats.undatedSeconds) },
         }),
@@ -784,13 +787,16 @@ export function mountStats(
     if (!getPref("tracker.enable"))
       return page.say(
         getString("stats-tracker-off"),
+        getString("stats-tracker-off-how"),
         way("stats-tracker-start", startTracker),
       );
     const { kind, use } = context.scope.current();
-    if (kind === "library" && !use) page.say(getString("stats-empty"));
+    if (kind === "library" && !use)
+      page.say(getString("stats-empty"), getString("stats-empty-how"));
     else
       page.say(
         getString("stats-empty-scope"),
+        "",
         way("workbench-whole-library", context.wholeLibrary),
       );
   }
@@ -823,7 +829,7 @@ export function mountStats(
     const wanted = () => !disposed && request === mine;
     if (!readingStore.loaded) {
       strip.hidden = body.hidden = true;
-      page.say(getString("stats-not-ready"));
+      page.say("", getString("stats-not-ready"));
       return;
     }
     try {
@@ -840,6 +846,7 @@ export function mountStats(
       strip.hidden = body.hidden = true;
       page.say(
         getString("workbench-load-failed"),
+        "",
         way("workbench-retry", () => void load()),
       );
     }
@@ -898,7 +905,7 @@ const said = (name: string, seconds: number) =>
 
 /** "2 小时 6 分": seconds only where there is nothing larger. */
 const exactMinutes = (seconds: number) =>
-  exactDuration(seconds < 60 ? seconds : Math.floor(seconds / 60) * 60);
+  exactDuration(seconds < 60 ? seconds : Math.round(seconds / 60) * 60);
 
 /**
  * "38 / 30 分", "2.4 / 2.5 小时". Never rounded up: a goal that reads as
@@ -909,12 +916,14 @@ function measured(seconds: number, target: number): string {
     return getString("stats-of-minutes", {
       args: { value: Math.floor(seconds / 60), target: target / 60 },
     });
-  // a quarter of an hour needs a second digit
-  const digits = target % 360 ? 100 : seconds < 36_000 ? 10 : 1;
+  const digits = seconds < 36_000 ? 10 : 1;
+  const value = Math.floor((seconds * digits) / 3600) / digits;
+  const hours = target / 3600;
   return getString("stats-of-hours", {
+    // 3.7 of 3.75 hours isn't there yet, 3.75 is
     args: {
-      value: Math.floor((seconds * digits) / 3600) / digits,
-      target: target / 3600,
+      value: seconds < target ? value : Math.max(value, hours),
+      target: hours,
     },
   });
 }

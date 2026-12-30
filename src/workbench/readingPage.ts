@@ -228,7 +228,7 @@ export function mountReadingPage(
       {
         id: "time",
         title: getString("workbench-col-time"),
-        width: "4.5rem",
+        width: "5.1rem",
         end: true,
         sort: ({ record }) => record?.total ?? 0,
         cell: ({ record }, node) => {
@@ -258,7 +258,7 @@ export function mountReadingPage(
       {
         id: "at",
         title: getString("workbench-col-last"),
-        width: "4.9rem",
+        width: "5.4rem",
         end: true,
         sort: ({ at }) => at,
         cell: ({ at }, node) => {
@@ -282,7 +282,8 @@ export function mountReadingPage(
     },
   });
   const inspector = createInspector(win, context, { bare: true });
-  page.main.append(strip, table.node);
+  page.above(strip);
+  page.main.append(table.node);
   page.root.append(inspector.node);
 
   const titleOf = (item: Zotero.Item) => String(item.getField("title") || "");
@@ -333,6 +334,7 @@ export function mountReadingPage(
     else if (!shown.length)
       page.say(
         getString("workbench-no-match"),
+        "",
         way("workbench-filter-clear", clearFilters),
       );
     else page.say();
@@ -361,10 +363,14 @@ export function mountReadingPage(
   function nothingYet() {
     const { kind, use } = context.scope.current();
     if (kind === "library" && !use)
-      page.say(getString("workbench-reading-empty"));
+      page.say(
+        getString("workbench-reading-empty"),
+        getString("workbench-reading-empty-how"),
+      );
     else
       page.say(
         getString("reading-none-here"),
+        "",
         way("workbench-whole-library", context.wholeLibrary),
       );
   }
@@ -447,7 +453,7 @@ export function mountReadingPage(
     const wanted = () => !disposed && request === asked;
     if (!readingStore.loaded) {
       strip.hidden = table.node.hidden = true;
-      page.say(getString("stats-not-ready"));
+      page.say("", getString("stats-not-ready"));
       return;
     }
     strip.hidden = false;
@@ -463,6 +469,7 @@ export function mountReadingPage(
       table.node.hidden = true;
       page.say(
         getString("workbench-load-failed"),
+        "",
         action(getString("workbench-retry"), { name: "retry", run: load }),
       );
     }
@@ -505,7 +512,11 @@ export function mountReadingPage(
     d: () => !tools.finish.disabled && void finish(),
     l: () => !tools.reveal.disabled && void reveal(),
     "/": find.focus,
-    Escape: () => find.clear() || context.close(),
+    Escape: () => {
+      if (find.clear()) return;
+      if (filters.size) clearFilters();
+      else context.close();
+    },
   });
   update();
   void load();

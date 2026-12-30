@@ -69,9 +69,9 @@ function draw(doc: Document, notice: Notice): HTMLElement {
     track.setAttribute("aria-valuenow", String(percent));
     track.setAttribute("aria-valuemin", "0");
     track.setAttribute("aria-valuemax", "100");
-    const done = el("zest-notice-done");
-    done.style.width = `${percent}%`;
-    track.appendChild(done);
+    const fill = el("zest-notice-fill");
+    fill.style.width = `${percent}%`;
+    track.appendChild(fill);
     line.appendChild(track);
   }
 
@@ -214,7 +214,7 @@ export const NOTICE_CSS = `
     .zest-notice-text > strong { font-weight: 600; }
     .zest-notice-error, .zest-notice-error > .zest-icon { color: var(--zest-error); }
     .zest-notice-track { flex: 0 1 100px; min-width: 40px; height: 3px; border-radius: 2px; background-color: var(--fill-quarternary); overflow: hidden; }
-    .zest-notice-done { display: block; height: 100%; background-color: var(--zest-accent); }
+    .zest-notice-fill { display: block; height: 100%; background-color: var(--zest-accent); }
     .zest-notice-action { min-height: 22px; margin-inline-start: auto; }
     .zest-notice-error > .zest-notice-action { color: inherit; }
 `;

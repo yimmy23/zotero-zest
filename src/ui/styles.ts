@@ -116,11 +116,12 @@ export function registerStyles(win: Window) {
     .virtualized-table .cell.zest-status .zest-status-dot:hover { outline: 2px solid var(--fill-quinary); outline-offset: 1px; }
     .virtualized-table .cell.zest-status .zest-status-auto-text { color: var(--fill-secondary); }
 
-    /* Rating stars: CSS-only hover preview */
+    /* Rating stars. The ones that aren't given yet show in the row that is
+       pointed at or selected; a preview follows the pointer. */
     .virtualized-table .cell.zest-rating .zest-stars { display: inline-flex; flex: 0 0 auto; gap: 0; line-height: 1; letter-spacing: 0; }
     .virtualized-table .cell.zest-rating .zest-star { color: var(--fill-quarternary); cursor: pointer; font-size: calc(var(--zotero-font-size, 13px) * .923); }
     .virtualized-table .cell.zest-rating .zest-star.on { color: var(--zest-mark, var(--zest-gold)); }
-    .virtualized-table .row:not(:hover):not(.selected) .cell.zest-rating .zest-stars-empty { opacity: 0; }
+    .virtualized-table .row:not(:hover, .selected) .cell.zest-rating .zest-star:not(.on) { opacity: 0; }
     .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star { color: var(--fill-quarternary); }
     .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star:hover,
     .virtualized-table .cell.zest-rating .zest-stars:hover .zest-star:has(~ .zest-star:hover) { color: var(--zest-mark, var(--zest-gold)); }

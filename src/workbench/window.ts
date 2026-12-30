@@ -310,7 +310,7 @@ function build(bench: Workbench) {
       tab.dataset.page = id;
       tab.className = "zest-wb-nav zest-wb-tab";
       const label = doc.createElement("span");
-      label.textContent = getString(title);
+      label.textContent = label.dataset.name = getString(title);
       tab.append(icon(doc, name, 15), label);
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-controls", panel.id);

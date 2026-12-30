@@ -6,7 +6,8 @@ import { PANE_CSS } from "../ui/paneStyles";
 export function workbenchCSS(): string {
   return `${dialogThemeCSS()}
     html, body { height: 100%; overflow: hidden; }
-    .zest-workbench { display: grid; grid-template-columns: 13rem minmax(0, 1fr); height: 100%; }
+    /* as wide as the names of the pages; long names of collections are cut */
+    .zest-workbench { display: grid; grid-template-columns: minmax(13rem, max-content) minmax(0, 1fr); height: 100%; }
     .zest-wb-side { display: flex; flex-direction: column; min-height: 0; padding: 7px 6px 0; border-inline-end: 1px solid var(--zest-line); background-color: var(--zest-side); -moz-user-select: none; user-select: none; }
     .zest-wb-tabs { flex: none; }
     .zest-wb-nav { appearance: none; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 26px; margin: 0; padding: 0 7px; border: 0; border-radius: 5px; background-color: transparent; color: var(--fill-primary); font: inherit; text-align: start; cursor: default; }
@@ -19,7 +20,9 @@ export function workbenchCSS(): string {
     .zest-wb-nav[aria-pressed="true"] { background-color: var(--fill-quarternary); }
     .zest-wb-tab[aria-selected="true"] { background-color: var(--zest-accent-wash); color: var(--zest-accent-strong); font-weight: 600; }
     .zest-wb-tab[aria-selected="true"] > .zest-icon { color: inherit; }
-    .zest-wb-scopes { flex: 1; min-height: 0; margin-inline-end: -6px; padding: 0 6px 8px 0; overflow-y: auto; }
+    /* room for the bold name, so that nothing moves when a page is chosen */
+    .zest-wb-tab > span::after { content: attr(data-name); display: block; height: 0; overflow: hidden; font-weight: 600; visibility: hidden; }
+    .zest-wb-scopes { contain: inline-size; flex: 1; min-height: 0; margin-inline-end: -6px; padding: 0 6px 8px 0; overflow-y: auto; }
     .zest-wb-scopes > h2 { margin: 13px 7px 3px; color: var(--fill-secondary); font-size: .885rem; font-weight: 600; }
 
     .zest-wb-pages { position: relative; min-width: 0; }
@@ -54,7 +57,10 @@ export function pageCSS(): string {
     .zest-page-search > .zest-btn { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; min-width: 20px; min-height: 20px; padding: 0 4px; }
     .zest-page-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .zest-page-main > .zest-notices { padding: 5px 9px; border-bottom: 1px solid var(--zest-line); }
-    .zest-page-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 12px 14px; color: var(--fill-secondary); }
+    .zest-page-empty { display: grid; gap: 3px; justify-items: start; margin: 0; padding: 14px; color: var(--fill-secondary); }
+    .zest-page-empty > b { color: var(--fill-primary); font-weight: 600; }
+    .zest-page-empty > .zest-btn { margin-top: 8px; }
+    .zest-inspector > .zest-page-empty { padding: 11px 12px; }
 
     /* one line of numbers above a list */
     .zest-strip { display: flex; flex: none; align-items: center; gap: 18px; min-height: 36px; padding: 0 14px; overflow: hidden; border-bottom: 1px solid var(--zest-line); color: var(--fill-secondary); font-size: .962rem; white-space: nowrap; }
@@ -102,7 +108,7 @@ export function pageCSS(): string {
     .zest-cell-stars { color: var(--fill-quarternary); font-size: .923rem; line-height: 1; }
     .zest-cell-stars > .on, [aria-selected="true"] .zest-cell-stars:hover > :is(:hover, :has(~ :hover)) { color: var(--zest-mark, var(--zest-gold)); }
     [aria-selected="true"] .zest-cell-stars:hover > :hover ~ .on { color: var(--fill-quarternary); }
-    .zest-table-row:not(:hover, [aria-selected="true"]) .zest-cell-stars-empty { visibility: hidden; }
+    .zest-table-row:not(:hover, [aria-selected="true"]) .zest-cell-stars > :not(.on) { visibility: hidden; }
 
     /* the paper that is chosen */
     .zest-inspector { min-width: 0; padding-bottom: 12px; overflow-y: auto; border-inline-start: 1px solid var(--zest-line); }
@@ -125,7 +131,7 @@ export function pageCSS(): string {
     /* 证据综合: papers down the side, what a colour stands for across the top */
     .zest-page-applied { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; height: 1.385rem; margin-inline: 8px 4px; overflow: hidden; }
     .zest-evidence { flex: 1; min-height: 0; overflow: auto; scroll-padding: 34px 0 8px; -moz-user-select: none; user-select: none; }
-    .zest-evidence-papers { display: grid; grid-template-columns: 11.4rem repeat(var(--zest-columns), minmax(8.6rem, 1fr)); align-content: start; scroll-padding-inline-start: 11.6rem; }
+    .zest-evidence-papers { display: grid; grid-template-columns: 11.4rem repeat(var(--zest-columns), minmax(10.4rem, 1fr)); align-content: start; scroll-padding-inline-start: 11.6rem; }
     .zest-evidence-papers > :is(.zest-evidence-head, .zest-evidence-paper) { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
     .zest-evidence-head, .zest-evidence-paper { border-bottom: 1px solid var(--zest-line); }
     .zest-evidence-head { position: sticky; top: 0; z-index: 2; align-items: center; min-height: 32px; background-color: var(--material-background); color: var(--fill-secondary); font-size: .923rem; }
@@ -134,11 +140,12 @@ export function pageCSS(): string {
     .zest-evidence-color { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 8px; color: var(--fill-tertiary); }
     .zest-evidence-color > .zest-badge { flex: 0 1 auto; min-width: 2em; }
     .zest-evidence-name { width: 100%; max-width: 12em; }
-    .zest-evidence-lead { min-width: 0; padding: 7px 8px 7px 14px; }
+    .zest-evidence-lead { min-width: 0; padding: 5px 3px 4px 9px; }
+    .zest-evidence-about { padding: 3px 5px; border-radius: 4px; }
     .zest-evidence-lead:focus-visible { outline-offset: -2px; }
-    .zest-evidence .zest-evidence-lead[aria-current="true"] { background-image: linear-gradient(var(--zest-accent-wash), var(--zest-accent-wash)); }
+    .zest-evidence-lead[aria-current="true"] > .zest-evidence-about { background-color: var(--zest-accent-wash); }
     .zest-evidence-title { display: -webkit-box; overflow: hidden; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
-    .zest-evidence-papers .zest-evidence-lead > .zest-badge { margin-top: 5px; }
+    .zest-evidence-papers .zest-evidence-about > .zest-badge { margin-top: 5px; }
     .zest-evidence-finding { display: -webkit-box; margin-top: 3px; overflow: hidden; color: var(--fill-secondary); font-size: .923rem; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     .zest-evidence-cell { min-width: 0; padding: 5px 8px 4px; }
     .zest-passage { position: relative; margin: 0 -5px 3px; padding: 3px 5px; border-radius: 4px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -159,8 +166,9 @@ export function pageCSS(): string {
     .zest-evidence-list > .zest-evidence-head { display: flex; gap: 10px; padding: 0 14px; }
     .zest-evidence-list .zest-evidence-color { padding: 0; }
     .zest-evidence-list .zest-evidence-paper { padding-bottom: 6px; }
-    .zest-evidence-list .zest-evidence-lead { position: sticky; top: 33px; z-index: 1; display: flex; align-items: center; gap: 8px; padding-block: 7px 4px; background-color: var(--material-background); white-space: nowrap; }
-    .zest-evidence-list .zest-evidence-lead > .zest-page-note { flex: none; }
+    .zest-evidence-list .zest-evidence-lead { position: sticky; top: 33px; z-index: 1; padding-block: 5px 2px; background-color: var(--material-background); }
+    .zest-evidence-list .zest-evidence-about { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; white-space: nowrap; }
+    .zest-evidence-list .zest-evidence-about > .zest-page-note { flex: none; }
     .zest-evidence-list .zest-evidence-title { display: block; min-width: 0; text-overflow: ellipsis; }
     .zest-evidence-count { color: var(--fill-tertiary); font-size: .923rem; }
     .zest-evidence-list .zest-evidence-cell { max-width: 64rem; padding: 0 14px; }

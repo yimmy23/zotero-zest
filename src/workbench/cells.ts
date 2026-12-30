@@ -69,9 +69,7 @@ export function starsCell(node: HTMLElement, item: Zotero.Item) {
   const mark = (getPref("rating.mark") as string) || "★";
   const option = (getPref("rating.option") as string) || mark;
   const stars = doc.createElement("span");
-  stars.className = rating
-    ? "zest-cell-stars"
-    : "zest-cell-stars zest-cell-stars-empty";
+  stars.className = "zest-cell-stars";
   setHue(stars, chosenHue("rating.color"));
   for (let i = 1; i <= 5; i++) {
     const star = doc.createElement("span");

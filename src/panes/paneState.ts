@@ -475,7 +475,9 @@ export function embedPane(paneID: PaneID, host: HTMLElement, home: PaneHome) {
     name.textContent = getString(`${options.l10n}-header`, "label");
     const count = doc.createElement("span");
     count.className = "zest-pane-count";
-    count.textContent = summary;
+    // A summary is for a section that is closed; only a number adds to one
+    // that is always open.
+    if (/^\d+$/.test(summary)) count.textContent = summary;
     head.append(icon(doc, options.icon), name, count);
     for (const action of options.actions) {
       if (action.shown?.(context) === false) continue;

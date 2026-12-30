@@ -466,16 +466,17 @@ export function mountSynthesis(
     if (total) {
       const { query } = filters;
       return page.say(
-        query
-          ? getString("synthesis-no-query", { args: { count: total, query } })
-          : getString("synthesis-no-match", { args: { count: total } }),
+        getString("synthesis-no-match"),
+        query &&
+          getString("synthesis-no-query", { args: { count: total, query } }),
         way("workbench-filter-clear", clearFilters),
       );
     }
-    if (partial) return page.say(getString("matrix-load-failed"), again());
+    if (partial) return page.say(getString("matrix-load-failed"), "", again());
     const { kind, use } = context.scope.current();
     page.say(
       getString("synthesis-empty"),
+      getString("synthesis-empty-how"),
       kind === "library" && !use
         ? undefined
         : way("workbench-whole-library", context.wholeLibrary),
@@ -519,7 +520,7 @@ export function mountSynthesis(
         patience = win.setTimeout(() => {
           if (!wanted()) return;
           list.node.hidden = true;
-          page.say(getString("matrix-loading"));
+          page.say("", getString("matrix-loading"));
         }, PATIENCE);
       let missed = false;
       const found = await collectMatrixAsync(
@@ -557,7 +558,7 @@ export function mountSynthesis(
       shown = [];
       list.node.hidden = true;
       syncSave();
-      page.say(getString("matrix-load-failed"), again());
+      page.say(getString("matrix-load-failed"), "", again());
     }
   }
 
@@ -591,7 +592,11 @@ export function mountSynthesis(
   const key = pageKeys(doc, {
     l: () => void reveal(),
     "/": find.focus,
-    Escape: () => find.clear() || context.close(),
+    Escape: () => {
+      if (find.clear()) return;
+      if (conditions().length) clearFilters();
+      else context.close();
+    },
   });
   picked.refresh();
   void load();

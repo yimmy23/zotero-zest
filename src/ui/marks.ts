@@ -88,6 +88,9 @@ export function pageBars(doc: Document, rec: ItemReading): Element | null {
   svg.setAttribute("viewBox", `0 0 ${paths.width} 14`);
   svg.setAttribute("preserveAspectRatio", "none");
   svg.setAttribute("aria-hidden", "true");
+  // a letter of three pages has three bars, not three blocks
+  (svg as unknown as SVGElement).style.maxWidth =
+    `${Math.round(paths.width * 1.6)}px`;
   for (const [name, d] of [
     ["zest-bars-read", paths.read],
     ["zest-bars-rest", paths.rest],

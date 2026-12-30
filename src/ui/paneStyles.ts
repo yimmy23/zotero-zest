@@ -31,13 +31,13 @@ export const PANE_CSS = `
 
     /* 阅读 */
     .zest-info-heat { display: flex; align-items: flex-end; gap: 1.5px; height: 28px; margin-top: 1px; }
-    .zest-info .zest-info-heat-seg { appearance: none; display: flex; align-items: flex-end; flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 1px; background-color: transparent; }
+    .zest-info .zest-info-heat-seg { appearance: none; display: flex; align-items: flex-end; flex: 1 1 0; min-width: 0; max-width: 22px; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 1px; background-color: transparent; }
     .zest-info-heat-seg::before { content: ""; flex: 1; height: 1px; background-color: var(--fill-tertiary); }
     .zest-info-heat-seg.zest-heat-read::before { height: var(--zest-heat); border-radius: 1px 1px 0 0; background-color: var(--zest-mark, var(--zest-accent)); opacity: .55; }
     .zest-info-heat-seg:is(.zest-heat-last, :hover)::before { opacity: 1; }
     .zest-info-heat-seg:hover { background-color: var(--fill-quinary); }
     .zest-info-state { display: flex; align-items: center; gap: 0 6px; min-height: 24px; }
-    .zest-info-state > .zest-info-value { flex: 0 1 auto; padding: 0; color: var(--fill-secondary); font-size: var(--zest-small); }
+    .zest-info-state > .zest-info-value { flex: 0 1 auto; padding: 0; overflow: hidden; color: var(--fill-secondary); font-size: var(--zest-small); text-overflow: ellipsis; white-space: nowrap; }
     .zest-info-status { gap: 6px; margin-inline-start: -7px; color: var(--fill-primary); font-size: var(--zest-text); }
     .zest-info-status.zest-status-auto-text { color: var(--fill-secondary); }
     .zest-info-stars { display: inline-flex; flex: 0 0 auto; margin-inline-start: auto; }
@@ -56,8 +56,12 @@ export const PANE_CSS = `
     .zest-info .zest-info-input { border-radius: var(--zest-control-radius); }
     .zest-info-input::placeholder { color: var(--fill-tertiary); opacity: 1; }
     .zest-info-input:not(:disabled):is(:hover, :focus), .open .zest-info-input { background-color: var(--fill-quinary); }
-    .open > .zest-info-row > .zest-info-grow { min-height: calc(var(--zest-text) * 2.9 + 4px); }
-    .zest-info-notes-hint { grid-column: 2; margin: 2px 0 0; color: var(--fill-secondary); font-size: var(--zest-small); }
+    /* the form of 研读札记: fields to write in, so with air around them */
+    .zest-info-notes.open { row-gap: 6px; margin-block: 3px 1px; }
+    .open > .zest-info-row > .zest-info-grow { min-height: calc(var(--zest-text) * 2.9 + 8px); }
+    .open .zest-info-grow > .zest-info-input, .open .zest-info-grow::after { padding-block: 4px; }
+    .open > .zest-info-row > .zest-info-key { padding-block: 4px; }
+    .zest-info-notes-hint { grid-column: 2; margin: 0; color: var(--fill-secondary); font-size: var(--zest-small); }
     .zest-info-notes-uses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 23px; }
     .zest-info-notes > .zest-ai { grid-column: 2; }
     .zest-info-notes-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
@@ -89,7 +93,7 @@ export const PANE_CSS = `
     .zest-annot-empty { padding-block: 2px; color: var(--fill-secondary); }
 
     /* 判断依据 */
-    .zest-info-title { margin: 0; font-size: calc(var(--zest-text) * 1.077); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+    .zest-info-title { margin: 0; font-size: calc(var(--zest-text) * 1.077); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; }
     .zest-info-original { margin-top: -3px; color: var(--fill-secondary); font-size: calc(var(--zest-text) * .962); overflow-wrap: anywhere; }
     .zest-info-venue { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--fill-secondary); }
     .zest-info-ranks { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }

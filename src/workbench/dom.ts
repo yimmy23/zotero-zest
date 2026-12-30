@@ -221,7 +221,7 @@ export function pageFrame(win: Window, id: PageID, title: string) {
       )
       ?.focus(),
   );
-  /** instead of a list: one sentence, and what can be done about it */
+  /** instead of a list: what there is to say, and what can be done about it */
   const state = el("div", "zest-page-empty");
   state.setAttribute("role", "status");
   state.hidden = true;
@@ -235,13 +235,19 @@ export function pageFrame(win: Window, id: PageID, title: string) {
     start,
     end,
     main,
+    /** numbers that stay in sight above the list, whatever it says */
+    above: (node: HTMLElement) => state.before(node),
     notices,
-    /** Without a text the list is back. */
-    say(text?: string, button?: HTMLElement) {
+    /** Said nothing, the list is back. */
+    say(title = "", text = "", button?: HTMLElement) {
       state.textContent = "";
-      state.hidden = !text;
+      state.hidden = !title && !text;
+      if (title) state.append(el("b", "", title));
       if (text) state.append(el("span", "", text));
-      if (text && button) state.append(button);
+      if (!button) return;
+      if (!button.classList.contains("zest-btn-primary"))
+        button.classList.add("zest-btn-fill");
+      state.append(button);
     },
     dispose() {
       notices.dispose();

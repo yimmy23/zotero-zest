@@ -514,9 +514,15 @@ export function mountWorksPage(
       .map((work): Row => ({ work, item: itemFor(work) }))
       .filter(matches));
     most = Math.max(1, ...works.map(({ recent }) => recent));
-    page.note.textContent = getString("works-about", {
-      args: { scope: scopeName(context.scope.current()), count: papers.length },
-    });
+    page.note.textContent = getString(
+      answer ? "works-about" : "workbench-about",
+      {
+        args: {
+          scope: scopeName(context.scope.current()),
+          count: papers.length,
+        },
+      },
+    );
     coverage.textContent = !answer
       ? ""
       : answer.reached === undefined
@@ -564,18 +570,25 @@ export function mountWorksPage(
         ? undefined
         : way("workbench-whole-library", context.wholeLibrary);
     if (shown || (!answer && run)) page.say();
-    else if (!papers!.length) page.say(getString("works-no-papers"), wider);
+    else if (!papers!.length) page.say(getString("works-no-papers"), "", wider);
     else if (!answer)
       page.say(
         getString("works-intro", {
           args: { count: Math.min(papers!.length, MAX_PAPERS) },
         }),
+        getString("works-intro-how"),
         way("works-find", () => void lookup(), true),
       );
-    else if (!found) page.say(getString("works-none"), wider);
+    else if (!found)
+      page.say(
+        getString("works-none"),
+        wider && getString("works-none-how"),
+        wider,
+      );
     else
       page.say(
         getString("workbench-no-match"),
+        "",
         way("workbench-filter-clear", clearFilters),
       );
   }
@@ -607,6 +620,8 @@ export function mountWorksPage(
     let outcome: FoundationalOutcome;
     try {
       outcome = await findFoundationalWorks(asked, {
+        // one that was stopped goes on with what is known already
+        fresh: before !== undefined && before.reached === undefined,
         shouldContinue: wanted,
         onProgress: (done, known) => {
           if (!wanted()) return;
@@ -739,6 +754,7 @@ export function mountWorksPage(
       table.node.hidden = true;
       page.say(
         getString("workbench-load-failed"),
+        "",
         way("workbench-retry", () => void load()),
       );
     }
@@ -751,7 +767,11 @@ export function mountWorksPage(
   const key = pageKeys(doc, {
     l: () => void reveal(),
     "/": find.focus,
-    Escape: () => find.clear() || context.close(),
+    Escape: () => {
+      if (find.clear()) return;
+      if (filters.size) clearFilters();
+      else context.close();
+    },
   });
   update();
   void load();

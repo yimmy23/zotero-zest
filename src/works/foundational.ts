@@ -69,7 +69,7 @@ async function fetchWorks(
   filter: "doi" | "openalex",
   values: string[],
   select: string,
-  shouldContinue?: () => boolean,
+  { shouldContinue, fresh }: Pick<LookupOptions, "shouldContinue" | "fresh">,
 ): Promise<HttpResult<any>> {
   const url =
     `${API}?filter=${filter}:${values.map(encodeURIComponent).join("|")}` +
@@ -77,6 +77,7 @@ async function fetchWorks(
   return http.requestResult("GET", url, {
     responseType: "json",
     timeout: 30_000,
+    noCache: fresh,
     shouldContinue,
   });
 }
@@ -86,20 +87,24 @@ function* batches<T>(values: T[]): Generator<T[]> {
     yield values.slice(i, i + BATCH);
 }
 
-/**
- * `onPartial` gets what is known so far after 1, 2, 4, 8… requests, so that a
- * long lookup has something to show and stopping it loses nothing.
- */
+interface LookupOptions {
+  shouldContinue?: () => boolean;
+  onProgress?: (done: number, total: number) => void;
+  /**
+   * gets what is known so far after 1, 2, 4, 8… requests, so that a long
+   * lookup has something to show and stopping it loses nothing
+   */
+  onPartial?: (value: FoundationalResult) => void;
+  /** ask again, whatever was answered a while ago */
+  fresh?: boolean;
+  now?: Date;
+}
+
 export async function findFoundationalWorks(
   items: Zotero.Item[],
-  options: {
-    shouldContinue?: () => boolean;
-    onProgress?: (done: number, total: number) => void;
-    onPartial?: (value: FoundationalResult) => void;
-    now?: Date;
-  } = {},
+  options: LookupOptions = {},
 ): Promise<FoundationalOutcome> {
-  const { shouldContinue, onProgress, onPartial, now = new Date() } = options;
+  const { onProgress, onPartial, now = new Date() } = options;
   const papers = items
     .filter((item) => item.isRegularItem() && !item.deleted)
     .slice(0, MAX_PAPERS);
@@ -125,12 +130,7 @@ export async function findFoundationalWorks(
       .slice(0, MAX_WORKS);
     const unknown = top.map(([id]) => id).filter((id) => !details.has(id));
     for (const batch of batches(unknown)) {
-      const result = await fetchWorks(
-        "openalex",
-        batch,
-        DETAILS,
-        shouldContinue,
-      );
+      const result = await fetchWorks("openalex", batch, DETAILS, options);
       const failed = failure(result);
       if (failed) return failed;
       for (const id of batch) details.set(id, null);
@@ -160,7 +160,7 @@ export async function findFoundationalWorks(
       "doi",
       batch,
       "id,doi,referenced_works",
-      shouldContinue,
+      options,
     );
     const failed = failure(result);
     if (failed) return failed;

@@ -276,20 +276,24 @@ export function createPassages(
     const box = el("div", "zest-evidence-lead");
     box.dataset.focus = `paper-${id}`;
     box.setAttribute("role", "rowheader");
+    // as tall as what it says, however long the passages beside it are
+    const about = el("div", "zest-evidence-about");
     const title = itemTitle || getString("matrix-untitled");
     const name = el("div", "zest-evidence-title", title);
     name.title = title;
-    box.append(name);
+    about.append(name);
     const who = authorYear(item);
-    if (who) box.append(el("div", "zest-page-note", who));
+    if (who) about.append(el("div", "zest-page-note", who));
     if (remark && layout === "papers") {
       const finding = el("div", "zest-evidence-finding", remark);
       finding.title = remark;
-      box.append(finding);
+      about.append(finding);
     }
-    if (use) box.append(badge(doc, getString(USE_LABELS[use]), USE_HUES[use]));
+    if (use)
+      about.append(badge(doc, getString(USE_LABELS[use]), USE_HUES[use]));
     if (layout === "list")
-      box.append(el("span", "zest-evidence-count", String(rows.length)));
+      about.append(el("span", "zest-evidence-count", String(rows.length)));
+    box.append(about);
     return box;
   }
 

@@ -438,8 +438,8 @@ info-citations-throttled = The source is unreachable or rate-limiting requests. 
 info-citations-failed = Update failed. Please try again later.
 info-refresh = Refresh
 info-reading = Reading
-info-reading-value = { $pages }/{ $total } pages · { $time }
-info-reading-pages = { $pages } pages · { $time }
+info-reading-value = { $pages }/{ $total } pp. · { $time }
+info-reading-pages = { $pages } pp. · { $time }
 info-reading-none = Not read yet
 info-status = Status
 info-status-none = No status
@@ -465,17 +465,20 @@ stats-of-days = { $value } / { $target } days
 stats-of-papers = { $value } / { $target } papers
 workbench-reveal = Show in Library
 stats-not-ready = Loading reading records…
-stats-empty = Nothing recorded yet. Open a PDF or EPUB, read for a while, and the numbers appear here.
-stats-empty-scope = Nothing recorded in this scope yet.
+stats-empty = Nothing recorded yet
+stats-empty-how = Open a PDF or EPUB, read for a while, and the numbers appear here.
+stats-empty-scope = Nothing recorded in this scope yet
 stats-undated = Another { $time } has no date: it counts in the total, not in the charts.
 stats-inconsistent = In some imported records the days add up to more than the total, so the charts and the total differ.
-stats-tracker-off = Reading isn’t being recorded.
+stats-tracker-off = Reading isn’t being recorded
+stats-tracker-off-how = What you read now leaves no record.
 stats-tracker-start = Start recording
 stats-trend = Reading per day
 stats-period = Last { $range } days
 stats-period-sum = { $total } in all, { $average } a day
 stats-period-more = { $total } in all, { $average } a day, { $percent }% more than the { $range } days before
 stats-period-less = { $total } in all, { $average } a day, { $percent }% less than the { $range } days before
+stats-period-times = { $total } in all, { $average } a day, { $times } times the { $range } days before
 stats-period-none = Nothing recorded in these days
 stats-week = Weekly rhythm
 stats-week-most = Most on { $day }
@@ -630,7 +633,7 @@ matrix-open = Open in the paper
 matrix-copied = Copied
 matrix-copy-failed = Could not copy. Please try again.
 matrix-open-failed = Could not open the source. Check that the attachment is available.
-matrix-load-failed = Could not read the annotations.
+matrix-load-failed = Could not read the annotations
 matrix-export-hint = Copy or export all { $count } matching annotations, with source links.
 matrix-exported = Exported { $count } annotations
 matrix-cancel-export = Cancel export
@@ -704,10 +707,11 @@ info-jcr-percentile = Percentile
 # Reading workbench
 workbench-title = Reading workbench
 workbench-loading = Loading…
-workbench-load-failed = Couldn’t load this.
+workbench-load-failed = Couldn’t load this
 workbench-retry = Retry
 workbench-reading = In progress
-workbench-reading-empty = Nothing on your desk yet. Read a PDF for half a minute, or set a paper’s status to In Progress, and it appears here.
+workbench-reading-empty = Nothing on your desk yet
+workbench-reading-empty-how = Read a PDF for half a minute, or set a paper’s status to In Progress, and it appears here.
 workbench-reading-continue = Continue reading
 menu-workbench =
     .label = Reading workbench
@@ -759,14 +763,16 @@ citedby-failed = Lookup failed. Check your connection and try again.
 # ---- foundational works ----
 works-title = Foundational Works
 works-scope-view = Current library list
-works-find = Find foundational works
+works-find = Find them
 works-update = Look again
 works-source-tip = Sends the DOIs of these papers to OpenAlex to look up their references
-works-intro = Send the DOIs of { $count ->
-        [one] this paper
-       *[other] these { $count } papers
-    } to OpenAlex and find the studies that several of them cite.
-works-none = No study is cited by two or more of these papers. Try a larger collection.
+works-intro = Find the studies that { $count ->
+        [one] this paper cites
+       *[other] these { $count } papers cite in common
+    }
+works-intro-how = This sends their DOIs to OpenAlex.
+works-none = No study is cited by two or more of these papers
+works-none-how = Try a larger collection.
 works-coverage = References found for { $covered } · { $date }
 works-progress = Looking up references { $done } / { $total }
 works-truncated = Only the first { $max } papers were checked.
@@ -789,7 +795,7 @@ matrix-color-none = No color
 synthesis-layout = View as
 synthesis-layout-papers = Side by side
 synthesis-layout-list = In order
-synthesis-search = Search annotations
+synthesis-search = Search marks
 synthesis-col-paper = Paper
 synthesis-page = p. { $page }
 synthesis-color-tip = Show only this color, or all again. Right-click to name it
@@ -806,8 +812,9 @@ synthesis-export-picked = Selected ({ $count })
 synthesis-export-listed = Listed ({ $count })
 synthesis-sort-year = By year, newest first
 synthesis-no-query = “{ $query }” was not found in { $count } annotations.
-synthesis-no-match = None of { $count } annotations match.
-synthesis-empty = No annotations in this scope yet. Highlight or comment in a PDF, and they line up here by color.
+synthesis-no-match = No annotations match
+synthesis-empty = No annotations in this scope yet
+synthesis-empty-how = Highlight or comment in a PDF, and they line up here by color.
 synthesis-range = Papers { $start }–{ $end } of { $total }
 synthesis-rename-tip = Name this color, for example “Methods” or “Results”
 synthesis-note = Create Zotero note
@@ -990,11 +997,11 @@ workbench-search = Search
 workbench-search-clear = Clear search
 workbench-filter = Filter
 workbench-filter-clear = Clear filters
-workbench-no-match = No papers match.
+workbench-no-match = No papers match
 workbench-inspector = Selected paper
 workbench-no-selection = Select a paper to see its reading record, annotations and journal data here.
 workbench-scope = Scope
-workbench-scope-selected = Selected in the library
+workbench-scope-selected = Selected in library
 workbench-about = { $scope } · { $count ->
         [one] 1 paper
        *[other] { $count } papers
@@ -1005,7 +1012,7 @@ workbench-col-author = Author, year
 workbench-col-heat = Page heat
 workbench-col-pages = Pages
 workbench-col-time = Time
-workbench-col-marks = Notes
+workbench-col-marks = Marks
 workbench-col-rating = Rating
 workbench-col-last = Last read
 workbench-locate = Guide
@@ -1016,7 +1023,7 @@ day-today = Today
 day-yesterday = Yesterday
 
 # ---- workbench: reading ----
-reading-none-here = No papers in progress or read in this scope.
+reading-none-here = No papers in progress or read in this scope
 reading-finished = Recently finished
 reading-filter-marked = With annotations
 reading-filter-unkept = Without reading notes
@@ -1033,7 +1040,7 @@ works-about = { $scope } · what { $count ->
         [one] 1 paper rests
        *[other] { $count } papers rest
     } on
-works-no-papers = No papers in this scope.
+works-no-papers = No papers in this scope
 works-coverage-part = Stopped at { $done } / { $total }
 works-col-count = Shared by
 works-col-count-tip = How many of the papers with known references cite it
