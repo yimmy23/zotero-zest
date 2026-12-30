@@ -107,6 +107,7 @@ rating-menu-clear =
 export-title = 导出阅读记录
 export-nothing = 还没有可以导出的阅读记录
 export-done = 已导出 { $count } 篇文献的阅读记录
+export-failed = 没有导出：文件写不进去。请换个位置再试。
 import-title = 导入阅读记录
 import-busy = 正在导入阅读记录
 import-mode-question = 找到 { $count } 条记录。和现有记录重叠时怎么办？
@@ -488,7 +489,6 @@ matrix-open-failed = 无法打开原文，请检查附件是否可用。
 matrix-load-failed = 没能读取标注
 matrix-exported = 已导出 { $count } 条标注
 matrix-exporting = 正在整理 { $count } 条标注…
-matrix-export-failed = 导出失败，请检查保存位置后重试。
 matrix-type-highlight = 高亮
 matrix-type-underline = 下划线
 matrix-type-note = 便签
@@ -1000,7 +1000,6 @@ set-config-about = 选项、列布局和标签颜色，不含密钥
 set-config-export-title = 导出 Zest 设置
 set-config-import-title = 导入 Zest 设置
 set-config-exported = 已导出设置、{ $views } 个列布局和 { $rules } 个标签颜色
-set-config-export-failed = 没有导出：文件写不进去。
 set-config-imported = 已导入 { $prefs } 项设置，现在有 { $views } 个列布局、{ $rules } 个标签颜色{ $skipped ->
     [0] {""}
    *[other] 。跳过了 { $skipped } 项

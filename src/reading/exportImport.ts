@@ -513,8 +513,16 @@ export async function exportReadingDataUI(
   );
   const path = await picker.open();
   if (!path) return;
-  const text = format === "json" ? toJSON(items) : toCSV(items);
-  await Zotero.File.putContentsAsync(path, text);
+  try {
+    await Zotero.File.putContentsAsync(
+      path,
+      format === "json" ? toJSON(items) : toCSV(items),
+    );
+  } catch (e) {
+    ztoolkit.log("[export] failed", e);
+    line.show({ kind: "error", text: getString("export-failed") });
+    return;
+  }
   line.show({
     kind: "done",
     text: getString("export-done", { args: { count: items.length } }),

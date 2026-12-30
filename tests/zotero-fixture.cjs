@@ -4,6 +4,7 @@ const { setTimeout } = require("node:timers");
 const vm = require("node:vm");
 const { config } = require("../package.json");
 const { windowFixture } = require("./dialog-fixture.cjs");
+const { shippedWords, words } = require("./strings.cjs");
 
 /** What a fresh installation has, from the file that ships. */
 const DEFAULTS = (() => {
@@ -14,35 +15,6 @@ const DEFAULTS = (() => {
   });
   return found;
 })();
-
-/** Strings by their id, with what is put into them: "works-shown[3, 12]". */
-const words = {
-  getString(id, options) {
-    if (typeof options === "string") return `${id}.${options}`;
-    const values = Object.values(options?.args ?? {});
-    return values.length ? `${id}[${values.join(", ")}]` : id;
-  },
-  getLocaleID: (id) => `${config.addonRef}-${id}`,
-};
-
-/** The strings a reader of one language sees; single values and arguments. */
-function shippedWords(locale) {
-  const file = path.resolve(
-    path.dirname(module.filename),
-    `../addon/locale/${locale}/addon.ftl`,
-  );
-  const messages = new Map(
-    Array.from(
-      fs.readFileSync(file, "utf8").matchAll(/^([\w-]+) = (.+)$/gm),
-      ([, id, text]) => [id, text],
-    ),
-  );
-  return {
-    ...words,
-    getString: (id, { args = {} } = {}) =>
-      messages.get(id).replace(/\{ \$(\w+) \}/g, (_, name) => args[name]),
-  };
-}
 
 const listOf = (value) => (Array.isArray(value) ? value : [value]);
 
@@ -130,9 +102,15 @@ function zoteroHost({
     logged: [],
     launched: [],
     asked: [],
+    picked: [],
   };
-  /** what the reader answers when asked: yes or no, and a text (null: Cancel) */
-  const answers = { confirm: true, prompt: null };
+  /**
+   * What the reader answers when asked: yes or no, or the number of a button; a
+   * text (null: Cancel); and the file to read or write (false: Cancel).
+   */
+  const answers = { confirm: true, prompt: null, file: false };
+  /** what is on the disk, by path */
+  const files = new Map();
   let serial = 0;
 
   /* preferences */
@@ -593,6 +571,7 @@ function zoteroHost({
       get: (id) => libraries.find((one) => one.libraryID === id),
       getAll: () => libraries,
       getName: (id) => Zotero.Libraries.get(id)?.name,
+      getType: (id) => Zotero.Libraries.get(id)?.libraryType,
     },
     Collections: {
       get: (id) => folders.find((one) => one.id === id),
@@ -611,7 +590,14 @@ function zoteroHost({
           .filter(({ type }) => !types || types.includes(type));
       },
     },
-    Groups: { getGroupIDFromLibraryID: () => 99 },
+    Groups: {
+      getGroupIDFromLibraryID: () => 99,
+      getLibraryIDFromGroupID: (id) => (id === 99 ? 2 : false),
+    },
+    Users: {
+      getCurrentUserID: () => 4321,
+      getLocalUserKey: () => "aBcD1234",
+    },
     ItemFields: { getID: (name) => ({ extra: 22, DOI: 26 })[name] ?? 1 },
     CreatorTypes: { getPrimaryIDForType: () => 1, getName: () => "author" },
     DB: {
@@ -658,22 +644,109 @@ function zoteroHost({
     Reader: { _readers: [] },
     launchURL: (url) => did.launched.push(url),
     logError: (error) => did.logged.push(error),
+    DataDirectory: { dir: "/data" },
+    File: {
+      async getContentsAsync(path) {
+        if (!files.has(path)) throw new Error(`No file ${path}`);
+        return files.get(path);
+      },
+      putContentsAsync: async (path, text) => void files.set(path, text),
+    },
+  };
+  const disk = {
+    PathUtils: {
+      join: (...parts) => parts.join("/"),
+      filename: (path) => path.split("/").at(-1),
+    },
+    IOUtils: {
+      exists: async (path) => files.has(path),
+      makeDirectory: async () => {},
+      read: async (path) => files.get(path),
+      write: async (path, bytes) => files.set(path, bytes),
+      writeUTF8: async (path, text) => files.set(path, text),
+      remove: async (path) => files.delete(path),
+    },
+  };
+  const ztoolkit = {
+    log: (...args) => did.logged.push(args),
+    FilePicker: class {
+      constructor(title, mode, filters, name) {
+        did.picked.push({
+          title,
+          mode,
+          filters: Array.from(filters, (one) => [...one]),
+          name,
+        });
+      }
+      open = async () => answers.file;
+    },
+  };
+
+  /** the part of the preferences that begins like this */
+  const branch = (start) => ({
+    getChildList: () =>
+      [...values.keys()]
+        .filter((name) => name.startsWith(start))
+        .map((name) => name.slice(start.length)),
+    getPrefType: (name) => typeof values.get(start + name),
+    ...Object.fromEntries(
+      ["String", "Int", "Bool"].flatMap((kind) => [
+        [`get${kind}Pref`, (name) => values.get(start + name)],
+        [
+          `set${kind}Pref`,
+          (name, value) => Prefs.set(start + name, value, true),
+        ],
+      ]),
+    ),
+  });
+  /** the login manager; a reader who hasn't unlocked it: `locked` */
+  const logins = {
+    all: [],
+    locked: false,
+    check() {
+      if (logins.locked) throw new Error("the login manager is locked");
+    },
+    async searchLoginsAsync({ origin, httpRealm }) {
+      logins.check();
+      return logins.all.filter(
+        (one) => one.origin === origin && one.httpRealm === httpRealm,
+      );
+    },
+    async addLoginAsync(login) {
+      logins.check();
+      logins.all.push(login);
+    },
+    removeLogin(login) {
+      logins.check();
+      logins.all.splice(logins.all.indexOf(login), 1);
+    },
   };
 
   const windows = [];
   const Services = {
+    logins,
+    prefs: {
+      PREF_STRING: "string",
+      PREF_INT: "number",
+      PREF_BOOL: "boolean",
+      getBranch: branch,
+      getDefaultBranch: branch,
+    },
     focus: { activeWindow: main },
     /** windows that were opened, whoever opened them */
     wm: { getEnumerator: () => [...windows] },
     prompt: {
       BUTTON_POS_0: 1,
       BUTTON_POS_1: 256,
+      BUTTON_POS_2: 65536,
       BUTTON_TITLE_CANCEL: 2,
       BUTTON_TITLE_IS_STRING: 127,
       confirmEx(_win, title, text, _flags, button) {
         did.asked.push({ title, text, button });
-        return answers.confirm ? 0 : 1;
+        const { confirm } = answers;
+        return typeof confirm === "number" ? confirm : confirm ? 0 : 1;
       },
+      alert: (_win, title, text) => void did.asked.push({ title, text }),
       prompt(_win, title, text, out) {
         did.asked.push({ title, text, value: out.value });
         if (answers.prompt === null) return false;
@@ -701,6 +774,7 @@ function zoteroHost({
     main,
     did,
     answers,
+    files,
     Item,
     items,
     library,
@@ -736,7 +810,15 @@ function zoteroHost({
       globals: {
         Zotero,
         Services,
-        ztoolkit: { log: (...args) => did.logged.push(args) },
+        ztoolkit,
+        ...disk,
+        Ci: {},
+        Components: {
+          Constructor: () =>
+            function (origin, _action, httpRealm, username, password) {
+              Object.assign(this, { origin, httpRealm, username, password });
+            },
+        },
         addon: { data: { alive: true, config } },
         ...timers,
         ...globals,

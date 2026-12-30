@@ -635,6 +635,9 @@ class Element extends Node {
       this.setAttribute("value", value);
     else this._value = String(value);
   }
+  get valueAsNumber() {
+    return this.value.trim() ? Number(this.value) : NaN;
+  }
   get checked() {
     return this._checked ?? this.hasAttribute("checked");
   }

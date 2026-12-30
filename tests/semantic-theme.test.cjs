@@ -191,6 +191,38 @@ test("stylesheets are whole, define what they use and show the keyboard's place"
   }
 });
 
+/** each rule with its selectors, whatever block it is in */
+function rulesOf(css) {
+  const plain = css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    // the steps of an animation are no selectors
+    .replace(/@keyframes [\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "");
+  return [...plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, head, body]) => [
+    // commas inside :is() and :not() separate nothing
+    head.split(/,(?![^(]*\))/).map((one) => one.trim()),
+    body.trim(),
+  ]);
+}
+
+test("in Zotero's own windows no rule reaches past what is Zest's", () => {
+  const { "main window": main, settings } = sheets();
+  let count = 0;
+  for (const css of [main, settings])
+    for (const [selectors, body] of rulesOf(css))
+      for (const selector of selectors) {
+        count++;
+        // colours by name, for whoever asks for them
+        if (selector === ":root")
+          assert.match(body, /^(--zest-[\w-]+:[^;]*;?\s*)+$/, body);
+        // Zotero's own tag selector, while the tree stands in its place
+        else if (selector === NATIVE_TAGS)
+          assert.match(body, /^display: none[^;]*;?$/);
+        else assert.match(selector, /[.#]zest-|data-pane\^?="zest/, selector);
+      }
+  assert.ok(count > 200);
+});
+const NATIVE_TAGS = ":is(#zotero-tag-selector, .zotero-tag-selector)[hidden]";
+
 test("a pane that is closed keeps its width and loses only its height", () => {
   const { PANE_CSS } = load("src/ui/paneStyles.ts");
   const closed = PANE_CSS.match(

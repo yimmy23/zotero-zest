@@ -116,6 +116,7 @@ export-done = Exported the reading record of { $count ->
     [one] 1 paper
    *[other] { $count } papers
     }
+export-failed = Not exported: the file could not be written. Try another place.
 import-title = Import reading data
 import-busy = Importing reading records
 import-mode-question = { $count ->
@@ -542,7 +543,6 @@ matrix-open-failed = Could not open the source. Check that the attachment is ava
 matrix-load-failed = Could not read the annotations
 matrix-exported = Exported { $count } annotations
 matrix-exporting = Preparing { $count } annotations…
-matrix-export-failed = Export failed. Check the save location and try again.
 matrix-type-highlight = Highlight
 matrix-type-underline = Underline
 matrix-type-note = Note
@@ -1114,7 +1114,6 @@ set-config-about = Without keys
 set-config-export-title = Export Zest settings
 set-config-import-title = Import Zest settings
 set-config-exported = Exported settings, layouts ({ $views }) and tag colors ({ $rules })
-set-config-export-failed = Not exported: the file could not be written.
 set-config-imported = Imported { $prefs } settings. Layouts: { $views }, tag colors: { $rules }{ $skipped ->
         [0] {""}
        *[other] . Skipped { $skipped }

@@ -192,7 +192,7 @@ async function exportSettings(tell: Tell) {
     await Zotero.File.putContentsAsync(path, JSON.stringify(bundle, null, 1));
   } catch (e) {
     ztoolkit.log("[settings] export failed", e);
-    tell({ kind: "error", text: getString("set-config-export-failed") });
+    tell({ kind: "error", text: getString("export-failed") });
     return;
   }
   tell({

@@ -7,6 +7,7 @@ import { paintMetric, rankBadges } from "../columns/pubTags";
 import { drawStars, ratingDisplayMode } from "../columns/rating";
 import { makeCell } from "../columns/registry";
 import { titleStars } from "../columns/titleDecor";
+import { inferRank } from "../rank/rank";
 import type { JournalRecord, RankValue } from "../rank/types";
 import { heatStrip } from "../reading/heat";
 import { statusLabel } from "../reading/status";
@@ -75,6 +76,7 @@ const journal = (values: Record<string, string>): JournalRecord => ({
   values: Object.entries(values).map(([field, value]): RankValue => ({
     field,
     value,
+    rank: inferRank(field, value),
     source: "dataset",
   })),
 });

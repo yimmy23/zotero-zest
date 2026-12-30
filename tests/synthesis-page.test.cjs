@@ -39,33 +39,18 @@ const PAPERS = [
   { title: "Gamma review", author: "Cole", year: 2023, collections: [12] },
 ];
 
-/** 证据综合 over a few papers, with a note editor, files and a file picker. */
+/** 证据综合 over a few papers, with a note editor. */
 function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
-  const files = new Map();
   const notes = [];
-  const picker = { path: "/tmp/out", asked: [] };
   const app = workbench({
     papers,
     collections: [
       { id: 11, name: "Immunotherapy" },
       { id: 12, name: "Reviews" },
     ],
-    globals: {
-      ztoolkit: {
-        log: (...args) => app.did.logged.push(args),
-        FilePicker: class {
-          constructor(...args) {
-            picker.asked.push(args);
-          }
-          open = async () => picker.path;
-        },
-      },
-    },
     ...options,
   });
-  app.Zotero.File = {
-    putContentsAsync: async (path, text) => files.set(path, text),
-  };
+  app.answers.file = "/tmp/out";
   app.Zotero.EditorInstance = {
     async createNoteFromAnnotations(annotations) {
       const note = new app.Item("note", {
@@ -99,9 +84,7 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
       .find((node) => node.textContent.includes(title));
   return {
     ...app,
-    files,
     notes,
-    picker,
     picks,
     button,
     passage,
@@ -607,12 +590,12 @@ test("what is saved or copied is what was listed when the menu opened", async ()
   picked.querySelector('[label="matrix-export-csv"]').dispatch("command");
   await t.pass(100);
   assert.equal(t.files.get("/tmp/out").split("\n").length, 3);
-  assert.equal(t.picker.asked[0][3], "annotations.csv");
+  assert.equal(t.did.picked[0].name, "annotations.csv");
   listed.querySelector('[label="matrix-export-md"]').dispatch("command");
   await t.pass(100);
   assert.match(t.files.get("/tmp/out"), /Dose was reduced/);
   assert.doesNotMatch(t.files.get("/tmp/out"), /Survival/);
-  t.picker.path = false;
+  t.answers.file = false;
   t.files.clear();
   listed.querySelector('[label="matrix-export-md"]').dispatch("command");
   await t.pass(100);

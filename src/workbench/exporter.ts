@@ -71,7 +71,7 @@ export function createExporter(win: Window, notices: NoticeStack) {
           notices.show("export", {
             kind: "error",
             text: getString(
-              kind === "copy" ? "matrix-copy-failed" : "matrix-export-failed",
+              kind === "copy" ? "matrix-copy-failed" : "export-failed",
             ),
             timeout: 8000,
           });

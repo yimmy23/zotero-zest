@@ -97,6 +97,12 @@ export function keyField(form: Form, name: SecretName, options: KeyOptions) {
   // the field can have the keyboard already when the bullets come back
   input.addEventListener("click", edit);
   input.addEventListener("input", () => {
+    if (!editing) {
+      // a key was dropped between the bullets
+      const dropped = input.value.replaceAll(MASK[0], "");
+      edit();
+      input.value = dropped;
+    }
     typed = true;
     save.disabled = false;
   });
