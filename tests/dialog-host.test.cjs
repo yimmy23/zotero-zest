@@ -6,7 +6,9 @@ const path = require("node:path");
 const { createHarness } = require("./helpers.cjs");
 const themeHarness = () =>
   createHarness({
-    mocks: { "src/ui/accent.ts": { accentColor: () => "#123456" } },
+    mocks: {
+      "src/ui/accent.ts": (real) => ({ ...real, accentColor: () => "#123456" }),
+    },
   });
 
 test("shared chrome host loads native select popup styles outside the replaced body", () => {
@@ -46,8 +48,7 @@ test("windows of ours are as neutral as Zotero's, in the reader's own accent", (
   ])
     for (const [name, color] of Object.entries(colors))
       assert.ok(css.includes(`${name}: ${color};`), `${name} ${color}`);
-  assert.match(light, /--zest-accent: #123456;/);
-  assert.match(dark, /--zest-accent: color-mix\(in srgb, #123456 \d+%, #fff\)/);
+  assert.ok(dialogThemeCSS().includes("--zest-accent-picked: #123456;"));
   assert.match(light, /--color-focus-border: AccentColor;/);
 });
 

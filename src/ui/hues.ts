@@ -73,9 +73,11 @@ export const SHADES: Record<Hue, { light: Shades; dark: Shades }> = {
 /** Ratings, and nothing else, are gold. Red text is for errors only. */
 const GOLD = { light: "#d9982f", dark: "#e0a748" };
 const ERROR = { light: "#b3363a", dark: "#f0a3a2" };
+/** The accent as the reader picked it; in the dark the rest is white. */
+const ACCENT_SHARE = { light: "100%", dark: "62%" };
 
 const themed = (theme: "light" | "dark") =>
-  `:root { --zest-gold: ${GOLD[theme]}; --zest-error: ${ERROR[theme]}; }\n${HUES.map(
+  `:root { --zest-gold: ${GOLD[theme]}; --zest-error: ${ERROR[theme]}; --zest-accent-share: ${ACCENT_SHARE[theme]}; }\n${HUES.map(
     (hue) => {
       const [wash, ink, mark] = SHADES[hue][theme];
       return `.zest-hue-${hue} { --zest-wash: ${wash}; --zest-ink: ${ink}; --zest-mark: ${mark}; }`;

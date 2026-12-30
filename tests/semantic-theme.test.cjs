@@ -138,12 +138,11 @@ function sheets() {
   const h = harness();
   const main = zoteroHost().main;
   h.load("src/ui/styles.ts").registerStyles(main);
-  const theme = h.load("src/ui/dialogTheme.ts").dialogThemeCSS();
   const workbench = h.load("src/workbench/styles.ts");
   return {
     "main window": main.document.querySelector("style").textContent,
-    workbench: `${theme} ${workbench.workbenchCSS()}`,
-    page: `${theme} ${workbench.pageCSS()}`,
+    workbench: workbench.workbenchCSS(),
+    page: workbench.pageCSS(),
     settings: h.load("src/settings/styles.ts").settingsCSS(),
   };
 }
@@ -156,6 +155,7 @@ test("stylesheets are whole, define what they use and show the keyboard's place"
         .readFileSync(path.join(root, file), "utf8")
         .match(/(?<=setProperty\(\s*["`])--zest-[\w-]+/g) ?? [],
   );
+  drawn.push(load("src/ui/accent.ts").ACCENT_PROPERTY);
   for (const [name, css] of Object.entries(sheets())) {
     const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
     assert.doesNotMatch(plain, /undefined|NaN|\[object|\$\{/, name);
@@ -189,6 +189,27 @@ test("stylesheets are whole, define what they use and show the keyboard's place"
         assert.match(outline, /var\(--color-focus-border/, name);
     }
   }
+});
+
+test("the accent is drawn the same way in every window, lighter in the dark", () => {
+  const { ACCENT_CSS } = load("src/ui/accent.ts");
+  for (const [name, css] of Object.entries(sheets())) {
+    assert.equal(css.split(ACCENT_CSS).length, 2, name);
+    assert.equal(css.match(/--zest-accent:/g).length, 1, name);
+    assert.deepEqual(
+      css.match(/--zest-accent-share: \d+%/g),
+      ["--zest-accent-share: 100%", "--zest-accent-share: 62%"],
+      name,
+    );
+  }
+  // what a bar of six tenths of it looks like on either surface
+  const share = (accent, part, surface) =>
+    mix(accent, part, "#ffffff").map(
+      (c, i) => c * 0.6 + channels(surface)[i] * 0.4,
+    );
+  const { ACCENT_FALLBACK } = load("src/ui/accent.ts");
+  const bar = share(ACCENT_FALLBACK, 0.62, "#1e1e1e");
+  assert.ok(contrast(bar, channels("#1e1e1e")) >= 3);
 });
 
 /** each rule with its selectors, whatever block it is in */

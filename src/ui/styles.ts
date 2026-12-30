@@ -6,12 +6,17 @@ import { NOTICE_CSS } from "./notices";
 import { TAG_TREE_CSS } from "./tagTreeStyles";
 import { PANE_CSS } from "./paneStyles";
 import { config } from "../../package.json";
-import { ACCENT_CSS, ACCENT_FALLBACK, accentColor } from "./accent";
+import {
+  ACCENT_CSS,
+  ACCENT_FALLBACK,
+  ACCENT_PROPERTY,
+  accentColor,
+} from "./accent";
 import { createDOMOwnership } from "../utils/domOwnership";
 
 const ownership = createDOMOwnership();
 const styles = new WeakMap<Window, { node: HTMLElement; root: HTMLElement }>();
-const ACCENT_KEY = "style:--zest-accent";
+const ACCENT_KEY = `style:${ACCENT_PROPERTY}`;
 const FLAGS_KEY = "class:zest-hide-title-swatches";
 
 /**
@@ -31,8 +36,8 @@ export function applyAccent(win: Window) {
   const root = styles.get(win)?.root;
   if (!root || !ownership.owns(root, ACCENT_KEY)) return;
   const color = accentColor();
-  if (root.style.getPropertyValue("--zest-accent") === color) return;
-  root.style.setProperty("--zest-accent", color);
+  if (root.style.getPropertyValue(ACCENT_PROPERTY) === color) return;
+  root.style.setProperty(ACCENT_PROPERTY, color);
 }
 
 /** re-read the preference into every open main window */
@@ -62,11 +67,11 @@ export function registerStyles(win: Window) {
   // Modern copies pass their original baseline through ownership.claim().
   const accent = previousNode
     ? ""
-    : root.style.getPropertyValue("--zest-accent");
-  const priority = root.style.getPropertyPriority("--zest-accent");
+    : root.style.getPropertyValue(ACCENT_PROPERTY);
+  const priority = root.style.getPropertyPriority(ACCENT_PROPERTY);
   ownership.claim(root, ACCENT_KEY, () => {
-    if (accent) root.style.setProperty("--zest-accent", accent, priority);
-    else root.style.removeProperty("--zest-accent");
+    if (accent) root.style.setProperty(ACCENT_PROPERTY, accent, priority);
+    else root.style.removeProperty(ACCENT_PROPERTY);
   });
   const hideSwatches =
     !previousNode && root.classList.contains("zest-hide-title-swatches");
@@ -76,7 +81,7 @@ export function registerStyles(win: Window) {
   const style = doc.createElement("style");
   style.id = id;
   style.textContent = `
-    :root { --zest-accent: ${ACCENT_FALLBACK}; ${ACCENT_CSS} }
+    :root { ${ACCENT_PROPERTY}: ${ACCENT_FALLBACK}; ${ACCENT_CSS} }
     ${CONTROLS_CSS}
     ${MARKS_CSS}
     ${AI_CSS}

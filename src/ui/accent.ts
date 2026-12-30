@@ -4,12 +4,18 @@ import { hueOf, type Hue } from "./hues";
 /** used until the preference is read */
 export const ACCENT_FALLBACK = "#3b6fd8";
 
+/** the property that carries the accent as it was picked */
+export const ACCENT_PROPERTY = "--zest-accent-picked";
+
 /**
- * What is drawn from the accent. It belongs on the element that carries
- * --zest-accent itself, so that another accent reaches all of it.
+ * What is drawn from the accent. It belongs on the element that carries the
+ * picked accent itself, so that another accent reaches all of it.
  */
 export const ACCENT_CSS = `
       --zest-control-radius: 5px;
+      /* the accent as it is drawn. How much of it, the palette says for each
+         theme: a dark surface swallows a colour that suits a light one */
+      --zest-accent: color-mix(in srgb, var(${ACCENT_PROPERTY}) var(--zest-accent-share), #fff);
       /* on a filled button: black or white, by how light the accent is */
       --zest-on-accent: lab(from var(--zest-accent) calc((62 - l) * 100) 0 0);
       /* text and links: toward the theme's text colour, which is darker in the

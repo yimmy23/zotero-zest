@@ -213,7 +213,7 @@ test("overlapping plugin copies keep the new stylesheet, accent and root flags",
   const win = documentFixture();
   const Zotero = { getMainWindows: () => [win] };
   const root = win.document.documentElement;
-  root.style.setProperty("--zest-accent", "#123456", "important");
+  root.style.setProperty("--zest-accent-picked", "#123456", "important");
   const old = baseHarness(Zotero, { "ui.accent": "#111111" }).load(
     "src/ui/styles.ts",
   );
@@ -230,12 +230,15 @@ test("overlapping plugin copies keep the new stylesheet, accent and root flags",
   old.registerStyles(win);
   old.unregisterStyles(win);
   assert.equal(win.document.getElementById("zest-styles"), node);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "#222222");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "#222222");
   assert.equal(root.classList.contains("zest-hide-title-swatches"), true);
   fresh.unregisterStyles(win);
   assert.equal(win.document.getElementById("zest-styles"), null);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "#123456");
-  assert.equal(root.style.getPropertyPriority("--zest-accent"), "important");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "#123456");
+  assert.equal(
+    root.style.getPropertyPriority("--zest-accent-picked"),
+    "important",
+  );
   assert.equal(root.classList.contains("zest-hide-title-swatches"), false);
 });
 
@@ -245,6 +248,7 @@ test("upgrading from legacy styles does not restore retired accent and root flag
   const legacy = win.document.createElement("style");
   legacy.id = "zest-styles";
   root.appendChild(legacy);
+  // until 1.7.4 the picked accent was written under the name of the drawn one
   root.style.setProperty("--zest-accent", "#111111");
   root.classList.add("zest-hide-title-swatches");
   const fresh = baseHarness({}, { "ui.accent": "#222222" }).load(
@@ -259,10 +263,10 @@ test("upgrading from legacy styles does not restore retired accent and root flag
   // The current copy's plugin-shutdown observer restores its live UI.
   fresh.registerStyles(win);
   fresh.applyRootFlags(win, true);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "#222222");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "#222222");
   assert.equal(root.classList.contains("zest-hide-title-swatches"), true);
   fresh.unregisterStyles(win);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "");
   assert.equal(root.classList.contains("zest-hide-title-swatches"), false);
 });
 

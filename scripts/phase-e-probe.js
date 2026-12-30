@@ -1117,9 +1117,9 @@ check(
 const rootStyle = win.getComputedStyle(doc.documentElement);
 check(
   "accent.tokenFromPref",
-  rootStyle.getPropertyValue("--zest-accent").trim().toLowerCase() ===
+  rootStyle.getPropertyValue("--zest-accent-picked").trim().toLowerCase() ===
     String(Zotero.Prefs.get(prefKey("ui.accent"), true) || "").toLowerCase(),
-  rootStyle.getPropertyValue("--zest-accent").trim(),
+  rootStyle.getPropertyValue("--zest-accent-picked").trim(),
 );
 const probeEl = doc.createElement("div");
 doc.documentElement.appendChild(probeEl);
@@ -1159,8 +1159,11 @@ const setTheme = async (dark) => {
 };
 await setTheme(false);
 const light = resolve("var(--zest-accent-strong)");
+const lightAccent = resolve("var(--zest-accent)");
+const pickedAccent = resolve("var(--zest-accent-picked)");
 await setTheme(true);
 const dark = resolve("var(--zest-accent-strong)");
+const darkAccent = resolve("var(--zest-accent)");
 themePrefs.forEach((p, i) => {
   try {
     if (themeBefore[i] === null) Services.prefs.clearUserPref(p);
@@ -1172,6 +1175,22 @@ themePrefs.forEach((p, i) => {
 await delay(1200);
 probeEl.remove();
 check("accent.strongFollowsTheme", light !== dark, `${light} | ${dark}`);
+// as picked in the light, lighter in the dark: it has to stand out from both
+const channels = (color) =>
+  color
+    .match(/[\d.]+/g)
+    .slice(0, 3)
+    .map((n) => Math.round(color.startsWith("color(") ? n * 255 : Number(n)));
+const [picked, inTheLight, inTheDark] = [
+  pickedAccent,
+  lightAccent,
+  darkAccent,
+].map(channels);
+check(
+  "accent.drawnForTheTheme",
+  picked.every((n, i) => n === inTheLight[i] && n < inTheDark[i]),
+  `${pickedAccent} | ${lightAccent} | ${darkAccent}`,
+);
 
 /* ---------- 8. rating prefs reach both surfaces ---------- */
 setPref("rating.mark", "♥");
