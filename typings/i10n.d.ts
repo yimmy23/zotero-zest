@@ -741,7 +741,6 @@ export type FluentMessageId =
   | 'stats-goal-weekly'
   | 'stats-gone'
   | 'stats-hours'
-  | 'stats-inconsistent'
   | 'stats-less'
   | 'stats-milestones'
   | 'stats-milestones-count'

@@ -103,7 +103,7 @@ interface Workbench {
   metrics?: ReturnType<typeof followMetrics>;
   /** the list of the library that is being listened to */
   followed?: { view: unknown; stop(): void };
-  /** the page takes the keyboard as soon as it is there */
+  /** the page still has to take the keyboard */
   fresh: boolean;
   slots: Map<PageID, Slot>;
   disposed: boolean;
@@ -468,11 +468,11 @@ function loadPage(bench: Workbench, slot: Slot) {
             bench.paper = item;
           },
         },
+        arrived: () => takeFocus(bench, slot),
         show: (page) => {
-          // the button that asked for it is about to be out of sight
-          bench.fresh = true;
           select(bench, page);
-          bench.slots.get(page)?.page?.focus?.();
+          // the button that asked for it is out of sight now
+          takeFocus(bench, bench.slots.get(page)!, true);
         },
         close: () => closeBench(bench),
       });
@@ -483,8 +483,7 @@ function loadPage(bench: Workbench, slot: Slot) {
     slot.message.hidden = true;
     bench.metrics?.apply();
     sync(bench);
-    // The list answers to the keyboard at once, unless a key went elsewhere.
-    if (bench.fresh && slot.id === bench.current) slot.page.focus?.();
+    takeFocus(bench, slot);
   });
   // Load events of privileged frames can be lost or come before readyState is
   // complete, so also look now and then until the page is there.
@@ -509,6 +508,18 @@ function loadPage(bench: Workbench, slot: Slot) {
   frame.src = HOST_URL;
   slot.panel.append(frame);
   slot.timer = win.setTimeout(poll, READY_INTERVAL);
+}
+
+/**
+ * A page answers to the keyboard as soon as its list is there, unless the
+ * reader has gone somewhere else by then.
+ */
+function takeFocus(bench: Workbench, slot: Slot, anyway = false) {
+  if (slot.id !== bench.current || !(anyway || bench.fresh)) return;
+  const doc = slot.frame?.contentDocument;
+  const idle = () => !doc?.activeElement || doc.activeElement === doc.body;
+  if (anyway || idle()) slot.page?.focus?.();
+  bench.fresh = idle();
 }
 
 function fail(bench: Workbench, slot: Slot, error: unknown) {

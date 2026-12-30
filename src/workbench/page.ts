@@ -14,6 +14,8 @@ export interface WorkbenchContext {
   wholeLibrary(): void;
   /** the one paper that is chosen, whichever page or list it was chosen in */
   paper: PaperChoice;
+  /** the list is drawn: it takes the keyboard if nobody has it yet */
+  arrived(): void;
   /** bring another page forward */
   show(page: PageID): void;
   close(): void;

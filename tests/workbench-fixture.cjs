@@ -84,6 +84,8 @@ function workbench({
         .querySelectorAll(selector)
         .map((node) => node.textContent),
     pass: time.pass,
+    /** bring another page to the front with its tab */
+    tabTo: (id) => bench().document.querySelector(`#zest-wb-tab-${id}`).click(),
     /** open it and wait until its page is there */
     async open(id, kind) {
       await harness.load("src/reading/store.ts").readingStore.load();

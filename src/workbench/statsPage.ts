@@ -32,6 +32,7 @@ import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { continuePaper, revealPaper } from "./actions";
+import { listArrival } from "./arrival";
 import { authorYear, barCell, statusCell } from "./cells";
 import { keepFocus, pageElements, pageFrame } from "./dom";
 import { pageKeys } from "./keys";
@@ -813,6 +814,8 @@ export function mountStats(
     return [...readingStore.entries()].filter(([key]) => keys.has(key));
   }
 
+  const arrival = listArrival(win, page, context.scope, [strip, body]);
+
   async function load() {
     if (disposed) return;
     win.clearTimeout(later);
@@ -829,9 +832,11 @@ export function mountStats(
       page.say("", getString("stats-not-ready"));
       return;
     }
+    arrival.ask();
     try {
       const found = await recordsInScope();
       if (!wanted()) return;
+      arrival.end();
       const now = new Date();
       records = found;
       all = aggregateReadingStats(readingStore.entries(), now);
@@ -840,6 +845,7 @@ export function mountStats(
     } catch (e) {
       ztoolkit.log("[workbench] reading statistics failed", e);
       if (!wanted()) return;
+      arrival.end(false);
       strip.hidden = body.hidden = true;
       page.say(
         getString("workbench-load-failed"),
@@ -882,6 +888,7 @@ export function mountStats(
     dispose() {
       if (disposed) return;
       disposed = true;
+      arrival.end();
       win.clearTimeout(later);
       stopStore();
       stopPapers();

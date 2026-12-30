@@ -25,6 +25,7 @@ import { guard } from "../utils/guard";
 import { hasReadableAttachment, itemIsEditable } from "../utils/items";
 import { getString } from "../utils/locale";
 import { continuePaper, revealPaper } from "./actions";
+import { listArrival } from "./arrival";
 import { authorYear, dayText, starsCell, statusCell } from "./cells";
 import { pageElements, pageFrame, stressed } from "./dom";
 import { createInspector } from "./inspector";
@@ -346,6 +347,7 @@ export function mountReadingPage(
       { id: "read", title: getString("reading-finished"), rows: read },
     ]);
     follow();
+    context.arrived();
     for (const { item } of shown)
       if (item.isRegularItem()) requestSummary(item);
   }
@@ -445,6 +447,8 @@ export function mountReadingPage(
 
   /* ---- keeping up ---- */
 
+  const arrival = listArrival(win, page, context.scope, [table.node]);
+
   async function load() {
     if (disposed) return;
     if (!active) {
@@ -461,14 +465,17 @@ export function mountReadingPage(
     }
     strip.hidden = false;
     void paintStrip();
+    arrival.ask();
     try {
       const shelf = await readingShelf(await context.scope.items(), wanted);
       if (!wanted() || !shelf) return;
+      arrival.end();
       entries = shelf;
       paint();
     } catch (e) {
       ztoolkit.log("[workbench] reading list failed", e);
       if (!wanted()) return;
+      arrival.end(false);
       table.node.hidden = true;
       page.say(
         getString("workbench-load-failed"),
@@ -542,6 +549,7 @@ export function mountReadingPage(
     dispose() {
       if (disposed) return;
       disposed = true;
+      arrival.end();
       stopPapers();
       stopStore();
       stopSummaries();

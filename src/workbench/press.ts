@@ -1,4 +1,4 @@
-/** a press this old was let go outside the window */
+/** a press this old was let go outside the window, or over a menu */
 const FORGOTTEN = 1000;
 
 /**
@@ -7,18 +7,33 @@ const FORGOTTEN = 1000;
  */
 export function afterPress(node: HTMLElement, paint: () => void): () => void {
   const doc = node.ownerDocument!;
+  const win = doc.defaultView!;
   let pressed = 0;
-  let waiting = false;
-  const run = () => {
-    waiting = Date.now() - pressed < FORGOTTEN;
-    if (!waiting) paint();
+  let timer: number | undefined;
+  const later = (ms: number) => {
+    win.clearTimeout(timer);
+    timer = win.setTimeout(run, ms);
   };
-  node.addEventListener("mousedown", () => (pressed = Date.now()), true);
+  function run() {
+    win.clearTimeout(timer);
+    timer = undefined;
+    const left = pressed + FORGOTTEN - Date.now();
+    if (left > 0) later(left);
+    else paint();
+  }
+  node.addEventListener(
+    "mousedown",
+    // only the main button's press has a click after it
+    (event: MouseEvent) => {
+      if (!event.button) pressed = Date.now();
+    },
+    true,
+  );
   doc.addEventListener(
     "mouseup",
     () => {
       pressed = 0;
-      if (waiting) doc.defaultView?.setTimeout(run);
+      if (timer !== undefined) later(0);
     },
     true,
   );

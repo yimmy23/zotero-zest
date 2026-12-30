@@ -29,15 +29,14 @@ export interface ScopeSource {
   includes(): (item: Zotero.Item) => boolean;
   /** every paper in the scope */
   items(): Promise<Zotero.Item[]>;
+  /** the same words for as long as it is the same list, whatever is in it */
+  place(): string;
   /** whether it follows the library view, which can move on by itself */
   live(): boolean;
 }
 
 export const libraryIDOf = (host?: LibraryHost): number =>
   selectedRowsOf(host)[0]?.ref?.libraryID ?? Zotero.Libraries.userLibraryID;
-
-export const scopeKey = (scope: WorkScope) =>
-  [scope.kind, scope.libraryID, scope.collectionID, scope.use].join("/");
 
 /** "免疫治疗", or "免疫治疗 · 背景" when a use narrows it. */
 export function scopeName({ kind, libraryID, collectionID, use }: WorkScope) {
@@ -124,6 +123,17 @@ export function scopeSource(
           : [];
       } else items = listed(scope);
       return items.filter((item) => !!item && !item.deleted && kept(item));
+    },
+    place() {
+      const scope = current();
+      const { kind, libraryID, collectionID, use } = scope;
+      const within =
+        kind === "selected"
+          ? listed(scope).map(({ id }) => id)
+          : kind === "view"
+            ? selectedRowsOf(library()).map(({ id }) => id)
+            : [];
+      return [kind, libraryID, collectionID, use, ...within].join("/");
     },
   };
 }

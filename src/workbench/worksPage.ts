@@ -28,6 +28,7 @@ import {
   type FoundationalWork,
 } from "../works/foundational";
 import { continuePaper, revealPaper } from "./actions";
+import { listArrival } from "./arrival";
 import { authorYear, barCell, dayText, familyName, statusCell } from "./cells";
 import { pageElements, pageFrame } from "./dom";
 import { createInspector } from "./inspector";
@@ -555,6 +556,7 @@ export function mountWorksPage(
     ]);
     follow();
     update();
+    context.arrived();
   }
 
   /** Go to the paper that was chosen elsewhere, should it be one of these. */
@@ -725,6 +727,8 @@ export function mountWorksPage(
     return { key: items.map(({ id }) => id).join(), lasting: false };
   }
 
+  const arrival = listArrival(win, page, context.scope, [table.node]);
+
   /** `quiet`: only if the list has become another one */
   async function load(quiet = false) {
     if (disposed) return;
@@ -734,6 +738,7 @@ export function mountWorksPage(
     }
     dirty = false;
     const mine = (request = {});
+    arrival.ask();
     try {
       const items = (await context.scope.items()).filter((item) =>
         item.isRegularItem(),
@@ -741,7 +746,7 @@ export function mountWorksPage(
       if (disposed || request !== mine) return;
       const next = placeOf(items);
       if (quiet && papers?.length === items.length && next.key === place.key)
-        return;
+        return arrival.end();
       papers = items;
       if (next.key !== place.key) {
         // a lookup is for the papers it was started with
@@ -752,9 +757,11 @@ export function mountWorksPage(
           answers.get(next.key) ?? (saved ? { value: saved } : undefined);
       }
       await recognise();
+      if (!disposed && request === mine) arrival.end();
     } catch (e) {
       ztoolkit.log("[workbench] works list failed", e);
       if (disposed || request !== mine) return;
+      arrival.end(false);
       table.node.hidden = true;
       page.say(
         getString("workbench-load-failed"),
@@ -799,6 +806,7 @@ export function mountWorksPage(
       if (disposed) return;
       disposed = true;
       run = undefined;
+      arrival.end();
       stopWatching();
       inspector.dispose();
       page.dispose();

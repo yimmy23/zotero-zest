@@ -9,7 +9,6 @@ import {
 } from "../annots/matrixModel";
 import { collectMatrixAsync } from "../annots/matrixSource";
 import { onPicksChange, pickIDOf, picksOf } from "../annots/picks";
-import { selectedRowsOf } from "../host/library";
 import { commandLines, paperCommands } from "../modules/paperMenu";
 import { openAnnotation } from "../panes/annotSection";
 import { openNotesFor } from "../panes/notesForm";
@@ -22,6 +21,7 @@ import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { continuePaper, revealPaper } from "./actions";
+import { listArrival } from "./arrival";
 import { keepFocus, pageElements, pageFrame } from "./dom";
 import { createExporter, type ExportKind } from "./exporter";
 import { pageKeys } from "./keys";
@@ -32,11 +32,9 @@ import {
   type PassageTarget,
 } from "./passages";
 import { createPicked } from "./picked";
-import { scopeKey, scopeName } from "./scope";
+import { scopeName } from "./scope";
 import { watchPapers } from "./watch";
 
-/** a list that takes longer than this to read gives way to a word about it */
-const PATIENCE = 150;
 /** in a menu; the search field finds the others */
 const MAX_TAGS = 40;
 
@@ -81,8 +79,7 @@ export function mountSynthesis(
   let shown: MatrixRow[] = [];
   /** some could not be read */
   let partial = false;
-  /** which list `rows` came from, and the items whose changes concern it */
-  let place = "";
+  /** the items whose changes concern the list */
   let sources = new Set<number>();
   let names = "";
   const filters = emptyFilters();
@@ -439,6 +436,7 @@ export function mountSynthesis(
     paintConditions();
     syncSave();
     narrow.update();
+    context.arrived();
   }
 
   /** What the list is narrowed by; a click takes it away. */
@@ -488,17 +486,13 @@ export function mountSynthesis(
 
   /* ---- keeping up ---- */
 
-  /** The library's list has the same name whatever is open in it. */
-  function placeOf(items: Zotero.Item[]) {
-    const scope = context.scope.current();
-    const within =
-      scope.kind === "selected"
-        ? items.map(({ id }) => id)
-        : scope.kind === "view"
-          ? selectedRowsOf(context.library()).map((row) => row.id)
-          : [];
-    return [scopeKey(scope), ...within].join();
-  }
+  const arrival = listArrival(
+    win,
+    page,
+    context.scope,
+    [list.node],
+    "matrix-loading",
+  );
 
   async function load() {
     if (disposed) return;
@@ -509,19 +503,10 @@ export function mountSynthesis(
     dirty = false;
     const mine = (request = {});
     const wanted = () => !disposed && request === mine;
-    let patience: number | undefined;
+    const anew = arrival.ask();
     try {
       const items = await context.scope.items();
       if (!wanted()) return;
-      const next = placeOf(items);
-      const anew = next !== place || !rows;
-      if (anew)
-        // never the last list under the name of this one
-        patience = win.setTimeout(() => {
-          if (!wanted()) return;
-          list.node.hidden = true;
-          page.say("", getString("matrix-loading"));
-        }, PATIENCE);
       let missed = false;
       const found = await collectMatrixAsync(
         items,
@@ -529,8 +514,7 @@ export function mountSynthesis(
         () => (missed = true),
       );
       if (!wanted()) return;
-      win.clearTimeout(patience);
-      place = next;
+      arrival.end();
       request = undefined;
       rows = found;
       sources = new Set(items.map(({ id }) => id));
@@ -551,9 +535,9 @@ export function mountSynthesis(
       picked.refresh();
       paint(anew);
     } catch (e) {
-      win.clearTimeout(patience);
       ztoolkit.log("[synthesis] annotations unavailable", e);
       if (!wanted()) return;
+      arrival.end(false);
       request = rows = undefined;
       shown = [];
       list.node.hidden = true;
@@ -632,6 +616,7 @@ export function mountSynthesis(
       if (disposed) return;
       disposed = true;
       request = undefined;
+      arrival.end();
       exporter.stop();
       stopPicks();
       stopWatching();
