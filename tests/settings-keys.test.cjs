@@ -6,13 +6,14 @@ const { nameOf, settings } = require("./settings-fixture.cjs");
 const KEY = "sk-very-secret-0123456789";
 const NEXT = "sk-another-secret-987654321";
 const BULLETS = "••••••••";
+/** keys first, then what needs none */
 const SERVICES = [
-  "paste",
   "openai",
   "claude",
   "deepseek",
   "ollama",
   "lmstudio",
+  "paste",
 ];
 const KEYS = ["easyscholar", "semanticscholar", "openai", "claude", "deepseek"];
 
@@ -366,11 +367,12 @@ const service = (s) => {
   };
 };
 
-test("AI is off and asks nobody until a service is chosen; each has only what it needs", async () => {
+test("AI is off and asks nobody; it goes by an API key first, and each service has only what it needs", async () => {
   const s = await setup();
   const { shown, of } = service(s);
   assert.equal(s.pref("ai.enable"), false);
-  assert.deepEqual(shown(), ["paste"]);
+  assert.deepEqual(shown(), ["openai"]);
+  assert.ok(of("openai").control("set-key"));
   assert.equal(of("paste").block.textContent, "set-ai-paste-hint");
   assert.equal(of("paste").block.querySelector("input"), null);
   const select = s.control("set-ai-service");
@@ -393,10 +395,10 @@ test("AI is off and asks nobody until a service is chosen; each has only what it
   assert.deepEqual(s.sent, []);
 });
 
-test("a name that Zest no longer knows falls back to copy and paste", async () => {
+test("a service that Zest no longer knows falls back to the default one", async () => {
   const s = await setup({ prefs: { "ai.service": "chatgpt" } });
-  assert.deepEqual(service(s).shown(), ["paste"]);
-  assert.equal(s.control("set-ai-service").value, "paste");
+  assert.deepEqual(service(s).shown(), ["openai"]);
+  assert.equal(s.control("set-ai-service").value, "openai");
 });
 
 test("the connection is tested with the free list of models, and every outcome has words", async () => {

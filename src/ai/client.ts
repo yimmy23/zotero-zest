@@ -7,6 +7,7 @@ import {
   localURL,
   modelOf,
   type RemoteService,
+  type Service,
 } from "./service";
 
 /**
@@ -299,6 +300,12 @@ function failure(status: number, text: string): AIError {
   return /context|too long|maximum.*tokens/i.test(words)
     ? new AIError("toolong")
     : new AIError("request", words.slice(0, 200));
+}
+
+/** It goes by a key and has none yet: there is nothing to ask it with. */
+export async function lacksKey(service: Service): Promise<boolean> {
+  const secret = KEYED[service];
+  return !!secret && !(await getSecret(secret));
 }
 
 async function headersFor(

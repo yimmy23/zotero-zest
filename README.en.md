@@ -21,15 +21,15 @@ layout. Menus and appearance may differ in the current version.
 
 ## Features
 
-| Feature            | What it does                                                                                                                                         |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Foundational Works | Finds the key studies that several papers in a collection cite together, and adds the ones you are missing                                           |
-| Guided Reading     | Read with a research question, see time per page, and see the sentences later papers cite this one in                                                |
-| Reading Notes      | Keep the core finding, its value to you and its use; they sync with Zotero                                                                           |
-| Evidence Synthesis | One row per paper, one column per annotation colour; turn picks into a Zotero note with citations, or export Markdown or CSV                         |
-| Assessment         | Journal rankings, impact factor, citations, affiliations, abstracts and translation, from local datasets, easyScholar and OpenAlex                   |
-| Columns            | Three layouts for choosing, reading and looking back, saved column views, and an optional nested tag tree                                            |
-| AI assistance      | Optional, off by default. Locate evidence, check notes, compare findings; by copy and paste into the chat you subscribe to, API keys or local models |
+| Feature            | What it does                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Foundational Works | Finds the key studies that several papers in a collection cite together, and adds the ones you are missing                                 |
+| Guided Reading     | Read with a research question, see time per page, and see the sentences later papers cite this one in                                      |
+| Reading Notes      | Keep the core finding, its value to you and its use; they sync with Zotero                                                                 |
+| Evidence Synthesis | One row per paper, one column per annotation colour; turn picks into a Zotero note with citations, or export Markdown or CSV               |
+| Assessment         | Journal rankings, impact factor, citations, affiliations, abstracts and translation, from local datasets, easyScholar and OpenAlex         |
+| Columns            | Three layouts for choosing, reading and looking back, saved column views, and an optional nested tag tree                                  |
+| AI assistance      | Optional, off by default. Locate evidence, check notes, compare papers; with your own OpenAI, Claude or DeepSeek API key, or a local model |
 
 Features can be enabled as needed. AI, nested tags and automatic
 journal lookups are off by default. Reading tracking and the Zest item-pane

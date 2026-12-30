@@ -4,6 +4,7 @@ import { getString } from "../utils/locale";
 import {
   AIError,
   ask,
+  lacksKey,
   parseJSON,
   withSchema,
   type AIErrorKind,
@@ -127,15 +128,23 @@ export async function askAI<T>(
   prepare: AICardOptions<T>["prepare"],
 ) {
   if (session.phase !== "idle" && session.phase !== "done") return;
+  const before = session.result === undefined ? "idle" : "done";
   move(session, { phase: "preparing", message: "", pasted: "" });
   try {
+    const service = currentService();
+    // Said at once, not after the reader has read what would be sent.
+    if (await lacksKey(service))
+      return move(session, {
+        phase: before,
+        message: getString("ai-need-key", {
+          args: { service: getString(SERVICE_LABELS[service]) },
+        }),
+        setting: true,
+      });
     const prepared = await prepare();
     move(session, { phase: "confirm", prepared });
   } catch (e) {
-    move(session, {
-      phase: session.result === undefined ? "idle" : "done",
-      ...explain(e),
-    });
+    move(session, { phase: before, ...explain(e) });
   }
 }
 

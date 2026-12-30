@@ -562,37 +562,39 @@ stops the operation before it writes to the file or clipboard.
 
 ## 8. AI assistance
 
-AI is off by default. Turn it on under **Zest Settings… → AI assistance** to get
-three more buttons:
+AI is off by default. Turn it on under **Zest Settings… → AI** to get three more
+buttons:
 
-| Button                    | Where                               | What it does                                                                                 |
-| ------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| Locate evidence           | Reading section, under the question | Finds up to five passages in this PDF that bear on your question, with a reason and page     |
-| Check against annotations | Reading Notes                       | Reads only your annotations of this paper and points out what the notes leave out            |
-| Compare findings          | Evidence Synthesis                  | Sorts ticked annotations into agree, differ and open; rewrite the text and save it as a note |
+| Button                    | Where                                       | What it does                                                                                                        |
+| ------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Locate evidence           | Reading, in the side pane and the workbench | Finds up to five passages in this PDF that bear on your question, with a reason and page                            |
+| Check against annotations | Reading Notes                               | Reads only your annotations of this paper and points out what the notes leave out                                   |
+| Compare                   | Evidence Synthesis, under what you picked   | Sorts the picked annotations into agree, differ and open, each point with its source; can be saved as a Zotero note |
 
-### Choose a service
+### Connect an AI service
 
-| Service                  | What you need                                                                 |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| Copy and paste           | Any AI subscription. Copy the prompt into your chat and paste the reply back  |
-| OpenAI, Claude, DeepSeek | An API key from that platform, billed by use and separate from a subscription |
-| Ollama, LM Studio        | A model running on this computer. Nothing leaves it                           |
+Zest connects with your own API key. Create one on the platform, paste it into
+**Key** in the settings and choose **Save**. The key is kept in the login
+manager of your system only, never in a settings file, a log or an export.
 
-You cannot sign in to ChatGPT, Claude or another plan from Zest. To use a plan
-you already have, choose **Copy and paste**. **Test connection** only lists the
-available models and uses no quota.
+| Service                              | What you need                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| OpenAI API, Claude API, DeepSeek API | An API key from that platform. It is billed by use and not part of a ChatGPT, Claude or other plan |
+| Ollama, LM Studio                    | A model running on this computer or your network. No key, and nothing leaves it                    |
+| Copy and paste                       | No connection. Paste the prompt into any AI chat, then paste the reply back to have it checked     |
+
+**Test the connection** only lists the available models and uses no quota.
 
 ### What is sent, and how it is checked
 
 - Each click first shows where the content goes, what it contains and how long it
   is. You can open all of it. It leaves only when you choose **Send**.
 - Locate evidence sends the question and the PDF text. Check against annotations
-  sends your notes and annotations of this paper. Compare findings sends the
-  ticked annotations and paper titles.
+  sends your notes and annotations of this paper. Compare sends the picked
+  annotations and paper titles.
 - Content longer than the model can read is refused with a message, never cut.
 - Every quote from Locate evidence is checked against the PDF, and one that does
-  not match is not shown. Compare findings drops points without a source.
+  not match is not shown. Compare drops points without a source.
 - Replies are never written to your library by themselves, only when you add or
   save them.
 - A scanned PDF without a text layer cannot be used with Locate evidence.

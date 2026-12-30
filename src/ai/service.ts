@@ -3,29 +3,31 @@ import type { SecretName } from "../core/secrets";
 import { getPref } from "../utils/prefs";
 
 /**
- * Which AI service the reader chose. Off by default; "paste" needs no key at
- * all: the prompt goes to any chat the reader already subscribes to, and the
- * reply comes back through the same checks as an API reply.
+ * Which AI service the reader chose. Off by default. Zest connects through an
+ * API: with the reader's own key, or to a model on their computer. "paste"
+ * connects to nothing: the reader carries the prompt to a chat and the reply
+ * back, and it goes through the same checks as an API reply.
  */
 
+/** in the order they are offered; the first one is the default */
 export const SERVICES = [
-  "paste",
   "openai",
   "claude",
   "deepseek",
   "ollama",
   "lmstudio",
+  "paste",
 ] as const;
 export type Service = (typeof SERVICES)[number];
 export type RemoteService = Exclude<Service, "paste">;
 
 export const SERVICE_LABELS: Record<Service, FluentMessageId> = {
-  paste: "ai-service-paste",
   openai: "ai-service-openai",
   claude: "ai-service-claude",
   deepseek: "ai-service-deepseek",
   ollama: "ai-service-ollama",
   lmstudio: "ai-service-lmstudio",
+  paste: "ai-service-paste",
 };
 
 /** the services that take an API key, and the login each one is stored under */
@@ -39,7 +41,7 @@ export const aiEnabled = () => getPref("ai.enable") === true;
 
 export function currentService(): Service {
   const value = getPref("ai.service") as Service;
-  return SERVICES.includes(value) ? value : "paste";
+  return SERVICES.includes(value) ? value : SERVICES[0];
 }
 
 export const isLocal = (service: Service) =>

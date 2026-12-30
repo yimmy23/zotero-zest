@@ -26,6 +26,7 @@ export function aiRows(form: Form): HTMLElement[] {
     }),
     row({
       name: getString("set-ai-service"),
+      about: getString("set-ai-service-about"),
       main: select<Service>({
         label: getString("set-ai-service"),
         prefs: ["ai.service"],

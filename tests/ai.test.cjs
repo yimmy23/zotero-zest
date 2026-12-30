@@ -11,7 +11,7 @@ const settle = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
 };
 
-function setup({ prefs = {}, secrets = {}, reply } = {}) {
+function setup({ prefs = {}, secrets = {}, reply, mocks } = {}) {
   const calls = [];
   const copied = [];
   const values = {
@@ -65,6 +65,7 @@ function setup({ prefs = {}, secrets = {}, reply } = {}) {
           };
         },
       },
+      ...mocks,
     },
     globals: {
       AbortController,
@@ -344,13 +345,16 @@ test("material cannot close its own tag in the prompt", () => {
   assert.equal(input.match(/<question>/g).length, 1);
 });
 
-function card(app, check = (reply) => reply) {
+function card(app, check = (reply) => reply, collect = () => {}) {
   const doc = windowFixture().document;
   const { aiCard, newSession } = app.harness.load("src/ai/card.ts");
   const session = newSession();
   const box = aiCard(doc, session, {
     button: "Locate",
-    prepare: async () => ({ prompt: PROMPT, what: "pages", check }),
+    prepare: async () => {
+      collect();
+      return { prompt: PROMPT, what: "pages", check };
+    },
     show: (result, host) => {
       host.textContent = `shown ${JSON.stringify(result)}`;
     },
@@ -473,6 +477,54 @@ test("a failed request returns to the confirmation and logs no content", async (
     JSON.stringify(app.logs) + box.textContent,
     /sk-secret|material/,
   );
+});
+
+test("without a key the way to the settings comes first, and nothing is collected", async () => {
+  const opened = [];
+  const app = setup({
+    mocks: {
+      "src/settings/open.ts": {
+        openZestPreferences: (group) => opened.push(group),
+      },
+    },
+  });
+  let collected = 0;
+  const { box, session, click } = card(app, undefined, () => collected++);
+  await click(".zest-ai-run");
+  assert.equal(session.phase, "idle");
+  assert.equal(collected, 0);
+  assert.match(box.textContent, /ai-need-key .*ai-service-openai/);
+  await click(".zest-ai-status .zest-link");
+  assert.deepEqual(opened, ["ai"]);
+  // a local model and copy and paste go without one
+  for (const service of ["ollama", "paste"]) {
+    app.values["ai.service"] = service;
+    await click(".zest-ai-run");
+    assert.equal(session.phase, "confirm", service);
+    assert.doesNotMatch(box.textContent, /ai-need-key/);
+    await click(".zest-ai-actions .zest-btn");
+  }
+  app.secrets.openai = "k";
+  app.values["ai.service"] = "openai";
+  await click(".zest-ai-run");
+  assert.equal(session.phase, "confirm");
+  assert.equal(collected, 3);
+  assert.equal(app.calls.length, 0);
+});
+
+test("a key that goes missing keeps the result that is already there", async () => {
+  const app = setup({
+    secrets: { openai: "k" },
+    reply: () => ({ body: responses('{"a": 1}') }),
+  });
+  const { box, session, click } = card(app);
+  await click(".zest-ai-run");
+  await click(".zest-btn-primary");
+  assert.equal(session.phase, "done");
+  delete app.secrets.openai;
+  await click(".zest-ai-run");
+  assert.equal(session.phase, "done");
+  assert.match(box.textContent, /shown .*ai-need-key/);
 });
 
 test("copy and paste runs the same check and sends nothing", async () => {
