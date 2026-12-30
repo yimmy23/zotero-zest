@@ -34,17 +34,23 @@ function lineRe(keys: string[]): RegExp {
   return re;
 }
 
+/** The whole field; "" while the item's data isn't loaded. */
+export function extraOf(item: Zotero.Item): string {
+  try {
+    return (item.getField("extra") as string) || "";
+  } catch {
+    return "";
+  }
+}
+
 /** Read the first line matching any of `keys` (case-insensitive). */
-export function getExtraLine(
-  item: Zotero.Item,
+export const getExtraLine = (item: Zotero.Item, keys: string[]) =>
+  getExtraLineText(extraOf(item), keys);
+
+export function getExtraLineText(
+  extra: string,
   keys: string[],
 ): { key: string; value: string } | null {
-  let extra: string;
-  try {
-    extra = (item.getField("extra") as string) || "";
-  } catch {
-    return null;
-  }
   if (!extra) return null;
   const re = lineRe(keys);
   for (const line of extra.split(/\r?\n/)) {

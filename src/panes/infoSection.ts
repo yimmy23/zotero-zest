@@ -244,24 +244,37 @@ function figureLine(
     if (title) figure.title = title;
     line.appendChild(figure);
   };
-  if (metric || journalKeyOf(item).key)
+  if (metric) {
+    const name = metricName(metric.field);
     add(
       "if",
-      metric ? metricText(metric.value) : "",
-      metric
-        ? metricName(metric.field)?.short || getString("info-figure-if")
-        : getString("info-figure-if"),
-      metric
-        ? getString("if-cell-tip", {
-            args: {
-              field: metricName(metric.field)?.name || metric.field,
-              value: metric.raw,
-              source: metric.source,
-            },
-          })
-        : getString(
-            getPref("rank.autoFetch") ? "rank-empty-tip" : "rank-offline-tip",
-          ),
+      metricText(metric.value),
+      name?.short || getString("info-figure-if"),
+      [
+        getString("if-cell-tip", {
+          args: {
+            field: name?.name || metric.field,
+            value: metric.raw,
+            source: metric.source,
+          },
+        }),
+        metric.jcr
+          ? ""
+          : getString(
+              name ? "if-percentile-not-applicable" : "if-percentile-missing",
+            ),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  } else if (journalKeyOf(item).key)
+    add(
+      "if",
+      "",
+      getString("info-figure-if"),
+      getString(
+        getPref("rank.autoFetch") ? "rank-empty-tip" : "rank-offline-tip",
+      ),
     );
   if (cites || hasIdentifier(item))
     add(

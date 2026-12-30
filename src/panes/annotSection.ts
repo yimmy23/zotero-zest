@@ -13,7 +13,7 @@ import { tagHue } from "../tags/hue";
 import { labelsOf } from "../tags/labels";
 import { onTagSelectionChange, selectedTagBranches } from "../tags/nestedTree";
 import { hueOf, setHue, type Hue } from "../ui/hues";
-import { icon, iconButton } from "../ui/icons";
+import { iconButton } from "../ui/icons";
 import { badge, badgeButton } from "../ui/marks";
 import type { FluentMessageId } from "../../typings/i10n";
 import { guard } from "../utils/guard";
@@ -312,15 +312,15 @@ function renderCard(
   // A note has no passage: what the reader wrote is what it says.
   const main = card.text || card.comment;
   const text = doc.createElement("div");
-  text.className = `zest-annot-text${main ? "" : " zest-annot-silent"}`;
-  text.appendChild(
-    doc.createTextNode(
-      main ||
-        getString("anno-no-text", {
-          args: { type: getString(TYPES[card.type] ?? "matrix-type-note") },
-        }),
-    ),
-  );
+  text.className = "zest-annot-text";
+  const passage = doc.createElement("span");
+  passage.className = main ? "zest-info-copyable" : "zest-annot-silent";
+  passage.textContent =
+    main ||
+    getString("anno-no-text", {
+      args: { type: getString(TYPES[card.type] ?? "matrix-type-note") },
+    });
+  text.appendChild(passage);
   el.appendChild(text);
 
   const page = doc.createElement("button");
@@ -340,7 +340,7 @@ function renderCard(
 
   if (card.text && card.comment) {
     const comment = doc.createElement("div");
-    comment.className = "zest-annot-comment";
+    comment.className = "zest-annot-comment zest-info-copyable";
     comment.textContent = card.comment;
     el.appendChild(comment);
   }
@@ -423,12 +423,7 @@ function cardActions(
       try {
         Zotero.Utilities.Internal.copyTextToClipboard(annotationCopyText(card));
         status.textContent = getString("matrix-copied");
-        const done = () => {
-          status.textContent = "";
-          copy.replaceChildren(icon(doc, "copy"));
-        };
-        copy.replaceChildren(icon(doc, "check"));
-        setTimeout(done, 1600);
+        setTimeout(() => (status.textContent = ""), 1600);
       } catch (e) {
         status.textContent = getString("matrix-copy-failed");
         ztoolkit.log("[annots] copy failed", e);

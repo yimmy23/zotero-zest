@@ -7,6 +7,8 @@
  * come from the same paths (scripts/draw-icons.cjs).
  */
 
+import { svgURL } from "./hues";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** stroked path data */
@@ -75,6 +77,12 @@ export function icon(doc: Document, name: IconName, size = 16): SVGElement {
   svg.appendChild(path);
   return svg;
 }
+
+/** The same icon for a native menu, which has no stylesheet to colour it. */
+export const menuIcon = (name: IconName) =>
+  svgURL(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke-linecap="round" stroke-linejoin="round"><style>path{stroke:#000000a6}@media(prefers-color-scheme:dark){path{stroke:#ffffffb8}}</style><path d="${PATHS[name]}"/></svg>`,
+  );
 
 /** replace a button's text with an icon, keeping the label as its tooltip */
 export function iconButton(

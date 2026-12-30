@@ -101,12 +101,50 @@ export function setHue(element: Element, hue: Hue | undefined) {
 /** The mark as numbers, for plugins that draw our labels themselves. */
 export const hueRGB = (hue: Hue) => parseHex(SHADES[hue].light[2])!;
 
-/** A dot for a native menu, which takes pictures but no stylesheet. */
-export function hueSwatch(hue: Hue): string {
-  const [light, dark] = [SHADES[hue].light[2], SHADES[hue].dark[2]];
-  return `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><style>circle{fill:${light}}@media(prefers-color-scheme:dark){circle{fill:${dark}}}</style><circle cx="8" cy="8" r="5"/></svg>`,
+/** What is saved when the reader picks a hue: Zotero's own colour of that name. */
+export const SAVED_COLORS: Record<Hue, string> = {
+  red: "#FF6666",
+  orange: "#FF8C19",
+  yellow: "#FFD400",
+  green: "#5FB236",
+  teal: "#009980",
+  blue: "#2EA8E5",
+  indigo: "#576DD9",
+  violet: "#A28AE5",
+  magenta: "#E56EEE",
+  plum: "#A6507B",
+  gray: "#999999",
+};
+
+/** Safe between quotes and inside url(). */
+export const svgURL = (svg: string) =>
+  `data:image/svg+xml,${encodeURIComponent(svg).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16)}`,
   )}`;
+
+/** "f" is filled with the hue, "s" drawn in it. */
+const SHAPES = {
+  dot: '<circle class="f" cx="8" cy="8" r="5"/>',
+  ring: '<circle class="s" cx="8" cy="8" r="4.75"/>',
+  part: '<circle class="s" cx="8" cy="8" r="4.75"/><path class="f" d="M8 8V3.25A4.75 4.75 0 1 1 4.16 10.79z"/>',
+  dashed:
+    '<circle class="s" cx="8" cy="8" r="4.75" stroke-dasharray="2.1 1.63"/>',
+  star: '<path class="f" d="M8 2.2l1.75 3.7 4.05.5-3 2.8.8 4L8 11.25 4.4 13.2l.8-4-3-2.8 4.05-.5z"/>',
+};
+
+/** For a native menu, which takes pictures but no stylesheet. */
+export function hueSwatch(
+  hue: Hue | "gold",
+  shape: keyof typeof SHAPES = "dot",
+): string {
+  const [light, dark] =
+    hue === "gold"
+      ? [GOLD.light, GOLD.dark]
+      : [SHADES[hue].light[2], SHADES[hue].dark[2]];
+  return svgURL(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><style>.f{fill:${light}}.s{fill:none;stroke:${light};stroke-width:1.5}@media(prefers-color-scheme:dark){.f{fill:${dark}}.s{stroke:${dark}}}</style>${SHAPES[shape]}</svg>`,
+  );
 }
 
 function parseHex(color: string): [number, number, number] | undefined {

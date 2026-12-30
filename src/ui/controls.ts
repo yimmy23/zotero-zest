@@ -37,4 +37,5 @@ export const CONTROLS_CSS = `
 
     :is(.zest-btn, .zest-link, .zest-field, .zest-select, .zest-seg > button):focus-visible { outline: 2px solid var(--color-focus-border, AccentColor); outline-offset: 0; }
     .zest-field:focus-visible { outline-offset: -1px; }
+    .zest-visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;

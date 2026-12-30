@@ -2,7 +2,7 @@ import { STATUS_SLUG } from "../reading/status";
 import { barPaths } from "../reading/heat";
 import { pagesSeen, type ItemReading } from "../reading/store";
 import { chosenHue } from "./accent";
-import { hueClass, HUES_CSS, type Hue } from "./hues";
+import { hueClass, HUES_CSS, hueSwatch, type Hue } from "./hues";
 
 /** Marks that look the same in the item list, the item pane and the workbench. */
 
@@ -13,6 +13,18 @@ const STATUS_HUES: Record<string, Hue> = {
   Read: "green",
   "Not Reading": "gray",
 };
+
+const STATUS_SHAPES: Record<string, Parameters<typeof hueSwatch>[1]> = {
+  New: "ring",
+  "To Read": "ring",
+  "In Progress": "part",
+  Read: "dot",
+  "Not Reading": "dashed",
+};
+
+/** The dot below for a native menu. */
+export const statusSwatch = (status: string) =>
+  hueSwatch(STATUS_HUES[status] ?? "violet", STATUS_SHAPES[status]);
 
 /** Read status by shape as well as colour; "In Progress" fills as you read. */
 export function statusDot(

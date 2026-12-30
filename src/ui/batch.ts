@@ -1,118 +1,112 @@
 import { getString } from "../utils/locale";
+import { clearTimeout, setTimeout } from "../utils/timers";
+import type { Notice } from "./notices";
+import { noticeLine } from "./say";
 
 export interface BatchResult {
   ok: number;
   fail: number;
+  /** not reached, or stopped while it was under way */
   stopped: number;
-  /** A cancelled in-flight target remains part of stopped, never ok/fail. */
+  /** the reader stopped it, or the plugin or window went away */
   cancelled?: true;
 }
 
+interface BatchOptions {
+  /** what is happening, for the line that counts: "正在更新被引数" */
+  busy: string;
+  /** Dependent operations must not continue after a prerequisite failed. */
+  stopOnError?: boolean | ((error: unknown) => boolean);
+  /** what to say at the end; nothing when it answers with nothing */
+  done?: (result: BatchResult) => Notice | undefined;
+}
+
+/** A line that comes and goes sooner than this only flickers. */
+const QUIET = 300;
+
 /**
- * Generic batch runner with the two safeguards every bulk action needs:
- * an explicit confirmation (count) and a way to stop midway — clicking the
- * progress window cancels; remaining items are left untouched.
+ * One thing after another, with a line that says how far it is and a button
+ * that stops it. What was not reached stays as it was.
  */
 export async function runBatch<T>(
-  title: string,
+  name: string,
   targets: T[],
   work: (
     target: T,
     index: number,
     shouldContinue: () => boolean,
   ) => Promise<void | "cancelled">,
-  options: {
-    confirmMessage?: string;
-    label?: (target: T) => string;
-    /** skip the confirmation dialog (already confirmed by the caller) */
-    skipConfirm?: boolean;
-    /** Dependent operations must not continue after a prerequisite failed. */
-    stopOnError?: boolean | ((error: unknown) => boolean);
-  } = {},
+  { busy, stopOnError, done }: BatchOptions,
 ): Promise<BatchResult | null> {
   if (!targets.length) return null;
-  const win = Zotero.getMainWindow();
-  if (!options.skipConfirm) {
-    const confirmed = Services.prompt.confirm(
-      win as any,
-      title,
-      options.confirmMessage ||
-        getString("batch-confirm-count", { args: { count: targets.length } }),
-    );
-    if (!confirmed) return null;
-  }
+  const win = Zotero.getMainWindow() as unknown as Window | null;
   let cancelled = false;
-  let closed = false;
   const alive = () => addon.data.alive && !win?.closed;
   if (!alive()) return null;
   const shouldContinue = () => {
     if (!alive()) cancelled = true;
     return !cancelled;
   };
-  const pw = new ztoolkit.ProgressWindow(title, {
-    closeTime: -1,
-    closeOnClick: true,
-    closeOtherProgressWindows: true,
-  }).createLine({ text: `0/${targets.length}`, type: "default", progress: 0 });
-  const inner = pw.win as any;
-  const origClose = inner.close;
-  inner.close = () => {
-    cancelled = true;
-    closed = true;
-    origClose.call(inner);
-  };
-  pw.show();
-  try {
-    inner.addDescription?.(getString("batch-cancel-hint"));
-  } catch {
-    // cosmetic
-  }
+  const line = noticeLine(name, win);
+  const total = targets.length;
+  let reached = 0;
   let ok = 0;
   let fail = 0;
-  let i = 0;
-  for (; i < targets.length; i++) {
+  let shown = false;
+  const count = () => {
+    if (!shouldContinue()) return;
+    shown = true;
+    line.show({
+      kind: "busy",
+      text:
+        total > 1
+          ? getString("batch-progress", {
+              args: { what: busy, done: reached, total },
+            })
+          : busy,
+      progress: reached / total,
+      action: {
+        label: getString("batch-stop"),
+        run: () => {
+          cancelled = true;
+          line.hide();
+        },
+      },
+    });
+  };
+  const timer = setTimeout(count, QUIET);
+  for (const target of targets) {
     if (!shouldContinue()) break;
-    let stopOnFailure = false;
+    let stop = false;
     try {
-      const result = await work(targets[i], i, shouldContinue);
-      if (result === "cancelled") {
+      if ((await work(target, reached, shouldContinue)) === "cancelled") {
         cancelled = true;
         break;
       }
       ok++;
     } catch (e) {
       fail++;
-      stopOnFailure =
-        typeof options.stopOnError === "function"
-          ? options.stopOnError(e)
-          : options.stopOnError === true;
-      ztoolkit.log("[batch] item failed", e);
+      stop =
+        typeof stopOnError === "function" ? stopOnError(e) : !!stopOnError;
+      ztoolkit.log(`[batch] ${name}: one failed`, e);
     }
-    // Closing the progress window or unloading this plugin invalidates the
-    // pending operation's guard. Do not repaint a closed/stale window.
-    if (!shouldContinue()) break;
-    const label = options.label ? options.label(targets[i]) : "";
-    pw.changeLine({
-      text: `${i + 1}/${targets.length}${label ? " " + label : ""}`,
-      progress: ((i + 1) / targets.length) * 100,
-    });
-    if (stopOnFailure) break;
+    reached++;
+    // Stopping it or unloading this plugin invalidates the pending
+    // operation's guard. Do not repaint a line that is gone.
+    if (!shouldContinue() || stop) break;
+    if (shown && reached < total) count();
   }
-  const stopped = targets.length - ok - fail;
-  if (!closed && alive()) {
-    pw.changeLine({
-      text: cancelled
-        ? getString("batch-cancelled", { args: { ok, left: stopped } })
-        : `✓ ${ok}  ✗ ${fail}${stopped ? `  · ${getString("batch-stopped", { args: { count: stopped } })}` : ""}`,
-      type: cancelled ? "default" : fail ? "fail" : "success",
-      progress: 100,
-    });
-    pw.startCloseTimer(3000);
-  }
-  return {
+  clearTimeout(timer);
+  const result: BatchResult = {
     ok,
     fail,
-    stopped,
+    stopped: total - ok - fail,
     ...(cancelled ? { cancelled: true as const } : {}),
   };
+  if (alive()) {
+    const last = done?.(result);
+    if (last) line.show(last);
+    else if (shown) line.hide();
+  }
+  return result;
 }

@@ -1,10 +1,10 @@
+import { setStatusForAll } from "../modules/bulk";
+import { statusSwatch } from "../ui/marks";
 import { getString } from "../utils/locale";
-import { runBatch } from "../ui/batch";
 import {
   READ_STATUSES,
   effectiveStatus,
   getReadStatus,
-  setReadStatus,
   statusLabel,
 } from "./status";
 
@@ -13,8 +13,8 @@ import {
  * item-pane section (which Zotero also shows beside an open reader). A native
  * XUL menupopup built on demand in the main window (the way Zotero builds its
  * own column picker): a header line saying what the current status is and
- * where it came from, one radio item per status, and "clear" to hand the item
- * back to the automatic reading.
+ * where it came from, one radio item per status, and one that hands the item
+ * back to what its reading record says.
  *
  * The popup is created per use and removed on `popuphidden`, so it never
  * outlives the cell or pane that asked for it — those are rebuilt on
@@ -41,33 +41,6 @@ export interface StatusMenuOptions {
   screenY?: number;
   /** called after a status was written (or cleared) */
   onDone?: () => void;
-}
-
-/**
- * Write one status to many items. Up to five items are written directly;
- * more go through the batch runner with its confirmation and cancel button,
- * because every write is an Extra edit that syncs.
- */
-export async function setStatusForAll(
-  items: Zotero.Item[],
-  status: string | null,
-): Promise<void> {
-  const editable = items.filter((i) => i.isRegularItem() && i.isEditable());
-  if (!editable.length) return;
-  if (editable.length <= 5) {
-    for (const it of editable) await setReadStatus(it, status);
-    return;
-  }
-  await runBatch(
-    getString("menu-status", "label"),
-    editable,
-    async (item) => setReadStatus(item, status),
-    {
-      confirmMessage: getString("batch-confirm-count", {
-        args: { count: editable.length },
-      }),
-    },
-  );
 }
 
 function popupSet(doc: Document): Element | null {
@@ -117,13 +90,14 @@ export function openStatusMenu(opts: StatusMenuOptions): boolean {
   header.setAttribute("label", headerText(items));
   header.setAttribute("disabled", "true");
   popup.appendChild(header);
-  popup.appendChild(xul("menuseparator"));
 
   const single = items.length === 1 ? effectiveStatus(items[0]) : null;
   const editable = items.some((i) => i.isEditable());
   for (const status of READ_STATUSES) {
     const mi = xul("menuitem");
     mi.setAttribute("label", statusLabel(status));
+    mi.setAttribute("class", "menuitem-iconic");
+    mi.setAttribute("image", statusSwatch(status));
     mi.setAttribute("type", "radio");
     mi.setAttribute("name", "zest-status");
     if (single && single.status === status) mi.setAttribute("checked", "true");

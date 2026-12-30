@@ -341,3 +341,35 @@ function localizedValueDisplay(raw: string): RankValueDisplay {
 
   return original(raw);
 }
+
+/** What to call a metric that is not the standard impact factor. */
+export function metricName(
+  field: string,
+): { short: string; name?: string } | undefined {
+  switch (field.toLowerCase()) {
+    case "sciif":
+      return;
+    case "sciif5":
+      return {
+        short: getString("if-marker-five-year"),
+        name: getString("if-name-five-year"),
+      };
+    case "oa2yr":
+      return {
+        short: getString("if-marker-oa"),
+        name: getString("if-name-oa"),
+      };
+    default: {
+      // Keep a custom field recognisable even when its full name is long.
+      const letters = Array.from(field);
+      return {
+        short: letters.length > 4 ? letters.slice(0, 3).join("") + "…" : field,
+      };
+    }
+  }
+}
+
+/** An impact factor as Zest writes it everywhere: 20.1, 158. */
+export function metricText(value: number): string {
+  return value >= 100 ? value.toFixed(0) : value.toFixed(1);
+}

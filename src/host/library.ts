@@ -71,6 +71,12 @@ export function activeHost(win: Window): LibraryHost | undefined {
   return view && isView(view) ? view : undefined;
 }
 
+/** false while a PDF or a note is open in front of the item list */
+export function libraryInFront(win: Window): boolean {
+  const type = (win as any).Zotero_Tabs?.selectedType;
+  return !type || String(type).startsWith("library");
+}
+
 export function isActiveHost(host: LibraryHost): boolean {
   if (!isView(host)) return true;
   const win = windowOf(host);

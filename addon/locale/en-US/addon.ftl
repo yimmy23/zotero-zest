@@ -15,19 +15,17 @@ status-in-progress = In Progress
 status-read = Read
 status-not-reading = Not Reading
 status-set-tip = Click to set the read status
-status-auto-tip = Read from your reading: { $status } — click to set it yourself
+status-auto-tip = Read from your reading: { $status }. Click to set it yourself
 status-auto-label = { $status } (auto)
 status-menu-header-none = No status
-status-menu-header-auto = Now: { $status } (read from your reading)
+status-menu-header-auto = Now: { $status }, from your reading
 status-menu-header-manual = Now: { $status }
-status-menu-header-many = { $count } items
+status-menu-header-many = { $count } papers
 
 rating-tip = Click a star to rate; click the current star again to clear
 rating-title-tip = Rating: { $rating } stars, shared with the rating column and sidebar
 notice-clear = Clear
 label-filter-active = Showing { $count } items tagged { $label }
-menu-rating-import =
-    .label = Import ratings from star tags…
 rating-import-title = Import star ratings
 rating-import-subtitle = Review pure 1–5-star tags on selected papers. Confirmation writes to Extra without changing titles, deleting tags, or overwriting existing ratings.
 rating-import-summary = { $total } selected · { $eligible } eligible · { $skipped } skipped
@@ -68,14 +66,6 @@ menu-clear-reading =
     .label = Clear reading data of selected items…
 menu-settings =
     .label = Zest Settings…
-menu-migrate =
-    .label = Import reading data from the old plugin…
-menu-export-json =
-    .label = Export reading data (JSON)…
-menu-export-csv =
-    .label = Export reading data (CSV)…
-menu-import =
-    .label = Import reading data (JSON / CSV)…
 status-menu-new =
     .label = New
 status-menu-to-read =
@@ -87,7 +77,7 @@ status-menu-read =
 status-menu-not-reading =
     .label = Not Reading
 status-menu-clear =
-    .label = Clear status
+    .label = Follow my reading
 rating-menu-5 =
     .label = ★★★★★
 rating-menu-4 =
@@ -102,16 +92,6 @@ rating-menu-clear =
     .label = Clear rating
 
 # ---- batch / dialogs ----
-batch-confirm-count = Apply to { $count } items?
-rank-refresh-confirm =
-    { $journals ->
-        [one] Refresh journal data for { $items } selected items (one journal)?
-       *[other] Refresh journal data for { $items } selected items ({ $journals } journals)?
-    }
-batch-cancel-hint = Click this window to stop
-batch-cancelled = Stopped: { $ok } done, { $left } left untouched
-batch-stopped = { $count } left untouched
-clear-reading-confirm = Delete the reading records (time per page, per day) of { $count } items from Zest's database? This cannot be undone. Rating and read status in Extra are kept.
 
 export-title = Export reading data
 export-nothing = No reading data to export yet
@@ -163,15 +143,42 @@ tags-menu-rename = Rename branch…
 tags-menu-copy = Copy tag
 tags-menu-copy-full = Copy full tag
 tags-menu-color = Colour
-tags-menu-color-clear = No colour
+tags-menu-color-clear = Automatic
 tags-menu-emoji = Emoji…
 tags-menu-rule-clear = Remove Zest rule
 tags-menu-delete = Delete tags…
 tags-rename-title = Rename tag branch
 tags-rename-label = New prefix for { $count } tags
-tags-rename-confirm = Rename { $count } tags?
-tags-rename-confirm-merge = Rename { $count } tags? { $merges } of them already exist under the new name and will be MERGED — this cannot be undone.
-tags-delete-confirm = Delete { $count } tags under “{ $path }” from this library? This cannot be undone.
+tags-rename-confirm-merge = { $merges ->
+    [one] 1 of the new names is already a tag. The two will be merged,
+   *[other] { $merges } of the new names are already tags. They will be merged,
+    } which can't be undone.
+tags-rename-merge-title = Merge tags?
+tags-rename-merge-button = Merge tags
+tags-rename-busy = Renaming tags
+tags-rename-done = Renamed { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    }
+tags-rename-failed = Renaming stopped. { $count ->
+    [one] 1 tag keeps its new name.
+   *[other] { $count } tags keep their new names.
+    }
+tags-delete-title = Delete { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    }?
+tags-delete-text = “{ $path }” and the tags under it are taken off every paper in this library. This can't be undone.
+tags-delete-button = Delete tags
+tags-delete-busy = Deleting tags
+tags-delete-done = Deleted { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    }
+tags-delete-failed = { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    } could not be deleted
 tags-emoji-title = Tag emoji
 tags-emoji-label = Emoji shown in front of this branch (leave empty to remove)
 menu-tagtree =
@@ -263,8 +270,6 @@ rank-value-national-tier-one = National Tier-1 Academic Journal
 rank-value-first-class-discipline = First-Class Discipline Journal
 rank-value-premier-journal = Premier Journal
 rank-value-top-journal = Top Journal
-rank-menu-refresh =
-    .label = Refresh journal data for selected items only…
 
 # ---- view groups ----
 views-menu = Zest views
@@ -312,18 +317,10 @@ column-first-author = First Author
 column-last-author = Last Author
 authors-cell-tip = { $count } creators
 authors-import-done = Imported from better-authors: { $applied }; not mapped: { $skipped }
-menu-authors-import =
-    .label = Import better-authors settings
 
 # ---- citation counts ----
 column-citations = Citations
 citations-cell-tip = { $count } citations · { $source } · { $date }
-menu-citations-update =
-    .label = Update citation counts
-menu-citations-update-stale =
-    .label = Update citation counts that are out of date
-citations-done = { $updated } updated · { $unchanged } unchanged · { $missing } without an identifier · { $notFound } not found · { $failed } failed · { $stopped } left untouched
-citations-none = None of the selected items has a DOI or PMID
 
 # ---- remark ----
 column-remark = Remark
@@ -339,7 +336,7 @@ info-action-refresh =
     .tooltiptext = Update citations and journal data
 info-figure-if = impact factor
 info-figure-cited = citations
-info-figure-top = of its field
+info-figure-top = in its field
 info-figure-top-value = Top { $percent }%
 info-figure-top-tip = The journal ranks { $rank } in { $category } (JCR { $year })
 info-no-doi = No DOI, so its journal and citations can't be looked up.
@@ -397,6 +394,7 @@ info-citations = Citations
 info-citations-none = not fetched yet
 info-citations-loading = Updating…
 info-citations-updated = Updated.
+info-journal-not-found = No data was found for this journal.
 info-citations-unchanged = Already up to date.
 info-citations-no-id = No DOI or PMID to look this up with.
 info-citations-not-found = The sources do not list this paper.
@@ -417,8 +415,6 @@ info-heat-last = you stopped here
 info-heat-label = Reading time by page; click to open the page
 
 # ---- reading statistics ----
-menu-stats =
-    .label = Reading statistics…
 stats-title = Reading statistics
 stats-zero-time = 0 min
 stats-hours = { $value } h
@@ -502,8 +498,6 @@ stats-nothing = nothing read
 stats-source-note = Local reading records only · Snapshot updated on open or Refresh · Export from Settings → Zest → Reading data.
 
 # ---- annotation matrix ----
-menu-matrix =
-    .label = Evidence Synthesis…
 matrix-title = Evidence Synthesis
 matrix-search-placeholder = Search annotations, comments, papers or tags
 matrix-all-colors = All colours
@@ -620,8 +614,6 @@ views-layout-reading = Reading
 views-layout-review = Looking back
 menu-layout =
     .label = Column layout
-menu-rank-fetch =
-    .label = Automatically look up journal data online while browsing
 rank-offline-tip = No local journal data is available for this item. Download ShowJCR or import a table in Zest Settings → Local Journal Datasets, or enable online journal lookups from the toolbar menu.
 rank-empty-tip = No ranking data found for this journal yet. Right-click the cell to look it up again; the Chinese ranking systems need an easyScholar key.
 
@@ -639,7 +631,10 @@ author-filter-none = Could not locate { $name } in this library
 
 config-damaged-backup = The config file was unreadable — it was set aside as { $name }; this session starts from an empty config and new changes save normally
 migrate-idmatch-confirm = { $count } legacy records match items by this machine's database ID — reliable only on the same machine and profile; after a move or database rebuild they can credit reading time to unrelated items. Import them anyway? (Cancel skips them; everything else imports as usual)
-tags-rename-skipped = { $count } tags could not be mapped back from their display name and were skipped
+tags-rename-skipped = { $count ->
+    [one] 1 tag was
+   *[other] { $count } tags were
+    } left alone: the name shown can't be traced back to the tag
 tags-rename-invalid = These tag names cannot be renamed safely in sequence. Choose a different branch name or matching rule.
 
 info-citation-key-empty = No citation key
@@ -850,3 +845,76 @@ hue-violet = Purple
 hue-magenta = Magenta
 hue-plum = Rose
 hue-gray = Gray
+
+# ---- messages above the list ----
+batch-progress = { $what } { $done } / { $total }
+batch-stop = Stop
+notice-retry = Try again
+notice-undo = Undo
+notice-undone = Undone
+notice-undo-failed = Not everything could be undone. Check the Extra field of these papers.
+bulk-failed = { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    } could not be saved
+bulk-status-busy = Setting the read status
+bulk-status-done = { $count ->
+    [one] 1 paper is
+   *[other] { $count } papers are
+    } now “{ $status }”
+bulk-status-cleared = { $count ->
+    [one] 1 paper follows
+   *[other] { $count } papers follow
+    } your reading again
+bulk-rating-busy = Rating
+bulk-rating-done = Gave { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    } { $stars ->
+    [one] 1 star
+   *[other] { $stars } stars
+    }
+bulk-rating-cleared = Cleared the rating of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }
+refresh-busy = Updating citations and journal data
+refresh-nothing = These papers have no DOI and no journal to look up, so there is nothing to update.
+refresh-done = { $stopped ->
+    [true] Stopped.{" "}
+   *[other] {""}
+    }Updated { $papers ->
+    [one] 1 paper
+   *[other] { $papers } papers
+    } and { $journals ->
+    [one] 1 journal
+   *[other] { $journals } journals
+    }{ $missing ->
+    [0] {""}
+   *[other] , { $missing } without a DOI
+    }{ $notFound ->
+    [0] {""}
+   *[other] , { $notFound } not found
+    }{ $failed ->
+    [0] {""}
+   *[other] , { $failed } failed
+    }
+refresh-show-missing = Show { $count ->
+    [one] it
+   *[other] these { $count }
+    }
+refresh-silent = The source isn't answering for now; { $count ->
+    [one] 1 item is
+   *[other] { $count } items are
+    } still to update
+clear-reading-title = Clear the reading record of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }?
+clear-reading-text = The time per page and per day is deleted and can't be brought back. Status, rating and notes stay.
+clear-reading-button = Clear record
+clear-reading-busy = Clearing the reading record
+clear-reading-done = Cleared the reading record of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }

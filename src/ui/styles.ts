@@ -102,7 +102,6 @@ export function registerStyles(win: Window) {
     /* ---------- item-tree cells ---------- */
     .virtualized-table .cell.zest-cell { display: flex; align-items: center; position: relative; overflow: hidden; }
     .virtualized-table .cell.zest-cell > .cell-text { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .zest-visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
     .virtualized-table .cell.zest-cell { font-variant-numeric: tabular-nums; }
 

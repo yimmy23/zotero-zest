@@ -244,12 +244,15 @@ function buildHeat(
     const here = last !== undefined && last >= bucket.from && last <= bucket.to;
     const bar = doc.createElement("button");
     bar.type = "button";
-    bar.className = `zest-info-heat-seg${here ? " zest-heat-last" : ""}`;
-    if (bucket.heat > UNREAD)
+    bar.className = "zest-info-heat-seg";
+    if (here) bar.classList.add("zest-heat-last");
+    if (bucket.heat > UNREAD) {
+      bar.classList.add("zest-heat-read");
       bar.style.setProperty(
         "--zest-heat",
         `${Math.round(18 + bucket.heat * 82)}%`,
       );
+    }
     bar.title = describe(bucket, here);
     bar.setAttribute("aria-label", bar.title);
     bar.addEventListener("keydown", (event) => rove(event, bars, "x"));

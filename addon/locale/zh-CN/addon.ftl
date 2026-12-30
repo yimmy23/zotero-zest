@@ -15,19 +15,17 @@ status-in-progress = 在读
 status-read = 已读
 status-not-reading = 不读
 status-set-tip = 点击设置阅读状态
-status-auto-tip = 按阅读记录判定：{ $status }——点击可手动指定
+status-auto-tip = 按阅读记录判定为{ $status }，点一下可以自己指定
 status-auto-label = { $status }（自动）
 status-menu-header-none = 未设置
-status-menu-header-auto = 当前：{ $status }（按阅读记录判定）
+status-menu-header-auto = 当前：{ $status }，按阅读记录判定
 status-menu-header-manual = 当前：{ $status }
-status-menu-header-many = { $count } 个条目
+status-menu-header-many = { $count } 篇文献
 
 rating-tip = 点星星评级，再点一次当前的星就清除
 rating-title-tip = 评级：{ $rating } 星，与评级列和侧边栏一致
 notice-clear = 清除
 label-filter-active = 只显示标签 { $label } 下的 { $count } 篇
-menu-rating-import =
-    .label = 从星级标签导入评级…
 rating-import-title = 导入星级标签
 rating-import-subtitle = 仅处理所选文献的纯星级标签（1–5 星）。确认后写入 Extra，不改标题、不删除标签、不覆盖已有评级。
 rating-import-summary = 所选 { $total } 篇 · 可导入 { $eligible } 篇 · 跳过 { $skipped } 篇
@@ -68,14 +66,6 @@ menu-clear-reading =
     .label = 清除所选条目的阅读记录…
 menu-settings =
     .label = Zest 设置…
-menu-migrate =
-    .label = 导入旧插件的阅读记录…
-menu-export-json =
-    .label = 导出阅读记录（JSON）…
-menu-export-csv =
-    .label = 导出阅读记录（CSV）…
-menu-import =
-    .label = 导入阅读记录（JSON / CSV）…
 status-menu-new =
     .label = 未读
 status-menu-to-read =
@@ -87,7 +77,7 @@ status-menu-read =
 status-menu-not-reading =
     .label = 不读
 status-menu-clear =
-    .label = 清除状态
+    .label = 恢复自动判定
 rating-menu-5 =
     .label = ★★★★★
 rating-menu-4 =
@@ -102,12 +92,6 @@ rating-menu-clear =
     .label = 清除评级
 
 # ---- batch / dialogs ----
-batch-confirm-count = 对 { $count } 个条目执行？
-rank-refresh-confirm = 所选 { $items } 个条目来自 { $journals } 种期刊，现在刷新这些期刊的数据？
-batch-cancel-hint = 点击此窗口可中止
-batch-cancelled = 已中止：完成 { $ok } 个，剩余 { $left } 个未改动
-batch-stopped = { $count } 个未改动
-clear-reading-confirm = 从 Zest 数据库删除 { $count } 个条目的阅读记录（每页 / 每日时长）？此操作不可撤销。Extra 中的评级与阅读状态不受影响。
 
 export-title = 导出阅读记录
 export-nothing = 还没有可导出的阅读记录
@@ -159,15 +143,24 @@ tags-menu-rename = 重命名整个分支…
 tags-menu-copy = 复制本层标签
 tags-menu-copy-full = 复制完整标签
 tags-menu-color = 颜色
-tags-menu-color-clear = 取消颜色
+tags-menu-color-clear = 自动
 tags-menu-emoji = Emoji…
 tags-menu-rule-clear = 删除 Zest 规则
 tags-menu-delete = 删除标签…
 tags-rename-title = 重命名标签分支
 tags-rename-label = { $count } 个标签的新前缀
-tags-rename-confirm = 重命名 { $count } 个标签？
-tags-rename-confirm-merge = 重命名 { $count } 个标签？其中 { $merges } 个在新名称下已存在，将被**合并**且不可撤销。
-tags-delete-confirm = 从本文库删除「{ $path }」下的 { $count } 个标签？此操作不可撤销。
+tags-rename-confirm-merge = { $merges } 个新名称已经是现有的标签，会和它们合并，不能撤销。
+tags-rename-merge-title = 合并标签？
+tags-rename-merge-button = 合并标签
+tags-rename-busy = 正在改名
+tags-rename-done = 已改名 { $count } 个标签
+tags-rename-failed = 改名没有完成，已改的 { $count } 个标签保持新名称。
+tags-delete-title = 删除 { $count } 个标签？
+tags-delete-text = “{ $path }”和它下面的标签会从本文库的所有文献上去掉，不能撤销。
+tags-delete-button = 删除标签
+tags-delete-busy = 正在删除标签
+tags-delete-done = 已删除 { $count } 个标签
+tags-delete-failed = { $count } 个标签没有删除成功
 tags-emoji-title = 标签 Emoji
 tags-emoji-label = 显示在该分支前的 Emoji（留空则移除）
 menu-tagtree =
@@ -259,8 +252,6 @@ rank-value-national-tier-one = 国内一级学术期刊
 rank-value-first-class-discipline = 学科群一流期刊
 rank-value-premier-journal = 超一流期刊
 rank-value-top-journal = 顶尖期刊
-rank-menu-refresh =
-    .label = 仅刷新所选条目的期刊数据…
 
 # ---- view groups ----
 views-menu = Zest 视图
@@ -308,18 +299,10 @@ column-first-author = 第一作者
 column-last-author = 末位作者
 authors-cell-tip = 共 { $count } 位作者
 authors-import-done = 已从 better-authors 导入：{ $applied }；未能对应：{ $skipped }
-menu-authors-import =
-    .label = 导入 better-authors 设置
 
 # ---- citation counts ----
 column-citations = 被引数
 citations-cell-tip = 被引 { $count } 次 · 来源 { $source } · { $date }
-menu-citations-update =
-    .label = 更新被引数
-menu-citations-update-stale =
-    .label = 更新过期的被引数
-citations-done = 已更新 { $updated } 条 · 未变 { $unchanged } 条 · 无标识符 { $missing } 条 · 未查到 { $notFound } 条 · 失败 { $failed } 条 · 未改动 { $stopped } 条
-citations-none = 所选条目都没有 DOI 或 PMID
 
 # ---- remark ----
 column-remark = 简记
@@ -335,7 +318,7 @@ info-action-refresh =
     .tooltiptext = 更新被引数和期刊数据
 info-figure-if = 影响因子
 info-figure-cited = 被引
-info-figure-top = 同领域
+info-figure-top = 同领域期刊
 info-figure-top-value = 前 { $percent }%
 info-figure-top-tip = 期刊在 { $category } 中排第 { $rank }（JCR { $year }）
 info-no-doi = 这篇没有 DOI，查不到期刊和被引。
@@ -393,6 +376,7 @@ info-citations = 被引数
 info-citations-none = 尚未获取
 info-citations-loading = 正在更新…
 info-citations-updated = 已更新。
+info-journal-not-found = 没有查到这本期刊的数据。
 info-citations-unchanged = 已是最新。
 info-citations-no-id = 没有 DOI 或 PMID，无法查询。
 info-citations-not-found = 来源中没有找到这篇文献。
@@ -413,8 +397,6 @@ info-heat-last = 上次读到这里
 info-heat-label = 各页阅读时间，点击打开那一页
 
 # ---- reading statistics ----
-menu-stats =
-    .label = 阅读统计…
 stats-title = 阅读统计
 stats-zero-time = 0 分钟
 stats-hours = { $value } 小时
@@ -498,8 +480,6 @@ stats-nothing = 没有阅读
 stats-source-note = 仅使用本机阅读记录 · 打开窗口或点击刷新时更新 · 可在「设置 → Zest → 阅读数据」导出。
 
 # ---- annotation matrix ----
-menu-matrix =
-    .label = 证据综合…
 matrix-title = 证据综合
 matrix-search-placeholder = 搜索标注、批注、文献或标签
 matrix-all-colors = 全部颜色
@@ -616,8 +596,6 @@ views-layout-reading = 在读
 views-layout-review = 回看
 menu-layout =
     .label = 列布局
-menu-rank-fetch =
-    .label = 浏览时自动联网查询期刊数据
 rank-offline-tip = 当前没有可用的本地期刊数据。可在 Zest 设置 → 本地期刊数据集中下载 ShowJCR 或导入数据；也可在工具栏菜单中开启自动联网查询。
 rank-empty-tip = 尚未查到这本期刊的分级数据。右键该单元格可单独重新查询；中科院分区、北大核心等中文体系需要 easyScholar 密钥。
 
@@ -635,7 +613,7 @@ author-filter-none = 未能在文库中定位 { $name }
 
 config-damaged-backup = 配置文件损坏，已备份为 { $name }；本次从空白配置开始，新的修改会正常保存
 migrate-idmatch-confirm = 有 { $count } 条旧记录按本机数据库编号匹配条目——仅在同一台机器、同一配置下可靠；换过机器或重建过数据库会把阅读时长算到无关条目上。仍要导入这些记录吗？（取消则跳过它们，其余照常导入）
-tags-rename-skipped = { $count } 个标签的显示名无法对应回原始标签，已跳过
+tags-rename-skipped = { $count } 个标签的显示名对不回原来的标签，没有改
 tags-rename-invalid = 无法安全地依次重命名这些标签，请更换分支名称或匹配规则。
 
 info-citation-key-empty = 尚无引用键
@@ -843,3 +821,40 @@ hue-violet = 紫色
 hue-magenta = 洋红
 hue-plum = 玫红
 hue-gray = 灰色
+
+# ---- messages above the list ----
+batch-progress = { $what } { $done } / { $total }
+batch-stop = 停止
+notice-retry = 重试
+notice-undo = 撤销
+notice-undone = 已撤销
+notice-undo-failed = 没能全部撤销，请检查这些文献的“其他”字段。
+bulk-failed = { $count } 篇没有保存成功
+bulk-status-busy = 正在设置阅读状态
+bulk-status-done = 已把 { $count } 篇设为{ $status }
+bulk-status-cleared = { $count } 篇已恢复自动判定
+bulk-rating-busy = 正在设置评级
+bulk-rating-done = 已给 { $count } 篇评 { $stars } 星
+bulk-rating-cleared = 已清除 { $count } 篇的评级
+refresh-busy = 正在更新被引和期刊数据
+refresh-nothing = 所选文献没有 DOI，也查不到期刊，没有可以更新的数据。
+refresh-done = { $stopped ->
+    [true] 已停止。
+   *[other] {""}
+    }更新了 { $papers } 篇的被引和 { $journals } 种期刊{ $missing ->
+    [0] {""}
+   *[other] ，{ $missing } 篇没有 DOI
+    }{ $notFound ->
+    [0] {""}
+   *[other] ，{ $notFound } 篇没有查到
+    }{ $failed ->
+    [0] {""}
+   *[other] ，{ $failed } 项没有更新成功
+    }
+refresh-show-missing = 查看这 { $count } 篇
+refresh-silent = 数据来源暂时不回应，还有 { $count } 项没有更新
+clear-reading-title = 清除 { $count } 篇文献的阅读记录？
+clear-reading-text = 会删除每页和每天的时长，不能撤销。状态、评级和札记不变。
+clear-reading-button = 清除记录
+clear-reading-busy = 正在清除阅读记录
+clear-reading-done = 已清除 { $count } 篇的阅读记录

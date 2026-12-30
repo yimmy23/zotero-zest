@@ -12,7 +12,12 @@ import {
 import { displayFields, rankHue, sortFields, sortKeyFor } from "../rank/rank";
 import { valueOf } from "../rank/types";
 import { resolveImpactFactor } from "../rank/impactFactor";
-import { rankFieldsForDisplay, rankValueDisplay } from "../rank/display";
+import {
+  metricName,
+  metricText,
+  rankFieldsForDisplay,
+  rankValueDisplay,
+} from "../rank/display";
 import { venueOf } from "../rank/normalize";
 import {
   columnShown,
@@ -193,30 +198,6 @@ function columnMetric(record: ReturnType<typeof getJournalRecord>) {
   );
 }
 
-function metricLabel(field: string) {
-  switch (field.toLowerCase()) {
-    case "sciif":
-      return;
-    case "sciif5":
-      return {
-        short: getString("if-marker-five-year"),
-        name: getString("if-name-five-year"),
-      };
-    case "oa2yr":
-      return {
-        short: getString("if-marker-oa"),
-        name: getString("if-name-oa"),
-      };
-    default: {
-      // Keep a custom field recognisable even when its full name is long.
-      const letters = Array.from(field);
-      return {
-        short: letters.length > 4 ? letters.slice(0, 3).join("") + "…" : field,
-      };
-    }
-  }
-}
-
 export function impactFactorColumn(): ColumnSpec {
   return {
     key: "if",
@@ -237,8 +218,7 @@ export function impactFactorColumn(): ColumnSpec {
       const rec = item ? getJournalRecord(item) : undefined;
       const metric = columnMetric(rec);
       if (!metric) return emptyJournalCell(cell, item);
-      const n = metric.value;
-      textSpan.textContent = n >= 100 ? n.toFixed(0) : n.toFixed(1);
+      textSpan.textContent = metricText(metric.value);
       const summary = getString("if-cell-tip", {
         args: {
           field: metric.field,
@@ -247,7 +227,7 @@ export function impactFactorColumn(): ColumnSpec {
         },
       });
       const details = [summary];
-      const label = metricLabel(metric.field);
+      const label = metricName(metric.field);
       if (label) {
         const kind = doc.createElement("span");
         kind.className = "zest-if-kind";

@@ -14,7 +14,7 @@ import { NOTICE_CSS } from "./notices";
 export function dialogThemeCSS(): string {
   const accent = accentColor();
   return `
-    :root { color-scheme: light dark; --zotero-font-size: 13px; font-size: var(--zotero-font-size); --zest-control-radius: 5px; --color-focus-border: AccentColor;
+    :root { color-scheme: light dark; --zotero-font-size: 13px; font-size: var(--zotero-font-size); --zest-control-radius: 5px; --color-focus-border: AccentColor; --material-sidepane: var(--material-background);
       --material-background: #fff; --zest-side: #f2f2f2; --zest-line: rgb(0 0 0 / .09); --zest-shadow: 0 8px 28px rgb(0 0 0 / .18), 0 0 0 .5px rgb(0 0 0 / .16);
       --fill-primary: rgb(0 0 0 / .88); --fill-secondary: rgb(0 0 0 / .58); --fill-tertiary: rgb(0 0 0 / .4); --fill-quarternary: rgb(0 0 0 / .1); --fill-quinary: rgb(0 0 0 / .05);
       --zest-accent: ${accent}; }
