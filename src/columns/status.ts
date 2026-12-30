@@ -71,13 +71,11 @@ export function statusColumn(): ColumnSpec {
         const item = rowItem(doc, index);
         const win = doc.defaultView as Window | null;
         if (!item || !win) return;
-        openStatusMenu({
+        openStatusMenu(
           win,
-          items: targetsFor(win, item),
-          anchor: dot,
-          screenX: mouse.screenX,
-          screenY: mouse.screenY,
-        });
+          targetsFor(win, item),
+          dot.isConnected ? { anchor: dot } : mouse,
+        );
       });
       cell.insertBefore(dot, textSpan);
       textSpan.textContent = statusLabel(status);

@@ -10,7 +10,7 @@ export function renderJournalMetrics(
   doc: Document,
   record: JournalRecord | undefined,
   preferredField: string,
-): HTMLElement | undefined {
+): HTMLDetailsElement | undefined {
   const jcr = resolveImpactFactor(record, preferredField)?.jcr;
   if (!jcr) return undefined;
   const details = doc.createElement("details");

@@ -1,11 +1,10 @@
-import { config } from "../../package.json";
 import { runBatch } from "../ui/batch";
 import { confirmAction } from "../ui/confirm";
 import { HUE_NAMES } from "../ui/hueNames";
 import { hueOf, HUES, hueSwatch, SAVED_COLORS } from "../ui/hues";
+import { openPopup } from "../ui/popup";
 import { say } from "../ui/say";
 import { undoAction } from "../ui/undo";
-import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { parseTagRule } from "./match";
@@ -36,80 +35,56 @@ export interface TagMenuContext {
 }
 
 export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
-  const doc = win.document;
-  const id = `${config.addonRef}-tag-menu`;
-  let popup = doc.getElementById(id) as any;
-  if (!popup) {
-    popup = doc.createXULElement("menupopup");
-    popup.id = id;
-    (doc.getElementById("mainPopupSet") || doc.documentElement)?.appendChild(
-      popup,
-    );
-  }
-  while (popup.firstChild) popup.firstChild.remove();
-
-  const add = (
-    label: string,
-    run: () => void,
-    { into = popup, disabled = false, image = "", checked = false } = {},
-  ) => {
-    const item = doc.createXULElement("menuitem");
-    item.setAttribute("label", label);
-    if (image) {
-      item.className = "menuitem-iconic";
-      item.setAttribute("image", image);
-      item.setAttribute("type", "radio");
-      if (checked) item.setAttribute("checked", "true");
-    }
-    if (disabled) item.setAttribute("disabled", "true");
-    else item.addEventListener("command", guard("tag menu", run));
-    into.appendChild(item);
-  };
-  const separator = (into = popup) =>
-    into.appendChild(doc.createXULElement("menuseparator"));
   const { name, segment } = ctx.node;
   const style = (rule: Parameters<typeof setTagRule>[1]) => {
     setTagRule(name, rule);
     ctx.onChanged();
   };
-
-  add(getString("tags-menu-rename"), () => void renameBranch(win, ctx), {
-    disabled: !ctx.realNames.length,
-  });
-  const colors = doc.createXULElement("menu");
-  colors.setAttribute("label", getString("tags-menu-color"));
-  const colorPopup = doc.createXULElement("menupopup");
-  colors.appendChild(colorPopup);
   const current = hueOf(ownRule(name)?.color);
-  for (const hue of HUES)
-    add(
-      getString(HUE_NAMES[hue]),
-      () => style({ color: SAVED_COLORS[hue], textColor: undefined }),
-      { into: colorPopup, image: hueSwatch(hue), checked: current === hue },
-    );
-  separator(colorPopup);
-  // only the colour: the branch may carry an emoji as well
-  add(
-    getString("tags-menu-color-clear"),
-    () => style({ color: undefined, textColor: undefined }),
-    { into: colorPopup, disabled: !current },
+  const empty = !ctx.realNames.length;
+  openPopup(
+    win,
+    [
+      {
+        label: getString("tags-menu-rename"),
+        disabled: empty,
+        run: () => renameBranch(win, ctx),
+      },
+      {
+        label: getString("tags-menu-color"),
+        menu: [
+          ...HUES.map((hue) => ({
+            label: getString(HUE_NAMES[hue]),
+            image: hueSwatch(hue),
+            type: "radio" as const,
+            checked: current === hue,
+            run: () =>
+              style({ color: SAVED_COLORS[hue], textColor: undefined }),
+          })),
+          "separator",
+          // only the colour: the branch may carry an emoji as well
+          {
+            label: getString("tags-menu-color-clear"),
+            disabled: !current,
+            run: () => style({ color: undefined, textColor: undefined }),
+          },
+        ],
+      },
+      { label: getString("tags-menu-emoji"), run: () => setEmoji(win, ctx) },
+      "separator",
+      ...(segment === name
+        ? []
+        : [{ label: getString("tags-menu-copy"), run: () => copy(segment) }]),
+      { label: getString("tags-menu-copy-full"), run: () => copy(name) },
+      "separator",
+      {
+        label: getString("tags-menu-delete"),
+        disabled: empty,
+        run: () => deleteBranch(win, ctx),
+      },
+    ],
+    ctx,
   );
-  popup.appendChild(colors);
-  add(getString("tags-menu-emoji"), () => void setEmoji(win, ctx));
-  separator();
-  if (segment !== name)
-    add(getString("tags-menu-copy"), () => copy(segment));
-  add(getString("tags-menu-copy-full"), () => copy(name));
-  separator();
-  add(getString("tags-menu-delete"), () => void deleteBranch(win, ctx), {
-    disabled: !ctx.realNames.length,
-  });
-
-  try {
-    popup.openPopupAtScreen(ctx.screenX, ctx.screenY, true);
-  } catch (e) {
-    ztoolkit.log("[tags] menu failed", e);
-  }
 }
 
 function copy(text: string) {

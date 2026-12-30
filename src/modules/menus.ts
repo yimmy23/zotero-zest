@@ -1,29 +1,17 @@
 import { config } from "../../package.json";
-import { getRating } from "../columns/rating";
 import { activeHost } from "../host/library";
 import { openNotesFor } from "../panes/notesForm";
 import { paneShown } from "../panes/paneState";
-import { resumePaper } from "../reading/resume";
-import {
-  effectiveStatus,
-  getReadStatus,
-  READ_STATUSES,
-} from "../reading/status";
-import { readingStore } from "../reading/store";
 import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
-import { hueSwatch } from "../ui/hues";
 import { menuIcon } from "../ui/icons";
-import { statusSwatch } from "../ui/marks";
 import { guard } from "../utils/guard";
-import { hasReadableAttachment } from "../utils/items";
 import { getLocaleID } from "../utils/locale";
 import { openWorkbench } from "../workbench/window";
 import {
-  clearReadingData,
-  refreshDataFor,
-  setRatingForAll,
-  setStatusForAll,
-} from "./bulk";
+  paperCommands,
+  type PaperCommand,
+  type PaperCommands,
+} from "./paperMenu";
 
 /**
  * Menus via the official `Zotero.MenuManager`:
@@ -64,29 +52,19 @@ export function selectedRegularItems(win: Window): Zotero.Item[] {
   }
 }
 
-type LabelID = Parameters<typeof getLocaleID>[0];
+/** The commands as Zotero's MenuManager wants them. */
+const native = (commands: PaperCommands): object[] =>
+  commands.map((command) =>
+    command === "separator" ? { menuType: "separator" } : entry(command),
+  );
 
-interface Entry {
-  /** a picture that brings its own colours */
-  icon?: string;
-  run(papers: Zotero.Item[], win: Window): unknown;
-  /** left out of the menu when it can't apply to this many papers */
-  fits?(papers: Zotero.Item[]): boolean;
-  enabled?(papers: Zotero.Item[]): boolean;
-  /** ticked, as what the papers have now */
-  checked?(papers: Zotero.Item[]): boolean;
-}
-
-const separator = { menuType: "separator" };
-
-function entry(
-  label: LabelID,
-  { icon, run, fits, enabled, checked }: Entry,
-): object {
+function entry(command: PaperCommand): object {
+  const { label, image, run, fits, enabled, checked, menu } = command;
+  const common = { l10nID: getLocaleID(label), ...(image && { icon: image }) };
+  if (menu) return { menuType: "submenu", ...common, menus: native(menu) };
   return {
     menuType: "menuitem",
-    l10nID: getLocaleID(label),
-    ...(icon && { icon }),
+    ...common,
     onShowing: guard("menu state", (_event: Event, context: any) => {
       const papers = regularItems(context);
       if (fits) context.setVisible?.(fits(papers));
@@ -98,7 +76,7 @@ function entry(
       else element.removeAttribute("checked");
     }),
     onCommand: guard("menu command", (_event: Event, context: any) =>
-      run(
+      run?.(
         regularItems(context),
         context?.menuElem?.ownerDocument?.defaultView ??
           Zotero.getMainWindow(),
@@ -107,105 +85,36 @@ function entry(
   };
 }
 
-const one = (papers: Zotero.Item[]) => papers.length === 1;
-const several = (papers: Zotero.Item[]) => papers.length > 1;
-const editable = (papers: Zotero.Item[]) =>
-  papers.some((item) => item.isEditable());
-
-const statusMenu = () => [
-  ...READ_STATUSES.map((status) =>
-    entry(`status-menu-${status.toLowerCase().replace(/\s+/g, "-")}` as any, {
-      icon: statusSwatch(status),
-      run: (papers) => setStatusForAll(papers, status),
-      enabled: editable,
-      checked: (papers) =>
-        papers.every((item) => effectiveStatus(item).status === status),
-    }),
-  ),
-  separator,
-  entry("status-menu-clear", {
-    run: (papers) => setStatusForAll(papers, null),
-    enabled: (papers) =>
-      editable(papers) && papers.some((item) => !!getReadStatus(item)),
-  }),
-];
-
-const ratingMenu = () => [
-  ...[5, 4, 3, 2, 1].map((stars) =>
-    entry(`rating-menu-${stars}` as any, {
-      run: (papers) => setRatingForAll(papers, stars),
-      enabled: editable,
-      checked: (papers) => papers.every((item) => getRating(item) === stars),
-    }),
-  ),
-  separator,
-  entry("rating-menu-clear", {
-    run: (papers) => setRatingForAll(papers, 0),
-    enabled: (papers) =>
-      editable(papers) && papers.some((item) => !!getRating(item)),
-  }),
-];
-
-const submenu = (label: LabelID, icon: string, menus: object[]) => ({
-  menuType: "submenu",
-  l10nID: getLocaleID(label),
-  icon,
-  menus,
-});
-
-const itemMenu = () => [
-  entry("menu-resume", {
-    icon: menuIcon("open"),
-    run: ([paper]) => resumePaper(paper),
-    fits: one,
-    enabled: ([paper]) => hasReadableAttachment(paper),
-  }),
-  entry("menu-notes", {
-    icon: menuIcon("note"),
-    run: ([paper], win) => openNotesFor(win, paper),
-    fits: one,
-    enabled: (papers) => editable(papers) && paneShown("reading"),
-  }),
-  entry("menu-compare", {
-    icon: menuIcon("grid"),
-    run: (_papers, win) =>
+const itemMenu = () =>
+  paperCommands({
+    notes: (paper, win) => openNotesFor(win, paper),
+    hasNotes: () => paneShown("reading"),
+    compare: (win) =>
       openWorkbench(win, "synthesis", activeHost(win), "selected"),
-    fits: several,
-  }),
-  entry("menu-works", {
-    icon: menuIcon("works"),
-    run: (_papers, win) =>
-      openWorkbench(win, "works", activeHost(win), "selected"),
-    fits: several,
-  }),
-  separator,
-  submenu("menu-status", statusSwatch("Read"), statusMenu()),
-  submenu("menu-rating", hueSwatch("gold", "star"), ratingMenu()),
-  separator,
-  entry("menu-refresh", { icon: menuIcon("refresh"), run: refreshDataFor }),
-  entry("menu-clear-reading", {
-    icon: menuIcon("trash"),
-    run: clearReadingData,
-    enabled: (papers) =>
-      papers.some((item) => !!readingStore.getForItem(item)),
-  }),
-];
+    works: (win) => openWorkbench(win, "works", activeHost(win), "selected"),
+  });
 
-const toolsMenu = () => [
-  entry("menu-workbench", {
-    icon: menuIcon("book"),
+const toolsMenu = (): PaperCommands => [
+  {
+    label: "menu-workbench",
+    image: menuIcon("book"),
     run: (_papers, win) => openWorkbench(win),
-  }),
-  entry("menu-tagtree", {
-    icon: menuIcon("tag"),
+  },
+  {
+    label: "menu-tagtree",
+    image: menuIcon("tag"),
     run: (_papers, win) => {
       const host = activeHost(win);
       if (host) toggleTagTree(host);
     },
     checked: isTreeShown,
-  }),
-  separator,
-  entry("menu-settings", { icon: menuIcon("settings"), run: openZestPreferences }),
+  },
+  "separator",
+  {
+    label: "menu-settings",
+    image: menuIcon("settings"),
+    run: openZestPreferences,
+  },
 ];
 
 export function registerMenus() {
@@ -214,7 +123,12 @@ export function registerMenus() {
     ztoolkit.log("[menus] MenuManager unavailable");
     return;
   }
-  const add = (name: string, target: string, menus: object[], extra = {}) => {
+  const add = (
+    name: string,
+    target: string,
+    commands: PaperCommands,
+    extra = {},
+  ) => {
     const id = manager.registerMenu({
       menuID: `${config.addonRef}-${name}-menu`,
       pluginID: config.addonID,
@@ -224,7 +138,7 @@ export function registerMenus() {
           menuType: "submenu",
           l10nID: getLocaleID("menu-root"),
           icon: `chrome://${config.addonRef}/content/icons/menu.svg`,
-          menus,
+          menus: native(commands),
           ...extra,
         },
       ],

@@ -57,6 +57,7 @@ import { clearAuthorFilter, clearAllAuthorFilters } from "./authors/authorMenu";
 import { clearAllLabelFilters, clearLabelFilter } from "./tags/labelFilter";
 import { clearTagCache } from "./tags/scope";
 import { removeAllNotices, removeNotices } from "./ui/notices";
+import { removePopups } from "./ui/popup";
 import {
   installRevealGuard,
   uninstallRevealGuard,
@@ -526,6 +527,7 @@ async function onMainWindowUnload(win: Window): Promise<void> {
   uninstallRevealGuard(win);
   for (const host of hostsOf(win)) onLibraryViewUnload(host);
   uninstallTitleDecor(win);
+  removePopups(win);
   unregisterStyles(win);
 }
 
@@ -586,6 +588,7 @@ async function onShutdown() {
     }
     prefObservers = [];
     for (const win of Zotero.getMainWindows()) {
+      removePopups(win as unknown as Window);
       unregisterStyles(win as unknown as Window);
     }
     refreshAllRows();

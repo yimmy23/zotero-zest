@@ -430,15 +430,6 @@ export function uninstallTagTree(host: LibraryHost) {
     // window closing
   }
   try {
-    // our context menu lives in the window's popupset, not in our subtree
-    if (ownership.owns(state.native, NATIVE_VISIBILITY))
-      windowOf(host)
-        .document.getElementById(`${config.addonRef}-tag-menu`)
-        ?.remove();
-  } catch {
-    // window closing
-  }
-  try {
     ownership.release(state.native, NATIVE_VISIBILITY);
   } catch {
     // window closing

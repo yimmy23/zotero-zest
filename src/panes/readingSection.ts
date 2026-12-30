@@ -148,14 +148,9 @@ function buildStatus(
   button.addEventListener(
     "click",
     guard("info status", () => {
-      const win = doc.defaultView as Window | null;
-      if (!win) return;
-      openStatusMenu({
-        win,
-        items: [item],
-        anchor: button,
-        onDone: () => refreshInfoSections(item.id),
-      });
+      openStatusMenu(doc.defaultView!, [item], { anchor: button }, () =>
+        refreshInfoSections(item.id),
+      );
     }),
   );
   return button;
@@ -249,7 +244,9 @@ function buildHeat(
     }
     bar.title = describe(bucket, here);
     bar.setAttribute("aria-label", bar.title);
-    bar.addEventListener("keydown", (event) => rove(event, bars, "x"));
+    bar.addEventListener("keydown", (event) =>
+      rove(event as KeyboardEvent, bars, "x"),
+    );
     bar.addEventListener(
       "click",
       guard("info heat jump", async () => {

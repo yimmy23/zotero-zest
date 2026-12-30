@@ -14,6 +14,7 @@ import {
   setItemFilter,
 } from "../views/itemFilter";
 import { hideNotice, showNotice, type Notice } from "../ui/notices";
+import { openPopup } from "../ui/popup";
 import { buildAuthorResolverAsync } from "./authorIdentity";
 import type { AuthorResolver } from "./authorIdentity";
 import type { AuthorLookupRef } from "./authorIdentity";
@@ -373,78 +374,43 @@ function semanticURL(ref: AuthorRef): string {
 
 // ------------------------------------------------------------------- menu
 
-/** fill an existing XUL menupopup with the author actions */
-export function appendAuthorMenuItems(
-  win: Window,
-  popup: Element,
-  ref: AuthorRef,
-  host: LibraryHost | undefined,
-) {
-  const doc = win.document;
-  const xul = (name: string) => (doc as any).createXULElement(name) as Element;
-  const add = (label: string, fn: () => void) => {
-    const mi = xul("menuitem");
-    mi.setAttribute("label", label);
-    mi.addEventListener("command", guard("author menu", fn));
-    popup.appendChild(mi);
-    return mi;
-  };
-
-  const header = xul("menuitem");
-  header.setAttribute("label", ref.label);
-  header.setAttribute("disabled", "true");
-  popup.appendChild(header);
-  popup.appendChild(xul("menuseparator"));
-
-  const filter = add(getString("author-menu-filter"), () => {
-    if (host) void applyAuthorFilter(host, ref);
-  });
-  // Zotero 11 allows a window without a library tab
-  if (!host) filter.setAttribute("disabled", "true");
-  if (host && activeItemFilters(host).includes(FILTER_NAME)) {
-    add(getString("author-menu-clear"), () => clearAuthorFilter(host));
-  }
-  popup.appendChild(xul("menuseparator"));
-  add(getString("author-menu-scholar"), () =>
-    Zotero.launchURL(scholarURL(ref)),
-  );
-  add(getString("author-menu-pubmed"), () => Zotero.launchURL(pubmedURL(ref)));
-  add(getString("author-menu-openalex"), () =>
-    Zotero.launchURL(openAlexURL(ref)),
-  );
-  add(getString("author-menu-s2"), () => Zotero.launchURL(semanticURL(ref)));
-}
-
-const POPUPSET_ID = "zest-popupset";
-
-/** standalone popup (panel author names) */
+/** Clicking a name in the author line. */
 export function openAuthorMenu(
   win: Window,
   ref: AuthorRef,
   at: { screenX: number; screenY: number },
+  /** Zotero 11 allows a window without a library tab */
   host = activeHost(win),
 ): boolean {
-  const doc = win.document;
-  let set = doc.getElementById(POPUPSET_ID);
-  if (!set) {
-    try {
-      set = (doc as any).createXULElement("popupset");
-      set!.id = POPUPSET_ID;
-      doc.documentElement?.appendChild(set!);
-    } catch {
-      return false;
-    }
-  }
-  const popup = (doc as any).createXULElement("menupopup") as any;
-  popup.addEventListener("popuphidden", () => popup.remove());
-  appendAuthorMenuItems(win, popup, ref, host);
-  set!.appendChild(popup);
-  try {
-    popup.openPopupAtScreen(at.screenX + 1, at.screenY + 1, false);
-  } catch (e) {
-    ztoolkit.log("[author] menu failed", e);
-    popup.remove();
-    return false;
-  }
-  return true;
+  const link = (
+    label: Parameters<typeof getString>[0],
+    url: (ref: AuthorRef) => string,
+  ) => ({ label: getString(label), run: () => Zotero.launchURL(url(ref)) });
+  const filtered = host && activeItemFilters(host).includes(FILTER_NAME);
+  return openPopup(
+    win,
+    [
+      { label: ref.label, disabled: true },
+      "separator",
+      {
+        label: getString("author-menu-filter"),
+        disabled: !host,
+        run: () => host && applyAuthorFilter(host, ref),
+      },
+      ...(filtered
+        ? [
+            {
+              label: getString("author-menu-clear"),
+              run: () => clearAuthorFilter(host),
+            },
+          ]
+        : []),
+      "separator",
+      link("author-menu-scholar", scholarURL),
+      link("author-menu-pubmed", pubmedURL),
+      link("author-menu-openalex", openAlexURL),
+      link("author-menu-s2", semanticURL),
+    ],
+    at,
+  );
 }

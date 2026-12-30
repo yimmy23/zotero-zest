@@ -20,7 +20,8 @@ import {
   type LayoutID,
 } from "../views/viewGroups";
 import { openWorkbench } from "../workbench/window";
-import { menuIcon, type IconName } from "./icons";
+import { menuIcon } from "./icons";
+import { fillPopup, type MenuLines } from "./popup";
 
 /**
  * The Zest button in Zotero's item toolbar: the pages of the workbench, the
@@ -38,73 +39,50 @@ import { menuIcon, type IconName } from "./icons";
 const BUTTON_ID = `${config.addonRef}-tb-menu`;
 const buttons = new Map<LibraryHost, Element>();
 
-interface Entry {
-  icon?: IconName;
-  type?: "checkbox" | "radio";
-  checked?: boolean;
-  disabled?: boolean;
-  run?: () => void;
-}
-
-function addItem(
-  popup: Element,
-  label: string,
-  { icon, type, checked, disabled, run }: Entry,
-) {
-  const item = popup.ownerDocument!.createXULElement("menuitem");
-  item.setAttribute("label", label);
-  if (icon) {
-    item.className = "menuitem-iconic";
-    item.setAttribute("image", menuIcon(icon));
-  }
-  if (type) item.setAttribute("type", type);
-  if (checked) item.setAttribute("checked", "true");
-  if (disabled) item.setAttribute("disabled", "true");
-  if (run) item.addEventListener("command", guard("zest menu", run));
-  popup.appendChild(item);
-}
-
-function fill(popup: Element, host: LibraryHost) {
+function lines(host: LibraryHost): MenuLines {
   const win = windowOf(host);
-  const separate = () =>
-    popup.appendChild(popup.ownerDocument!.createXULElement("menuseparator"));
-  popup.textContent = "";
-  for (const [page, label, icon] of [
-    ["reading", "workbench-reading", "book"],
-    ["works", "works-title", "works"],
-    ["synthesis", "matrix-title", "grid"],
-  ] as const)
-    addItem(popup, getString(label), {
-      icon,
-      run: () => openWorkbench(win, page, host),
-    });
-  separate();
-  addItem(popup, getString("menu-layout"), { disabled: true });
   const current = currentView(host);
-  for (const id of Object.keys(LAYOUTS) as LayoutID[])
-    addItem(popup, layoutName(id), {
-      type: "radio",
+  return [
+    ...(
+      [
+        ["reading", "workbench-reading", "book"],
+        ["works", "works-title", "works"],
+        ["synthesis", "matrix-title", "grid"],
+      ] as const
+    ).map(([page, label, icon]) => ({
+      label: getString(label),
+      image: menuIcon(icon),
+      run: () => openWorkbench(win, page, host),
+    })),
+    "separator",
+    { label: getString("menu-layout"), disabled: true },
+    ...(Object.keys(LAYOUTS) as LayoutID[]).map((id) => ({
+      label: layoutName(id),
+      type: "radio" as const,
       checked: current === layoutViewID(id),
       disabled: !canApplyViews(host),
-      run: () => void switchLayout(host, id),
-    });
-  separate();
-  addItem(popup, getString("menu-tagtree", "label"), {
-    type: "checkbox",
-    checked: isTreeShown(),
-    run: () => toggleTagTree(host),
-  });
-  const papers = selectedRegularItems(win);
-  addItem(popup, getString("menu-refresh-selected"), {
-    icon: "refresh",
-    disabled: !papers.length,
-    run: () => void refreshDataFor(selectedRegularItems(win)),
-  });
-  separate();
-  addItem(popup, getString("menu-settings", "label"), {
-    icon: "settings",
-    run: openZestPreferences,
-  });
+      run: () => switchLayout(host, id),
+    })),
+    "separator",
+    {
+      label: getString("menu-tagtree", "label"),
+      type: "checkbox",
+      checked: isTreeShown(),
+      run: () => toggleTagTree(host),
+    },
+    {
+      label: getString("menu-refresh-selected"),
+      image: menuIcon("refresh"),
+      disabled: !selectedRegularItems(win).length,
+      run: () => refreshDataFor(selectedRegularItems(win)),
+    },
+    "separator",
+    {
+      label: getString("menu-settings", "label"),
+      image: menuIcon("settings"),
+      run: openZestPreferences,
+    },
+  ];
 }
 
 export function installToolbarMenu(host: LibraryHost) {
@@ -140,7 +118,7 @@ export function installToolbarMenu(host: LibraryHost) {
   // is small enough that rebuilding is free
   popup.addEventListener(
     "popupshowing",
-    guard("zest menu build", () => fill(popup, host)),
+    guard("zest menu build", () => fillPopup(popup, lines(host))),
   );
   button.appendChild(popup);
 
