@@ -17,11 +17,28 @@ const tick = async () => {
 const ref = (id) => ({ label: `Author ${id}`, id });
 const resolver = { memberItemIDs: (author) => new Set([author.id]) };
 
+/** An item list, and the lines that stand above it. */
+function listPage() {
+  const { document } = windowFixture();
+  const pane = document.createElement("div");
+  const list = document.createElement("div");
+  list.id = "zotero-items-pane";
+  list.tabIndex = 0;
+  pane.append(list);
+  document.body.append(pane);
+  return {
+    document,
+    pane,
+    list,
+    lines: () =>
+      pane.querySelectorAll(".zest-notice").map((node) => node.textContent),
+  };
+}
+
 function fixture(options = {}) {
   const filters = new Map(),
     notifications = new Map(),
     writes = [],
-    toasts = [],
     reads = [],
     builds = [];
   let nextObserver = 0;
@@ -47,16 +64,6 @@ function fixture(options = {}) {
           unregisterObserver(id) {
             notifications.delete(id);
           },
-        },
-      },
-      ztoolkit: {
-        log() {},
-        ProgressWindow: class {
-          createLine({ text }) {
-            toasts.push(text);
-          }
-          show() {}
-          startCloseTimer() {}
         },
       },
     },
@@ -96,6 +103,7 @@ function fixture(options = {}) {
       refreshes: 0,
     };
     events(win);
+    Object.assign(win, listPage());
     win.select = (scope, selectedLibraryID = win.libraryID, notify = true) => {
       win.scope = scope;
       win.libraryID = selectedLibraryID;
@@ -125,7 +133,6 @@ function fixture(options = {}) {
     filters,
     notifications,
     writes,
-    toasts,
     reads,
     builds,
   };
@@ -148,7 +155,7 @@ for (const stage of ["getAll", "build"]) {
     assert.equal(win.listeners.get?.("unload")?.size || 0, 0);
     assert.equal(f.filters.size, 0);
     assert.deepEqual(win.selections, []);
-    assert.deepEqual(f.toasts, []);
+    assert.deepEqual(win.lines(), []);
   });
 
   test(`shutdown during ${stage} cannot repopulate filters, observers or cache`, async () => {
@@ -167,7 +174,7 @@ for (const stage of ["getAll", "build"]) {
     assert.equal(f.notifications.size, 0);
     assert.equal(win.collectionListeners.size, 0);
     assert.deepEqual(win.selections, []);
-    assert.deepEqual(f.toasts, []);
+    assert.deepEqual(win.lines(), []);
     assert.equal(await f.menu.applyAuthorFilter(win, ref(2)), 0);
     assert.equal(f.reads.length, 1);
   });
@@ -232,7 +239,8 @@ test("A then B finishing in reverse order preserves B and never switches back to
     { id: 2 },
   ]);
   assert.equal(win.collectionListeners.size, 1);
-  assert.equal(f.toasts.length, 1);
+  assert.equal(win.lines().length, 1);
+  assert.match(win.lines()[0], /author-filter-active/);
 });
 
 test("new same-library request supersedes the old request and shares its in-flight resolver", async () => {
@@ -288,7 +296,7 @@ test("user collection changes during the native switch or its delay cannot reins
     assert.equal(win.scope, "C99");
     assert.equal(f.filters.size, 0);
     assert.equal(win.collectionListeners.size, 0);
-    assert.deepEqual(f.toasts, []);
+    assert.deepEqual(win.lines(), []);
   }
 });
 
@@ -303,69 +311,47 @@ test("the programmatic root switch is accepted but an immediate user switch clea
   assert.equal(win.collectionListeners.size, 0);
 });
 
-test("a notice stays above the list while the filter is on, and its button clears it", async () => {
+test("a line stays above the list while the filter is on, and its button clears it", async () => {
   const gate = deferred();
   const f = fixture({ build: () => gate.promise });
   const win = f.window();
-  const page = windowFixture();
-  const pane = page.document.createElement("div");
-  const list = page.document.createElement("div");
-  pane.append(list);
-  page.document.body.append(pane);
-  pane.insertBefore = (child, before) => {
-    child.remove();
-    child.parentElement = pane;
-    pane.childNodes.splice(pane.childNodes.indexOf(before), 0, child);
-  };
-  win.document = {
-    getElementById: (id) => (id === "zotero-items-pane" ? list : null),
-    createElement: (tag) => page.document.createElement(tag),
-    createElementNS: (_ns, tag) => page.document.createElement(tag),
-  };
-  const notices = () => pane.querySelectorAll(".zest-filter-notice");
+  const { pane, list, lines } = win;
   const pending = f.menu.applyAuthorFilter(win, ref(1));
   await tick();
-  assert.match(notices()[0].textContent, /author-filter-loading/);
+  assert.match(lines()[0], /author-filter-loading/);
   gate.resolve(resolver);
   assert.equal(await pending, 1);
-  assert.equal(notices().length, 1);
-  assert.match(notices()[0].textContent, /author-filter-active/);
-  assert.equal(pane.children[0], notices()[0], "above the list");
-  assert.deepEqual(f.toasts, [], "no second, disappearing copy");
-  const clear = notices()[0].querySelector(".zest-filter-notice-clear");
-  let focused = 0;
+  assert.equal(lines().length, 1);
+  assert.match(lines()[0], /author-filter-active/);
+  assert.equal(pane.children[1], list, "above the list");
+  const clear = pane.querySelector(".zest-notice-action");
   win.ZoteroPane.itemsView = Object.assign(win.ZoteroPane.itemsView ?? {}, {
-    focus: () => focused++,
+    focus: () => list.focus(),
   });
-  page.document.activeElement = clear;
-  win.document.activeElement = clear;
+  clear.focus();
   clear.click();
-  assert.equal(focused, 1, "keyboard focus goes to the list");
-  assert.equal(notices().length, 0);
+  assert.equal(
+    win.document.activeElement,
+    list,
+    "keyboard focus goes to the list",
+  );
+  assert.deepEqual(lines(), []);
   assert.equal(f.filters.has(win), false);
 });
 
-test("leaving the collection and shutdown take the notice away", async () => {
+test("leaving the collection and shutdown take the line away", async () => {
   for (const leave of [
     (f, win) => win.select("C99"),
     (f) => f.menu.clearAllAuthorFilters(),
   ]) {
     const f = fixture();
     const win = f.window();
-    const page = windowFixture();
-    const list = page.document.createElement("div");
-    const pane = page.document.createElement("div");
-    pane.append(list);
-    pane.insertBefore = (child) => pane.append(child);
-    win.document = {
-      getElementById: (id) => (id === "zotero-items-pane" ? list : null),
-      createElement: (tag) => page.document.createElement(tag),
-      createElementNS: (_ns, tag) => page.document.createElement(tag),
-    };
+    const { pane, lines } = win;
     await f.menu.applyAuthorFilter(win, ref(1));
-    assert.equal(pane.children.length, 2);
+    assert.equal(lines().length, 1);
     leave(f, win);
-    assert.equal(pane.children.length, 1);
+    assert.deepEqual(lines(), []);
+    assert.equal(pane.children[0].hidden, true, "no empty strip stays behind");
   }
 });
 
@@ -379,7 +365,7 @@ test("clear during the refresh suppresses the late success toast", async () => {
   f.menu.clearAuthorFilter(win);
   gate.resolve();
   assert.equal(await pending, 0);
-  assert.deepEqual(f.toasts, []);
+  assert.deepEqual(win.lines(), []);
   assert.equal(f.filters.size, 0);
 });
 

@@ -1,0 +1,551 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { config } = require("../package.json");
+const { windowFixture } = require("./dialog-fixture.cjs");
+
+/** What a fresh installation has, from the file that ships. */
+const DEFAULTS = (() => {
+  const found = {};
+  const file = path.resolve(__dirname, "../addon/prefs.js");
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), {
+    pref: (name, value) => (found[`${config.prefsPrefix}.${name}`] = value),
+  });
+  return found;
+})();
+
+/** Strings by their id, with what is put into them: "works-shown[3, 12]". */
+const words = {
+  getString(id, options) {
+    if (typeof options === "string") return `${id}.${options}`;
+    const values = Object.values(options?.args ?? {});
+    return values.length ? `${id}[${values.join(", ")}]` : id;
+  },
+  getLocaleID: (id) => `${config.addonRef}-${id}`,
+};
+
+const listOf = (value) => (Array.isArray(value) ? value : [value]);
+
+/** Zotero's own events: onSelect, onRefresh. */
+function hostEvent() {
+  const listeners = new Set();
+  return {
+    listeners,
+    addListener: (fn) => listeners.add(fn),
+    removeListener: (fn) => listeners.delete(fn),
+    fire: (...args) => [...listeners].forEach((fn) => fn(...args)),
+  };
+}
+
+/**
+ * A pretend Zotero with a small library, for tests that run a whole pane or
+ * page of Zest. What is done to it can be read back from `did`.
+ */
+function zoteroHost({
+  prefs = {},
+  papers = [],
+  collections = [],
+  tagColors = {},
+  globals = {},
+  mocks = {},
+} = {}) {
+  const did = {
+    copied: [],
+    opened: [],
+    saved: [],
+    logged: [],
+    launched: [],
+    asked: [],
+  };
+  /** what the reader answers when asked: yes or no, and a text (null: Cancel) */
+  const answers = { confirm: true, prompt: null };
+  const main = windowFixture({
+    url: "chrome://zotero/content/zoteroPane.xhtml",
+  });
+  const itemsPane = main.document.createElement("div");
+  itemsPane.id = "zotero-items-pane";
+  main.document.body.append(main.document.createElement("div"));
+  main.document.body.lastChild.append(itemsPane);
+  let serial = 0;
+
+  /* preferences */
+  const values = new Map(Object.entries(DEFAULTS));
+  for (const [name, value] of Object.entries(prefs))
+    values.set(`${config.prefsPrefix}.${name}`, value);
+  const prefObservers = new Map();
+  const full = (name, global) => (global ? name : `extensions.zotero.${name}`);
+  const told = (name) => {
+    for (const [, one] of [...prefObservers])
+      if (one.name === name) one.callback(values.get(name));
+  };
+  const Prefs = {
+    get: (name, global) => values.get(full(name, global)),
+    set(name, value, global) {
+      const key = full(name, global);
+      if (values.get(key) === value) return;
+      values.set(key, value);
+      told(key);
+    },
+    clear(name, global) {
+      const key = full(name, global);
+      values.set(key, DEFAULTS[key]);
+      told(key);
+    },
+    prefHasUserValue: (name, global) =>
+      values.get(full(name, global)) !== DEFAULTS[full(name, global)],
+    registerObserver(name, callback, global) {
+      const id = Symbol(name);
+      prefObservers.set(id, { name: full(name, global), callback });
+      return id;
+    },
+    unregisterObserver: (id) => prefObservers.delete(id),
+  };
+
+  /* events of the library */
+  const observers = new Map();
+  const Notifier = {
+    registerObserver(observer, types, name) {
+      const id = `${name ?? "observer"}_${++serial}`;
+      observers.set(id, { observer, types });
+      return id;
+    },
+    unregisterObserver: (id) => observers.delete(id),
+  };
+  async function notify(event, type, ids, extra = {}) {
+    for (const { observer, types } of [...observers.values()])
+      if (!types || types.includes(type))
+        await observer.notify(event, type, listOf(ids), extra);
+  }
+
+  /* items */
+  const items = new Map();
+  class Item {
+    constructor(kind, data = {}) {
+      this.id = ++serial;
+      this.kind = kind;
+      this.libraryID = 1;
+      this.key = `KEY${String(this.id).padStart(5, "0")}`;
+      this.version = 1;
+      this.deleted = false;
+      this.fields = {};
+      this.creators = [];
+      this.tags = [];
+      this.kids = [];
+      this.collections = [];
+      this.isFeedItem = false;
+      Object.assign(this, data);
+      items.set(this.id, this);
+    }
+    isRegularItem() {
+      return this.kind === "paper";
+    }
+    isAttachment() {
+      return this.kind === "file";
+    }
+    isFileAttachment() {
+      return this.kind === "file";
+    }
+    isNote() {
+      return this.kind === "note";
+    }
+    isAnnotation() {
+      return this.kind === "mark";
+    }
+    isTopLevelItem() {
+      return !this.parentID;
+    }
+    isEditable() {
+      return !this.readOnly;
+    }
+    get itemType() {
+      return { paper: "journalArticle", file: "attachment" }[this.kind];
+    }
+    get parentItem() {
+      return items.get(this.parentID);
+    }
+    get parentItemID() {
+      return this.parentID;
+    }
+    get topLevelItem() {
+      return this.parentItem?.topLevelItem ?? this;
+    }
+    getField(name) {
+      if (name === "year") return String(this.fields.date ?? "").slice(0, 4);
+      if (name === "firstCreator") return this.creators[0]?.lastName ?? "";
+      return this.fields[name] ?? "";
+    }
+    setField(name, value) {
+      this.fields[name] = value;
+    }
+    getDisplayTitle() {
+      return this.fields.title ?? "";
+    }
+    getCreators() {
+      return this.creators;
+    }
+    getTags() {
+      return this.tags.map((tag) => ({ ...tag }));
+    }
+    hasTag(name) {
+      return this.tags.some(({ tag }) => tag === name);
+    }
+    addTag(tag, type) {
+      if (this.hasTag(tag)) return false;
+      this.tags.push(type ? { tag, type } : { tag });
+      return true;
+    }
+    removeTag(name) {
+      this.tags = this.tags.filter(({ tag }) => tag !== name);
+      return true;
+    }
+    kidsOf(kind) {
+      return this.kids.filter((id) => items.get(id)?.kind === kind);
+    }
+    getAttachments() {
+      return this.kidsOf("file");
+    }
+    getNotes() {
+      return this.kidsOf("note");
+    }
+    getAnnotations() {
+      return this.kidsOf("mark").map((id) => items.get(id));
+    }
+    getCollections() {
+      return this.collections;
+    }
+    getItemLastRead() {
+      return this.lastRead;
+    }
+    getAttachmentLastPageIndex() {
+      return this.lastPage;
+    }
+    getNote() {
+      return this.note ?? "";
+    }
+    setNote(note) {
+      this.note = note;
+    }
+    async saveTx() {
+      if (this.saveFails) throw new Error("database is locked");
+      this.version++;
+      did.saved.push(this.id);
+      await notify("modify", "item", [this.id]);
+      return this.id;
+    }
+    async eraseTx() {
+      items.delete(this.id);
+      await notify("delete", "item", [this.id]);
+    }
+  }
+
+  /** A paper with its file and the marks in it. */
+  function paper({
+    title = "A paper",
+    year = "2020",
+    author = "Smith",
+    venue = "",
+    doi = "",
+    extra = "",
+    abstract = "",
+    tags = [],
+    marks = [],
+    file = true,
+    lastPage,
+    ...data
+  } = {}) {
+    const item = new Item("paper", {
+      ...data,
+      fields: {
+        title,
+        date: String(year),
+        publicationTitle: venue,
+        DOI: doi,
+        extra,
+        abstractNote: abstract,
+      },
+      creators: author
+        ? [{ firstName: "", lastName: author, creatorTypeID: 1 }]
+        : [],
+      tags: tags.map((tag) => ({ tag })),
+    });
+    if (!file) return item;
+    const attachment = new Item("file", {
+      parentID: item.id,
+      libraryID: item.libraryID,
+      attachmentContentType: "application/pdf",
+      lastPage,
+      fields: { title: "PDF" },
+    });
+    item.kids.push(attachment.id);
+    for (const mark of marks) addMark(attachment, mark);
+    return item;
+  }
+  function addMark(
+    attachment,
+    { text = "", comment = "", color = "#ffd400", page = 1, type, tags = [] },
+  ) {
+    const mark = new Item("mark", {
+      parentID: attachment.id,
+      libraryID: attachment.libraryID,
+      annotationType: type ?? (text ? "highlight" : "note"),
+      annotationText: text,
+      annotationComment: comment,
+      annotationColor: color,
+      annotationPageLabel: String(page),
+      annotationPosition: JSON.stringify({ pageIndex: page - 1 }),
+      annotationSortIndex: `${String(page).padStart(5, "0")}|000100|00000`,
+      tags: tags.map((tag) => ({ tag })),
+    });
+    attachment.kids.push(mark.id);
+    return mark;
+  }
+  const library = papers.map(paper);
+  const standing = () => library.filter((item) => !item.deleted);
+
+  /* libraries and collections */
+  const libraries = [
+    { libraryID: 1, name: "My Library", libraryType: "user", editable: true },
+    { libraryID: 2, name: "A group", libraryType: "group", editable: true },
+  ].map((one) => ({ ...one, waitForDataLoad: async () => {} }));
+  const folders = collections.map((data) => {
+    const inside = (nested) =>
+      standing().filter((item) =>
+        item.collections.some(
+          (id) =>
+            id === data.id ||
+            (nested && folders.find((f) => f.id === id)?.parent === data.id),
+        ),
+      );
+    return {
+      libraryID: 1,
+      key: `COLL${data.id}`,
+      ...data,
+      getChildItems: () => inside(false),
+      getDescendents: () =>
+        inside(true).map((item) => ({ id: item.id, type: "item" })),
+    };
+  });
+
+  /* the item list of the main window */
+  const picked = new Set();
+  let folder;
+  const itemsView = {
+    onSelect: hostEvent(),
+    onRefresh: hostEvent(),
+    tree: {},
+    selection: { count: 0 },
+    getSelectedItems: (asIDs) =>
+      asIDs ? [...picked] : [...picked].map((id) => items.get(id)),
+    getSortedItems: () =>
+      folder
+        ? standing().filter((i) => i.collections.includes(folder.id))
+        : standing(),
+    get collectionTreeRows() {
+      return [
+        folder
+          ? { ref: folder, isCollection: () => true, isLibrary: () => false }
+          : {
+              ref: libraries[0],
+              isCollection: () => false,
+              isLibrary: () => true,
+            },
+      ];
+    },
+    refreshAndMaintainSelection: async () => itemsView.onRefresh.fire(),
+    focus() {},
+  };
+  const itemPane = {
+    collapsed: false,
+    shown: [],
+    querySelector: () => ({
+      scrollToPane: (id) => itemPane.shown.push(id),
+    }),
+  };
+  main.ZoteroPane = {
+    itemsView,
+    itemPane,
+    collectionsView: { onSelect: hostEvent(), selectLibrary: async () => true },
+    getCollectionTreeRows: () => itemsView.collectionTreeRows,
+    getSelectedLibraryIDs: () => [1],
+    getSelectedItems: (asIDs) => itemsView.getSelectedItems(asIDs),
+    selectItem: async (id) => select(id),
+    selectItems: async (ids) => select(ids),
+  };
+  main.Zotero_Tabs = { selectedType: "library", select() {} };
+  function select(which) {
+    picked.clear();
+    for (const one of listOf(which)) picked.add(one.id ?? one);
+    itemsView.selection.count = picked.size;
+    itemsView.onSelect.fire();
+    return true;
+  }
+  /** the reader opens a collection, or the whole library */
+  function browse(id) {
+    folder = folders.find((one) => one.id === id);
+    itemsView.onRefresh.fire();
+  }
+
+  const sectionsOf = [];
+  const menus = [];
+  const colors = new Map(
+    Object.entries(tagColors).map(([tag, color], position) => [
+      tag,
+      { color, position },
+    ]),
+  );
+  const Zotero = {
+    version: "11.0",
+    platformMajorVersion: 140,
+    locale: "en-US",
+    isMac: true,
+    Item,
+    Prefs,
+    Notifier,
+    getMainWindow: () => main,
+    getMainWindows: () => [main],
+    getActiveZoteroPane: () => main.ZoteroPane,
+    Promise: {
+      delay: (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms)),
+    },
+    Items: {
+      get: (id) =>
+        Array.isArray(id)
+          ? id.map((one) => items.get(one)).filter(Boolean)
+          : (items.get(id) ?? false),
+      getAll: async (libraryID) =>
+        standing().filter((item) => item.libraryID === libraryID),
+      getByLibraryAndKey: (libraryID, key) =>
+        [...items.values()].find(
+          (item) => item.libraryID === libraryID && item.key === key,
+        ) ?? false,
+      getIDFromLibraryAndKey: (libraryID, key) =>
+        Zotero.Items.getByLibraryAndKey(libraryID, key).id ?? false,
+    },
+    Libraries: {
+      userLibraryID: 1,
+      get: (id) => libraries.find((one) => one.libraryID === id),
+      getAll: () => libraries,
+      getName: (id) => Zotero.Libraries.get(id)?.name,
+    },
+    Collections: {
+      get: (id) => folders.find((one) => one.id === id),
+      getByLibrary: (id) => folders.filter((one) => one.libraryID === id),
+    },
+    Tags: {
+      getColors: () => colors,
+      getColor: (_libraryID, tag) => colors.get(tag) ?? false,
+      getAll: async () => {
+        const all = new Map();
+        for (const item of items.values())
+          for (const { tag, type = 0 } of item.tags) all.set(tag, type);
+        return [...all].map(([tag, type]) => ({ tag, type }));
+      },
+    },
+    Groups: { getGroupIDFromLibraryID: () => 99 },
+    ItemFields: { getID: (name) => ({ extra: 22, DOI: 26 })[name] ?? 1 },
+    CreatorTypes: { getPrimaryIDForType: () => 1, getName: () => "author" },
+    DB: {
+      queryAsync: async () => [],
+      valueQueryAsync: async () => 0,
+      executeTransaction: async (fn) => fn(),
+    },
+    ItemPaneManager: {
+      registerSection(section) {
+        sectionsOf.push(section);
+        return `${config.addonRef}-${section.paneID}`;
+      },
+      unregisterSection() {},
+    },
+    MenuManager: {
+      registerMenu(menu) {
+        menus.push(menu);
+        return menu.menuID;
+      },
+      unregisterMenu() {},
+    },
+    Utilities: {
+      cleanDOI: (text) => String(text).match(/10\.\d{4,9}\/\S+/)?.[0] ?? "",
+      Internal: {
+        copyTextToClipboard: (text) => did.copied.push(text),
+        openPreferences: (pane) => did.opened.push(["settings", pane]),
+      },
+    },
+    FileHandlers: {
+      open: async (file, options) => did.opened.push([file.id, options]),
+    },
+    Reader: { _readers: [] },
+    launchURL: (url) => did.launched.push(url),
+    logError: (error) => did.logged.push(error),
+  };
+
+  const Services = {
+    focus: { activeWindow: main },
+    prompt: {
+      BUTTON_POS_0: 1,
+      BUTTON_POS_1: 256,
+      BUTTON_TITLE_CANCEL: 2,
+      BUTTON_TITLE_IS_STRING: 127,
+      confirmEx(_win, title, text, _flags, button) {
+        did.asked.push({ title, text, button });
+        return answers.confirm ? 0 : 1;
+      },
+      prompt(_win, title, text, out) {
+        did.asked.push({ title, text, value: out.value });
+        if (answers.prompt === null) return false;
+        out.value = answers.prompt;
+        return true;
+      },
+    },
+  };
+
+  return {
+    Zotero,
+    Services,
+    main,
+    did,
+    answers,
+    Item,
+    items,
+    library,
+    paper,
+    addMark,
+    notify,
+    observers,
+    prefObservers,
+    select,
+    browse,
+    sections: sectionsOf,
+    menus,
+    /** the lines above the item list, and the button of one of them */
+    notices: () =>
+      main.document
+        .querySelectorAll(".zest-notice-text")
+        .map((line) => line.textContent),
+    press: (label) =>
+      main.document
+        .querySelectorAll(".zest-notice-action")
+        .find((button) => button.textContent.includes(label))
+        .click(),
+    pref: (name) => values.get(`${config.prefsPrefix}.${name}`),
+    setPref: (name, value) =>
+      Prefs.set(`${config.prefsPrefix}.${name}`, value, true),
+    options: {
+      globals: {
+        Zotero,
+        Services,
+        ztoolkit: { log: (...args) => did.logged.push(args) },
+        addon: { data: { alive: true, config } },
+        ...globals,
+      },
+      mocks: { "src/utils/locale.ts": words, ...mocks },
+    },
+  };
+}
+
+/** Let everything that is already on its way arrive. */
+const settle = async (ms = 0) => {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+module.exports = { DEFAULTS, settle, words, zoteroHost };

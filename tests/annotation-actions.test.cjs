@@ -1,122 +1,139 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
-const { windowFixture } = require("./dialog-fixture.cjs");
+const { settle, zoteroHost } = require("./zotero-fixture.cjs");
 
-function setup() {
-  const win = windowFixture();
-  let section;
-  const copies = [],
-    opened = [];
-  class Item {
-    isRegularItem() {
-      return true;
-    }
-    getAttachments() {
-      return [2];
-    }
-  }
-  const item = new Item();
-  const annotation = {
-    key: "ANNO0001",
-    annotationText: "A <b>literal</b> highlight",
-    annotationComment: "Full comment",
-    annotationPageLabel: "iii",
-    annotationColor: "#808080",
-    annotationType: "highlight",
-    getTags: () => [],
-  };
-  const attachment = {
-    id: 2,
-    getAnnotations: () => [annotation],
-    getField: () => "PDF",
-  };
-  const h = createHarness({
-    globals: {
-      Zotero: {
-        Item,
-        Items: { get: () => attachment },
-        ItemPaneManager: {
-          registerSection: (s) => {
-            section = s;
-            return "annots";
+/** The section 标注 for one paper, in an item pane. */
+function setup({ marks, tagged } = {}) {
+  const host = zoteroHost({
+    papers: [
+      {
+        marks: marks ?? [
+          {
+            text: "A <b>literal</b> highlight",
+            comment: "Full comment",
+            page: "iii",
           },
-          unregisterSection() {},
-        },
-        Utilities: {
-          Internal: { copyTextToClipboard: (text) => copies.push(text) },
-        },
-        Reader: { _readers: [] },
+        ],
       },
-    },
+    ],
     mocks: {
-      "src/utils/locale.ts": { getString: (id) => id, getLocaleID: (id) => id },
       "src/tags/nestedTree.ts": {
-        selectedTagBranches: () => ({
-          branches: [],
-          linkSymbol: "/",
-          matchRule: "#",
-        }),
+        selectedTagBranches: () => tagged,
         onTagSelectionChange: () => () => {},
-      },
-      "src/utils/items.ts": {
-        openAttachmentAt: async (att, location) => {
-          opened.push({ att, location });
-          return true;
-        },
       },
     },
   });
-  const api = h.load("src/panes/annotSection.ts");
+  const { document } = host.main;
+  const body = document.createElement("div");
+  document.body.append(body);
+  const api = createHarness(host.options).load("src/panes/annotSection.ts");
   api.registerAnnotSection();
+  const [section] = host.sections;
+  const buttons = new Map();
   const props = {
-    body: win.document.body,
-    doc: win.document,
-    item,
+    body,
+    doc: document,
+    item: host.library[0],
     tabType: "library",
-    refresh() {
-      section.onRender(props);
-    },
+    setSectionButtonStatus: (type, status) => buttons.set(type, status),
+    refresh: () => section.onRender(props),
   };
   section.onInit(props);
   section.onRender(props);
-  return { win, api, section, props, copies, opened };
+  const [file] = host.Zotero.Items.get(host.library[0].getAttachments());
+  return { ...host, file, api, section, props, body, buttons };
 }
 
-test("cards have native copy/open buttons and keep complete plain text", async () => {
-  const s = setup(),
-    d = s.win.document;
-  const copy = d.querySelector(".zest-annot-copy"),
-    open = d.querySelector(".zest-annot-open");
-  assert.equal(copy.type, "button");
-  assert.equal(open.type, "button");
-  assert.ok(copy.textContent);
-  assert.ok(open.textContent);
+test("a card shows the mark as text, with buttons that say what they do", async () => {
+  const { body, did, file } = setup();
+  const [mark] = file.getAnnotations();
+  const card = body.querySelector(".zest-annot-card");
+  const copy = card.querySelector(".zest-annot-copy");
+  const open = card.querySelector(".zest-annot-open");
+  for (const button of [copy, open, card.querySelector(".zest-annot-pick")]) {
+    assert.equal(button.type, "button");
+    assert.ok(button.getAttribute("aria-label"));
+    assert.equal(button.title, button.getAttribute("aria-label"));
+  }
+  assert.match(card.textContent, /A <b>literal<\/b> highlight/);
+  assert.match(card.textContent, /Full comment/);
   copy.click();
-  assert.deepEqual(s.copies, ["A <b>literal</b> highlight\n\nFull comment"]);
+  assert.deepEqual(did.copied, ["A <b>literal</b> highlight\n\nFull comment"]);
   open.click();
-  await Promise.resolve();
-  assert.equal(s.opened[0].location.annotationID, "ANNO0001");
-  const text = d.querySelector(".zest-annot-text");
-  text.dispatch("dblclick");
-  assert.equal(s.opened.length, 1, "selecting prose does not navigate");
+  card.querySelector(".zest-annot-page").click();
+  await settle();
+  assert.deepEqual(
+    did.opened.map(([id, { location }]) => [id, location.annotationID]),
+    [
+      [file.id, mark.key],
+      [file.id, mark.key],
+    ],
+  );
+  card.querySelector(".zest-annot-text").dispatch("dblclick");
+  assert.equal(did.opened.length, 2, "selecting prose does not navigate");
 });
-test("repaint, item switch and teardown invalidate card actions", () => {
-  const s = setup();
-  const old = s.win.document.querySelector(".zest-annot-copy");
-  s.props.refresh();
+
+test("a repaint, another paper and teardown make the old buttons dead", () => {
+  const { api, body, did, props, section } = setup();
+  const copy = () => body.querySelector(".zest-annot-copy");
+  const old = copy();
+  props.refresh();
   old.click();
-  assert.equal(s.copies.length, 0);
-  const current = s.win.document.querySelector(".zest-annot-copy");
-  s.section.onItemChange(s.props);
+  const current = copy();
+  section.onItemChange(props);
   current.click();
-  assert.equal(s.copies.length, 0);
-  s.props.refresh();
-  const last = s.win.document.querySelector(".zest-annot-copy");
-  s.api.unregisterAnnotSection();
+  props.refresh();
+  const last = copy();
+  api.unregisterAnnotSection();
   last.click();
-  assert.equal(s.copies.length, 0);
+  assert.deepEqual(did.copied, []);
 });
+
+test("colours narrow the cards, and a colour that has gone stops doing so", () => {
+  const { body, buttons, file, items, props } = setup({
+    marks: [
+      { text: "one", color: "#ffd400" },
+      { text: "two", color: "#ff6666" },
+      { text: "three", color: "#ffd400" },
+    ],
+  });
+  const cards = () => body.querySelectorAll(".zest-annot-card").length;
+  const label = (n) => body.querySelectorAll(".zest-annot-filters button")[n];
+  assert.equal(cards(), 3);
+  assert.equal(label(1).getAttribute("aria-pressed"), "false");
+  label(1).click();
+  assert.equal(label(1).getAttribute("aria-pressed"), "true");
+  assert.equal(cards(), 1);
+  items.delete(file.getAnnotations()[1].id);
+  props.refresh();
+  assert.equal(cards(), 2, "the red mark was deleted");
+  assert.equal(buttons.get("zest-copy").hidden, false);
+});
+
+test("a tag chosen in the tree narrows the marks only when some carry it", () => {
+  const tagged = {
+    branches: [{ path: "疾病/肺癌", names: ["#疾病/肺癌"], color: "#ff6666" }],
+    linkSymbol: "/",
+    matchRule: "#",
+  };
+  const marks = [{ text: "one", tags: ["#疾病/肺癌"] }, { text: "two" }];
+  const some = setup({ marks, tagged });
+  assert.equal(some.body.querySelectorAll(".zest-annot-card").length, 1);
+  const chip = some.body.querySelector(".zest-annot-filters .zest-badge");
+  assert.equal(chip.textContent, "肺癌");
+  assert.ok(chip.classList.contains("zest-hue-red"), "in the tag's own colour");
+  const none = setup({ marks: [marks[1]], tagged });
+  assert.equal(none.body.querySelectorAll(".zest-annot-card").length, 1);
+  assert.equal(none.body.querySelector(".zest-annot-filters"), null);
+});
+
+test("without marks the section says why, and offers nothing to copy", () => {
+  const { body, buttons } = setup({ marks: [] });
+  assert.match(body.textContent, /anno-empty-no-annotation/);
+  assert.equal(buttons.get("zest-copy").hidden, true);
+});
+
 test("matrix and cards share copy formatting and textless source fallback", () => {
   const { annotationCopyText } = createHarness({
     mocks: { "src/utils/locale.ts": {}, "src/ui/icons.ts": {} },
