@@ -95,7 +95,6 @@ const IN_SETTINGS = new Set<AIErrorKind>([
   "address",
   "key",
   "model",
-  "signin",
   "toolong",
 ]);
 

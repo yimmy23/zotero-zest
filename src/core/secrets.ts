@@ -22,8 +22,7 @@ export type SecretName =
   | "openalex"
   | "openai"
   | "claude"
-  | "deepseek"
-  | "chatgpt";
+  | "deepseek";
 export type SecretStorage = "login-manager" | "prefs" | "clear-pending";
 
 const writes = new Map<SecretName, Promise<SecretStorage>>();

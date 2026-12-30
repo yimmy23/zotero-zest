@@ -1,9 +1,7 @@
 import type { FluentMessageId } from "../../typings/i10n";
-import { cancelSignIn, chatgptAccount, signIn, signOut } from "../ai/chatgpt";
 import { AIError, listModels } from "../ai/client";
 import {
   currentService,
-  isLocal,
   KEYED,
   modelOf,
   SERVICE_LABELS,
@@ -115,13 +113,11 @@ function connection(form: Form, service: RemoteService): HTMLElement[] {
     ? keyField(form, secret, {
         note: getString(`set-ai-${secret}-hint` as FluentMessageId),
       })
-    : isLocal(service)
-      ? item(
-          getString("set-ai-address"),
-          text(`ai.url.${service as "ollama" | "lmstudio"}`),
-          { note: getString("set-ai-local-hint") },
-        )
-      : account(form);
+    : item(
+        getString("set-ai-address"),
+        text(`ai.url.${service as "ollama" | "lmstudio"}`),
+        { note: getString("set-ai-local-hint") },
+      );
   return [
     first,
     modelLine,
@@ -146,48 +142,3 @@ const failure = (e: unknown) =>
   e instanceof AIError
     ? `${getString(`ai-error-${e.kind}`)} ${e.detail}`.trim()
     : getString("ai-error-server");
-
-/** The reader's own ChatGPT plan, through OpenAI's sign-in in the browser. */
-function account(form: Form) {
-  const { el, hint, button, buttons } = form;
-  const { status, tell } = statusLine(form);
-  const enter = button(getString("set-ai-signin"), "sign in", async () => {
-    show("busy");
-    tell(getString("ai-signing-in"));
-    try {
-      const name = await signIn();
-      show("in");
-      tell(getString("ai-signed-in", { args: { account: name } }));
-    } catch (e) {
-      show("out");
-      tell(failure(e), !(e instanceof AIError && e.kind === "cancelled"));
-    }
-  });
-  const stop = button(getString("ai-cancel"), "stop sign-in", cancelSignIn);
-  const leave = button(getString("set-ai-signout"), "sign out", async () => {
-    const confirmed = await signOut();
-    show("out");
-    tell(
-      getString(confirmed ? "ai-signed-out" : "ai-signed-out-unconfirmed"),
-      !confirmed,
-    );
-  });
-  const show = (state: "in" | "out" | "busy") => {
-    enter.hidden = state !== "out";
-    stop.hidden = state !== "busy";
-    leave.hidden = state !== "in";
-  };
-  show("out");
-  void chatgptAccount().then((name) => {
-    if (!name) return;
-    show("in");
-    tell(getString("ai-signed-in", { args: { account: name } }));
-  });
-  const node = el("div");
-  node.append(
-    buttons(enter, stop, leave),
-    status,
-    hint(getString("set-ai-chatgpt-hint")),
-  );
-  return node;
-}

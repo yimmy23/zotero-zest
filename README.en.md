@@ -79,7 +79,7 @@ values; Zest does not generate or edit them.
 Automatic journal and affiliation lookups are off by default. Abstracts,
 translation, citation counts, foundational works and citing sentences are looked up
 only when you click. AI sends content only after you turn it on, click and confirm.
-Keys and sign-ins are kept in Zotero's login manager.
+Keys are kept in Zotero's login manager.
 
 The guide's [data section](docs/guide.en.md#data) explains the separate backups
 for reading records, configuration and journal datasets.

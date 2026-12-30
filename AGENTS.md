@@ -31,8 +31,8 @@ src/
                                last-read stamp), the status picker popup, automation, import/export
   annots/density.ts            annotation summaries for the column and the panel cards
   ai/                          the optional AI layer: service.ts (services, prefs), client.ts (one
-                               request per service, one error type), chatgpt.ts (plan sign-in),
-                               tasks.ts (prompts, reply checks), card.ts (confirm, paste, results)
+                               request per service, one error type), tasks.ts (prompts, reply
+                               checks), card.ts (confirm, paste, results)
   tags/                        nested tag tree, scope pass, rules, tag context menu
   views/                       getItems filter pipeline, column views, reveal guard
   reader/                      the readerCustomThemes repair only — Zest adds nothing to the reader

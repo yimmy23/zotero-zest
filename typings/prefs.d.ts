@@ -31,9 +31,6 @@ declare namespace _ZoteroTypes {
       "ai.model.deepseek": string;
       "ai.model.ollama": string;
       "ai.model.lmstudio": string;
-      "ai.model.chatgpt": string;
-      "ai.token.client": string;
-      "ai.token.host": string;
       "ai.url.ollama": string;
       "ai.url.lmstudio": string;
       "matrix.layout": string;

@@ -10,7 +10,6 @@ import { getPref } from "../utils/prefs";
 
 export const SERVICES = [
   "paste",
-  "chatgpt",
   "openai",
   "claude",
   "deepseek",
@@ -22,7 +21,6 @@ export type RemoteService = Exclude<Service, "paste">;
 
 export const SERVICE_LABELS: Record<Service, FluentMessageId> = {
   paste: "ai-service-paste",
-  chatgpt: "ai-service-chatgpt",
   openai: "ai-service-openai",
   claude: "ai-service-claude",
   deepseek: "ai-service-deepseek",

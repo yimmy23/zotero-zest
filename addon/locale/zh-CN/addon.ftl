@@ -645,7 +645,6 @@ synthesis-note-libraries = 一条笔记只能用同一个文库里的标注。
 
 # ---- AI ----
 ai-service-paste = 复制粘贴
-ai-service-chatgpt = ChatGPT 订阅
 ai-service-openai = OpenAI API
 ai-service-claude = Claude API
 ai-service-deepseek = DeepSeek API
@@ -702,7 +701,6 @@ ai-no-text = 这份 PDF 没有可选取的文字，可能是扫描件。
 ai-error-prepare = 没能准备好要发送的内容，请重试。
 ai-error-address = 地址无效。请填写本机或局域网地址，其他地址需要 https。
 ai-error-cancelled = 已取消。
-ai-error-eligible = 这个 ChatGPT 账号目前不能把订阅用于其他应用。
 ai-error-format = 回答不完整或格式不对，没有采用。请重试。
 ai-error-key = 密钥缺失或被拒绝，请在设置里检查。
 ai-error-model = 找不到这个模型，请在设置里检查模型名称。
@@ -712,14 +710,9 @@ ai-error-rate = 请求太频繁，请过一会儿再试。
 ai-error-refused = 模型拒绝回答这项内容。
 ai-error-request = 服务没有接受这次请求。
 ai-error-server = 服务暂时出错，请稍后再试。
-ai-error-signin = 尚未登录 ChatGPT，或登录已失效。
 ai-error-toolong = 内容超过了这个模型的长度上限，没有发送删减版。请换用上下文更长的模型。
 ai-error-truncated = 回答没有写完，没有采用。请重试。
 ai-open-settings = 打开设置
-ai-signing-in = 请在浏览器里完成登录…
-ai-signed-in = 已登录：{ $account }
-ai-signed-out = 已退出登录。
-ai-signed-out-unconfirmed = 本机已退出，但 OpenAI 没有确认。可在 ChatGPT 设置里断开 Zest。
 
 # ---- color names ----
 hue-red = 红色
@@ -1072,7 +1065,6 @@ set-ai-sends-about = 定位证据：研究问题和 PDF 的文字
     对照批注：札记和这篇的标注
     比较异同：已选的标注
 set-ai-paste-hint = 不用密钥。Zest 写好提示词，你粘贴到自己订阅的 ChatGPT、Claude、DeepSeek 等对话里，再把回答贴回来核对。
-set-ai-chatgpt-hint = 用你的 ChatGPT 订阅额度，在浏览器里登录。这是 OpenAI 的预览功能，能不能用由 OpenAI 决定；用不了时请选“复制粘贴”。登录信息存在系统的登录管理器里。
 set-ai-openai-hint = 在 platform.openai.com 创建，按用量付费，和 ChatGPT 订阅分开算。
 set-ai-claude-hint = 在 platform.claude.com 创建，按用量付费。Claude 订阅不能登录到别的应用里，想用订阅就选“复制粘贴”。默认模型会把请求保留 30 天。
 set-ai-deepseek-hint = 在 platform.deepseek.com 创建，要先充值。
@@ -1086,8 +1078,6 @@ set-ai-checking = 正在连接…
 set-ai-works = 连接正常。
 set-ai-no-models = 连上了，但这个服务里还没有模型。
 set-ai-wrong-model = 连上了，但没有叫“{ $model }”的模型。
-set-ai-signin = 登录 ChatGPT
-set-ai-signout = 退出登录
 set-sample-1-title = 可切除肺癌新辅助免疫治疗的三期随机对照试验
 set-sample-1-authors = 陈, 思远; 林, 若水; 周, 明哲; 何, 映雪
 set-sample-1-venue = 临床肿瘤学前沿

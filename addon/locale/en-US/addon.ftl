@@ -711,7 +711,6 @@ synthesis-note-libraries = One note can only use annotations from the same libra
 
 # ---- AI ----
 ai-service-paste = Copy and paste
-ai-service-chatgpt = ChatGPT plan
 ai-service-openai = OpenAI API
 ai-service-claude = Claude API
 ai-service-deepseek = DeepSeek API
@@ -768,7 +767,6 @@ ai-no-text = This PDF has no selectable text. It may be a scan.
 ai-error-prepare = Could not prepare the content. Please try again.
 ai-error-address = The address is not valid. Use this computer or your local network, or https for anything else.
 ai-error-cancelled = Canceled.
-ai-error-eligible = This ChatGPT account cannot use its plan in other apps at the moment.
 ai-error-format = The reply was incomplete or malformed and was not used. Please try again.
 ai-error-key = The key is missing or was rejected. Check it in Settings.
 ai-error-model = This model was not found. Check its name in Settings.
@@ -778,14 +776,9 @@ ai-error-rate = Too many requests. Try again in a while.
 ai-error-refused = The model declined to answer this.
 ai-error-request = The service did not accept the request.
 ai-error-server = The service has a problem. Try again later.
-ai-error-signin = Not signed in to ChatGPT, or the sign-in has expired.
 ai-error-toolong = The content is longer than this model can read. Nothing was cut or sent. Choose a model with a longer context.
 ai-error-truncated = The reply was cut off and was not used. Please try again.
 ai-open-settings = Open Settings
-ai-signing-in = Finish signing in in your browser…
-ai-signed-in = Signed in: { $account }
-ai-signed-out = Signed out.
-ai-signed-out-unconfirmed = Signed out on this computer, but OpenAI did not confirm it. You can disconnect Zest in ChatGPT settings.
 
 # ---- color names ----
 hue-red = Red
@@ -1186,7 +1179,6 @@ set-ai-sends-about = Locate evidence: your question and the PDF’s text
     Check against annotations: your notes and this paper’s annotations
     Compare: the annotations you picked
 set-ai-paste-hint = No key needed. Zest writes the prompt; paste it into the ChatGPT, Claude, DeepSeek or other chat you subscribe to, then paste the answer back to have it checked.
-set-ai-chatgpt-hint = Uses your ChatGPT plan; you sign in with the browser. This is an OpenAI preview, and OpenAI decides who can use it. If it doesn’t work for you, choose Copy and paste. The sign-in is kept in the login manager.
 set-ai-openai-hint = From platform.openai.com. Billed by use, apart from a ChatGPT plan.
 set-ai-claude-hint = From platform.claude.com. Billed by use. A Claude plan can’t be signed in to other apps; to use yours, choose “Copy and paste”. The default model keeps requests for 30 days.
 set-ai-deepseek-hint = From platform.deepseek.com. Paid in advance.
@@ -1200,8 +1192,6 @@ set-ai-checking = Connecting…
 set-ai-works = Connected.
 set-ai-no-models = Connected, but this service has no models yet.
 set-ai-wrong-model = Connected, but there is no model called “{ $model }”.
-set-ai-signin = Sign in to ChatGPT
-set-ai-signout = Sign out
 set-sample-1-title = Neoadjuvant immunotherapy in resectable lung cancer
 set-sample-1-authors = Keller, Anna; Rossi, Marco; Tanaka, Yui; Olsen, Erik
 set-sample-1-venue = Frontiers of Clinical Oncology

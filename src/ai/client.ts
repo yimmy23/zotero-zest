@@ -1,7 +1,6 @@
 import { sendPrivately } from "../core/http";
 import { getSecret } from "../core/secrets";
 import { clearTimeout, setTimeout } from "../utils/timers";
-import { chatgptToken } from "./chatgpt";
 import {
   isLocal,
   KEYED,
@@ -18,7 +17,6 @@ import {
 export type AIErrorKind =
   | "address"
   | "cancelled"
-  | "eligible"
   | "format"
   | "key"
   | "model"
@@ -28,7 +26,6 @@ export type AIErrorKind =
   | "refused"
   | "request"
   | "server"
-  | "signin"
   | "toolong"
   | "truncated";
 
@@ -120,19 +117,21 @@ const REQUESTS: Record<
     url: "https://api.openai.com/v1/responses",
     headers: await headersFor("openai"),
     body: {
-      ...responsesBody(model, prompt),
+      model,
+      instructions: prompt.system,
+      input: [{ role: "user", content: prompt.input }],
+      text: {
+        format: {
+          type: "json_schema",
+          name: prompt.name,
+          strict: true,
+          schema: prompt.schema,
+        },
+      },
       store: false,
       max_output_tokens: MAX_OUTPUT,
     },
     read: (text) => readResponse(JSON.parse(text)),
-  }),
-
-  chatgpt: async (model, prompt) => ({
-    url: "https://api.openai.com/v1/responses",
-    headers: await headersFor("chatgpt"),
-    // Plan usage accepts only streamed, unstored requests without a limit.
-    body: { ...responsesBody(model, prompt), store: false, stream: true },
-    read: readStream,
   }),
 
   claude: async (model, prompt) => {
@@ -236,22 +235,6 @@ const REQUESTS: Record<
 export const withSchema = (prompt: Prompt) =>
   `${prompt.system}\n\nReply with one JSON object and nothing else. It must follow this JSON schema:\n${JSON.stringify(prompt.schema)}`;
 
-function responsesBody(model: string, prompt: Prompt) {
-  return {
-    model,
-    instructions: prompt.system,
-    input: [{ role: "user", content: prompt.input }],
-    text: {
-      format: {
-        type: "json_schema",
-        name: prompt.name,
-        strict: true,
-        schema: prompt.schema,
-      },
-    },
-  };
-}
-
 function readResponse(data: any): string {
   if (data?.status === "incomplete")
     throw new AIError(
@@ -266,32 +249,6 @@ function readResponse(data: any): string {
   if (parts.some((part: any) => part?.type === "refusal"))
     throw new AIError("refused");
   return joined(parts, "output_text");
-}
-
-/** Only `response.completed` means the answer is whole. */
-export function readStream(text: string): string {
-  let written = "";
-  for (const block of text.split(/\r?\n\r?\n/)) {
-    const data = block
-      .split(/\r?\n/)
-      .filter((line) => line.startsWith("data:"))
-      .map((line) => line.slice(5).trim())
-      .join("\n");
-    if (!data || data === "[DONE]") continue;
-    const event = JSON.parse(data);
-    if (event.type === "response.output_text.delta") written += event.delta;
-    else if (event.type === "error")
-      throw coded(event.code ?? event.error?.code, "server");
-    else if (/^response\.(failed|incomplete)$/.test(event.type))
-      return readResponse(event.response);
-    else if (event.type === "response.completed") {
-      // The final event may leave the output list out.
-      return event.response?.output?.length
-        ? readResponse({ ...event.response, status: "completed" })
-        : written;
-    }
-  }
-  throw new AIError("network");
 }
 
 function readChat(text: string): string {
@@ -313,10 +270,7 @@ const joined = (parts: any[], type: string) =>
 
 function coded(code: unknown, otherwise: AIErrorKind): AIError {
   const name = String(code || "");
-  if (name === "subscription_sharing_user_not_eligible")
-    return new AIError("eligible");
-  if (/usage_limit_exceeded|insufficient_quota/.test(name))
-    return new AIError("quota");
+  if (/insufficient_quota/.test(name)) return new AIError("quota");
   if (/rate_limit/.test(name)) return new AIError("rate");
   if (/context_length/.test(name)) return new AIError("toolong");
   return new AIError(otherwise);
@@ -348,10 +302,8 @@ function failure(status: number, text: string): AIError {
 }
 
 async function headersFor(
-  service: "openai" | "chatgpt" | "claude" | "deepseek",
+  service: "openai" | "claude" | "deepseek",
 ): Promise<Record<string, string>> {
-  if (service === "chatgpt")
-    return { Authorization: `Bearer ${await chatgptToken()}` };
   const key = await getSecret(KEYED[service]!);
   if (!key || !/^[!-~]+$/.test(key)) throw new AIError("key");
   return service === "claude"
@@ -386,8 +338,7 @@ async function contextLimit(
 }
 
 async function firstModel(service: RemoteService): Promise<string> {
-  const [first] =
-    isLocal(service) || service === "chatgpt" ? await listModels(service) : [];
+  const [first] = isLocal(service) ? await listModels(service) : [];
   if (!first) throw new AIError("model");
   return first;
 }
@@ -415,8 +366,7 @@ export async function listModels(service: RemoteService): Promise<string[]> {
     const data = JSON.parse(reply.text);
     const entries: any[] = data.models ?? data.data ?? [];
     return entries
-      .filter((entry) => !entry.visibility || entry.visibility === "list")
-      .map((entry) => String(entry.slug ?? entry.id ?? entry.name ?? ""))
+      .map((entry) => String(entry.id ?? entry.name ?? ""))
       .filter((id) => id && !/embed/i.test(id));
   } catch {
     throw new AIError("format");
