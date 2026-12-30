@@ -71,7 +71,7 @@ const itemTags = rowsNow.map((i) => dev.tagScope.tagsOfItem(i, true));
 const matcher = dev.tagMatch.parseTagRule(
   Zotero.Prefs.get("extensions.zotero.zest.textTags.match", true),
 );
-const delimiter = dev.tagTreeUI.linkSymbol();
+const delimiter = dev.tagRules.linkSymbol();
 let picked = null;
 for (const row of treeRows) {
   const path = row.getAttribute("data-tag") || "";
