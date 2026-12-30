@@ -3,333 +3,272 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHarness } = require("./helpers.cjs");
+const { zoteroHost } = require("./zotero-fixture.cjs");
 const { windowFixture } = require("./dialog-fixture.cjs");
 
-function dom() {
-  const win = windowFixture();
-  const doc = win.document;
-  const create = doc.createElement;
-  doc.createElement = (tag) => {
-    const node = create(tag);
-    node.style.getPropertyPriority = () => "";
-    node.style.removeProperty = (name) => delete node.style[name];
-    node.classList.toggle = (name, on) => {
-      if (on) node.classList.add(name);
-      else
-        node.className = node.className
-          .split(/\s+/)
-          .filter((n) => n !== name)
-          .join(" ");
-    };
-    node.insertBefore = (child, next) => {
-      child.remove();
-      child.parentElement = node;
-      node.childNodes.splice(node.childNodes.indexOf(next), 0, child);
-    };
-    node.getBoundingClientRect = () => ({
-      width: 600,
-      height: 300,
-      left: 0,
-      top: 0,
-    });
-    return node;
+const root = path.resolve(path.dirname(module.filename), "..");
+const harness = () => createHarness(zoteroHost().options);
+const load = (name) => harness().load(name);
+
+/* ------------------------------------------------------------------ */
+/* colours                                                             */
+
+const channels = (hex) =>
+  [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+const luminance = (rgb) => {
+  const [r, g, b] = rgb.map((c) =>
+    c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (one, other) => {
+  const [dark, light] = [luminance(one), luminance(other)].sort(
+    (a, b) => a - b,
+  );
+  return (light + 0.05) / (dark + 0.05);
+};
+/** what color-mix(in srgb, …) gives */
+const mix = (top, share, under) =>
+  channels(top).map((c, i) => c * share + channels(under)[i] * (1 - share));
+
+test("every label can be read in both themes, pointed at or not", () => {
+  const { HUES, SHADES } = load("src/ui/hues.ts");
+  assert.equal(HUES.length, 11);
+  for (const hue of HUES)
+    for (const theme of ["light", "dark"]) {
+      const [wash, ink, mark] = SHADES[hue][theme];
+      const name = `${hue}, ${theme}`;
+      assert.ok(contrast(channels(ink), channels(wash)) >= 4.5, name);
+      assert.ok(
+        contrast(channels(ink), mix(mark, 0.22, wash)) >= 4.5,
+        `${name}, under the pointer`,
+      );
+    }
+});
+
+test("colours saved in the library keep a hue of their own and their own name", () => {
+  const { HUES, SAVED_COLORS, hueOf } = load("src/ui/hues.ts");
+  const { ANNOTATION_COLORS } = load("src/annots/colorNames.ts");
+  for (const hue of HUES) {
+    assert.equal(hueOf(SAVED_COLORS[hue]), hue);
+    assert.equal(hueOf(hue), hue, "a hue picked before is saved by its name");
+  }
+  const own = (colors) => new Set(Array.from(colors, (color) => hueOf(color)));
+  // the nine colours Zotero offers for tags, the eight it has for highlights
+  const tags =
+    "#FF6666 #FF8C19 #999999 #5FB236 #009980 #2EA8E5 #576DD9 #A28AE5 #A6507B".split(
+      " ",
+    );
+  assert.equal(own(tags).size, 9);
+  assert.equal(ANNOTATION_COLORS.length, 8);
+  assert.equal(own(ANNOTATION_COLORS).size, 8);
+  assert.equal(hueOf("#ffffff"), "gray");
+  assert.equal(hueOf("#123"), "blue");
+  for (const none of ["", null, undefined, "tomato", "#12", "rgb(1,2,3)"])
+    assert.equal(hueOf(none), undefined);
+});
+
+test("an element has one hue at a time and keeps its other classes", () => {
+  const { setHue } = load("src/ui/hues.ts");
+  const node = windowFixture().document.createElement("span");
+  node.className = "zest-badge zest-hue-red";
+  setHue(node, "blue");
+  assert.equal(node.className, "zest-badge zest-hue-blue");
+  setHue(node, undefined);
+  assert.equal(node.className, "zest-badge");
+});
+
+test("a picture for a native menu is one safe address with both themes in it", () => {
+  const { HUES, SHADES, hueSwatch } = load("src/ui/hues.ts");
+  for (const hue of [...HUES, "gold"]) {
+    const url = hueSwatch(hue, "ring");
+    assert.match(url, /^data:image\/svg\+xml,[\w.~%-]+$/);
+    const svg = decodeURIComponent(url.slice(url.indexOf(",") + 1));
+    assert.match(svg, /prefers-color-scheme:dark/);
+    if (hue === "gold") continue;
+    assert.ok(svg.includes(SHADES[hue].light[2]));
+    assert.ok(svg.includes(SHADES[hue].dark[2]));
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* stylesheets                                                         */
+
+const walk = (dir) =>
+  fs
+    .readdirSync(path.join(root, dir), { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? walk(`${dir}/${entry.name}`)
+        : entry.name.endsWith(".ts")
+          ? [`${dir}/${entry.name}`]
+          : [],
+    );
+const withoutComments = (source) =>
+  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+test("colours come from the palette and the theme, not from single files", () => {
+  // the palette, the two themes, the shipped accents and Zotero's own colours
+  const known = new Set([
+    "src/ui/hues.ts",
+    "src/ui/dialogTheme.ts",
+    "src/ui/accent.ts",
+    "src/settings/colors.ts",
+    "src/annots/colorNames.ts",
+    // the marks in the sample, and what a script gets for a mark without one
+    "src/settings/preview.ts",
+    "src/api.ts",
+    // pictures in native menus, which take no variables
+    "src/ui/icons.ts",
+  ]);
+  for (const file of walk("src")) {
+    if (known.has(file)) continue;
+    const found = withoutComments(
+      fs.readFileSync(path.join(root, file), "utf8"),
+    )
+      // black and white: what a variable falls back to, or is mixed with
+      .replace(/#(000|fff)\b/g, "")
+      .match(/#[0-9a-f]{3,8}\b(?=["'`;,)\s])/gi);
+    assert.deepEqual(found ?? [], [], file);
+  }
+});
+
+/** what each kind of window is given */
+function sheets() {
+  const h = harness();
+  const main = zoteroHost().main;
+  h.load("src/ui/styles.ts").registerStyles(main);
+  const theme = h.load("src/ui/dialogTheme.ts").dialogThemeCSS();
+  const workbench = h.load("src/workbench/styles.ts");
+  return {
+    "main window": main.document.querySelector("style").textContent,
+    workbench: `${theme} ${workbench.workbenchCSS()}`,
+    page: `${theme} ${workbench.pageCSS()}`,
+    settings: h.load("src/settings/styles.ts").settingsCSS(),
   };
-  doc.documentElement = doc.createElement("html");
-  doc.body = doc.createElement("body");
-  doc.documentElement.appendChild(doc.body);
-  doc.createElementNS = (_ns, tag) => doc.createElement(tag);
-  doc.getElementById = (id) => {
-    const find = (node) =>
-      node.id === id ? node : node.children.map(find).find(Boolean);
-    return find(doc.documentElement) || null;
-  };
-  return win;
 }
 
-function semanticFixture() {
-  const win = dom();
-  // These render paths must not freeze a one-time window theme choice.
-  win.matchMedia = () => {
-    throw new Error("theme must be resolved by CSS");
-  };
-  const prefs = {
-    "rank.textColor": "auto",
-    "rank.opacity": 0.15,
-    "textTags.textColor": "auto",
-    "textTags.match": "#",
-  };
-  const rgb = [255, 102, 102];
-  class Item {
-    libraryID = 1;
-    isRegularItem() {
-      return true;
+test("stylesheets are whole, define what they use and show the keyboard's place", () => {
+  // set on the element itself by the code that draws it
+  const drawn = walk("src").flatMap(
+    (file) =>
+      fs
+        .readFileSync(path.join(root, file), "utf8")
+        .match(/(?<=setProperty\(\s*["`])--zest-[\w-]+/g) ?? [],
+  );
+  for (const [name, css] of Object.entries(sheets())) {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(plain, /undefined|NaN|\[object|\$\{/, name);
+    let depth = 0;
+    for (const char of plain) {
+      if (char === "{") depth++;
+      if (char === "}") depth--;
+      assert.ok(depth >= 0, name);
     }
-    getAttachments() {
-      return [2];
-    }
-    getTags() {
-      return [{ tag: "#Method" }];
+    assert.equal(depth, 0, `${name}: every rule is closed`);
+
+    const set = new Set(plain.match(/--zest-[\w-]+(?=\s*:)/g));
+    for (const [, used, rest] of plain.matchAll(
+      /var\(\s*(--zest-[\w-]+)\s*(,)?/g,
+    ))
+      assert.ok(
+        rest || set.has(used) || drawn.some((name) => used.startsWith(name)),
+        `${name}: ${used}`,
+      );
+
+    // --material-border-* is a whole border, not a colour
+    assert.doesNotMatch(
+      plain,
+      /(solid|border-color:)\s*var\(--material-border/,
+    );
+    for (const [, , rule] of plain.matchAll(
+      /([^{}]*:focus-visible[^{}]*)\{([^}]*)\}/g,
+    )) {
+      const outline = /outline:([^;]*)/.exec(rule)?.[1].trim();
+      if (outline && outline !== "none")
+        assert.match(outline, /var\(--color-focus-border/, name);
     }
   }
-  const item = new Item();
-  const annotation = {
-    key: "ANNOT001",
-    annotationPageLabel: "1",
-    annotationText: "A highlight",
-    annotationColor: "#ff6666",
-    annotationType: "highlight",
-    getTags: () => [],
-  };
-  const attachment = {
-    id: 2,
-    getAnnotations: () => [annotation],
-    getField: () => "PDF",
-  };
-  let section;
-  const errors = [];
-  const harness = createHarness({
-    globals: {
-      ztoolkit: { log: (...args) => errors.push(args) },
-      Zotero: {
-        Item,
-        Items: { get: () => attachment },
-        Tags: {
-          getColors: () =>
-            new Map([["#Method", { color: "#ff6666", position: 0 }]]),
-        },
-        ItemPaneManager: {
-          registerSection: (value) => {
-            section = value;
-            return "annots";
-          },
-          unregisterSection() {},
-        },
-      },
-    },
-    mocks: {
-      "src/utils/prefs.ts": {
-        getPref: (key) => prefs[key],
-        getNumPref: (_key, value) => value,
-      },
-      "src/utils/locale.ts": {
-        getString: (key) => key,
-        getLocaleID: (key) => key,
-      },
-      "src/utils/guard.ts": { guard: (_name, fn) => fn },
-      "src/utils/items.ts": {},
-      "src/tags/nestedTree.ts": {
-        selectedTagBranches: () => ({
-          branches: [],
-          linkSymbol: "/",
-          matchRule: "#",
-        }),
-        onTagSelectionChange: () => () => {},
-      },
-      "src/ui/accent.ts": { accentColor: () => "#40c463" },
-      "src/columns/registry.ts": {
-        rowItem: () => item,
-        makeCell: (doc) => {
-          const cell = doc.createElement("div"),
-            textSpan = doc.createElement("span");
-          cell.appendChild(textSpan);
-          return { cell, textSpan };
-        },
-      },
-      "src/rank/index.ts": {
-        getJournalRecord: () => ({}),
-        displayValuesForUI: () => [
-          {
-            field: "sci",
-            sourceField: "sci",
-            rank: 1,
-            value: "Q1",
-            source: "fixture",
-          },
-        ],
-      },
-      "src/rank/rank.ts": {
-        displayFields: () => ["sci"],
-        colorForRank: () => "#ff6666",
-      },
-      "src/rank/display.ts": {
-        rankFieldsForDisplay: (fields) => fields,
-        rankValueDisplay: () => ({ text: "Q1", description: "Q1" }),
-      },
-      "src/rank/normalize.ts": {},
-      "src/rank/types.ts": {},
-    },
-  });
-  const colors = harness.load("src/ui/color.ts");
-  const badge = (module, factory) => {
-    const api = harness.load(module);
-    return api[factory]()
-      .renderCell(0, "data", {}, false, win.document)
-      .querySelector(".zest-badge");
-  };
-  return {
-    win,
-    prefs,
-    rgb,
-    annotation,
-    item,
-    harness,
-    colors,
-    badge,
-    errors,
-    section: () => section,
-  };
-}
-
-function assertVariants(element, fixture) {
-  assert.equal(
-    element.style.getPropertyValue("--zest-readable-light"),
-    fixture.colors.readableTextColor(fixture.rgb, false),
-  );
-  assert.equal(
-    element.style.getPropertyValue("--zest-readable-dark"),
-    fixture.colors.readableTextColor(fixture.rgb, true),
-  );
-  assert.notEqual(
-    element.style.getPropertyValue("--zest-readable-light"),
-    element.style.getPropertyValue("--zest-readable-dark"),
-  );
-}
-
-for (const [name, module, factory, pref] of [
-  [
-    "journal",
-    "src/columns/pubTags.ts",
-    "publicationTagsColumn",
-    "rank.textColor",
-  ],
-  [
-    "text tag",
-    "src/columns/textTags.ts",
-    "textTagsColumn",
-    "textTags.textColor",
-  ],
-]) {
-  test(`${name} auto text retains both theme contrasts and the original semantic wash`, () => {
-    const f = semanticFixture();
-    const badge = f.badge(module, factory);
-    assert.equal(
-      badge.style.getPropertyValue("--zest-badge-rgb"),
-      "255,102,102",
-    );
-    assert.equal(
-      Number(badge.style.getPropertyValue("--zest-badge-opacity")),
-      name === "journal" ? 0.15 : 0.16,
-    );
-    assert.equal(badge.classList.contains("zest-readable-text"), true);
-    assert.equal(badge.style.color, undefined, "no fixed inline text colour");
-    assert.equal(
-      badge.style.backgroundColor,
-      undefined,
-      "native background pairs with native text",
-    );
-  });
-  test(`${name} explicit user text colour remains untouched`, () => {
-    const f = semanticFixture();
-    f.prefs[pref] = "#123456";
-    const badge = f.badge(module, factory);
-    assert.equal(badge.style.color, "#123456");
-    assert.equal(badge.classList.contains("zest-readable-text"), false);
-    assert.equal(badge.style.getPropertyValue("--zest-readable-dark"), "");
-  });
-}
-
-test("annotation cards keep both contrast variants without changing text or source colour", () => {
-  const f = semanticFixture();
-  const api = f.harness.load("src/panes/annotSection.ts");
-  api.registerAnnotSection();
-  f.section().onRender({
-    body: f.win.document.body,
-    doc: f.win.document,
-    item: f.item,
-    tabType: "library",
-  });
-  assert.deepEqual(f.errors, []);
-  const card = f.win.document.body.querySelector(".zest-annot-card");
-  assertVariants(card, f);
-  assert.equal(card.style.getPropertyValue("--zest-annot-rgb"), "255,102,102");
-  assert.equal(card.style.getPropertyValue("--zest-annot-line"), "");
-  assert.equal(
-    card.querySelector(".zest-annot-text").textContent,
-    "A highlight",
-  );
-  api.unregisterAnnotSection();
 });
 
-test("long annotation cards start clamped with their whole text still in place", () => {
-  const f = semanticFixture();
-  // 191 characters, but eight lines of Chinese
-  const long = "这是一段需要折叠的中文标注".repeat(15).slice(0, 191);
-  f.annotation.annotationText = long;
-  const api = f.harness.load("src/panes/annotSection.ts");
-  api.registerAnnotSection();
-  f.section().onRender({
-    body: f.win.document.body,
-    doc: f.win.document,
-    item: f.item,
-    tabType: "library",
+test("a pane that is closed keeps its width and loses only its height", () => {
+  const { PANE_CSS } = load("src/ui/paneStyles.ts");
+  const closed = PANE_CSS.match(
+    /collapsible-section:not\(\[open\]\)[^{]*\{([^}]*)\}/g,
+  );
+  assert.equal(closed.length, 1);
+  assert.match(closed[0], /\[data-type="body"\]\.zest-info\s*\{/);
+  assert.match(closed[0], /\{ padding-block: 0; \}$/);
+});
+
+test("which theme it is stays the stylesheet's business", () => {
+  for (const file of walk("src"))
+    assert.doesNotMatch(
+      withoutComments(fs.readFileSync(path.join(root, file), "utf8")),
+      /matchMedia/,
+      file,
+    );
+});
+
+/* ------------------------------------------------------------------ */
+/* labels in a row                                                     */
+
+test("labels that don't fit are counted, never cut", () => {
+  const { fitting } = load("src/ui/marks.ts");
+  const widths = [60, 40, 50];
+  assert.equal(fitting(widths, 158), 3, "60 + 40 + 50 and two gaps");
+  assert.equal(fitting(widths, 157), 2);
+  assert.equal(fitting(widths, 132), 2, "with room for the count");
+  assert.equal(fitting(widths, 131), 1);
+  assert.equal(fitting(widths, 10), 1, "one is always there");
+});
+
+test("a row of labels follows its width and stops being watched with its window", () => {
+  const win = windowFixture();
+  const doc = win.document;
+  let watcher;
+  win.ResizeObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+      this.nodes = new Set();
+      watcher = this;
+    }
+    observe(node) {
+      this.nodes.add(node);
+    }
+    unobserve(node) {
+      this.nodes.delete(node);
+    }
+    disconnect() {
+      this.nodes.clear();
+    }
+  };
+  const { badge, badgeRow, releaseBadgeRows } = load("src/ui/marks.ts");
+  const labels = [60, 40, 50].map((width, i) => {
+    const label = badge(doc, `tag ${i + 1}`, "blue");
+    label.offsetWidth = width;
+    return label;
   });
-  const card = f.win.document.body.querySelector(".zest-annot-card");
-  const more = card.querySelector(".zest-annot-expand");
-  assert.ok(card.classList.contains("zest-annot-clamped"));
-  assert.equal(card.querySelector(".zest-annot-text").textContent, long);
-  assert.equal(more.getAttribute("aria-expanded"), "false");
-  more.click();
-  assert.equal(card.classList.contains("zest-annot-clamped"), false);
-  assert.equal(more.getAttribute("aria-expanded"), "true");
-  api.unregisterAnnotSection();
-});
-
-test("badge and annotation CSS select contrast with media rules, not a render-time flag", () => {
-  const source = fs.readFileSync(
-    path.join(path.dirname(module.filename), "../src/ui/styles.ts"),
-    "utf8",
+  const row = badgeRow(doc, labels);
+  doc.body.append(row);
+  const resize = (width) =>
+    watcher.callback([{ target: row, contentRect: { width } }]);
+  const more = () => row.querySelector(".zest-badges-more");
+  resize(200);
+  assert.equal(more(), null);
+  resize(100);
+  assert.deepEqual(
+    labels.map((label) => !!label.hidden),
+    [false, true, true],
   );
-  assert.match(
-    source,
-    /\.zest-badge\.zest-readable-text\s*\{\s*color:\s*var\(--fill-primary\);\s*background-color:\s*var\(--material-background\)/,
-  );
-  assert.match(
-    source,
-    /background-color:color-mix\(in srgb,rgb\(var\(--zest-badge-rgb\)\)/,
-  );
-  assert.doesNotMatch(source, /\.zest-badge\.zest-readable-text::before/);
-  assert.match(
-    source,
-    /\.zest-annot-text\s*\{\s*border-inline-start:\s*2px solid var\(--zest-readable-light,/,
-  );
-  assert.match(
-    source,
-    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*\.zest-annot-text\s*\{\s*border-inline-start-color:\s*var\(--zest-readable-dark,/,
-  );
-});
-
-test("collapsed native section bodies lose only Zest vertical padding", () => {
-  const source = fs.readFileSync(
-    path.join(path.dirname(module.filename), "../src/ui/styles.ts"),
-    "utf8",
-  );
-  assert.match(
-    source,
-    /collapsible-section:not\(\[open\]\)\s*>\s*\[data-type="body"\]\.zest-info,\s*\n\s*collapsible-section:not\(\[open\]\)\s*>\s*\[data-type="body"\]\.zest-annot-cards\s*\{\s*padding-block:\s*0;\s*\}/,
-  );
-  assert.doesNotMatch(
-    source,
-    /collapsible-section:not\(\[open\]\)\s+[^{}]*\{[^}]*padding:\s*0/,
-    "the collapsed rule must not reset horizontal padding or other layout",
-  );
-  assert.match(
-    source,
-    /\.zest-info\s*\{[^}]*padding:\s*4px 8px 12px;/,
-    "expanded info padding remains unchanged",
-  );
-  assert.match(
-    source,
-    /\.zest-annot-cards\s*\{[^}]*padding:\s*6px 12px 14px;/,
-    "expanded annotation-card padding remains unchanged",
-  );
+  assert.equal(more().textContent, "+2");
+  assert.equal(more().title, "tag 2, tag 3");
+  resize(0);
+  assert.equal(more().textContent, "+2", "a hidden column measures nothing");
+  resize(200);
+  assert.equal(more(), null);
+  assert.ok(labels.every((label) => !label.hidden));
+  releaseBadgeRows(win);
+  assert.equal(watcher.nodes.size, 0);
+  assert.equal(badgeRow(doc, [labels[0]]).childNodes.length, 1);
 });

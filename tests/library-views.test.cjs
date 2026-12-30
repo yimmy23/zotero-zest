@@ -10,10 +10,6 @@ const { windowFixture } = require("./dialog-fixture.cjs");
 function zotero11Window(count = 2) {
   const win = windowFixture();
   const doc = win.document;
-  doc.createXULElement = doc.createElement;
-  const all = (node) => [node, ...node.children.flatMap(all)];
-  doc.getElementById = (id) =>
-    all(doc.documentElement).find((node) => node.id === id) || null;
   const views = [];
   const addView = () => {
     const view = doc.createElement("library-view");
@@ -22,25 +18,13 @@ function zotero11Window(count = 2) {
       const node = doc.createElement("div");
       node.id = base + suffix;
       node.className = base;
-      node.insertBefore = (child, next) => {
-        child.remove();
-        child.parentElement = node;
-        const at = node.childNodes.indexOf(next);
-        node.childNodes.splice(at < 0 ? node.childNodes.length : at, 0, child);
-        return child;
-      };
       parent.append(node);
       return node;
     };
     const center = part("zotero-items-pane-container", view);
     part("zotero-items-toolbar", center);
     part("zotero-items-pane", center);
-    view.contains = (node) => {
-      for (let n = node; n; n = n.parentElement) if (n === view) return true;
-      return false;
-    };
-    view.getElement = (id) =>
-      all(view).find((node) => node.classList.contains(id)) || null;
+    view.getElement = (id) => view.querySelector(`.${id}`);
     view.loaded = true;
     view.collectionsView = { _ownerDocument: doc };
     view.itemsView = {
@@ -174,23 +158,47 @@ test("a filter in one library view leaves the other view of the window alone", a
   assert.equal(h.CollectionTreeRow.prototype.getItems, native);
 });
 
-test("each view gets its own notice, and clearing one keeps the other", () => {
+test("each view has its own lines above its list, and one going leaves the other", () => {
   const { win, views, doc } = zotero11Window(2);
-  const h = harness([win], {
-    mocks: {
-      "src/ui/icons.ts": { iconButton: (d) => d.createElement("button") },
-    },
-  });
-  const notice = h.load("src/views/filterNotice.ts");
-  const options = { text: "on", clearLabel: "clear", onClear() {} };
-  for (const view of views) notice.showFilterNotice(view, options);
-  const bars = doc.querySelectorAll(".zest-filter-notice");
-  assert.equal(bars.length, 2);
-  assert.equal(new Set(bars.map((bar) => bar.id)).size, 2);
-  notice.hideFilterNotice(views[0]);
-  const left = doc.querySelectorAll(".zest-filter-notice");
-  assert.equal(left.length, 1);
-  assert.equal(views[1].contains(left[0]), true);
+  const { showNotice, hideNotice, removeNotices } = harness([win]).load(
+    "src/ui/notices.ts",
+  );
+  const all = () => doc.querySelectorAll(".zest-notice");
+  let cleared = 0;
+  for (const view of views)
+    assert.equal(
+      showNotice(view, "filter", {
+        kind: "filter",
+        text: "only 12 papers",
+        action: { label: "clear", run: () => cleared++ },
+      }),
+      true,
+    );
+  assert.equal(all().length, 2);
+  const stacks = doc.querySelectorAll(".zest-notices");
+  assert.equal(new Set(stacks.map((node) => node.id)).size, 2);
+  for (const [i, view] of views.entries()) {
+    assert.equal(view.contains(stacks[i]), true);
+    assert.equal(
+      stacks[i].nextElementSibling,
+      view.getElement("zotero-items-pane"),
+    );
+  }
+  all()[1].querySelector("button").click();
+  assert.equal(cleared, 1);
+
+  hideNotice(views[0], "filter");
+  assert.equal(all().length, 1);
+  assert.equal(stacks[0].hidden, true, "no gap is left behind");
+  assert.equal(views[1].contains(all()[0]), true);
+  removeNotices(views[1]);
+  assert.equal(doc.querySelectorAll(".zest-notices").length, 1);
+
+  views[1].getElement("zotero-items-pane").remove();
+  assert.equal(
+    showNotice(views[1], "filter", { kind: "info", text: "no list here" }),
+    false,
+  );
 });
 
 test("a custom column reads the row of the tree that is drawing", () => {

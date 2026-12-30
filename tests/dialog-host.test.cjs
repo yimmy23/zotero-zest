@@ -27,60 +27,49 @@ test("shared chrome host loads native select popup styles outside the replaced b
   );
 });
 
-test("shared dialog theme preserves rem sizing after native chrome styles load", () => {
+test("a rem is Zotero's font size once the native styles have loaded", () => {
   const { dialogThemeCSS } = themeHarness().load("src/ui/dialogTheme.ts");
-  assert.match(
-    dialogThemeCSS(),
-    /:root\s*\{\s*font-size:calc\(var\(--zest-body-font,14px\) \* 8 \/ 7\);/,
-  );
-});
-
-test("preferences focus rings use Zotero's native focus token", () => {
-  const css = fs.readFileSync(
-    path.join(__dirname, "../addon/content/preferences.css"),
-    "utf8",
-  );
-  assert.doesNotMatch(css, /--accent-color\b/);
-  const focusRules = css.match(/[^{}]*:focus-visible[^{}]*\{[^}]*\}/g);
-  assert.ok(focusRules?.length);
-  for (const rule of focusRules)
-    assert.match(rule, /var\(--color-focus-border,\s*var\(--fill-primary\)\)/);
-});
-
-test("shared dialog surfaces are native-neutral without changing the chart palette", () => {
-  const harness = themeHarness();
-  const { dialogThemeCSS } = harness.load("src/ui/dialogTheme.ts");
-  const { READING_STATS_PALETTE } = harness.load("src/ui/palette.ts");
   const css = dialogThemeCSS();
-  for (const color of ["#f2f2f2", "#ffffff", "#303030", "#1e1e1e"])
-    assert.ok(css.includes(color));
-  assert.doesNotMatch(css, /#181c24|#222731|#f5f4f1|#fffefa/);
-  for (const palette of Object.values(READING_STATS_PALETTE)) {
-    for (const family of ["blue", "violet", "bronze"])
-      assert.ok(css.includes(`--zest-stats-${family}:${palette[family]}`));
-  }
-  assert.match(css, /--zest-accent:#123456/, "one accent, the user's own");
-  assert.match(css, /--zest-focus:AccentColor/);
+  assert.match(
+    css,
+    /:root \{[^}]*--zotero-font-size: 13px; font-size: var\(--zotero-font-size\);/,
+  );
+  assert.match(css, /body \{[^}]*font: 1rem\/1\.45 /);
 });
 
-test("matrix and statistics translations have matching keys and variables", () => {
+test("windows of ours are as neutral as Zotero's, in the reader's own accent", () => {
+  const { dialogThemeCSS } = themeHarness().load("src/ui/dialogTheme.ts");
+  const [light, dark] = dialogThemeCSS().split("prefers-color-scheme: dark");
+  for (const [css, colors] of [
+    [light, { "--material-background": "#fff", "--zest-side": "#f2f2f2" }],
+    [dark, { "--material-background": "#1e1e1e", "--zest-side": "#292929" }],
+  ])
+    for (const [name, color] of Object.entries(colors))
+      assert.ok(css.includes(`${name}: ${color};`), `${name} ${color}`);
+  assert.match(light, /--zest-accent: #123456;/);
+  assert.match(dark, /--zest-accent: color-mix\(in srgb, #123456 \d+%, #fff\)/);
+  assert.match(light, /--color-focus-border: AccentColor;/);
+});
+
+test("both languages say the same things with the same values", () => {
   const messages = (locale) => {
     const source = fs.readFileSync(
       path.join(__dirname, `../addon/locale/${locale}/addon.ftl`),
       "utf8",
     );
     return Object.fromEntries(
-      [
-        ...source.matchAll(
-          /^((?:matrix|stats)-[\w-]+)\s*=([^\n]*(?:\n[ \t]+[^\n]*)*)/gm,
-        ),
-      ].map(([, key, text]) => [
-        key,
-        [...new Set([...text.matchAll(/\$([\w-]+)/g)].map((m) => m[1]))].sort(),
-      ]),
+      [...source.matchAll(/^([\w-]+)\s*=([^\n]*(?:\n[ \t]+[^\n]*)*)/gm)].map(
+        ([, key, text]) => [
+          key,
+          [
+            ...[...text.matchAll(/^\s+(\.[\w-]+)\s*=/gm)].map((m) => m[1]),
+            ...new Set([...text.matchAll(/\$([\w-]+)/g)].map((m) => m[1])),
+          ].sort(),
+        ],
+      ),
     );
   };
   const english = messages("en-US");
-  assert.ok(Object.keys(english).length > 100);
+  assert.ok(Object.keys(english).length > 500);
   assert.deepEqual(messages("zh-CN"), english);
 });

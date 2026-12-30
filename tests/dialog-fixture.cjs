@@ -7,6 +7,8 @@ function windowFixture({
   readyState = "complete",
   body = true,
   url = PANEL_URL,
+  /** a clock() that several windows share; else flushTimers() runs them */
+  time,
 } = {}) {
   const doc = new Document();
   Object.assign(doc, {
@@ -72,17 +74,19 @@ function windowFixture({
       removeEventListener() {},
     }),
     setTimeout(fn, delay) {
+      if (time) return time.setTimeout(fn, delay);
       timers.set(++nextTimer, { fn, delay });
       return nextTimer;
     },
     clearTimeout(id) {
+      if (time) time.clearTimeout(id);
       timers.delete(id);
     },
     requestAnimationFrame(fn) {
-      return this.setTimeout(fn, 16);
+      return win.setTimeout(fn, 16);
     },
     cancelAnimationFrame(id) {
-      timers.delete(id);
+      win.clearTimeout(id);
     },
     flushTimers() {
       for (const [id, { fn }] of [...timers]) {

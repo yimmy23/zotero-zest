@@ -26,6 +26,46 @@ const words = {
 
 const listOf = (value) => (Array.isArray(value) ? value : [value]);
 
+/** Let everything that is already on its way arrive. */
+const settle = async (ms = 0) => {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+/** Time that passes only when a test says so, for the plugin and its windows. */
+function clock() {
+  const waiting = new Map();
+  let now = 0;
+  let serial = 0;
+  const set = (fn, delay = 0, every = undefined) => {
+    waiting.set(++serial, { fn, at: now + Math.max(0, delay), every });
+    return serial;
+  };
+  return {
+    waiting,
+    setTimeout: (fn, delay) => set(fn, delay),
+    setInterval: (fn, delay) => set(fn, delay, delay),
+    clearTimeout: (id) => waiting.delete(id),
+    clearInterval: (id) => waiting.delete(id),
+    async pass(ms = 0) {
+      const end = now + ms;
+      for (;;) {
+        await settle();
+        const [due] = [...waiting]
+          .filter(([, { at }]) => at <= end)
+          .sort(([a, one], [b, two]) => one.at - two.at || a - b);
+        if (!due) break;
+        const [id, timer] = due;
+        now = Math.max(now, timer.at);
+        if (timer.every) timer.at = now + timer.every;
+        else waiting.delete(id);
+        timer.fn();
+      }
+      now = end;
+    },
+  };
+}
+
 /** Zotero's own events: onSelect, onRefresh. */
 function hostEvent() {
   const listeners = new Set();
@@ -48,6 +88,8 @@ function zoteroHost({
   tagColors = {},
   globals = {},
   mocks = {},
+  /** a clock(); otherwise time passes by itself */
+  time,
 } = {}) {
   const did = {
     copied: [],
@@ -61,6 +103,7 @@ function zoteroHost({
   const answers = { confirm: true, prompt: null };
   const main = windowFixture({
     url: "chrome://zotero/content/zoteroPane.xhtml",
+    time,
   });
   const itemsPane = main.document.createElement("div");
   itemsPane.id = "zotero-items-pane";
@@ -238,7 +281,10 @@ function zoteroHost({
     }
   }
 
-  /** A paper with its file and the marks in it. */
+  /** what reading.sqlite holds */
+  const rows = { pages: [], atts: [], days: [], meta: [] };
+
+  /** A paper with its file, the marks in it and what was read of it. */
   function paper({
     title = "A paper",
     year = "2020",
@@ -251,6 +297,7 @@ function zoteroHost({
     marks = [],
     file = true,
     lastPage,
+    reading,
     ...data
   } = {}) {
     const item = new Item("paper", {
@@ -278,7 +325,39 @@ function zoteroHost({
     });
     item.kids.push(attachment.id);
     for (const mark of marks) addMark(attachment, mark);
+    if (reading) addReading(attachment, reading);
     return item;
+  }
+  /** `seconds` page by page, `days` as { "2026-12-30": seconds } */
+  function addReading(
+    attachment,
+    { pages, seconds = [], days = {}, last = Date.now(), first = last },
+  ) {
+    const where = {
+      libraryID: attachment.libraryID,
+      itemKey: items.get(attachment.parentID).key,
+    };
+    seconds.forEach((value, pageIndex) => {
+      if (value)
+        rows.pages.push({
+          ...where,
+          attKey: attachment.key,
+          pageIndex,
+          seconds: value,
+        });
+    });
+    rows.atts.push({
+      ...where,
+      attKey: attachment.key,
+      pages: pages ?? seconds.length,
+    });
+    for (const [day, value] of Object.entries(days))
+      rows.days.push({ ...where, day, seconds: value });
+    rows.meta.push({
+      ...where,
+      firstRead: Math.floor(first / 1000),
+      lastRead: Math.floor(last / 1000),
+    });
   }
   function addMark(
     attachment,
@@ -478,8 +557,11 @@ function zoteroHost({
     logError: (error) => did.logged.push(error),
   };
 
+  const windows = [];
   const Services = {
     focus: { activeWindow: main },
+    /** windows that were opened, whoever opened them */
+    wm: { getEnumerator: () => [...windows] },
     prompt: {
       BUTTON_POS_0: 1,
       BUTTON_POS_1: 256,
@@ -498,9 +580,20 @@ function zoteroHost({
     },
   };
 
+  const timers = time && {
+    ChromeUtils: { importESModule: () => time },
+    setTimeout: time.setTimeout,
+    clearTimeout: time.clearTimeout,
+  };
+  if (time)
+    Zotero.Promise.delay = (ms = 0) =>
+      new Promise((resolve) => time.setTimeout(resolve, ms));
+
   return {
     Zotero,
     Services,
+    windows,
+    rows,
     main,
     did,
     answers,
@@ -535,17 +628,24 @@ function zoteroHost({
         Services,
         ztoolkit: { log: (...args) => did.logged.push(args) },
         addon: { data: { alive: true, config } },
+        ...timers,
         ...globals,
       },
-      mocks: { "src/utils/locale.ts": words, ...mocks },
+      mocks: {
+        "src/utils/locale.ts": words,
+        "src/core/db.ts": {
+          zestDB: {
+            path: "/data/zest.sqlite",
+            loadAll: async () => rows,
+            writeBatch: async () => {},
+            deleteItem: async () => {},
+            deleteAll: async () => {},
+          },
+        },
+        ...mocks,
+      },
     },
   };
 }
 
-/** Let everything that is already on its way arrive. */
-const settle = async (ms = 0) => {
-  await new Promise((resolve) => setTimeout(resolve, ms));
-  for (let i = 0; i < 20; i++) await Promise.resolve();
-};
-
-module.exports = { DEFAULTS, settle, words, zoteroHost };
+module.exports = { DEFAULTS, clock, settle, words, zoteroHost };

@@ -502,16 +502,39 @@ class ClassList {
   }
 }
 
-class Style {
-  setProperty(name, value) {
-    this[name] = String(value);
-  }
-  getPropertyValue(name) {
-    return this[name] || "";
-  }
-  removeProperty(name) {
-    delete this[name];
-  }
+/** `style.maxWidth` and `getPropertyValue("max-width")` are the same value. */
+function inlineStyle() {
+  const values = new Map();
+  const important = new Set();
+  const key = (name) =>
+    name.startsWith("--")
+      ? name
+      : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+  const api = {
+    setProperty(name, value, priority) {
+      values.set(key(name), String(value));
+      if (priority) important.add(key(name));
+      else important.delete(key(name));
+    },
+    getPropertyValue: (name) => values.get(key(name)) ?? "",
+    getPropertyPriority: (name) =>
+      important.has(key(name)) ? "important" : "",
+    removeProperty(name) {
+      values.delete(key(name));
+      important.delete(key(name));
+    },
+  };
+  return new Proxy(api, {
+    get: (_target, name) =>
+      typeof name !== "string" || Object.hasOwn(api, name)
+        ? api[name]
+        : api.getPropertyValue(name),
+    set(_target, name, value) {
+      if (value === "" || value === null) api.removeProperty(name);
+      else api.setProperty(name, value);
+      return true;
+    },
+  });
 }
 
 const dashed = (key) =>
@@ -522,7 +545,7 @@ class Element extends Node {
     super(doc, tag, 1);
     this.localName = this.tagName = tag;
     this.attributes = new Map();
-    this.style = new Style();
+    this.style = inlineStyle();
     this.classList = new ClassList(this);
     this.dataset = new Proxy(
       {},
@@ -544,6 +567,9 @@ class Element extends Node {
     );
     this.scrollTop = 0;
     this.scrollLeft = 0;
+    this.scrollWidth = this.scrollHeight = 0;
+    this.offsetWidth = this.offsetHeight = 0;
+    this.clientWidth = this.clientHeight = 0;
   }
   setAttribute(name, value) {
     this.ownerDocument.writes++;
