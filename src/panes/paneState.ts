@@ -2,6 +2,7 @@ import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { activeHost, type LibraryHost } from "../host/library";
 import { icon, iconButton, iconFile, type IconName } from "../ui/icons";
+import { afterPress, type Repaint } from "../ui/press";
 import { getLocaleID, getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { clearTimeout } from "../utils/timers";
@@ -37,9 +38,19 @@ export interface PaneHome {
   library(): LibraryHost | undefined;
 }
 
+/** A field for one line of the paper, see lineEditor.ts. */
+export interface Editor {
+  input: HTMLTextAreaElement;
+  /** takes in what stands in the field now */
+  write(): void;
+  /** saves it; false when that failed */
+  leave(): Promise<boolean>;
+}
+
 export interface SectionState {
   pane: PaneID;
-  refresh: () => void;
+  /** draws the section again, but not while something in it is being clicked */
+  refresh: Repaint;
   /** shown inside the workbench, whatever the item-pane preference says */
   embedded?: PaneHome;
   setEnabled?: (enabled: boolean) => void;
@@ -64,10 +75,11 @@ export interface SectionState {
   affiliationsRequest?: object;
   affiliationsMessage?: string;
   affiliationsAttempted?: boolean;
-  /** unsaved text and save errors of the one-line editors, by field */
+  /** what was typed into a field and isn't saved yet */
   drafts?: Map<string, string>;
-  draftMessages?: Map<string, string>;
-  editors?: Map<string, HTMLTextAreaElement>;
+  /** fields whose text, or choices, could not be saved */
+  failed?: Set<string>;
+  editors?: Map<string, Editor>;
   /** caret of a focused editor, carried across one repaint */
   editorFocus?: {
     name: string;
@@ -115,6 +127,20 @@ export function disposeCopy(state: SectionState) {
   state.disposeCopy = undefined;
 }
 
+/** A field can go away with the caret still in it, and is then never left. */
+function saveTyped(state: SectionState) {
+  for (const { leave } of state.editors?.values() ?? []) void leave();
+}
+
+/** The section is taken down: nothing waits or listens for it any more. */
+function retire(state: SectionState) {
+  saveTyped(state);
+  cancelTopUp(state);
+  disposeCopy(state);
+  state.refresh.dispose();
+  state.paint = undefined;
+}
+
 export function sectionState(
   props: any,
   pane: PaneID,
@@ -123,12 +149,16 @@ export function sectionState(
   if (!body) return;
   let state = sections.get(body);
   if (!state && typeof props.refresh === "function") {
-    state = { pane, refresh: props.refresh };
+    // the buttons in the header belong to it as well
+    const area = body.parentElement ?? body;
+    state = { pane, refresh: afterPress(area, props.refresh) };
     sections.set(body, state);
   }
   if (state && state.itemID !== props.item?.id) {
+    saveTyped(state);
     cancelTopUp(state);
     disposeCopy(state);
+    state.paint = undefined;
     state.itemID = props.item?.id;
     state.abstractKey = undefined;
     state.abstractBusy = false;
@@ -143,7 +173,7 @@ export function sectionState(
     state.affiliationsMessage = "";
     state.affiliationsAttempted = false;
     state.drafts = undefined;
-    state.draftMessages = undefined;
+    state.failed = undefined;
     state.editors = undefined;
     state.editorFocus = undefined;
     state.focusNext = undefined;
@@ -282,6 +312,8 @@ export interface PaneAction {
   label: FluentMessageId;
   /** absent when there is nothing it could do */
   shown?(context: PaneContext): boolean;
+  /** whether its key works, if not just while the button is there */
+  keyed?(context: PaneContext): boolean;
   busy?(context: PaneContext): boolean;
   run(context: PaneContext): unknown;
 }
@@ -333,7 +365,8 @@ export function registerPane(options: PaneOptions) {
       onClick: (props: any) => {
         try {
           const context = contextOf(props, sections.get(props?.body));
-          if (context) runAction(action, context);
+          if (context && action.shown?.(context) !== false)
+            runAction(action, context);
         } catch (e) {
           log(action.id, e);
         }
@@ -350,11 +383,7 @@ export function registerPane(options: PaneOptions) {
     onDestroy: (props: any) => {
       try {
         const state = sections.get(props?.body);
-        if (state) {
-          cancelTopUp(state);
-          disposeCopy(state);
-          state.paint = undefined;
-        }
+        if (state) retire(state);
         sections.delete(props?.body);
       } catch {
         // window gone
@@ -365,8 +394,7 @@ export function registerPane(options: PaneOptions) {
     // again; visibility has to be decided here, where every item change lands
     onItemChange: (props: any) => {
       try {
-        const state = sectionState(props, paneID);
-        if (state) state.paint = undefined;
+        sectionState(props, paneID);
         props.setEnabled?.(wantsSection(props?.item, { pane: paneID }));
       } catch (e) {
         log("item change", e);
@@ -406,12 +434,32 @@ function contextOf(
 function runAction(action: PaneAction, context: PaneContext) {
   const failed = (e: unknown) =>
     ztoolkit.log(`[${action.id}] section button failed`, e);
-  if (action.shown?.(context) === false || action.busy?.(context)) return;
+  if (action.busy?.(context)) return;
   try {
     Promise.resolve(action.run(context)).catch(failed);
   } catch (e) {
     failed(e);
   }
+}
+
+/**
+ * What a keyboard user stands on, told by its kind and place, so that the next
+ * paint can put them back there. Fields with text see to their caret as well.
+ */
+function focusIn(body: HTMLElement): (() => void) | undefined {
+  const node = body.ownerDocument!.activeElement as HTMLElement | null;
+  if (!node || node === body || !body.contains(node)) return undefined;
+  const [kind] = node.classList;
+  const alike = () =>
+    [...body.querySelectorAll(kind ? `.${kind}` : node.localName)].filter(
+      (one) => one.localName === node.localName,
+    ) as HTMLElement[];
+  const at = alike().indexOf(node);
+  const options = {
+    preventScroll: true,
+    focusVisible: node.matches(":focus-visible"),
+  };
+  return () => alike()[at]?.focus(options);
 }
 
 function renderPane(
@@ -421,18 +469,21 @@ function renderPane(
   const body: HTMLElement = props.body;
   const doc: Document = props.doc || body.ownerDocument;
   const state = sectionState(props, options.paneID);
+  let refocus: ReturnType<typeof focusIn>;
   if (state) {
     cancelTopUp(state);
     disposeCopy(state);
+    // another paper starts without the keyboard
+    if (state.paint) refocus = focusIn(body);
     state.paint = {};
     state.editorFocus = undefined;
-    for (const [name, editor] of state.editors ?? [])
-      if (doc.activeElement === editor)
+    for (const [name, { input }] of state.editors ?? [])
+      if (doc.activeElement === input)
         state.editorFocus = {
           name,
-          start: editor.selectionStart ?? 0,
-          end: editor.selectionEnd ?? 0,
-          direction: editor.selectionDirection ?? "none",
+          start: input.selectionStart ?? 0,
+          end: input.selectionEnd ?? 0,
+          direction: input.selectionDirection ?? "none",
         };
     state.editors = undefined;
   }
@@ -443,6 +494,7 @@ function renderPane(
   props.setEnabled?.(!!context);
   if (!context) return undefined;
   const summary = options.render(context) || "";
+  if (!body.contains(doc.activeElement)) refocus?.();
   props.setSectionSummary?.(summary);
   for (const action of options.actions)
     props.setSectionButtonStatus?.(buttonType(action), {
@@ -520,14 +572,12 @@ export function embedPane(paneID: PaneID, host: HTMLElement, home: PaneHome) {
     press(id: string) {
       const action = available.get(paneID)?.actions.find((a) => a.id === id);
       const context = item && contextOf({ body, doc, item }, state);
-      if (action && context) runAction(action, context);
+      if (!action || !context) return;
+      const works = action.keyed ?? action.shown;
+      if (works?.(context) !== false) runAction(action, context);
     },
     dispose() {
-      if (state) {
-        cancelTopUp(state);
-        disposeCopy(state);
-        state.paint = undefined;
-      }
+      if (state) retire(state);
       sections.delete(body);
       item = undefined;
     },
@@ -574,11 +624,7 @@ export function unregisterPanes() {
     }
   }
   itemNotifierID = undefined;
-  for (const state of sections.values()) {
-    cancelTopUp(state);
-    disposeCopy(state);
-    state.paint = undefined;
-  }
+  for (const state of sections.values()) retire(state);
   sections.clear();
   for (const id of registered.values()) {
     try {

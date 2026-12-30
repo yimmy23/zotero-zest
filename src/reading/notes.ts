@@ -1,6 +1,6 @@
-import { REMARK_KEYS, remarkOf } from "../columns/remark";
+import { remarkOf } from "../columns/remark";
 import { useOfTag, useTag, type PaperUse } from "../tags/uses";
-import { getExtraLine, setExtraLine, setExtraLines } from "../utils/extra";
+import { getExtraLine, inTurn, setExtraLine } from "../utils/extra";
 
 /**
  * What the reader keeps of a paper: the question it is read for, two sentences
@@ -34,9 +34,10 @@ export const valueOfPaper = (item: Zotero.Item) =>
 /** One owned Extra line each: a typed line break must not start a new field. */
 const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
-export async function setQuestion(item: Zotero.Item, text: string) {
-  await setExtraLine(item, QUESTION_KEYS, oneLine(text) || null);
-}
+export const setQuestion = (item: Zotero.Item, text: string) =>
+  setExtraLine(item, QUESTION_KEYS, oneLine(text) || null);
+export const setValue = (item: Zotero.Item, text: string) =>
+  setExtraLine(item, VALUE_KEYS, oneLine(text) || null);
 
 export interface ReadingNotes {
   finding: string;
@@ -52,22 +53,17 @@ export function notesOf(item: Zotero.Item): ReadingNotes {
   };
 }
 
-/** Save all three together, as one item save. */
-export async function saveNotes(item: Zotero.Item, notes: ReadingNotes) {
-  const before = item.getTags();
-  const retag = notes.use !== useOf(item);
-  if (retag) {
+/** The use is one tag of ours; any other tag of the paper is left alone. */
+export const setUse = (item: Zotero.Item, use: PaperUse | undefined) =>
+  inTurn(item, async () => {
+    if (use === useOf(item)) return;
+    const before = item.getTags();
     for (const { tag } of before) if (useOfTag(tag)) item.removeTag(tag);
-    if (notes.use) item.addTag(useTag(notes.use));
-  }
-  try {
-    const saved = await setExtraLines(item, [
-      [REMARK_KEYS, oneLine(notes.finding) || null],
-      [VALUE_KEYS, oneLine(notes.value) || null],
-    ]);
-    if (!saved && retag) await item.saveTx({ skipSelect: true } as any);
-  } catch (e) {
-    if (retag) item.setTags(before as any);
-    throw e;
-  }
-}
+    if (use) item.addTag(useTag(use));
+    try {
+      await item.saveTx({ skipSelect: true } as any);
+    } catch (e) {
+      item.setTags(before as any);
+      throw e;
+    }
+  });

@@ -395,8 +395,9 @@ right-click and choose **Write reading notes…**.
 | Value   | How it helps your own work                             | The Extra field                              |
 | Use     | Background, method, comparison, counterpoint, not used | An ordinary tag such as `Use/Method`         |
 
-All three are optional. **Later** keeps what you typed until you quit Zotero. To change only
-the finding, double-click it in the list.
+All three are optional. A field is saved when you leave it, a use as soon as you choose it.
+**Done** folds the notes again; if you'd rather not write now, choose **Later**. To change
+only the finding, double-click it in the list.
 
 Once papers have a use, click a use label in the list, or choose one under **Use** in the
 workbench, to see all papers with that use.

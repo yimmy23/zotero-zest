@@ -1,5 +1,11 @@
 import { effectiveStatus } from "../reading/status";
-import { notesOf, saveNotes, type ReadingNotes } from "../reading/notes";
+import {
+  notesOf,
+  setUse,
+  setValue,
+  useOf,
+  type ReadingNotes,
+} from "../reading/notes";
 import { USE_HUES, useOfTag, USES, type PaperUse } from "../tags/uses";
 import { toggleLabelFilter } from "../tags/labelFilter";
 import { setRemark } from "../columns/remark";
@@ -9,7 +15,7 @@ import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { badge, badgeButton } from "../ui/marks";
 import { USE_LABELS } from "./useLabels";
-import { grow, growing, lineEditor, trackEditor } from "./lineEditor";
+import { leaveEditors, lineEditor } from "./lineEditor";
 import {
   libraryOf,
   refreshInfoSections,
@@ -21,11 +27,10 @@ import {
 /**
  * 研读札记 / Reading Notes. Folded, it is the one-line finding plus whatever
  * else was kept. It unfolds by itself once, in place, when the paper has just
- * become Read and nothing has been kept yet.
+ * become Read and nothing has been kept yet. Folded or not, a field saves when
+ * it is left and a use when it is chosen.
  */
 
-/** Text typed but not saved, kept for the session when moving between papers. */
-const drafts = new Map<number, ReadingNotes>();
 /** what the reader chose for this paper in this session */
 const choices = new Map<number, "open" | "closed">();
 const JUST_READ = 30 * 60_000;
@@ -46,7 +51,7 @@ export const notesOpen = (itemID: number) => choices.get(itemID) === "open";
 /** The button in the section's header, and N in the workbench. */
 export function openNotes({ item, state }: PaneContext) {
   choices.set(item.id, "open");
-  if (state) state.focusNext = "notes-finding";
+  if (state) state.focusNext = "remark";
   refreshInfoSections(item.id);
 }
 
@@ -64,50 +69,59 @@ export function openNotesFor(win: Window, item: Zotero.Item) {
 export function buildNotes(context: PaneContext): HTMLElement {
   const { doc, item, state, editable } = context;
   const saved = notesOf(item);
+  const kept = !!(saved.finding || saved.value || saved.use);
+  const arriving = state?.lastStatus === undefined;
   const fresh = justRead(context, effectiveStatus(item).status);
-  if (
-    fresh &&
-    editable &&
-    !choices.has(item.id) &&
-    !saved.finding &&
-    !saved.value &&
-    !saved.use
-  )
+  if (fresh && editable && !choices.has(item.id) && !kept)
     choices.set(item.id, "open");
-  const wrap = doc.createElement("div");
-  wrap.className = "zest-info-notes";
-  if (editable && notesOpen(item.id)) {
-    wrap.classList.add("open");
-    if (state && !state.embedded && awaited !== undefined) {
-      if (awaited === item.id) state.focusNext = "notes-finding";
-      awaited = undefined;
-    }
-    // An unsaved quick edit moves into the form instead of being lost.
-    const quick = state?.drafts?.get("remark");
-    if (!drafts.has(item.id))
-      drafts.set(item.id, { ...saved, finding: quick ?? saved.finding });
-    buildForm(context, wrap, drafts.get(item.id)!);
-    return wrap;
+  // Back at a paper whose notes were written: they are there to be read now.
+  if (arriving && kept && notesOpen(item.id) && awaited !== item.id)
+    choices.set(item.id, "closed");
+  const open = editable && notesOpen(item.id);
+  if (open && state && !state.embedded && awaited !== undefined) {
+    if (awaited === item.id) state.focusNext = "remark";
+    awaited = undefined;
   }
-  wrap.appendChild(
+
+  const wrap = doc.createElement("div");
+  wrap.className = open ? "zest-info-notes open" : "zest-info-notes";
+  if (open) {
+    const hint = doc.createElement("p");
+    hint.className = "zest-info-notes-hint";
+    hint.textContent = getString("notes-hint");
+    wrap.append(hint);
+  }
+  const rows = open ? 2 : 1;
+  wrap.append(
     lineEditor(context, {
       name: "remark",
       label: "notes-finding",
       placeholder: "notes-finding-hint",
-      failed: "info-remark-save-failed",
       value: saved.finding,
-      save: (value) => setRemark(item, value),
+      rows,
+      save: (text) => setRemark(item, text),
     }),
   );
-  if (saved.value) {
-    const line = row(doc, getString("notes-value"));
-    const text = doc.createElement("span");
-    text.className = "zest-info-value zest-info-copyable";
-    text.textContent = saved.value;
-    line.appendChild(text);
-    wrap.appendChild(line);
-  }
-  if (saved.use) {
+  // folded, a line without text takes no room, unless it is just being emptied
+  if (
+    open ||
+    saved.value ||
+    state?.drafts?.get("value") ||
+    state?.failed?.has("value") ||
+    state?.editorFocus?.name === "value"
+  )
+    wrap.append(
+      lineEditor(context, {
+        name: "value",
+        label: "notes-value",
+        placeholder: "notes-value-hint",
+        value: saved.value,
+        rows,
+        save: (text) => setValue(item, text),
+      }),
+    );
+  if (open) finishForm(context, wrap, saved);
+  else if (saved.use) {
     const line = row(doc, getString("notes-use"));
     line.appendChild(useLabel(context, saved.use));
     wrap.appendChild(line);
@@ -137,113 +151,91 @@ function useLabel(context: PaneContext, use: PaperUse): HTMLElement {
   return label;
 }
 
-function buildForm(
+/** What only the unfolded notes have: the uses, the AI and the way out. */
+function finishForm(
   context: PaneContext,
   wrap: HTMLElement,
-  draft: ReadingNotes,
+  saved: ReadingNotes,
 ) {
   const { doc, item, state } = context;
-  const inputs = new Map<string, HTMLTextAreaElement>();
   const feedback = doc.createElement("span");
-  feedback.className = "zest-info-feedback";
+  feedback.className = "zest-info-feedback zest-info-line-feedback";
   feedback.setAttribute("role", "status");
-  const hint = doc.createElement("p");
-  hint.className = "zest-info-notes-hint";
-  hint.textContent = getString("notes-hint");
-  wrap.append(hint);
-  for (const field of ["finding", "value"] as const) {
-    const line = row(doc, getString(`notes-${field}`));
-    const input = doc.createElement("textarea");
-    input.className = `zest-info-input zest-info-notes-${field}`;
-    input.rows = 2;
-    input.value = draft[field];
-    input.placeholder = getString(`notes-${field}-hint`);
-    input.setAttribute("aria-label", getString(`notes-${field}`));
-    input.addEventListener("input", () => {
-      draft[field] = input.value;
-      grow(input);
-      feedback.textContent = "";
-    });
-    inputs.set(field, input);
-    trackEditor(state, `notes-${field}`, input);
-    line.append(growing(doc, input));
-    wrap.appendChild(line);
-  }
+  if (state?.failed?.has("use"))
+    feedback.textContent = getString("notes-use-not-saved");
   const uses = row(doc, getString("notes-use"));
-  const choicesBox = doc.createElement("div");
-  choicesBox.className = "zest-info-notes-uses";
-  choicesBox.setAttribute("role", "group");
-  choicesBox.setAttribute("aria-label", getString("notes-use"));
+  const box = doc.createElement("div");
+  box.className = "zest-info-notes-uses";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", getString("notes-use"));
   const chips = USES.map((use) => {
     const chip = badgeButton(doc, getString(USE_LABELS[use]), USE_HUES[use]);
     chip.addEventListener(
       "click",
-      guard("notes use", () => {
-        draft.use = draft.use === use ? undefined : use;
-        mark();
+      guard("notes use", async () => {
+        const next = useOf(item) === use ? undefined : use;
+        press(next);
+        state?.failed?.delete("use");
+        try {
+          await setUse(item, next);
+        } catch (e) {
+          ztoolkit.log("[info] use save failed", e);
+          if (state?.itemID !== item.id) return;
+          (state.failed ??= new Set()).add("use");
+          refreshInfoSections(item.id);
+        }
       }),
     );
-    choicesBox.appendChild(chip);
+    box.appendChild(chip);
     return [use, chip] as const;
   });
-  const mark = () => {
+  const press = (chosen: PaperUse | undefined) => {
     for (const [use, chip] of chips)
-      chip.setAttribute("aria-pressed", String(draft.use === use));
+      chip.setAttribute("aria-pressed", String(chosen === use));
   };
-  mark();
-  uses.appendChild(choicesBox);
+  press(saved.use);
+  uses.append(box, feedback);
   wrap.appendChild(uses);
+
+  const typed = (name: "remark" | "value") =>
+    state?.editors?.get(name)?.input.value ?? "";
   const omissions = buildOmissions(
     context,
-    () => draft,
+    () => ({ finding: typed("remark"), value: typed("value") }),
     (point) => {
-      const input = inputs.get("finding")!;
-      draft.finding = [draft.finding.trim(), point].filter(Boolean).join(" ");
-      input.value = draft.finding;
-      grow(input);
+      const editor = state?.editors?.get("remark");
+      if (!editor) return;
+      const { input, write } = editor;
+      input.value = [input.value.trim(), point].filter(Boolean).join(" ");
+      write();
       input.focus();
     },
   );
   if (omissions) wrap.appendChild(omissions);
+
   const actions = doc.createElement("div");
   actions.className = "zest-info-notes-actions";
-  const later = button(doc, getString("notes-later"), () => {
-    choices.set(item.id, "closed");
-    refreshInfoSections(item.id);
-  });
-  const save = button(doc, getString("notes-save"), async () => {
-    save.disabled = true;
-    const sent = { ...draft };
-    try {
-      await saveNotes(item, sent);
-      state?.drafts?.delete("remark");
-      const now = drafts.get(item.id);
-      if (
-        now === draft &&
-        draft.finding === sent.finding &&
-        draft.value === sent.value &&
-        draft.use === sent.use
-      ) {
-        drafts.delete(item.id);
-        choices.set(item.id, "closed");
-      }
+  const done = doc.createElement("button");
+  done.type = "button";
+  done.className = "zest-btn zest-btn-fill";
+  // nothing written yet: the reader has only just closed the paper
+  const name = () => {
+    const kept = typed("remark").trim() || typed("value").trim() || useOf(item);
+    done.textContent = getString(kept ? "notes-done" : "notes-later");
+  };
+  name();
+  wrap.addEventListener("input", name);
+  done.addEventListener(
+    "click",
+    guard("reading notes", async (event: MouseEvent) => {
+      // what can't be saved stays open, with the reason beside it
+      if (!(await leaveEditors(state))) return;
+      choices.set(item.id, "closed");
+      // pressed on the keyboard: the button is gone, its place is taken here
+      if (state && !event.detail) state.focusNext = "remark";
       refreshInfoSections(item.id);
-    } catch (e) {
-      ztoolkit.log("[info] notes save failed", e);
-      feedback.textContent = getString("notes-save-failed");
-      save.disabled = false;
-    }
-  });
-  save.classList.add("zest-btn-primary");
-  actions.append(feedback, later, save);
+    }),
+  );
+  actions.append(done);
   wrap.append(actions);
-}
-
-function button(doc: Document, text: string, run: () => void | Promise<void>) {
-  const node = doc.createElement("button");
-  node.type = "button";
-  node.className = "zest-btn";
-  node.textContent = text;
-  node.addEventListener("click", guard("reading notes", run));
-  return node;
 }

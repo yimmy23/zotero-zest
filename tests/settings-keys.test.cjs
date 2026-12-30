@@ -162,7 +162,7 @@ test("going into the field and out again keeps the key", async () => {
   assert.equal(save.disabled, true);
   // the field still has the keyboard after a save; a click starts over
   field.focus();
-  field.enter(NEXT);
+  field.enter(NEXT, { leave: false });
   field.dispatch("keydown", { key: "Escape" });
   assert.equal(field.value, BULLETS);
   assert.equal(status(), "set-key-stored");

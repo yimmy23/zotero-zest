@@ -281,9 +281,9 @@ test("everything in the list works from the keyboard", async () => {
   await t.press("/");
   const field = t.page().activeElement;
   assert.equal(field.localName, "input");
-  field.enter("pardoll 2012");
+  field.enter("pardoll 2012", { leave: false });
   assert.deepEqual(t.rows(), ["A review of it all"]);
-  field.enter("nobody");
+  field.enter("nobody", { leave: false });
   assert.match(t.explained(), /workbench-no-match/);
   await t.press("Escape");
   assert.equal(t.rows().length, 3, "the first Escape clears the search");

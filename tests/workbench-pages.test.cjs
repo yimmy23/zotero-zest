@@ -193,7 +193,7 @@ function pressing() {
   const time = clock("2026-09-09T12:00:00");
   const { document } = windowFixture({ time });
   const { afterPress } = createHarness({ globals: { Date: time.Date } }).load(
-    "src/workbench/press.ts",
+    "src/ui/press.ts",
   );
   const node = document.createElement("div");
   document.body.append(node);

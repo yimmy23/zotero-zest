@@ -16,6 +16,7 @@ function setup({ marks, tagged } = {}) {
           },
         ],
       },
+      {},
     ],
     mocks: {
       "src/tags/nestedTree.ts": {
@@ -75,19 +76,29 @@ test("a card shows the mark as text, with buttons that say what they do", async 
 });
 
 test("a repaint, another paper and teardown make the old buttons dead", () => {
-  const { api, body, did, props, section } = setup();
+  const { api, body, did, library, props, section } = setup();
   const copy = () => body.querySelector(".zest-annot-copy");
   const old = copy();
   props.refresh();
   old.click();
   const current = copy();
+  props.item = library[1];
   section.onItemChange(props);
   current.click();
+  props.item = library[0];
+  section.onItemChange(props);
   props.refresh();
   const last = copy();
   api.unregisterAnnotSection();
   last.click();
   assert.deepEqual(did.copied, []);
+});
+
+test("told of the same paper once more, Zotero draws nothing: the buttons still work", () => {
+  const { body, did, props, section } = setup();
+  section.onItemChange(props);
+  body.querySelector(".zest-annot-copy").click();
+  assert.equal(did.copied.length, 1);
 });
 
 test("colours narrow the cards, and a colour that has gone stops doing so", () => {

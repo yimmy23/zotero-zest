@@ -242,18 +242,26 @@ test("a read-only library keeps no count, so none is offered", () => {
 });
 
 test("without a DOI the pane says what is missing and brings the reader to the field", () => {
-  const s = setup({ papers: [{ doi: "" }, { doi: "", readOnly: true }] });
+  const s = setup({
+    papers: [{ doi: "" }, { doi: "", readOnly: true }, { doi: "", book: true }],
+  });
   assert.equal(s.pane.find(".zest-info-figures"), null);
   assert.match(s.pane.text(".zest-info-missing"), /^info-no-doi/);
-  const field = s.main.document.createXULElement("editable-text");
-  field.setAttribute("fieldname", "DOI");
-  s.pane.details.append(field);
+  // as Zotero lays it out: the label carries the name of its field too
+  const [, field] = ["div", "editable-text"].map((tag) => {
+    const node = s.main.document.createXULElement(tag);
+    node.setAttribute("fieldname", "DOI");
+    s.pane.details.append(node);
+    return node;
+  });
   s.pane.button("info-add-doi").click();
   assert.deepEqual(s.pane.details.scrolledTo, ["info"]);
-  assert.equal(s.main.document.activeElement, field);
-  s.pane.to(s.library[1]);
-  assert.match(s.pane.text(".zest-info-missing"), /^info-no-doi/);
-  assert.equal(s.pane.button("info-add-doi"), undefined);
+  assert.ok(s.main.document.activeElement === field);
+  for (const other of s.library.slice(1)) {
+    s.pane.to(other);
+    assert.match(s.pane.text(".zest-info-missing"), /^info-no-doi/);
+    assert.equal(s.pane.button("info-add-doi"), undefined);
+  }
 });
 
 /* ------------------------------------------------------------------ */

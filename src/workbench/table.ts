@@ -1,7 +1,7 @@
 import { icon } from "../ui/icons";
 import { rove, tabStop } from "../ui/roving";
 import { guard } from "../utils/guard";
-import { afterPress } from "./press";
+import { afterPress } from "../ui/press";
 
 export interface Column<T> {
   id: string;

@@ -17,7 +17,11 @@ const DEFAULTS = (() => {
   return found;
 })();
 
+const { structuredClone } = globalThis;
 const listOf = (value) => (Array.isArray(value) ? value : [value]);
+
+/** the type of an item that has no field for a DOI */
+const BOOK = 7;
 
 /** Let everything that is already on its way arrive. */
 const settle = async (ms = 0) => {
@@ -206,6 +210,9 @@ function zoteroHost({
     get itemType() {
       return { paper: "journalArticle", file: "attachment" }[this.kind];
     }
+    get itemTypeID() {
+      return this.book ? BOOK : 22;
+    }
     get parentItem() {
       return items.get(this.parentID);
     }
@@ -274,8 +281,16 @@ function zoteroHost({
     setNote(note) {
       this.note = note;
     }
+    /** As in Zotero, what is changed while a save is under way is forgotten. */
     async saveTx() {
       if (this.saveFails) throw new Error("database is locked");
+      const { fields, tags } = structuredClone({
+        fields: this.fields,
+        tags: this.tags,
+      });
+      await null;
+      Object.assign(this.fields, fields);
+      this.tags = tags;
       this.version++;
       did.saved.push(this.id);
       await notify("modify", "item", [this.id]);
@@ -599,7 +614,10 @@ function zoteroHost({
       getCurrentUserID: () => 4321,
       getLocalUserKey: () => "aBcD1234",
     },
-    ItemFields: { getID: (name) => ({ extra: 22, DOI: 26 })[name] ?? 1 },
+    ItemFields: {
+      getID: (name) => ({ extra: 22, DOI: 26 })[name] ?? 1,
+      isValidForType: (field, type) => field !== 26 || type !== BOOK,
+    },
     CreatorTypes: { getPrimaryIDForType: () => 1, getName: () => "author" },
     DB: {
       /** one field of every paper, of one library when the query names it */

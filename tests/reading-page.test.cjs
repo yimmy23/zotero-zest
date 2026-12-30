@@ -296,7 +296,7 @@ test("L shows the paper in the library, N opens its notes; a paper that is read-
   assert.deepEqual(t.main.ZoteroPane.getSelectedItems(true).map(Number), [
     t.paperOf("Alpha").id,
   ]);
-  const field = () => t.find(".zest-inspector .zest-info-notes-finding");
+  const field = () => t.find(".zest-inspector .zest-info-notes.open textarea");
   // with a modifier it is another command, in a field it is a letter
   await t.press("n", t.row("Alpha"), { altKey: true });
   const search = t.find(".zest-page-search input");
@@ -305,6 +305,12 @@ test("L shows the paper in the library, N opens its notes; a paper that is read-
   assert.equal(field(), null);
   await t.press("n", t.row("Alpha"));
   assert.ok(field(), "the notes are written beside the list");
+  assert.ok(field() === t.page().activeElement);
+  // back in the list, the same key goes on writing
+  await t.press("n", t.row("Alpha"));
+  t.row("Alpha").focus();
+  assert.ok(field() !== t.page().activeElement);
+  await t.press("n", t.row("Alpha"));
   assert.ok(field() === t.page().activeElement);
 
   await t.choose("Beta");

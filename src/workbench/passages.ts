@@ -11,7 +11,7 @@ import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { authorYear } from "./cells";
 import { pageElements } from "./dom";
-import { afterPress } from "./press";
+import { afterPress } from "../ui/press";
 
 /** side by side under their colours, or one below the other */
 export type PassageLayout = "papers" | "list";

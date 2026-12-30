@@ -62,6 +62,8 @@ export function registerReadingSection() {
         icon: "note",
         label: "reading-action-notes",
         shown: ({ item, editable }) => editable && !notesOpen(item.id),
+        // back into the notes that are open already
+        keyed: ({ editable }) => editable,
         run: openNotes,
       },
     ],
@@ -95,7 +97,6 @@ function render(context: PaneContext): string {
       name: "question",
       label: "reading-question",
       placeholder: "reading-question-hint",
-      failed: "reading-question-save-failed",
       value: questionOf(item),
       save: (value) => setQuestion(item, value),
     }),

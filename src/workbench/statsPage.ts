@@ -37,7 +37,7 @@ import { authorYear, barCell, statusCell } from "./cells";
 import { keepFocus, pageElements, pageFrame } from "./dom";
 import { pageKeys } from "./keys";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
-import { afterPress } from "./press";
+import { afterPress } from "../ui/press";
 import { libraryReady, scopeName } from "./scope";
 import { createTable } from "./table";
 import { watchPapers } from "./watch";

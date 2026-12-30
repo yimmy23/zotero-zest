@@ -28,6 +28,8 @@ export const PANE_CSS = `
     .zest-info-feedback { color: var(--fill-secondary); font-size: var(--zest-small); }
     .zest-info-feedback:empty { display: none; }
     .zest-info-line-feedback { grid-column: 2; }
+    :is(.zest-info-line-feedback, .zest-info-rating-feedback), .zest-info-line-feedback > .zest-link { color: var(--zest-error); }
+    .zest-info-line-feedback > .zest-link { text-decoration: underline; text-underline-offset: 2px; }
 
     /* 阅读 */
     .zest-info-heat { display: flex; align-items: flex-end; gap: 1.5px; height: 28px; margin-top: 1px; }

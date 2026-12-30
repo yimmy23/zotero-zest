@@ -19,7 +19,7 @@ const reCache = new Map<string, RegExp>();
 // A failed save can leave newer concurrent edits in memory. An explicit retry
 // must reach persistence even when its requested owned value already matches.
 const failedExtraSaves = new WeakSet<Zotero.Item>();
-const extraWrites = new WeakMap<Zotero.Item, Promise<boolean>>();
+const lastChange = new WeakMap<Zotero.Item, Promise<unknown>>();
 /** memoised (key arrays are module constants; no g/y flag so sharing is safe) */
 function lineRe(keys: string[]): RegExp {
   const k = keys.join("\u0001");
@@ -121,19 +121,38 @@ async function saveExtraText(item: Zotero.Item, before: string, next: string) {
 }
 
 /**
+ * Changes to one item go one after the other, each from what the last one left:
+ * Zotero forgets what is changed while a save is still under way.
+ */
+export async function inTurn<T>(
+  item: Zotero.Item,
+  change: () => Promise<T>,
+): Promise<T> {
+  const previous = lastChange.get(item);
+  const pending = (async () => {
+    if (previous) await previous.catch(() => undefined);
+    return change();
+  })();
+  lastChange.set(item, pending);
+  try {
+    return await pending;
+  } finally {
+    if (lastChange.get(item) === pending) lastChange.delete(item);
+  }
+}
+
+/**
  * Serialize owned Extra edits and compute each change from the latest text.
  * A failed save must be retried even if a concurrent editor left the requested
  * value in memory. Only restore our snapshot while nobody has changed it.
  * The optional guard is checked after waiting and immediately before writing.
  */
-export async function mutateExtraText(
+export const mutateExtraText = (
   item: Zotero.Item,
   mutate: (extra: string) => string | null,
   shouldContinue: () => boolean = () => true,
-): Promise<boolean> {
-  const previous = extraWrites.get(item);
-  const pending = (async () => {
-    if (previous) await previous.catch(() => false);
+): Promise<boolean> =>
+  inTurn(item, async () => {
     if (!shouldContinue()) return false;
     let extra: string;
     try {
@@ -147,14 +166,7 @@ export async function mutateExtraText(
     if (!shouldContinue()) return false;
     await saveExtraText(item, extra, next);
     return true;
-  })();
-  extraWrites.set(item, pending);
-  try {
-    return await pending;
-  } finally {
-    if (extraWrites.get(item) === pending) extraWrites.delete(item);
-  }
-}
+  });
 
 /** Upsert one Extra line and save the item (skips the write when unchanged). */
 export async function setExtraLine(

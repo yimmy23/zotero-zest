@@ -343,14 +343,20 @@ function figureLine(
 }
 
 /** Nothing to look up by: say so, and where it can be mended. */
-function missingDOI({ doc, body, editable }: PaneContext): HTMLElement {
+function missingDOI({ doc, body, item, editable }: PaneContext): HTMLElement {
   const line = doc.createElement("div");
   line.className = "zest-info-missing";
   const text = doc.createElement("span");
   text.textContent = getString("info-no-doi");
   line.appendChild(text);
   const details = body.closest?.("item-details") as any;
-  if (editable && details) {
+  const { ItemFields } = Zotero;
+  // some types of item have no such field
+  const field = ItemFields.isValidForType(
+    ItemFields.getID("DOI") as number,
+    item.itemTypeID,
+  );
+  if (editable && details && field) {
     const add = doc.createElement("button");
     add.type = "button";
     add.className = "zest-link";
@@ -358,11 +364,9 @@ function missingDOI({ doc, body, editable }: PaneContext): HTMLElement {
     add.addEventListener(
       "click",
       guard("info add DOI", () => {
-        // Zotero's own field, in the section above
+        // Zotero's own field, in the section above; its label has the same name
         details.scrollToPane?.("info", "instant");
-        details
-          .querySelector('editable-text[fieldname="DOI"], [fieldname="DOI"]')
-          ?.focus();
+        details.querySelector('editable-text[fieldname="DOI"]')?.focus();
       }),
     );
     line.appendChild(add);

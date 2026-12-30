@@ -160,6 +160,7 @@ const PSEUDO = {
   "only-child": () => (node) => node.parentNode?.children.length === 1,
   empty: () => (node) => !node.childNodes.length,
   focus: () => (node) => node.ownerDocument.activeElement === node,
+  "focus-visible": () => (node) => node.ownerDocument.activeElement === node,
   scope: () => (node, scope) => node === scope,
   hover: () => () => false,
 };
@@ -756,7 +757,13 @@ class Element extends Node {
   enter(text, { leave = true } = {}) {
     this.value = text;
     this.dispatch("input");
-    if (leave) this.dispatch("change");
+    if (leave) this.leave();
+  }
+  /** The keyboard goes elsewhere. */
+  leave() {
+    this.dispatch("change");
+    if (this.ownerDocument.activeElement === this) this.blur();
+    else this.dispatch("blur");
   }
 }
 const root = (node) => {

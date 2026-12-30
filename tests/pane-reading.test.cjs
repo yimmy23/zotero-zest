@@ -295,7 +295,7 @@ test("a long line keeps its text and its place, and isn't saved twice", async ()
   s.field("remark").enter(note);
   await s.pass();
   assert.equal(s.extra(), `UserNote: preserve this\nRemark: ${note}\nrate: 3`);
-  s.field("remark").dispatch("change");
+  s.field("remark").leave();
   await s.pass();
   assert.equal(s.did.saved.length, 1);
 });
@@ -316,22 +316,40 @@ test("the research question is a line of its own, in the words the paper already
   assert.equal(s.extra(), "Remark: kept", "an emptied field leaves no line");
 });
 
-test("typing isn't saved until the field is left; it survives a repaint and stays with its paper", async () => {
-  const s = await setup({
-    papers: [
-      { extra: "Remark: saved note" },
-      { extra: "Remark: another paper's note" },
-    ],
-  });
+test("typing is saved when the field is left, whatever was drawn in between", async () => {
+  const s = await setup({ papers: [{ extra: "Remark: saved note" }] });
   const old = s.field("remark");
-  old.enter("A draft still being edited: do not lose this.", { leave: false });
+  old.enter("A draft still being edited", { leave: false });
   s.refreshInfoSections(s.library[0].id);
-  assert.notEqual(s.field("remark"), old);
-  assert.equal(s.field("remark").value, old.value);
-  assert.equal(s.extra(), "Remark: saved note");
-  s.pane.to(s.library[1]);
-  assert.equal(s.field("remark").value, "another paper's note");
+  assert.ok(s.field("remark") !== old);
+  assert.equal(s.field("remark").value, "A draft still being edited");
+  await s.pass();
   assert.deepEqual(s.did.saved, []);
+  // nothing more is typed, so the browser has no change to report
+  s.field("remark").focus();
+  s.field("remark").blur();
+  await s.pass();
+  assert.equal(s.extra(), "Remark: A draft still being edited");
+});
+
+test("a field that goes away with the caret in it is saved, and for its own paper", async () => {
+  const s = await setup({
+    papers: [{ extra: "Remark: first" }, { extra: "Remark: second" }],
+  });
+  s.field("remark").enter("First, changed", { leave: false });
+  s.pane.to(s.library[1]);
+  assert.equal(s.field("remark").value, "second");
+  await s.pass();
+  assert.deepEqual(
+    s.library.map((item) => item.fields.extra),
+    ["Remark: First, changed", "Remark: second"],
+  );
+  // the tab beside which it was typed is closed on the keyboard
+  s.field("remark").enter("Second, changed", { leave: false });
+  s.pane.close();
+  await s.pass();
+  assert.equal(s.library[1].fields.extra, "Remark: Second, changed");
+  assert.deepEqual(s.did.logged, []);
 });
 
 test("a repaint gives the caret back to the field it was in, and only then", async () => {
@@ -355,7 +373,7 @@ test("a repaint gives the caret back to the field it was in, and only then", asy
   assert.notEqual(document.activeElement, s.field("remark"));
 });
 
-test("a line that can't be saved keeps its text, says so, and is saved on the next try", async () => {
+test("a line that can't be saved keeps its text, says so, and can be tried again", async () => {
   const extra = "rate: 2\nRemark: saved note\nCustom_Field: unchanged";
   const s = await setup({ papers: [{ extra }] });
   const text = "Revised reading note: preserve this draft.";
@@ -365,7 +383,10 @@ test("a line that can't be saved keeps its text, says so, and is saved on the ne
   const failed = () => {
     assert.equal(s.extra(), extra);
     assert.equal(s.field("remark").value, text);
-    assert.equal(s.said("remark"), "info-remark-save-failed");
+    assert.equal(
+      s.said("remark"),
+      "line-not-saved[notes-finding] notice-retry",
+    );
   };
   failed();
   assert.equal(
@@ -374,15 +395,82 @@ test("a line that can't be saved keeps its text, says so, and is saved on the ne
   );
   s.refreshInfoSections(s.library[0].id);
   failed();
+  await s.click("notice-retry");
+  failed();
   s.library[0].saveFails = false;
-  s.field("remark").dispatch("change");
-  await s.pass();
+  await s.click("notice-retry");
   assert.equal(s.extra(), `rate: 2\nRemark: ${text}\nCustom_Field: unchanged`);
   assert.equal(s.said("remark"), "");
   assert.deepEqual(
     s.did.logged.map(([what]) => what),
-    ["[info] remark save failed"],
+    ["[info] remark save failed", "[info] remark save failed"],
   );
+});
+
+test("a button pressed right after typing takes that press; the save waits with its repaint", async () => {
+  const s = await setup({ papers: [{ extra: "Remark: old" }] });
+  const field = s.field("remark");
+  field.focus();
+  field.enter("new", { leave: false });
+  const star = s.stars()[3];
+  star.dispatch("mousedown", { button: 0 });
+  field.leave();
+  await s.pass(80);
+  assert.equal(s.extra(), "Remark: new");
+  assert.ok(star.isConnected, "still there when the button comes up");
+  s.main.document.dispatch("mouseup", { button: 0 });
+  star.click();
+  await s.pass(10);
+  assert.equal(s.extra(), "Remark: new\nrate: 4");
+  assert.equal(star.isConnected, false);
+  assert.equal(s.stars()[3].getAttribute("aria-pressed"), "true");
+});
+
+test("no repaint cuts off a character that is being composed", async () => {
+  const s = await setup();
+  const field = s.field("question");
+  field.focus();
+  field.dispatch("compositionstart");
+  field.enter("yanjiu", { leave: false });
+  s.refreshInfoSections(s.library[0].id);
+  await s.pass(5000);
+  assert.ok(s.field("question") === field);
+  field.enter("研究", { leave: false });
+  field.dispatch("compositionend");
+  await s.pass(10);
+  assert.ok(s.field("question") !== field);
+  assert.equal(s.field("question").value, "研究");
+  assert.ok(s.main.document.activeElement === s.field("question"));
+
+  // the pane went on to another paper in the middle of a word
+  s.field("question").dispatch("compositionstart");
+  s.pane.to(s.library[0]);
+  const { repaints } = s.pane;
+  s.refreshInfoSections(s.library[0].id);
+  assert.equal(s.pane.repaints, repaints + 1);
+});
+
+test("what was pressed on the keyboard keeps the keyboard", async () => {
+  const s = await setup({ papers: [{}] });
+  const { document } = s.main;
+  s.stars()[2].focus();
+  await s.star(3);
+  assert.equal(s.extra(), "rate: 3");
+  assert.ok(document.activeElement === s.stars()[2]);
+  s.pane.action("notes");
+  s.pane.button("notes-use-comparison").focus();
+  await s.click("notes-use-comparison");
+  assert.ok(document.activeElement === s.pane.button("notes-use-comparison"));
+  // the button that folds the form goes with it: the line that is left takes over
+  s.pane.button("notes-done").focus();
+  s.pane.button("notes-done").click({ detail: 0 });
+  await s.pass();
+  assert.equal(s.open(), false);
+  assert.ok(document.activeElement === s.field("remark"));
+  s.pane.action("notes");
+  s.pane.button("notes-done").focus();
+  await s.click("notes-done");
+  assert.equal(document.activeElement, document.body, "not after a click");
 });
 
 /* ------------------------------------------------------------------ */
@@ -406,20 +494,20 @@ test("the notes unfold once, in place, when a paper has just been read", async (
     s.main.document.body,
     "nobody asked for the caret",
   );
-  s.field("notes-finding").enter("Typed but not saved");
+  // an empty form is still there after a look at another paper
+  s.pane.to(second);
+  assert.equal(s.open(), false);
+  s.pane.to(first);
+  assert.equal(s.open(), true);
   await s.click("notes-later");
   assert.equal(s.open(), false);
   s.refreshInfoSections(first.id);
   assert.equal(s.open(), false, "later means later");
   assert.deepEqual(s.did.saved, []);
   s.pane.action("notes");
-  assert.equal(s.field("notes-finding").value, "Typed but not saved");
-  assert.equal(s.main.document.activeElement, s.field("notes-finding"));
+  assert.equal(s.open(), true);
+  assert.ok(s.main.document.activeElement === s.field("remark"));
   assert.equal(s.pane.buttons.get("zest-notes").hidden, true);
-  s.pane.to(second);
-  assert.equal(s.open(), false);
-  s.pane.to(first);
-  assert.equal(s.field("notes-finding").value, "Typed but not saved");
 });
 
 test("papers read long ago, noted already or not to be changed don't unfold by themselves", async () => {
@@ -440,71 +528,109 @@ test("papers read long ago, noted already or not to be changed don't unfold by t
     );
 });
 
-test("the notes are one save: two lines of Extra and one tag for the use", async () => {
+test("in the notes a field is saved when it is left, a use when it is chosen", async () => {
   const s = await setup({
     papers: [{ extra: "rate: 4\nOther: keep", tags: ["Topic", "用途/背景"] }],
   });
   const tags = () => s.library[0].getTags().map(({ tag }) => tag);
-  const pressed = (use) =>
-    s.pane.button(`notes-use-${use}`).getAttribute("aria-pressed");
+  const pressed = () =>
+    s.pane
+      .all(".zest-info-notes-uses > [aria-pressed='true']")
+      .map((chip) => chip.textContent);
   s.pane.action("notes");
-  s.field("notes-finding").enter("Median PFS\ndoubled");
-  s.field("notes-value").enter("Supports the endpoint we chose");
-  assert.equal(
-    pressed("background"),
-    "true",
+  assert.deepEqual(
+    pressed(),
+    ["notes-use-background"],
     "a tag written in the other language is the same use",
   );
-  await s.click("notes-use-method");
-  assert.deepEqual(
-    [pressed("background"), pressed("method")],
-    ["false", "true"],
-  );
-  await s.click("notes-save");
+  s.field("remark").enter("Median PFS\ndoubled");
+  await s.pass();
+  assert.equal(s.extra(), "rate: 4\nOther: keep\nRemark: Median PFS doubled");
+  assert.equal(s.open(), true, "there is more to write");
+  // left by choosing a use: both are saved, one after the other
+  s.field("value").enter("Supports the endpoint we chose");
+  s.pane.button("notes-use-method").click();
+  assert.deepEqual(pressed(), ["notes-use-method"]);
+  await s.pass();
   assert.equal(
     s.extra(),
     "rate: 4\nOther: keep\nRemark: Median PFS doubled\nResearch_Value: Supports the endpoint we chose",
   );
   assert.deepEqual(tags(), ["Topic", "Use/Method"]);
-  assert.equal(s.did.saved.length, 1);
+  assert.deepEqual(pressed(), ["notes-use-method"]);
+  assert.equal(s.did.saved.length, 3);
+
+  await s.click("notes-done");
   assert.equal(s.open(), false);
-  assert.match(
-    s.pane.text(".zest-info-notes"),
-    /Supports the endpoint we chose.*notes-use-method/,
+  assert.equal(s.did.saved.length, 3, "nothing was left to save");
+  assert.equal(s.field("value").value, "Supports the endpoint we chose");
+  assert.equal(
+    s.pane.find(".zest-info-notes .zest-badge").textContent,
+    "notes-use-method",
   );
+  s.field("value").enter("");
+  await s.pass();
+  assert.equal(s.field("value"), null, "folded, an empty line takes no room");
   // taking the use away is a change too
   s.pane.action("notes");
   await s.click("notes-use-method");
-  await s.click("notes-save");
   assert.deepEqual(tags(), ["Topic"]);
-  assert.equal(s.did.saved.length, 2);
+  assert.deepEqual(pressed(), []);
+  assert.deepEqual(s.did.logged, []);
 });
 
-test("notes that can't be saved keep the text; the paper stays as it was", async () => {
+test("the way out of the notes is 以后再写 only while nothing is written", async () => {
+  const s = await setup({ papers: [{}, {}] });
+  const way = () =>
+    s.pane.find(".zest-info-notes-actions > button").textContent;
+  s.pane.action("notes");
+  assert.equal(way(), "notes-later");
+  s.field("remark").enter("One", { leave: false });
+  assert.equal(way(), "notes-done");
+  s.field("remark").enter(" ", { leave: false });
+  assert.equal(way(), "notes-later");
+  await s.click("notes-use-unused");
+  assert.equal(way(), "notes-done", "to have no use for it is a note as well");
+  // moved on without a word: what is written is there to be read
+  s.pane.to(s.library[1]);
+  s.pane.to(s.library[0]);
+  assert.equal(s.open(), false);
+});
+
+test("notes that can't be saved stay open with their text; the paper stays as it was", async () => {
   const s = await setup({
     papers: [{ extra: "rate: 4", tags: ["用途/背景"] }],
   });
   s.library[0].saveFails = true;
   s.pane.action("notes");
-  s.field("notes-finding").enter("Keep me");
+  s.field("remark").enter("Keep me");
   await s.click("notes-use-counterpoint");
-  await s.click("notes-save");
-  assert.equal(
-    s.pane.text(".zest-info-notes-actions .zest-info-feedback"),
-    "notes-save-failed",
+  assert.match(
+    s.pane.text(".zest-info-notes"),
+    /line-not-saved\[notes-finding\].*notes-use-not-saved/,
   );
-  assert.equal(s.pane.button("notes-save").disabled, false);
-  assert.equal(s.field("notes-finding").value, "Keep me");
+  const [first, , , fourth] = s.pane.all(".zest-info-notes-uses > button");
+  assert.deepEqual(
+    [first, fourth].map((chip) => chip.getAttribute("aria-pressed")),
+    ["true", "false"],
+  );
+  await s.click("notes-done");
+  assert.equal(s.open(), true);
+  assert.equal(s.field("remark").value, "Keep me");
   assert.equal(s.extra(), "rate: 4");
   assert.deepEqual(s.library[0].getTags(), [{ tag: "用途/背景" }]);
+  s.library[0].saveFails = false;
+  await s.click("notes-done");
+  assert.equal(s.open(), false);
+  assert.equal(s.extra(), "rate: 4\nRemark: Keep me");
 });
 
 test("a line that was being typed goes into the form instead of getting lost", async () => {
   const s = await setup({ papers: [{ extra: "Remark: saved" }] });
   s.field("remark").enter("typed, not left yet", { leave: false });
   s.pane.action("notes");
-  assert.equal(s.field("remark"), null);
-  assert.equal(s.field("notes-finding").value, "typed, not left yet");
+  assert.equal(s.open(), true);
+  assert.equal(s.field("remark").value, "typed, not left yet");
 });
 
 test("the menu's 写札记 opens a pane that is shut and puts the caret into the notes of that paper", async () => {
@@ -519,12 +645,11 @@ test("the menu's 写札记 opens a pane that is shut and puts the caret into the
   assert.equal(s.open(), false);
   s.pane.to(s.library[1]);
   assert.equal(s.open(), true);
-  assert.equal(s.main.document.activeElement, s.field("notes-finding"));
+  assert.ok(s.main.document.activeElement === s.field("remark"));
   s.pane.to(s.library[0]);
   s.pane.to(s.library[1]);
-  assert.notEqual(
-    s.main.document.activeElement,
-    s.field("notes-finding"),
+  assert.ok(
+    s.main.document.activeElement !== s.field("remark"),
     "asked for once",
   );
 });
