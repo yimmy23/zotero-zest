@@ -2,34 +2,32 @@ import { config } from "../package.json";
 import hooks from "./hooks";
 import { createZToolkit } from "./utils/ztoolkit";
 
-class Addon {
-  public data: {
+/** One loaded copy of Zest. During an upgrade there are two for a moment. */
+export interface ZestCopy {
+  hooks: typeof hooks;
+  /** the read-only surface for templates and scripts, see api.ts */
+  api: object;
+  data: {
+    /** false from the moment this copy starts to shut down */
     alive: boolean;
+    /** true once every startup step has been started */
+    initialized: boolean;
+    env: typeof __env__;
     config: typeof config;
-    // Env type, see build.js
-    env: "development" | "production";
-    initialized?: boolean;
     ztoolkit: ZToolkit;
-    locale?: {
-      current: any;
-    };
+    /** replaceable, so a probe can switch the language */
+    locale?: { current: any };
   };
-  // Lifecycle hooks
-  public hooks: typeof hooks;
-  // APIs
-  public api: object;
-
-  constructor() {
-    this.data = {
-      alive: true,
-      config,
-      env: __env__,
-      initialized: false,
-      ztoolkit: createZToolkit(),
-    };
-    this.hooks = hooks;
-    this.api = {};
-  }
 }
 
-export default Addon;
+export const createCopy = (): ZestCopy => ({
+  hooks,
+  api: {},
+  data: {
+    alive: true,
+    initialized: false,
+    env: __env__,
+    config,
+    ztoolkit: createZToolkit(),
+  },
+});

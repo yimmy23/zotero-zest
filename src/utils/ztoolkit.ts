@@ -1,49 +1,29 @@
 import {
   BasicTool,
-  ClipboardHelper,
   FilePickerHelper,
   ProgressWindowHelper,
-  UITool,
   makeHelperTool,
-  unregister,
 } from "zotero-plugin-toolkit";
 import { config } from "../../package.json";
 
-export { createZToolkit };
+/**
+ * The three things Zest takes from the toolkit: log, messages, file picker.
+ * None of them registers anything with Zotero, so there is nothing to undo.
+ */
+export function createZToolkit() {
+  const base = new BasicTool();
+  base.basicOptions.api.pluginID = config.addonID;
+  Object.assign(base.basicOptions.log, {
+    prefix: `[${config.addonName}]`,
+    disableConsole: __env__ !== "development",
+  });
 
-/** Minimal toolkit: only the modules this plugin actually uses. */
-class MyToolkit extends BasicTool {
-  UI: UITool;
-  ProgressWindow: typeof ProgressWindowHelper;
-  Clipboard: typeof ClipboardHelper;
-  FilePicker: typeof FilePickerHelper;
+  const ProgressWindow = makeHelperTool(ProgressWindowHelper, base);
+  const favicon = `chrome://${config.addonRef}/content/icons/favicon.png`;
+  ProgressWindow.setIconURI("default", favicon);
 
-  constructor() {
-    super();
-    this.UI = new UITool(this);
-    this.ProgressWindow = makeHelperTool(ProgressWindowHelper, this);
-    this.Clipboard = makeHelperTool(ClipboardHelper, this);
-    this.FilePicker = makeHelperTool(FilePickerHelper, this);
-  }
-
-  unregisterAll() {
-    unregister(this);
-  }
-}
-
-function createZToolkit() {
-  const _ztoolkit = new MyToolkit();
-  initZToolkit(_ztoolkit);
-  return _ztoolkit;
-}
-
-function initZToolkit(_ztoolkit: MyToolkit) {
-  const env = __env__;
-  _ztoolkit.basicOptions.log.prefix = `[${config.addonName}]`;
-  _ztoolkit.basicOptions.log.disableConsole = env === "production";
-  _ztoolkit.basicOptions.api.pluginID = config.addonID;
-  _ztoolkit.ProgressWindow.setIconURI(
-    "default",
-    `chrome://${config.addonRef}/content/icons/favicon.png`,
-  );
+  return Object.assign(base, {
+    ProgressWindow,
+    FilePicker: makeHelperTool(FilePickerHelper, base),
+  });
 }

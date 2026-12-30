@@ -4,8 +4,9 @@
 
 A reading workbench inside Zotero.
 
-Zest is an open-source plugin for **Zotero 10 and 11** that stays with you from
-choosing papers, through reading and keeping what matters, to writing a review.
+Zest is a plugin for **Zotero 10 and 11** that stays with you from choosing
+papers, through reading and keeping what matters, to writing a review. Its
+source is public, and it is free for noncommercial use.
 
 [Download](https://github.com/yimmy23/zotero-zest/releases/latest) ·
 [User guide](docs/guide.en.md) ·
@@ -128,6 +129,20 @@ describe the relevant checks.
 
 Copyright © 2026 the Zest authors.
 
-Licensed under the **GNU Affero General Public License v3.0 or later**
-(AGPL-3.0-or-later). See [LICENSE](LICENSE). The software is provided without
-warranty.
+Zest is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+**Commercial use is not permitted.**
+
+- **Allowed:** personal study, research and hobby use, and use by schools,
+  public research organizations, charities and government institutions. You may
+  also change and share it for noncommercial purposes, together with the licence
+  and copyright notice.
+- **Not allowed:** selling Zest or a modified version, using it in a commercial
+  product or service, or using it at a company for commercial work.
+
+This is a summary; the text in [LICENSE](LICENSE) applies. For a commercial
+licence, get in touch through
+[Issues](https://github.com/yimmy23/zotero-zest/issues).
+
+Versions up to 1.7.4 were released under AGPL-3.0-or-later, and copies already
+obtained stay under it. Third-party code bundled with Zest keeps its own
+licence, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -4,7 +4,7 @@
 
 Zotero 里的阅读工作台。
 
-Zest 是面向 **Zotero 10 和 11** 的开源插件，陪你走完选文献、读文献、留下要点和写综述的过程。
+Zest 是面向 **Zotero 10 和 11** 的插件，源码公开，非商业用途免费，陪你走完选文献、读文献、留下要点和写综述的过程。
 
 [下载插件](https://github.com/yimmy23/zotero-zest/releases/latest) ·
 [使用教程](docs/guide.zh-CN.md) ·
@@ -108,5 +108,14 @@ npm start
 
 Copyright © 2026 the Zest authors.
 
-本项目采用 **GNU Affero General Public License v3.0 or later**（AGPL-3.0-or-later）。
-详见 [LICENSE](LICENSE)。软件按现状提供，不附带任何担保。
+Zest 采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，**禁止商业使用**：
+
+- **可以**：个人学习、研究和兴趣使用；学校、公立研究机构、公益组织和政府机构使用。
+  以非商业目的修改和分发也可以，分发时须附上协议和版权声明。
+- **不可以**：出售 Zest 或它的修改版，把它用于商业产品或服务，或在企业里用于商业目的的工作。
+
+以上是概要，以 [LICENSE](LICENSE) 的英文原文为准。需要商业授权请通过
+[Issues](https://github.com/yimmy23/zotero-zest/issues) 联系。
+
+1.7.4 及更早版本按 AGPL-3.0-or-later 发布，已经取得的副本仍适用该协议。
+随插件打包的第三方代码保留各自的协议，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

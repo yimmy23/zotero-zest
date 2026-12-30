@@ -2,7 +2,7 @@
      Zotero's own settings search goes through the children of the pane. -->
 <vbox
   id="zest-prefs"
-  onload="Zotero.__addonInstance__.hooks.onPrefsEvent('load', { window })"
+  onload="Zotero.__addonInstance__.hooks.onSettingsLoad(window)"
 >
   <groupbox data-group="list" />
   <groupbox data-group="side" />

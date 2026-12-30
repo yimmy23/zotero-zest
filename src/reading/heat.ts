@@ -4,14 +4,19 @@ import type { ItemReading } from "./store";
  * Per-page reading heat, drawn as bars (item list, workbench) or as a thin
  * strip (under the title, when the Reading column is hidden).
  *
- * Intensity (kept from zotero-style so numbers mean the same thing):
- * t_i = time_i / max(60 s, mean + (max - mean) / 2), clamped to [0, 1].
+ * Heat compares each stretch of pages with the longest-read one. Time counts
+ * by its square root, so a page read for a quarter as long still stands half
+ * as high and short visits stay visible. Until some stretch has had a minute
+ * and a half per page, that is the measure instead: a paper only leafed
+ * through must not look read.
  *
  * Pages are bucketed, so a 600-page book draws no more than a 14-page paper.
  */
 
 const BARS = 14;
 const STRIP = 60;
+/** seconds on one page from which it can count as fully read */
+const THOROUGH = 90;
 
 export interface HeatBucket {
   /** first and last page of the stretch, 0-based */
@@ -24,30 +29,30 @@ export interface HeatBucket {
 
 /** The document in at most `buckets` stretches of whole pages. */
 export function heatBuckets(rec: ItemReading, buckets: number): HeatBucket[] {
-  let maxIdx = -1;
-  for (const i of rec.page.keys()) if (i > maxIdx) maxIdx = i;
-  const pages = Math.max(rec.pages || 0, maxIdx + 1);
-  if (pages <= 0 || !rec.page.size) return [];
-  const n = Math.min(pages, buckets);
-  const sums = new Array<number>(n).fill(0);
-  let max = 0;
-  let total = 0;
-  let count = 0;
-  for (const [i, s] of rec.page) {
-    if (i < 0 || i >= pages) continue;
-    sums[Math.floor((i * n) / pages)] += s;
-    total += s;
-    count++;
-    if (s > max) max = s;
-  }
-  if (!count) return [];
-  const mean = total / count;
-  const norm = (Math.max(60, mean + (max - mean) / 2) * pages) / n;
-  return sums.map((seconds, b) => ({
-    from: Math.ceil((b * pages) / n),
-    to: Math.ceil(((b + 1) * pages) / n) - 1,
-    seconds,
-    heat: Math.min(1, seconds / norm),
+  if (!rec.page.size) return [];
+  const pages = Math.max(
+    rec.pages || 0,
+    ...[...rec.page.keys()].map((i) => i + 1),
+  );
+  const count = Math.min(pages, buckets);
+  if (count <= 0) return [];
+
+  // stretch b starts at the first page that falls into it
+  const start = (b: number) => Math.ceil((b * pages) / count);
+  const stretches = Array.from({ length: count }, (_, b) => {
+    const [from, to] = [start(b), start(b + 1) - 1];
+    let seconds = 0;
+    for (let page = from; page <= to; page++)
+      seconds += rec.page.get(page) ?? 0;
+    return { from, to, seconds };
+  });
+  const full = Math.max(
+    (THOROUGH * pages) / count,
+    ...stretches.map(({ seconds }) => seconds),
+  );
+  return stretches.map((stretch) => ({
+    ...stretch,
+    heat: Math.sqrt(Math.max(0, stretch.seconds) / full),
   }));
 }
 
@@ -55,7 +60,7 @@ export const heatAlphas = (rec: ItemReading, buckets: number): number[] =>
   heatBuckets(rec, buckets).map(({ heat }) => heat);
 
 /** below this a stretch of pages counts as not read */
-export const UNREAD = 0.005;
+export const UNREAD = 0.05;
 
 export interface BarPaths {
   /** width of the drawing; it is 14 high */
