@@ -370,9 +370,9 @@ export function appendAuthorMenuItems(
   win: Window,
   popup: Element,
   ref: AuthorRef,
+  host: LibraryHost | undefined,
 ) {
   const doc = win.document;
-  const host = activeHost(win);
   const xul = (name: string) => (doc as any).createXULElement(name) as Element;
   const add = (label: string, fn: () => void) => {
     const mi = xul("menuitem");
@@ -414,6 +414,7 @@ export function openAuthorMenu(
   win: Window,
   ref: AuthorRef,
   at: { screenX: number; screenY: number },
+  host = activeHost(win),
 ): boolean {
   const doc = win.document;
   let set = doc.getElementById(POPUPSET_ID);
@@ -428,7 +429,7 @@ export function openAuthorMenu(
   }
   const popup = (doc as any).createXULElement("menupopup") as any;
   popup.addEventListener("popuphidden", () => popup.remove());
-  appendAuthorMenuItems(win, popup, ref);
+  appendAuthorMenuItems(win, popup, ref, host);
   set!.appendChild(popup);
   try {
     popup.openPopupAtScreen(at.screenX + 1, at.screenY + 1, false);

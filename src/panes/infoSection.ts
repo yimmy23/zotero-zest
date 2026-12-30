@@ -1,3 +1,4 @@
+import { activeHost } from "../host/library";
 import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { guard } from "../utils/guard";
@@ -344,6 +345,7 @@ function render({ doc, body, item, state, editable }: PaneContext) {
               label: part.text,
             },
             point,
+            state?.library ? state.library() : activeHost(win),
           );
         });
         entry.appendChild(button);

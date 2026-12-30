@@ -4,18 +4,27 @@ import { activeHost, hostClosed, type LibraryHost } from "../host/library";
 import { mountMatrix } from "../panes/annotMatrix";
 import { mountStats } from "../panes/statsDialog";
 import { guard } from "../utils/guard";
+import { icon, type IconName } from "../ui/icons";
 import { getString } from "../utils/locale";
 import type { PageID, WorkbenchContext, WorkbenchPage } from "./page";
 import { mountReadingPage } from "./readingPage";
+import {
+  libraryIDOf,
+  scopeSource,
+  type ScopeSource,
+  type WorkScope,
+} from "./scope";
+import { createScopeList } from "./scopeList";
 import { workbenchCSS } from "./styles";
 import { mountWorksPage } from "./worksPage";
 
 /**
- * The reading workbench: one window per main window, one tab per question.
+ * The reading workbench: one window per main window. The sidebar has one
+ * tab per question and, below them, the papers all of them look at.
  *
  * Every page runs in its own panel.xhtml iframe. A page is loaded the first
- * time its tab is shown and stops working while another tab, or the whole
- * window, is hidden.
+ * time it is shown and stops working while another page, or the whole window,
+ * is hidden.
  */
 
 const HOST_URL = `chrome://${config.addonRef}/content/panel.xhtml`;
@@ -28,29 +37,46 @@ const MARKERS = [".zest-workbench", ".zest-matrix", ".zest-stats-standalone"];
 const PAGES: ReadonlyArray<{
   id: PageID;
   title: FluentMessageId;
-  /** set apart at the far end of the strip */
-  end?: boolean;
+  /** a page without this is reached from its parent, not from the sidebar */
+  icon?: IconName;
+  parent?: PageID;
   mount(win: Window, context: WorkbenchContext): WorkbenchPage;
 }> = [
-  { id: "works", title: "works-title", mount: mountWorksPage },
-  { id: "reading", title: "workbench-reading", mount: mountReadingPage },
+  { id: "works", title: "works-title", icon: "works", mount: mountWorksPage },
+  {
+    id: "reading",
+    title: "workbench-reading",
+    icon: "book",
+    mount: mountReadingPage,
+  },
   {
     id: "synthesis",
     title: "matrix-title",
+    icon: "grid",
     mount: (win, context) =>
-      mountMatrix(win, context.host, undefined, context.library),
+      mountMatrix(
+        win,
+        context.host,
+        undefined,
+        context.library,
+        context.scope,
+      ),
   },
   {
     id: "stats",
     title: "stats-title",
-    end: true,
-    mount: (win) => mountStats(win),
+    parent: "reading",
+    mount: (win, context) => mountStats(win, () => context.show("reading")),
   },
 ];
+const TABS = PAGES.filter((page) => page.icon);
+/** the tab that stands for a page */
+const tabOf = (id: PageID) =>
+  PAGES.find((page) => page.id === id)?.parent ?? id;
 
 interface Slot {
   id: PageID;
-  tab: HTMLButtonElement;
+  tab?: HTMLButtonElement;
   panel: HTMLElement;
   message: HTMLElement;
   frame?: HTMLIFrameElement;
@@ -66,6 +92,9 @@ interface Workbench {
   host: Window;
   library?: LibraryHost;
   current: PageID;
+  scope: WorkScope;
+  source: ScopeSource;
+  scopes?: ReturnType<typeof createScopeList>;
   slots: Map<PageID, Slot>;
   disposed: boolean;
   teardown: Array<() => void>;
@@ -90,7 +119,7 @@ export function openWorkbench(
     existing.current = page ?? existing.current;
     if (existing.slots.size) {
       if (moved)
-        for (const slot of existing.slots.values()) slot.page?.refresh();
+        setScope(existing, startScope(existing.current, existing.library));
       select(existing, existing.current);
     }
     existing.win.focus();
@@ -101,14 +130,20 @@ export function openWorkbench(
   const win = (host as any).openDialog(
     HOST_URL,
     "",
-    "chrome,centerscreen,resizable,width=1120,height=800",
+    "chrome,centerscreen,resizable,width=1240,height=780",
   ) as Window | null;
   if (!win) return;
+  const current = page ?? "reading";
   const bench: Workbench = {
     win,
     host,
     library: source,
-    current: page ?? "reading",
+    current,
+    scope: startScope(current, source),
+    source: scopeSource(
+      () => bench.scope,
+      () => libraryOf(bench),
+    ),
     slots: new Map(),
     disposed: false,
     teardown: [],
@@ -128,6 +163,24 @@ export function openWorkbench(
   if (win.document.readyState === "complete" && win.location.href === HOST_URL)
     load();
   else win.addEventListener("load", load);
+}
+
+/** What is in progress is asked of the whole library, the rest of a list. */
+const startScope = (page: PageID, library?: LibraryHost): WorkScope => ({
+  kind: tabOf(page) === "reading" ? "library" : "view",
+  libraryID: libraryIDOf(library),
+});
+
+/** Choosing the current scope again reads it afresh. */
+function setScope(bench: Workbench, scope: WorkScope) {
+  if (bench.disposed) return;
+  // The list and its selection belong to whichever library is shown there now.
+  bench.scope =
+    scope.kind === "view" || scope.kind === "selected"
+      ? { ...scope, libraryID: libraryIDOf(libraryOf(bench)) }
+      : scope;
+  bench.scopes?.render();
+  for (const slot of bench.slots.values()) slot.page?.refresh();
 }
 
 /** The document window of a loaded page; for the acceptance probes. */
@@ -166,6 +219,7 @@ function dispose(bench: Workbench) {
   if (bench.disposed) return;
   bench.disposed = true;
   for (const slot of bench.slots.values()) clearSlot(slot);
+  bench.scopes?.dispose();
   for (const off of bench.teardown.splice(0)) {
     try {
       off();
@@ -192,55 +246,67 @@ function build(bench: Workbench) {
   style.textContent = workbenchCSS();
   const root = doc.createElement("div");
   root.className = "zest-workbench";
+  const side = doc.createElement("aside");
+  side.className = "zest-wb-side";
   const tabs = doc.createElement("div");
   tabs.className = "zest-wb-tabs";
   tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-orientation", "vertical");
   tabs.setAttribute("aria-label", getString("workbench-title"));
   const pages = doc.createElement("div");
   pages.className = "zest-wb-pages";
-  for (const { id, title, end } of PAGES) {
-    const tab = doc.createElement("button");
-    tab.type = "button";
-    tab.id = `zest-wb-tab-${id}`;
-    tab.className = `zest-wb-tab${end ? " zest-wb-tab-end" : ""}`;
-    tab.textContent = getString(title);
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", `zest-wb-page-${id}`);
-    tab.addEventListener(
-      "click",
-      guard("workbench tab", () => select(bench, id)),
-    );
-    tab.addEventListener("keydown", (event: Event) =>
-      moveTab(bench, id, event as KeyboardEvent),
-    );
+  for (const { id, title, icon: name } of PAGES) {
     const panel = doc.createElement("section");
     panel.id = `zest-wb-page-${id}`;
     panel.className = "zest-wb-page";
     panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", tab.id);
+    let tab: HTMLButtonElement | undefined;
+    if (name) {
+      tab = doc.createElement("button");
+      tab.type = "button";
+      tab.id = `zest-wb-tab-${id}`;
+      tab.className = "zest-wb-nav zest-wb-tab";
+      const label = doc.createElement("span");
+      label.textContent = getString(title);
+      tab.append(icon(doc, name, 15), label);
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panel.id);
+      tab.addEventListener(
+        "click",
+        guard("workbench tab", () => select(bench, id)),
+      );
+      tab.addEventListener("keydown", (event: Event) =>
+        moveTab(bench, id, event as KeyboardEvent),
+      );
+      panel.setAttribute("aria-labelledby", tab.id);
+      tabs.append(tab);
+    } else panel.setAttribute("aria-label", getString(title));
     const message = doc.createElement("div");
     message.className = "zest-wb-message";
     message.setAttribute("role", "status");
     panel.append(message);
-    tabs.append(tab);
     pages.append(panel);
     bench.slots.set(id, { id, tab, panel, message });
   }
-  root.append(tabs, pages);
+  bench.scopes = createScopeList(
+    doc,
+    () => bench.scope,
+    (next) => setScope(bench, next),
+  );
+  side.append(tabs, bench.scopes.node);
+  root.append(side, pages);
   doc.body!.append(style, root);
   select(bench, bench.current);
 }
 
 function moveTab(bench: Workbench, from: PageID, event: KeyboardEvent) {
-  const ids = PAGES.map((page) => page.id);
+  const ids = TABS.map((page) => page.id);
   const at = ids.indexOf(from);
-  const rtl = bench.win.document.dir === "rtl";
-  const step = rtl ? -1 : 1;
   const next =
-    event.key === "ArrowRight"
-      ? at + step
-      : event.key === "ArrowLeft"
-        ? at - step
+    event.key === "ArrowDown"
+      ? at + 1
+      : event.key === "ArrowUp"
+        ? at - 1
         : event.key === "Home"
           ? 0
           : event.key === "End"
@@ -250,7 +316,7 @@ function moveTab(bench: Workbench, from: PageID, event: KeyboardEvent) {
   event.preventDefault();
   const id = ids[(next + ids.length) % ids.length];
   select(bench, id);
-  bench.slots.get(id)?.tab.focus();
+  bench.slots.get(id)?.tab?.focus();
 }
 
 function select(bench: Workbench, id: PageID) {
@@ -265,8 +331,9 @@ function sync(bench: Workbench) {
   const hidden = bench.win.document.hidden;
   for (const slot of bench.slots.values()) {
     const selected = slot.id === bench.current;
-    slot.tab.setAttribute("aria-selected", String(selected));
-    slot.tab.tabIndex = selected ? 0 : -1;
+    const marked = slot.id === tabOf(bench.current);
+    slot.tab?.setAttribute("aria-selected", String(marked));
+    if (slot.tab) slot.tab.tabIndex = marked ? 0 : -1;
     slot.panel.setAttribute("aria-hidden", String(!selected));
     slot.panel.inert = !selected;
     slot.page?.setActive(selected && !hidden);
@@ -300,6 +367,13 @@ function loadPage(bench: Workbench, slot: Slot) {
       slot.page = spec.mount(inner, {
         host: bench.host,
         library: () => libraryOf(bench),
+        scope: bench.source,
+        wholeLibrary: () =>
+          setScope(bench, {
+            kind: "library",
+            libraryID: bench.scope.libraryID,
+          }),
+        show: (page) => select(bench, page),
       });
     } catch (e) {
       fail(bench, slot, e);

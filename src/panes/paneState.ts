@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import type { LibraryHost } from "../host/library";
 import { getLocaleID } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { clearTimeout } from "../utils/timers";
@@ -19,6 +20,8 @@ export interface SectionState {
   refresh: () => void;
   /** shown inside the workbench, whatever the item-pane preference says */
   embedded?: boolean;
+  /** the library view its filters act on, when the pane is in another window */
+  library?: () => LibraryHost | undefined;
   setEnabled?: (enabled: boolean) => void;
   item?: Zotero.Item;
   itemID?: number;
@@ -305,7 +308,11 @@ function renderPane(props: any, options: PaneOptions) {
 }
 
 /** The same section in a page of our own: no header, no Zotero callbacks. */
-export function embedPane(paneID: "reading" | "info", body: HTMLElement) {
+export function embedPane(
+  paneID: "reading" | "info",
+  body: HTMLElement,
+  library: () => LibraryHost | undefined,
+) {
   let item: Zotero.Item | undefined;
   let state: SectionState | undefined;
   const refresh = () => {
@@ -322,7 +329,7 @@ export function embedPane(paneID: "reading" | "info", body: HTMLElement) {
         return;
       }
       state = sectionState({ body, item, refresh });
-      if (state) state.embedded = true;
+      if (state) Object.assign(state, { embedded: true, library });
       try {
         refresh();
       } catch (e) {
