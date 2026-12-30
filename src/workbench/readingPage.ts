@@ -15,6 +15,7 @@ import {
 } from "../reading/shelf";
 import {
   aggregateReadingStats,
+  isoDay,
   readingGoals,
   readingPeriod,
 } from "../reading/statistics";
@@ -58,6 +59,8 @@ export function mountReadingPage(
   let disposed = false;
   /** something changed while nobody was looking */
   let dirty = false;
+  /** the day this was read on: goals and dates are told from it */
+  let today = "";
   let entries: ShelfEntry[] | undefined;
   let request: object | undefined;
   let query = "";
@@ -382,33 +385,35 @@ export function mountReadingPage(
 
   /* ---- numbers above the list ---- */
 
-  async function paintStrip() {
+  const month = el("span");
+
+  function paintStrip() {
     const stats = aggregateReadingStats(readingStore.entries());
     const { todaySeconds, weekSeconds } = readingGoals(stats);
-    const none = getString("stats-zero-time");
-    const today = durationText(todaySeconds) || none;
-    const week = durationText(weekSeconds) || none;
-    const month = el("span");
+    const goal = (
+      text: "reading-strip-today" | "reading-strip-week",
+      seconds: number,
+    ) => {
+      const time = durationText(seconds) || getString("stats-zero-time");
+      return stressed(el("span"), getString(text, { args: { time } }), time);
+    };
     strip.textContent = "";
     strip.append(
-      stressed(
-        el("span"),
-        getString("reading-strip-today", { args: { time: today } }),
-        today,
-      ),
-      stressed(
-        el("span"),
-        getString("reading-strip-week", { args: { time: week } }),
-        week,
-      ),
+      goal("reading-strip-today", todaySeconds),
+      goal("reading-strip-week", weekSeconds),
       month,
     );
     const { days } = readingPeriod(stats, 30);
     const most = Math.max(...days.map(({ seconds }) => seconds));
     if (most > 0) strip.append(dayBars(days, most));
+    void countFinished();
+  }
+
+  async function countFinished() {
     try {
       const count = await finishedThisMonth();
-      if (disposed || !month.isConnected) return;
+      if (disposed) return;
+      month.textContent = "";
       stressed(
         month,
         getString("reading-strip-month", { args: { count } }),
@@ -448,6 +453,7 @@ export function mountReadingPage(
   /* ---- keeping up ---- */
 
   const arrival = listArrival(win, page, context.scope, [table.node]);
+  const stale = () => dirty || today !== isoDay(new Date());
 
   async function load() {
     if (disposed) return;
@@ -456,6 +462,7 @@ export function mountReadingPage(
       return;
     }
     dirty = false;
+    today = isoDay(new Date());
     const asked = (request = {});
     const wanted = () => !disposed && request === asked;
     if (!readingStore.loaded) {
@@ -464,7 +471,7 @@ export function mountReadingPage(
       return;
     }
     strip.hidden = false;
-    void paintStrip();
+    paintStrip();
     arrival.ask();
     try {
       const shelf = await readingShelf(await context.scope.items(), wanted);
@@ -503,9 +510,11 @@ export function mountReadingPage(
       touched = true;
       entries.push(entry);
     }
-    if (!touched) return;
+    // a paper that isn't in this list may still count above it
+    if (!touched) return void (dirty = true);
     entries.sort(newestFirst);
     paint();
+    void countFinished();
   });
   const stopStore = readingStore.onChange(() => {
     // Samples arrive every few seconds while reading: repaint on return only.
@@ -535,7 +544,7 @@ export function mountReadingPage(
     key,
     refresh: () => void load(),
     returned: () => {
-      if (dirty || context.scope.live()) void load();
+      if (stale() || context.scope.live()) void load();
     },
     focus: () => table.focus(),
     chosen: follow,
@@ -543,7 +552,7 @@ export function mountReadingPage(
       if (active === value) return;
       active = value;
       if (!active) return;
-      if (dirty || !entries) void load();
+      if (stale() || !entries) void load();
       else follow();
     },
     dispose() {
