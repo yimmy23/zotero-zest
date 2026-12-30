@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { URL } = require("node:url");
 const { createHarness } = require("./helpers.cjs");
 const { clock, zoteroHost } = require("./zotero-fixture.cjs");
 
@@ -271,7 +272,11 @@ test("the toolbar's command takes the selection of its own window at the time of
     f.asked.map(({ url }) => decodeURIComponent(url)),
     [`${CROSSREF}10.5555/batch-1`],
   );
-  assert.equal(f.pref("rank.autoFetch"), false, "asking once switches on nothing");
+  assert.equal(
+    f.pref("rank.autoFetch"),
+    false,
+    "asking once switches on nothing",
+  );
 });
 
 /* status and rating */
@@ -289,9 +294,7 @@ test("a status for several papers says so once and can be taken back to the byte
   await f.setStatusForAll(f.library, "Not Reading");
   for (const extra of f.extras())
     assert.match(extra, /^Read_Status: Not Reading$/im);
-  assert.deepEqual(f.notices(), [
-    "bulk-status-done[4, status-not-reading]",
-  ]);
+  assert.deepEqual(f.notices(), ["bulk-status-done[4, status-not-reading]"]);
   f.press("notice-undo");
   await f.pass(0);
   assert.deepEqual(f.extras(), before);

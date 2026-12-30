@@ -138,7 +138,8 @@ function titleList(options) {
     tags(...names) {
       f.library[0].getItemsListTags = () => names;
     },
-    render: () => f.main.ZoteroPane.itemsView._renderCell(0, "", { primary: true }),
+    render: () =>
+      f.main.ZoteroPane.itemsView._renderCell(0, "", { primary: true }),
   };
 }
 const HIDDEN = "zest-title-rating-duplicate";

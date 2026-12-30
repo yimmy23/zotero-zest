@@ -39,13 +39,16 @@ export function heatBuckets(rec: ItemReading, buckets: number): HeatBucket[] {
 
   // stretch b starts at the first page that falls into it
   const start = (b: number) => Math.ceil((b * pages) / count);
-  const stretches = Array.from({ length: count }, (_, b) => {
-    const [from, to] = [start(b), start(b + 1) - 1];
-    let seconds = 0;
-    for (let page = from; page <= to; page++)
-      seconds += rec.page.get(page) ?? 0;
-    return { from, to, seconds };
-  });
+  const stretches = Array.from({ length: count }, (_, b) => ({
+    from: start(b),
+    to: start(b + 1) - 1,
+    seconds: 0,
+  }));
+  // Only pages that were read take time here: this runs while a row is drawn,
+  // and an imported record can claim any number of pages.
+  for (const [page, seconds] of rec.page)
+    if (page >= 0)
+      stretches[Math.floor((page * count) / pages)].seconds += seconds;
   const full = Math.max(
     (THOROUGH * pages) / count,
     ...stretches.map(({ seconds }) => seconds),

@@ -36,6 +36,14 @@ test("a long book keeps every page and second in whole stretches", () => {
   );
 });
 
+test("a record that claims two billion pages is drawn as fast as any other", () => {
+  const started = Date.now();
+  const buckets = heatBuckets(record(2 ** 31 - 1, { 0: 90, 1: 5 }), 14);
+  assert.ok(Date.now() - started < 200);
+  assert.equal(buckets.length, 14);
+  assert.equal(buckets[0].seconds, 95);
+});
+
 test("no reading draws nothing, and a page past the known count still shows", () => {
   assert.deepEqual(heats(record(10, {})), []);
   assert.equal(barPaths(record(10, {})), null);

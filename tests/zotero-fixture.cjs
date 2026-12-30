@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { setTimeout } = require("node:timers");
 const vm = require("node:vm");
 const { config } = require("../package.json");
 const { windowFixture } = require("./dialog-fixture.cjs");
@@ -7,7 +8,7 @@ const { windowFixture } = require("./dialog-fixture.cjs");
 /** What a fresh installation has, from the file that ships. */
 const DEFAULTS = (() => {
   const found = {};
-  const file = path.resolve(__dirname, "../addon/prefs.js");
+  const file = path.resolve(path.dirname(module.filename), "../addon/prefs.js");
   vm.runInNewContext(fs.readFileSync(file, "utf8"), {
     pref: (name, value) => (found[`${config.prefsPrefix}.${name}`] = value),
   });

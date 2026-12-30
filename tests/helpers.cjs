@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const console = require("node:console");
+const process = require("node:process");
 const { URL } = require("node:url");
 const {
   setTimeout,

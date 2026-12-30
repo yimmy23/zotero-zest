@@ -10,7 +10,10 @@ const path = require("node:path");
 const { createHarness } = require("../tests/helpers.cjs");
 
 const { PATHS } = createHarness().load("src/ui/icons.ts");
-const FOLDER = path.join(__dirname, "../addon/content/icons");
+const FOLDER = path.join(
+  path.dirname(module.filename),
+  "../addon/content/icons",
+);
 
 const SECTIONS = ["annots", "book", "scales"];
 const ACTIONS = ["ai", "copy", "note", "open", "refresh"];

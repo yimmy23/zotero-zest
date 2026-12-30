@@ -1,5 +1,6 @@
 const { config } = require("../package.json");
 const { Document, Element, Event, events } = require("./dom.cjs");
+const { AbortController } = globalThis;
 const PANEL_URL = `chrome://${config.addonRef}/content/panel.xhtml`;
 
 /** A window with a document, timers a test runs by hand, and its life. */
