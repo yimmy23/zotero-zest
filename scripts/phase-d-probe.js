@@ -134,7 +134,7 @@ if (withPdf) {
   check("infoPanel.rows", rows >= 4, `${rows} rows`);
   check(
     "infoPanel.icons",
-    doc.querySelectorAll(".zest-info-btn .zest-icon").length > 0,
+    doc.querySelectorAll(".zest-btn .zest-icon").length > 0,
   );
 }
 
@@ -357,7 +357,7 @@ if (matrixWin) {
     !!d.querySelector(".zest-matrix-refresh") &&
       !!d.querySelector(".zest-matrix-export-csv") &&
       !!d.querySelector(".zest-matrix-export-md") &&
-      matrixWin.getComputedStyle(d.querySelector(".zest-flat-btn"))
+      matrixWin.getComputedStyle(d.querySelector(".zest-btn"))
         .boxShadow === "none",
   );
   await delay(250);

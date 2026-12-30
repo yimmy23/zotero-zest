@@ -215,7 +215,7 @@ function buildForm(
       save.disabled = false;
     }
   });
-  save.classList.add("zest-info-primary");
+  save.classList.add("zest-btn-primary");
   actions.append(feedback, later, save);
   wrap.append(uses, actions);
 }
@@ -223,7 +223,7 @@ function buildForm(
 function button(doc: Document, text: string, run: () => void | Promise<void>) {
   const node = doc.createElement("button");
   node.type = "button";
-  node.className = "zest-info-btn";
+  node.className = "zest-btn";
   node.textContent = text;
   node.addEventListener("click", guard("reading notes", run));
   return node;

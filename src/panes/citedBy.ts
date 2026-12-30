@@ -32,7 +32,7 @@ export function buildCitedBy({
   if (!value) {
     const ask = doc.createElement("button");
     ask.type = "button";
-    ask.className = "zest-info-btn zest-info-citedby-ask";
+    ask.className = "zest-btn zest-info-citedby-ask";
     ask.disabled = !!busy;
     ask.textContent = getString(busy ? "citedby-loading" : "citedby-ask");
     ask.title = getString("citedby-ask-tip");
@@ -78,7 +78,7 @@ export function buildCitedBy({
     if (value.contexts.length > PREVIEW) {
       const toggle = doc.createElement("button");
       toggle.type = "button";
-      toggle.className = "zest-info-btn";
+      toggle.className = "zest-btn";
       toggle.textContent = getString(all ? "citedby-fewer" : "citedby-all");
       toggle.addEventListener(
         "click",

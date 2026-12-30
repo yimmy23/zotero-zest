@@ -415,7 +415,7 @@ function fail(bench: Workbench, slot: Slot, error: unknown) {
   slot.message.textContent = getString("workbench-load-failed");
   const retry = bench.win.document.createElement("button");
   retry.type = "button";
-  retry.className = "zest-flat-btn";
+  retry.className = "zest-btn";
   retry.textContent = getString("workbench-retry");
   retry.addEventListener(
     "click",

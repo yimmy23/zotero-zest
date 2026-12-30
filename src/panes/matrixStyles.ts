@@ -54,7 +54,7 @@ export function matrixCSS(): string {
     .zest-ai-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px 22px; }
     .zest-ai-columns h3 { margin:0 0 8px; font-size:.84rem; font-weight:600; }
     .zest-ai-rewrite > summary { margin-bottom:8px; }
-    .zest-ai-rewrite > .zest-ai-btn { margin-top:8px; }
+    .zest-ai-rewrite > .zest-btn { margin-top:8px; }
     .zest-matrix-layouts { display:flex; gap:2px; padding:2px; border-radius:7px; background:var(--zest-fill); }
     .zest-matrix-layout { border:0; padding:3px 10px; font-size:.78rem; background:transparent; }
     .zest-matrix-layout[aria-pressed=true] { background:var(--zest-surface); box-shadow:0 0 0 1px var(--zest-line); font-weight:600; }

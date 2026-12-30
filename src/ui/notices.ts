@@ -78,7 +78,7 @@ function draw(doc: Document, notice: Notice): HTMLElement {
   if (notice.action) {
     const button = doc.createElement("button");
     button.type = "button";
-    button.className = "zest-notice-action";
+    button.className = "zest-btn zest-notice-action";
     if (notice.action.icon) button.appendChild(icon(doc, notice.action.icon));
     const label = doc.createElement("span");
     label.textContent = notice.action.label;
@@ -102,7 +102,7 @@ export class NoticeStack {
   }
 
   show(name: string, notice: Notice) {
-    const doc = this.node.ownerDocument;
+    const doc = this.node.ownerDocument!;
     const line = draw(doc, notice);
     const button = line.querySelector<HTMLButtonElement>(".zest-notice-action");
     button?.addEventListener(
@@ -209,9 +209,6 @@ export const NOTICE_CSS = `
     .zest-notice-error, .zest-notice-error > .zest-icon { color: var(--zest-error); }
     .zest-notice-track { flex: 0 1 100px; min-width: 40px; height: 3px; border-radius: 2px; background-color: var(--fill-quarternary); overflow: hidden; }
     .zest-notice-done { display: block; height: 100%; background-color: var(--zest-accent); }
-    .zest-notice-action { appearance: none; display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; min-height: 22px; margin: 0; margin-inline-start: auto; padding: 0 7px;
-      border: 0; border-radius: var(--zest-control-radius, 5px); background-color: transparent; box-shadow: none; color: var(--fill-secondary); font: inherit; }
+    .zest-notice-action { min-height: 22px; margin-inline-start: auto; }
     .zest-notice-error > .zest-notice-action { color: inherit; }
-    .zest-notice-action:hover { background-color: var(--fill-quinary); color: var(--fill-primary); }
-    .zest-notice-action:focus-visible { outline: 2px solid var(--color-focus-border, var(--fill-primary)); outline-offset: 0; }
 `;

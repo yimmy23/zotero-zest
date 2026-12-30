@@ -34,7 +34,7 @@ export function pageElements(doc: Document) {
   const action = (text: string, options: ActionOptions) => {
     const node = el(
       "button",
-      `zest-flat-btn${options.primary ? " zest-primary-btn" : ""}`,
+      `zest-btn${options.primary ? " zest-btn-primary" : ""}`,
     );
     node.type = "button";
     if (options.icon) node.append(icon(doc, options.icon, 15));
@@ -71,7 +71,7 @@ export function pageElements(doc: Document) {
     return { bar, start, end };
   };
   const search = (changed: (query: string) => void) => {
-    const input = el("input", "zest-flat-input zest-page-search");
+    const input = el("input", "zest-field zest-page-search");
     input.type = "search";
     input.placeholder = getString("workbench-search");
     input.setAttribute("aria-label", input.placeholder);

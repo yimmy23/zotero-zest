@@ -67,7 +67,7 @@ function render(context: PaneContext) {
   const eff = effectiveStatus(item);
   const statusBtn = doc.createElement("button");
   statusBtn.type = "button";
-  statusBtn.className = `zest-info-btn zest-info-status${
+  statusBtn.className = `zest-btn zest-info-status${
     eff.source === "auto" ? " zest-status-auto-text" : ""
   }`;
   const statusText =

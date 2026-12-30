@@ -425,10 +425,10 @@ test("nothing is sent before the reader confirms, and a changed service asks aga
   assert.equal(app.calls.length, 0);
   assert.match(box.textContent, /ai-service-openai · gpt-x/);
   app.values["ai.service"] = "deepseek";
-  await click(".zest-ai-primary");
+  await click(".zest-btn-primary");
   assert.equal(app.calls.length, 0);
   assert.match(box.textContent, /ai-service-deepseek/);
-  await click(".zest-ai-primary");
+  await click(".zest-btn-primary");
   assert.equal(app.calls.length, 1);
   assert.equal(session.phase, "done");
   assert.match(box.textContent, /shown .*deepseek/);
@@ -461,7 +461,7 @@ test("one paper shown in two panes updates in both, whichever was drawn last", a
       show() {},
     }),
   );
-  await click(".zest-ai-primary");
+  await click(".zest-btn-primary");
   assert.equal(app.calls.length, 0);
   assert.match(box.textContent, /ai-service-deepseek/);
   assert.equal(session.cards.has(other), false);
@@ -513,7 +513,7 @@ test("a failed request returns to the confirmation and logs no content", async (
   });
   const { box, session, click } = card(app);
   await click(".zest-ai-run");
-  await click(".zest-ai-primary");
+  await click(".zest-btn-primary");
   assert.equal(session.phase, "confirm");
   assert.match(box.textContent, /ai-error-key/);
   assert.doesNotMatch(
@@ -526,7 +526,7 @@ test("copy and paste runs the same check and sends nothing", async () => {
   const app = setup({ prefs: { "ai.service": "paste" } });
   const { box, session, click } = card(app, (reply) => reply.a);
   await click(".zest-ai-run");
-  const [copy] = [...box.querySelectorAll(".zest-ai-btn")].filter((node) =>
+  const [copy] = [...box.querySelectorAll(".zest-btn")].filter((node) =>
     /ai-paste-copy/.test(node.textContent),
   );
   copy.click();
@@ -534,14 +534,14 @@ test("copy and paste runs the same check and sends nothing", async () => {
   const area = box.querySelector(".zest-ai-reply");
   area.value = "Sorry, no.";
   area.dispatch("input");
-  await click(".zest-ai-primary");
+  await click(".zest-btn-primary");
   assert.equal(session.phase, "confirm");
   assert.match(box.textContent, /ai-error-format/);
   const again = box.querySelector(".zest-ai-reply");
   assert.equal(again.value, "Sorry, no.");
   again.value = 'Here you are:\n```json\n{"a": 5}\n```';
   again.dispatch("input");
-  await click(".zest-ai-primary");
+  await click(".zest-btn-primary");
   assert.equal(session.result, 5);
   assert.equal(app.calls.length, 0);
 });

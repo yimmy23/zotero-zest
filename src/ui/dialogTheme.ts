@@ -1,25 +1,35 @@
-import { READING_STATS_PALETTE } from "./palette";
-import { DIALOG_CONTROLS_CSS } from "./dialogControls";
 import { accentColor } from "./accent";
+import { CONTROLS_CSS } from "./controls";
+import { ICON_CSS } from "./icons";
+import { MARKS_CSS } from "./marks";
+import { NOTICE_CSS } from "./notices";
 
 /**
- * Shared tokens for the workbench and its pages, outside Zotero's stylesheet.
- * Zotero's own variable names are defined as well, so that the item-pane
- * sections look the same inside the workbench as they do in the main window.
+ * Colours, type and controls for windows outside Zotero's stylesheet: the
+ * workbench, its pages and the rating import. Zotero's variable names are
+ * used, so everything drawn in the main window looks the same here.
+ *
+ * 1rem is Zotero's font size: 14, 12 and 11.5px are 1.077, .923 and .885rem.
  */
 export function dialogThemeCSS(): string {
-  const { light, dark } = READING_STATS_PALETTE;
+  const accent = accentColor();
   return `
-    ${DIALOG_CONTROLS_CSS}
-    :root { --zest-focus:AccentColor; }
-    /* Keep rem sizing independent of the native chrome stylesheet's font. */
-    :root { font-size:calc(var(--zest-body-font,14px) * 8 / 7); color-scheme:light dark; --zotero-font-size:13px; --zest-control-radius:5px;
-      --zest-side:#f2f2f2; --zest-bg:#ffffff; --zest-surface:#ffffff; --zest-fg:rgba(0,0,0,.88); --zest-muted:rgba(0,0,0,.58); --zest-faint:rgba(0,0,0,.4); --zest-line:rgba(0,0,0,.1); --zest-fill:rgba(0,0,0,.05); --zest-selected:rgba(0,0,0,.09); --zest-shadow:0 6px 24px rgba(0,0,0,.18); --zest-tint:24%;
-      --zest-stats-blue:${light.blue}; --zest-stats-violet:${light.violet}; --zest-stats-bronze:${light.bronze}; --accent-yellow:#d9982f; }
-    @media(prefers-color-scheme:dark) { :root { --zest-side:#303030; --zest-bg:#1e1e1e; --zest-surface:#1e1e1e; --zest-fg:rgba(255,255,255,.9); --zest-muted:rgba(255,255,255,.6); --zest-faint:rgba(255,255,255,.42); --zest-line:rgba(255,255,255,.12); --zest-fill:rgba(255,255,255,.07); --zest-selected:rgba(255,255,255,.13); --zest-shadow:0 6px 24px rgba(0,0,0,.5); --zest-tint:32%; --zest-stats-blue:${dark.blue}; --zest-stats-violet:${dark.violet}; --zest-stats-bronze:${dark.bronze}; --accent-yellow:#e0a748; } }
-    :root { --zest-accent:${accentColor()}; }
-    @media(prefers-color-scheme:dark) { :root { --zest-accent:color-mix(in srgb,${accentColor()} 62%,#fff); } }
-    :root { --zest-accent-strong:color-mix(in srgb,var(--zest-accent) 76%,var(--zest-fg)); --zest-accent-wash:color-mix(in srgb,var(--zest-accent) 14%,transparent); --zest-on-accent:lab(from var(--zest-accent) calc((62 - l) * 100) 0 0);
-      --fill-primary:var(--zest-fg); --fill-secondary:var(--zest-muted); --fill-tertiary:var(--zest-faint); --fill-quarternary:var(--zest-selected); --fill-quinary:var(--zest-fill); --material-background:var(--zest-surface); --color-focus-border:var(--zest-focus); }
+    :root { color-scheme: light dark; --zotero-font-size: 13px; font-size: var(--zotero-font-size); --zest-control-radius: 5px; --color-focus-border: AccentColor;
+      --material-background: #fff; --zest-side: #f2f2f2; --zest-line: rgb(0 0 0 / .09); --zest-shadow: 0 8px 28px rgb(0 0 0 / .18), 0 0 0 .5px rgb(0 0 0 / .16);
+      --fill-primary: rgb(0 0 0 / .88); --fill-secondary: rgb(0 0 0 / .58); --fill-tertiary: rgb(0 0 0 / .4); --fill-quarternary: rgb(0 0 0 / .1); --fill-quinary: rgb(0 0 0 / .05);
+      --zest-accent: ${accent}; }
+    @media (prefers-color-scheme: dark) { :root {
+      --material-background: #1e1e1e; --zest-side: #292929; --zest-line: rgb(255 255 255 / .1); --zest-shadow: 0 8px 28px rgb(0 0 0 / .55), 0 0 0 .5px rgb(255 255 255 / .18);
+      --fill-primary: rgb(255 255 255 / .9); --fill-secondary: rgb(255 255 255 / .6); --fill-tertiary: rgb(255 255 255 / .42); --fill-quarternary: rgb(255 255 255 / .14); --fill-quinary: rgb(255 255 255 / .07);
+      --zest-accent: color-mix(in srgb, ${accent} 62%, #fff); } }
+    :root { --zest-accent-strong: color-mix(in srgb, var(--zest-accent) 76%, var(--fill-primary)); --zest-accent-wash: color-mix(in srgb, var(--zest-accent) 14%, transparent);
+      --zest-on-accent: lab(from var(--zest-accent) calc((62 - l) * 100) 0 0); }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background-color: var(--material-background); color: var(--fill-primary); font: 1rem/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    [hidden] { display: none !important; }
+    input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--zest-accent); }
+    :focus-visible { outline: 2px solid var(--color-focus-border); outline-offset: 0; }
+    ${CONTROLS_CSS} ${ICON_CSS} ${MARKS_CSS} ${NOTICE_CSS}
   `;
 }

@@ -33,17 +33,17 @@ export const PANE_CSS = `
     .zest-info-line-feedback { grid-column: 2; padding-inline-start: 5px; }
 
     /* one button, one text field */
-    .zest-info-btn, .zest-annotation-action, .zest-affiliations-fetch, .zest-abstract-fetch, .zest-info-text-toggle {
+    .zest-btn, .zest-btn, .zest-affiliations-fetch, .zest-abstract-fetch, .zest-btn {
       appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 22px; min-width: 22px;
       margin: 0; padding: 1px 6px; border: 0; background-color: transparent; color: var(--fill-secondary); box-shadow: none;
       font: inherit; font-size: var(--zest-small); line-height: 1.4; cursor: default;
     }
-    .zest-info :is(.zest-info-btn, .zest-affiliations-fetch, .zest-abstract-fetch, .zest-info-text-toggle):not(:disabled):hover,
-    .zest-annot-cards :is(.zest-annotation-action, .zest-info-text-toggle):not(:disabled):hover { background-color: var(--fill-quinary); color: var(--fill-primary); }
+    .zest-info :is(.zest-btn, .zest-affiliations-fetch, .zest-abstract-fetch, .zest-btn):not(:disabled):hover,
+    .zest-annot-cards :is(.zest-btn, .zest-btn):not(:disabled):hover { background-color: var(--fill-quinary); color: var(--fill-primary); }
     .zest-info :is(button, textarea):disabled, .zest-annot-cards button:disabled { opacity: .5; cursor: default; }
-    .zest-info .zest-info-primary, .zest-info .zest-info-notes-use[aria-pressed=true] { background-color: var(--zest-accent); color: var(--zest-on-accent); }
-    .zest-info .zest-info-primary { padding-inline: 10px; font-weight: 600; }
-    .zest-info :is(.zest-info-primary, .zest-info-notes-use[aria-pressed=true]):not(:disabled):hover { background-color: color-mix(in srgb, var(--zest-accent) 88%, #000); color: var(--zest-on-accent); }
+    .zest-info .zest-btn-primary, .zest-info .zest-info-notes-use[aria-pressed=true] { background-color: var(--zest-accent); color: var(--zest-on-accent); }
+    .zest-info .zest-btn-primary { padding-inline: 10px; font-weight: 600; }
+    .zest-info :is(.zest-btn-primary, .zest-info-notes-use[aria-pressed=true]):not(:disabled):hover { background-color: color-mix(in srgb, var(--zest-accent) 88%, #000); color: var(--zest-on-accent); }
     .zest-info :is(button, textarea, summary):focus-visible, .zest-info:focus-visible, .zest-annot-cards button:focus-visible {
       outline: 2px solid var(--color-focus-border, var(--fill-primary)); outline-offset: 0; }
     /* reads as text until it is used; as tall as what it holds */
@@ -162,8 +162,8 @@ export const PANE_CSS = `
     .zest-info-open { display: block; }
     .zest-info-open > .zest-info-key { display: none; }
     .zest-info-links { display: flex; flex-wrap: wrap; gap: 0 9px; min-width: 0; }
-    .zest-info-link { appearance: none; min-height: 22px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--zest-accent-strong); font: inherit; font-size: var(--zest-small); white-space: nowrap; }
-    .zest-info-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .zest-link { appearance: none; min-height: 22px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--zest-accent-strong); font: inherit; font-size: var(--zest-small); white-space: nowrap; }
+    .zest-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
     /* 标注: the passage on its own colour, its page and actions on one line */
     .zest-annot-cards { gap: 0; }
@@ -175,8 +175,8 @@ export const PANE_CSS = `
     .zest-annot-where { flex: 1 1 auto; min-width: 0; color: var(--fill-secondary); font-size: var(--zest-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .zest-annot-where::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 2px; background-color: var(--zest-annotation-color, var(--fill-tertiary)); }
     .zest-annot-actions { display: flex; align-items: center; flex: none; }
-    .zest-annot-actions .zest-annotation-action { padding: 1px 4px; }
-    .zest-annot-actions .zest-annotation-action > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .zest-annot-actions .zest-btn { padding: 1px 4px; }
+    .zest-annot-actions .zest-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .zest-annot-action-status { color: var(--fill-secondary); font-size: var(--zest-small); }
     .zest-annot-action-status:empty { display: none; }
     .zest-annot-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }

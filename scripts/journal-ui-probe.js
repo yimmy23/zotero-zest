@@ -104,7 +104,7 @@ try {
         return (
           style.appearance === "none" &&
           style.paddingRight === "28px" &&
-          !node.classList.contains("zest-flat-btn")
+          !node.classList.contains("zest-btn")
         );
       }),
   );
@@ -121,7 +121,7 @@ try {
   check(
     "ratingImport.confirmUsesSharedControl",
     ratingWin.document.querySelectorAll(
-      ".zest-rating-import-actions > .zest-flat-btn",
+      ".zest-rating-import-actions > .zest-btn",
     ).length === 2,
   );
 } catch (error) {

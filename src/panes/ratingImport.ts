@@ -153,7 +153,7 @@ function render(state: ImportState) {
   const previous = element(
     doc,
     "button",
-    "zest-flat-btn",
+    "zest-btn",
     label("rating-import-previous"),
   );
   previous.disabled = state.page === 0 || state.committing;
@@ -166,7 +166,7 @@ function render(state: ImportState) {
   const next = element(
     doc,
     "button",
-    "zest-flat-btn",
+    "zest-btn",
     label("rating-import-next"),
   );
   next.disabled = state.page >= pages - 1 || state.committing;
@@ -191,14 +191,14 @@ function render(state: ImportState) {
   const cancel = element(
     doc,
     "button",
-    "zest-flat-btn",
+    "zest-btn",
     label("rating-import-cancel"),
   );
   cancel.addEventListener("click", () => closeRatingImport(state.owner));
   const confirm = element(
     doc,
     "button",
-    "zest-flat-btn",
+    "zest-btn",
     state.committing
       ? label("rating-import-working")
       : label("rating-import-confirm", { count: state.preview.eligible }),

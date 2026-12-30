@@ -437,8 +437,8 @@ function renderState(state: MatrixState, body: HTMLElement) {
     args?: Record<string, string | number>,
   ) => {
     const b = name
-      ? iconLabelButton(doc, name, label(id, args), `zest-flat-btn ${cls}`)
-      : el("button", `zest-flat-btn ${cls}`, label(id, args));
+      ? iconLabelButton(doc, name, label(id, args), `zest-btn ${cls}`)
+      : el("button", `zest-btn ${cls}`, label(id, args));
     b.type = "button";
     b.addEventListener(
       "click",
@@ -468,7 +468,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     "refresh",
   );
   const exports = el("details", "zest-matrix-export");
-  const exportSummary = el("summary", "zest-flat-btn", label("matrix-export"));
+  const exportSummary = el("summary", "zest-btn", label("matrix-export"));
   const exportMenu = el("div", "zest-matrix-export-menu");
   const exportHint = el("p", "zest-matrix-export-hint");
   exportHint.id = "matrix-export-hint";
@@ -530,7 +530,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
   const tools = el("section", "zest-matrix-tools");
   tools.setAttribute("aria-label", label("matrix-filters"));
   const bar = el("div", "zest-matrix-bar");
-  const scope = el("select", "zest-flat-select zest-matrix-scope");
+  const scope = el("select", "zest-select zest-matrix-scope");
   scope.setAttribute("aria-label", label("matrix-scope"));
   const allowViewScope = !state.source || !!state.source.allowViewScope;
   const scopeOptions = [
@@ -557,7 +557,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
       void reload();
     }),
   );
-  const search = el("input", "zest-matrix-search zest-flat-input");
+  const search = el("input", "zest-matrix-search zest-field");
   search.type = "search";
   search.placeholder = label("matrix-search-placeholder");
   search.setAttribute("aria-label", label("matrix-search-placeholder"));
@@ -618,13 +618,13 @@ function renderState(state: MatrixState, body: HTMLElement) {
     ["use", "notes-use"],
   ] as const) {
     const field = el("div", "zest-matrix-field");
-    const select = el("select", `zest-flat-select zest-matrix-${key}`);
+    const select = el("select", `zest-select zest-matrix-${key}`);
     const caption = el("label", "", label(id));
     select.id = "matrix-select-" + key;
     caption.htmlFor = select.id;
     field.append(caption);
     if (key === "item" || key === "tag") {
-      const input = el("input", "zest-flat-input zest-matrix-find-" + key);
+      const input = el("input", "zest-field zest-matrix-find-" + key);
       input.type = "search";
       input.hidden = true;
       input.placeholder = label(
@@ -683,7 +683,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     }),
   );
   commentsLabel.append(comments, el("span", "", label("matrix-comments-only")));
-  const sort = el("select", "zest-flat-select zest-matrix-sort");
+  const sort = el("select", "zest-select zest-matrix-sort");
   sort.setAttribute("aria-label", label("matrix-sort"));
   for (const [value, id] of [
     ["source", "matrix-sort-source"],
@@ -1389,7 +1389,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     const copy = annotationActionButton(
       doc,
       "copy",
-      "zest-flat-btn zest-matrix-copy",
+      "zest-btn zest-matrix-copy",
     );
     copy.addEventListener("click", () => {
       if (!current() || !copy.isConnected) return;
@@ -1408,7 +1408,7 @@ function renderState(state: MatrixState, body: HTMLElement) {
     const open = annotationActionButton(
       doc,
       "open",
-      "zest-flat-btn zest-matrix-open",
+      "zest-btn zest-matrix-open",
     );
     open.addEventListener("click", () => {
       if (current() && open.isConnected) void navigate(row, open);

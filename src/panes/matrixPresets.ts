@@ -23,7 +23,7 @@ export function mountMatrixPresets(
 
   function button(action: string, label: FluentMessageId, run: () => void) {
     const el = doc.createElement("button");
-    el.className = "zest-flat-btn " + cls + action;
+    el.className = "zest-btn " + cls + action;
     el.type = "button";
     el.textContent = getString(label);
     el.addEventListener(
@@ -48,7 +48,7 @@ export function mountMatrixPresets(
     host.textContent = "";
     const list = doc.createElement("select");
     if (presets.size) {
-      list.className = "zest-flat-select " + cls + "list";
+      list.className = "zest-select " + cls + "list";
       list.setAttribute("aria-label", getString("matrix-preset-list"));
       for (const name of presets.keys()) {
         const option = doc.createElement("option");
@@ -101,7 +101,7 @@ export function mountMatrixPresets(
     host.textContent = "";
     const input = doc.createElement("input");
     input.type = "text";
-    input.className = "zest-flat-input " + cls + "name";
+    input.className = "zest-field " + cls + "name";
     input.placeholder = getString("matrix-preset-name");
     input.setAttribute("aria-label", input.placeholder);
     if (rename) input.value = selected;

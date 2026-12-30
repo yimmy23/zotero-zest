@@ -89,7 +89,7 @@ export function aiCard<T>(
     return node;
   };
   const button = (text: string, cls: string, run: () => void) => {
-    const node = el("button", `zest-ai-btn ${cls}`, text);
+    const node = el("button", `zest-btn ${cls}`, text);
     node.type = "button";
     node.addEventListener("click", guard("ai action", run));
     return node;
@@ -224,12 +224,12 @@ export function aiCard<T>(
       }),
     );
     if (service === "paste") {
-      const reply = el("textarea", "zest-ai-reply");
+      const reply = el("textarea", "zest-field zest-ai-reply");
       reply.rows = 3;
       reply.value = session.pasted || "";
       reply.placeholder = getString("ai-paste-reply");
       reply.setAttribute("aria-label", getString("ai-paste-reply"));
-      const use = button(getString("ai-paste-use"), "zest-ai-primary", paste);
+      const use = button(getString("ai-paste-use"), "zest-btn-primary", paste);
       use.disabled = !reply.value.trim();
       reply.addEventListener("input", () => {
         session.pasted = reply.value;
@@ -244,7 +244,7 @@ export function aiCard<T>(
     } else {
       actions.append(
         cancel,
-        button(getString("ai-send"), "zest-ai-primary", () => void send()),
+        button(getString("ai-send"), "zest-btn-primary", () => void send()),
       );
       panel.append(actions);
     }

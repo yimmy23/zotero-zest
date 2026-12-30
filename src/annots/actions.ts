@@ -24,7 +24,7 @@ export function annotationActionButton(
     doc,
     kind === "copy" ? "copy" : "book",
     getString(kind === "copy" ? "anno-action-copy" : "matrix-open"),
-    `zest-annotation-action ${className}`,
+    `zest-btn ${className}`,
   );
   button.type = "button";
   button.title = getString(kind === "copy" ? "anno-copy" : "matrix-open");

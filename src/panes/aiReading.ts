@@ -55,7 +55,7 @@ export function forgetAIReading() {
 function link(doc: Document, text: string, run: () => unknown) {
   const node = doc.createElement("button");
   node.type = "button";
-  node.className = "zest-ai-link";
+  node.className = "zest-link";
   node.textContent = text;
   node.addEventListener("click", guard("ai source", run as () => void));
   return node;

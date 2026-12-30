@@ -397,7 +397,7 @@ function renderCard(
     el.classList.add("zest-annot-clamped");
     const more = doc.createElement("button");
     more.type = "button";
-    more.className = "zest-info-text-toggle zest-annot-expand";
+    more.className = "zest-btn zest-annot-expand";
     const sync = () => {
       const clamped = el.classList.contains("zest-annot-clamped");
       more.textContent = getString(

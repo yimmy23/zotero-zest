@@ -93,7 +93,7 @@ export const hueClass = (hue: Hue) => `zest-hue-${hue}`;
 
 /** Give an element one hue, replacing the one it had. */
 export function setHue(element: Element, hue: Hue | undefined) {
-  for (const name of [...element.classList])
+  for (const name of [...(element.classList as any)] as string[])
     if (name.startsWith("zest-hue-")) element.classList.remove(name);
   if (hue) element.classList.add(hueClass(hue));
 }

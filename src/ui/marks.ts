@@ -135,7 +135,7 @@ function fit(row: HTMLElement, room: number) {
     state.more?.remove();
     return;
   }
-  const more = (state.more ??= row.ownerDocument.createElement("span"));
+  const more = (state.more ??= row.ownerDocument!.createElement("span"));
   more.className = "zest-badges-more";
   more.textContent = `+${labels.length - shown}`;
   more.title = labels

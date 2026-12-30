@@ -87,7 +87,7 @@ export function renderGrid(
     };
     const edit = () => {
       cell.textContent = "";
-      const input = el("input", "zest-flat-input zest-synth-rename");
+      const input = el("input", "zest-field zest-synth-rename");
       input.value = nameOf(color);
       input.setAttribute("aria-label", getString("synthesis-rename-tip"));
       let done = false;

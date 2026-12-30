@@ -231,7 +231,7 @@ function render({ doc, body, item, state, editable }: PaneContext) {
       doc,
       "copy",
       getString("info-citation-key-copy"),
-      "zest-info-btn",
+      "zest-btn",
     );
     copy.type = "button";
     copy.disabled = !citationKey;
@@ -453,7 +453,7 @@ function render({ doc, body, item, state, editable }: PaneContext) {
       if (state && canFetch && (core.needsDetails || !insts.length)) {
         const button = doc.createElement("button");
         button.type = "button";
-        button.className = "zest-affiliations-fetch";
+        button.className = "zest-btn zest-affiliations-fetch";
         button.textContent = getString(
           state.affiliationsBusy
             ? "info-affiliations-loading"
@@ -561,7 +561,7 @@ function render({ doc, body, item, state, editable }: PaneContext) {
     doc,
     "refresh",
     getString("info-refresh"),
-    "zest-info-btn",
+    "zest-btn",
   );
   const citing = !!state?.citationRequest;
   refresh.disabled = !editable || citing;
@@ -595,7 +595,7 @@ function render({ doc, body, item, state, editable }: PaneContext) {
     for (const link of links) {
       const a = doc.createElement("button");
       a.type = "button";
-      a.className = "zest-info-link";
+      a.className = "zest-link";
       a.textContent = link.label;
       a.addEventListener(
         "click",
@@ -626,7 +626,7 @@ function addListDisclosure(
   if (entries.every((_, i) => visibleIndices.has(i))) return;
   const button = doc.createElement("button");
   button.type = "button";
-  button.className = "zest-info-text-toggle zest-info-metadata-toggle";
+  button.className = "zest-btn zest-info-metadata-toggle";
   let expanded = state?.openSections?.get(key) ?? false;
   const update = () => {
     const shown = entries.filter((_, i) => expanded || visibleIndices.has(i));
@@ -775,7 +775,7 @@ function renderAbstract(
   if (online) {
     const link = doc.createElement("button");
     link.type = "button";
-    link.className = "zest-info-text-toggle";
+    link.className = "zest-btn";
     link.textContent = getString("info-abstract-source-link");
     link.addEventListener(
       "click",
@@ -785,7 +785,7 @@ function renderAbstract(
   } else if (identity) {
     const button = doc.createElement("button");
     button.type = "button";
-    button.className = "zest-abstract-fetch";
+    button.className = "zest-btn zest-abstract-fetch";
     button.textContent = getString(
       state.abstractBusy
         ? "info-abstract-loading"
@@ -850,7 +850,7 @@ function renderAbstract(
   if (primary) {
     const button = doc.createElement("button");
     button.type = "button";
-    button.className = "zest-info-text-toggle zest-abstract-translate";
+    button.className = "zest-btn zest-abstract-translate";
     button.textContent = getString(
       state.translationBusy
         ? "info-abstract-translating"
@@ -942,7 +942,7 @@ function renderAbstract(
     if (displayed.length > 900) {
       const expand = doc.createElement("button");
       expand.type = "button";
-      expand.className = "zest-info-text-toggle zest-info-abstract-expand";
+      expand.className = "zest-btn zest-info-abstract-expand";
       let full = state.openSections?.get("abstract-full") ?? false;
       const update = () => {
         content.classList.toggle("zest-info-abstract-preview", !full);

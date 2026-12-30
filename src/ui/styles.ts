@@ -1,5 +1,6 @@
 import { AI_CSS } from "./aiStyles";
-import { MARKS_CSS } from "./marks";
+import { CONTROLS_CSS } from "./controls";
+import { MARKS_CSS, releaseBadgeRows } from "./marks";
 import { NOTICE_CSS } from "./notices";
 import { TAG_TREE_CSS } from "./tagTreeStyles";
 import { PANE_CSS } from "./paneStyles";
@@ -88,18 +89,14 @@ export function registerStyles(win: Window) {
          accent the user picked is */
       --zest-on-accent: lab(from var(--zest-accent) calc((62 - l) * 100) 0 0);
       --zest-accent: ${ACCENT_FALLBACK};
-      /* one step away from the background: mixing toward the theme's TEXT
-         colour darkens it in the light theme and lightens it in the dark one,
-         so a histogram bar or a hover outline stays visible in both. Nothing
-         puts white text on this token — filled surfaces use the washes below,
-         which keep the row's own text colour. */
+      /* text and links: mixing toward the theme's text colour darkens it in
+         the light theme and lightens it in the dark one */
       --zest-accent-strong: color-mix(in srgb, var(--zest-accent) 72%, var(--fill-primary, #000));
-      /* the translucent wash: selected rows and other filled surfaces let the
-         row underneath show through instead of covering it */
-      --zest-accent-wash: color-mix(in srgb, var(--zest-accent) 26%, transparent);
-      --zest-accent-wash-strong: color-mix(in srgb, var(--zest-accent) 42%, transparent);
+      /* selected rows of our own lists; the text on it keeps its colour */
+      --zest-accent-wash: color-mix(in srgb, var(--zest-accent) 14%, transparent);
     }
 
+    ${CONTROLS_CSS}
     ${MARKS_CSS}
     ${AI_CSS}
     /* ---------- item-tree cells ---------- */
@@ -196,6 +193,7 @@ export function unregisterStyles(win: Window) {
   const state = styles.get(win);
   if (!state) return;
   styles.delete(win);
+  releaseBadgeRows(win);
   state.node.remove();
   ownership.release(state.root, ACCENT_KEY);
   ownership.release(state.root, FLAGS_KEY);

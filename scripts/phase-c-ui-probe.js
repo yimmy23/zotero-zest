@@ -46,7 +46,7 @@ try {
   check(
     "annotations.explicitNativeActions",
     !!card &&
-      card.querySelectorAll("button.zest-annotation-action").length === 2,
+      card.querySelectorAll("button.zest-btn").length === 2,
   );
   if (card) {
     const text = card.querySelector(".zest-annot-text"),

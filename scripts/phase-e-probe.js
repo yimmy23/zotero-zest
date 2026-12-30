@@ -1994,7 +1994,7 @@ check(
     const button = doc.querySelector(".zest-affiliations-fetch");
     check("info.sameItemCanReopen", !!button?.getClientRects().length);
     check("info.affiliationsDefaultOffline", requests === 0 && !!button);
-    const link = doc.querySelector(".zest-info-link");
+    const link = doc.querySelector(".zest-link");
     const linkStyle = link && win.getComputedStyle(link);
     const visibleInfo = [...doc.querySelectorAll(".zest-info")].find(
       (el) =>
@@ -2653,7 +2653,7 @@ check(
             const bounds = node.getBoundingClientRect();
             const inner = [
               ...node.querySelectorAll(
-                ".zest-info-card, .zest-info-row, .zest-info-input, .zest-info-links, .zest-info-link",
+                ".zest-info-card, .zest-info-row, .zest-info-input, .zest-info-links, .zest-link",
               ),
             ];
             return (

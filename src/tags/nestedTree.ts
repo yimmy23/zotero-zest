@@ -229,7 +229,7 @@ export function installTagTree(host: LibraryHost) {
     tip: string,
     fn: () => void,
   ) => {
-    const b = iconButton(doc, name, tip, `zest-tagtree-btn ${cls}`);
+    const b = iconButton(doc, name, tip, `zest-btn ${cls}`);
     b.type = "button";
     b.addEventListener("click", guard("tag tree button", fn));
     return b;
@@ -239,7 +239,7 @@ export function installTagTree(host: LibraryHost) {
   // just 200px wide. One crowded row leaves only a few characters to type in.
   const tabs = new Map<TagPaneMode, HTMLElement>();
   const tabStrip = doc.createElement("div");
-  tabStrip.className = "zest-tagtree-tabs";
+  tabStrip.className = "zest-seg zest-tagtree-tabs";
   tabStrip.setAttribute("role", "tablist");
   tabStrip.setAttribute("aria-label", getString("tags-view-label"));
   for (const [mode, key] of [
@@ -1042,7 +1042,7 @@ function render(state: TreeState) {
     if (state.failed) {
       const retry = doc.createElement("button");
       retry.type = "button";
-      retry.className = "zest-tagtree-retry";
+      retry.className = "zest-btn zest-btn-fill zest-tagtree-retry";
       retry.textContent = getString("tags-retry");
       retry.addEventListener(
         "click",

@@ -12,15 +12,7 @@ export const TAG_TREE_CSS = `
     .zest-tagtree :is(button, input):focus-visible, .zest-tagtree-row:focus-visible { outline: 2px solid var(--color-focus-border, var(--fill-primary)); outline-offset: -2px; }
 
     .zest-tagtree-bar { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; min-width: 0; padding: 6px 8px 4px; }
-    .zest-tagtree-tabs { display: flex; flex: 0 1 auto; min-width: 0; margin-inline-end: auto; padding: 2px; border-radius: 6px; background-color: var(--fill-quinary); }
-    .zest-tagtree-tab { appearance: none; flex: 0 1 auto; min-width: 0; height: 20px; margin: 0; padding: 0 9px; border: 0; border-radius: 4px; background-color: transparent; box-shadow: none;
-      color: var(--fill-secondary); font: inherit; font-size: calc(var(--zotero-font-size, 13px) * .923); line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .zest-tagtree-tab:hover { color: var(--fill-primary); }
-    .zest-tagtree-tab.selected { background-color: var(--material-background, var(--fill-quarternary)); box-shadow: 0 0 0 .5px var(--fill-quarternary); color: var(--fill-primary); }
-    .zest-tagtree-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 24px; height: 24px; margin: 0; padding: 0;
-      border: 0; border-radius: var(--zest-control-radius); background-color: transparent; box-shadow: none; color: var(--fill-secondary); }
-    .zest-tagtree-btn:hover:not(:disabled) { background-color: var(--fill-quinary); color: var(--fill-primary); }
-    .zest-tagtree-btn:disabled { opacity: .4; }
+    .zest-tagtree-tabs { margin-inline-end: auto; }
 
     .zest-tagtree-searchbar { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; height: 24px; margin: 2px 8px 6px; padding: 0 3px 0 7px;
       border-radius: var(--zest-control-radius); background-color: var(--fill-quinary); color: var(--fill-secondary); }
@@ -28,7 +20,7 @@ export const TAG_TREE_CSS = `
     .zest-tagtree-search, .zest-tagtree .zest-tagtree-search:focus-visible { appearance: none; flex: 1 1 auto; width: 0; min-width: 0; margin: 0; padding: 0; border: 0; outline: none; background-color: transparent; box-shadow: none;
       color: var(--fill-primary); font: inherit; font-size: calc(var(--zotero-font-size, 13px) * .962); }
     .zest-tagtree-search::placeholder { color: var(--fill-tertiary); opacity: 1; }
-    .zest-tagtree-searchbar .zest-search-clear { width: 18px; height: 18px; }
+    .zest-tagtree-searchbar .zest-search-clear { min-width: 18px; min-height: 18px; padding: 0; }
 
     .zest-tagtree-scroll { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
     .zest-tagtree-selection { display: flex; align-items: center; gap: 4px; padding: 0 8px 5px; }
@@ -54,5 +46,5 @@ export const TAG_TREE_CSS = `
     .zest-tagtree-num { flex: 0 0 auto; color: var(--fill-secondary); font-size: calc(var(--zotero-font-size, 13px) * .923); font-variant-numeric: tabular-nums; }
     .zest-tagtree-row.disabled > .zest-tagtree-num { color: inherit; }
     .zest-tagtree-empty { padding: 4px 4px 8px; color: var(--fill-secondary); }
-    .zest-tagtree-retry { appearance: none; display: block; min-height: 24px; margin: 6px 0 0; padding: 0 10px; border: 0; border-radius: var(--zest-control-radius); background-color: var(--fill-quinary); box-shadow: none; color: var(--fill-primary); font: inherit; }
+    .zest-tagtree-retry { display: flex; margin-top: 6px; }
 `;

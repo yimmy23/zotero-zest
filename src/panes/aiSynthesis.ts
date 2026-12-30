@@ -101,7 +101,7 @@ export function buildComparison(
           for (const i of sources) {
             const link = doc.createElement("button");
             link.type = "button";
-            link.className = "zest-ai-link";
+            link.className = "zest-link";
             link.textContent = `[${i + 1}]`;
             link.title = sourceName(rows[i]);
             link.setAttribute("aria-label", `${i + 1}: ${link.title}`);
@@ -128,7 +128,7 @@ export function buildComparison(
       const summary = doc.createElement("summary");
       summary.textContent = getString("ai-rewrite");
       const editor = doc.createElement("textarea");
-      editor.className = "zest-ai-reply";
+      editor.className = "zest-field zest-ai-reply";
       editor.rows = 9;
       editor.value = result.draft ?? comparisonText(result);
       editor.setAttribute("aria-label", getString("ai-rewrite"));
@@ -137,7 +137,7 @@ export function buildComparison(
       });
       const save = doc.createElement("button");
       save.type = "button";
-      save.className = "zest-ai-btn zest-ai-primary";
+      save.className = "zest-btn zest-btn-primary";
       save.textContent = getString("ai-rewrite-save");
       save.addEventListener(
         "click",

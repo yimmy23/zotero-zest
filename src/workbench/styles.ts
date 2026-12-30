@@ -17,7 +17,7 @@ export function workbenchCSS(): string {
     .zest-wb-page[aria-hidden=true] { visibility:hidden; }
     .zest-wb-frame { display:block; width:100%; height:100%; border:0; }
     .zest-wb-message { position:absolute; inset-inline:0; top:30%; margin:0; padding:0 24px; text-align:center; color:var(--zest-muted); font-size:.86rem; }
-    .zest-wb-message .zest-flat-btn { margin-top:12px; }
+    .zest-wb-message .zest-btn { margin-top:12px; }
   `;
 }
 
@@ -34,7 +34,7 @@ export function pageCSS(): string {
     .zest-page-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .zest-page-toolbar select { max-width:320px; min-width:0; font:inherit; font-size:.84rem; }
     .zest-page-note { color:var(--zest-muted); font-size:.8rem; }
-    .zest-page-toolbar > .zest-flat-btn { margin-inline-start:auto; }
+    .zest-page-toolbar > .zest-btn { margin-inline-start:auto; }
     .zest-card-facts { margin:8px 0 0; padding-inline-start:1.2em; font-size:.84rem; font-variant-numeric:tabular-nums; }
     .zest-cards { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
     .zest-card { background:var(--zest-surface); border:1px solid var(--zest-line); border-radius:8px; padding:14px 16px; min-width:0; }
@@ -44,7 +44,7 @@ export function pageCSS(): string {
     .zest-card-footer { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin-top:10px; font-size:.78rem; color:var(--zest-muted); font-variant-numeric:tabular-nums; }
     .zest-card-actions { display:flex; gap:8px; margin-inline-start:auto; }
     .zest-card-footer progress { width:120px; height:6px; accent-color:var(--zest-accent); }
-    .zest-primary-btn { background-color:var(--zest-accent); border-color:transparent; color:var(--zest-on-accent); }
-    .zest-primary-btn:hover { background-color:color-mix(in srgb,var(--zest-accent) 88%,#000); }
+    .zest-btn-primary { background-color:var(--zest-accent); border-color:transparent; color:var(--zest-on-accent); }
+    .zest-btn-primary:hover { background-color:color-mix(in srgb,var(--zest-accent) 88%,#000); }
   `;
 }

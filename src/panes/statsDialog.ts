@@ -236,7 +236,7 @@ export function renderStats(win: Window, refreshSnapshot = true) {
   const refresh = element(
     doc,
     "button",
-    "zest-flat-btn zest-stats-refresh",
+    "zest-btn zest-stats-refresh",
     label("stats-refresh"),
   );
   refresh.dataset.focus = "refresh";
@@ -298,7 +298,7 @@ export function renderStats(win: Window, refreshSnapshot = true) {
     const button = element(
       doc,
       "button",
-      "zest-flat-btn",
+      "zest-btn",
       label("stats-range", { days }),
     );
     button.dataset.range = String(days);
@@ -542,7 +542,7 @@ function buildGoals(
   ) => {
     const field = element(doc, "label");
     field.append(element(doc, "span", "", label(id)));
-    const select = element(doc, "select", "zest-flat-select");
+    const select = element(doc, "select", "zest-select");
     select.dataset.focus = key.replaceAll(".", "-");
     for (const value of values) {
       const option = element(doc, "option", "", label(unit, { value }));

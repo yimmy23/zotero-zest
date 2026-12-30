@@ -26,7 +26,7 @@ export function createPicking(doc: Document, changed: () => void) {
   preview.className = "zest-matrix-pick-preview";
   preview.hidden = true;
   const toggle = doc.createElement("button");
-  toggle.className = "zest-flat-btn zest-matrix-pick";
+  toggle.className = "zest-btn zest-matrix-pick";
   toggle.type = "button";
   function setActive(value: boolean) {
     active = value;

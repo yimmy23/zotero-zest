@@ -122,7 +122,7 @@ const DOUBLE_CLICK = 280;
 function filterOnClick(node: HTMLElement, label: TagLabel, view: any) {
   let armed = false;
   let timer: number | undefined;
-  node.addEventListener("mousedown", (ev) => {
+  node.addEventListener("mousedown", (ev: MouseEvent) => {
     armed =
       ev.detail < 2 &&
       isPlainClick(ev) &&
@@ -131,11 +131,11 @@ function filterOnClick(node: HTMLElement, label: TagLabel, view: any) {
     // Zotero would draw the row again before the button comes up.
     if (armed) ev.stopPropagation();
   });
-  node.addEventListener("mouseup", (ev) => {
+  node.addEventListener("mouseup", (ev: MouseEvent) => {
     if (!armed || !isPlainClick(ev)) return;
     armed = false;
     ev.stopPropagation();
-    const win = node.ownerDocument.defaultView;
+    const win = node.ownerDocument?.defaultView;
     const host = win && hostOfNode(win, node);
     if (!host) return;
     timer = setTimeout(() => toggleLabelFilter(host, label), DOUBLE_CLICK);
