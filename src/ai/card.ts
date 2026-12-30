@@ -1,6 +1,14 @@
+import { openZestPreferences } from "../settings/open";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
-import { AIError, ask, parseJSON, withSchema, type Prompt } from "./client";
+import {
+  AIError,
+  ask,
+  parseJSON,
+  withSchema,
+  type AIErrorKind,
+  type Prompt,
+} from "./client";
 import {
   currentService,
   localURL,
@@ -28,6 +36,8 @@ export interface AISession<T> {
   prepared?: Prepared<T>;
   result?: T;
   message?: string;
+  /** what the message is about is put right in the settings */
+  setting?: boolean;
   pasted?: string;
   controller?: AbortController;
   /** every card showing this session: the library pane and a reader's pane */
@@ -75,20 +85,32 @@ export function stopSession(session: AISession<any>) {
 export class AIStop extends Error {}
 
 function move<T>(session: AISession<T>, next: Partial<AISession<T>>) {
-  Object.assign(session, next);
+  Object.assign(session, "message" in next ? { setting: false } : {}, next);
   for (const [card, repaint] of [...(session.cards ?? [])])
     if (card.isConnected) repaint();
     else session.cards!.delete(card);
 }
 
-function explain(e: unknown): string {
-  if (e instanceof AIError && e.kind === "cancelled") return "";
-  if (e instanceof AIStop) return e.message;
+const IN_SETTINGS = new Set<AIErrorKind>([
+  "address",
+  "key",
+  "model",
+  "signin",
+  "toolong",
+]);
+
+function explain(e: unknown): { message: string; setting?: boolean } {
+  if (e instanceof AIError && e.kind === "cancelled") return { message: "" };
+  if (e instanceof AIStop) return { message: e.message };
   // Kinds only: a reply or prompt never goes into the log.
   ztoolkit.log("[ai] failed", e instanceof AIError ? e.kind : "unexpected");
-  if (!(e instanceof AIError)) return getString("ai-error-prepare");
+  if (!(e instanceof AIError))
+    return { message: getString("ai-error-prepare") };
   const said = getString(`ai-error-${e.kind}`);
-  return e.detail ? `${said} ${e.detail}` : said;
+  return {
+    message: e.detail ? `${said} ${e.detail}` : said,
+    setting: IN_SETTINGS.has(e.kind),
+  };
 }
 
 /** The result is no longer wanted. */
@@ -113,7 +135,7 @@ export async function askAI<T>(
   } catch (e) {
     move(session, {
       phase: session.result === undefined ? "idle" : "done",
-      message: explain(e),
+      ...explain(e),
     });
   }
 }
@@ -149,7 +171,7 @@ export function aiCard<T>(
     return node;
   };
   const button = (text: string, cls: string, run: () => void) => {
-    const node = el("button", `zest-btn ${cls}`, text);
+    const node = el("button", cls, text);
     node.type = "button";
     node.addEventListener("click", guard("ai action", run));
     return node;
@@ -179,7 +201,7 @@ export function aiCard<T>(
       move(session, {
         phase: "confirm",
         controller: undefined,
-        message: explain(e),
+        ...explain(e),
       });
     }
   }
@@ -196,7 +218,7 @@ export function aiCard<T>(
         message: "",
       });
     } catch (e) {
-      move(session, { message: explain(e) });
+      move(session, explain(e));
     }
   }
 
@@ -253,7 +275,7 @@ export function aiCard<T>(
     );
     panel.append(details);
     const actions = el("div", "zest-ai-actions");
-    const cancel = button(getString("ai-cancel"), "", () =>
+    const cancel = button(getString("ai-cancel"), "zest-btn", () =>
       move(session, {
         phase: session.result === undefined ? "idle" : "done",
         prepared: undefined,
@@ -267,13 +289,17 @@ export function aiCard<T>(
       reply.value = session.pasted || "";
       reply.placeholder = getString("ai-paste-reply");
       reply.setAttribute("aria-label", getString("ai-paste-reply"));
-      const use = button(getString("ai-paste-use"), "zest-btn-primary", paste);
+      const use = button(
+        getString("ai-paste-use"),
+        "zest-btn zest-btn-primary",
+        paste,
+      );
       use.disabled = !reply.value.trim();
       reply.addEventListener("input", () => {
         session.pasted = reply.value;
         use.disabled = !reply.value.trim();
       });
-      const copy = button(getString("ai-paste-copy"), "", () => {
+      const copy = button(getString("ai-paste-copy"), "zest-btn", () => {
         Zotero.Utilities.Internal.copyTextToClipboard(full);
         copy.textContent = getString("ai-paste-copied");
       });
@@ -282,7 +308,11 @@ export function aiCard<T>(
     } else {
       actions.append(
         cancel,
-        button(getString("ai-send"), "zest-btn-primary", () => void send()),
+        button(
+          getString("ai-send"),
+          "zest-btn zest-btn-primary",
+          () => void send(),
+        ),
       );
       panel.append(actions);
     }
@@ -297,7 +327,7 @@ export function aiCard<T>(
       const wait = el("div", "zest-ai-actions");
       wait.append(
         el("span", "zest-ai-note", getString("ai-busy")),
-        button(getString("ai-cancel"), "", () => {
+        button(getString("ai-cancel"), "zest-btn", () => {
           session.controller?.abort();
           move(session, {
             phase: "confirm",
@@ -326,7 +356,7 @@ export function aiCard<T>(
                 : "ai-label",
             { args: { action: options.button } },
           ),
-          "zest-ai-run",
+          "zest-btn zest-ai-run",
           () => void askAI(session, options.prepare),
         );
         if (options.tip) run.title = options.tip;
@@ -337,6 +367,13 @@ export function aiCard<T>(
     const status = el("p", "zest-ai-status", message || "");
     status.setAttribute("role", "status");
     box.append(status);
+    if (message && session.setting)
+      status.append(
+        " ",
+        button(getString("ai-open-settings"), "zest-link", () =>
+          openZestPreferences("ai"),
+        ),
+      );
     box.hidden = !!options.headless && phase === "idle" && !message;
   }
   (session.cards ??= new Map()).set(box, paint);

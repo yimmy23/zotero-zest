@@ -346,6 +346,9 @@ info-figure-cited = citations
 info-figure-top = in its field
 info-figure-top-value = Top { $percent }%
 info-figure-top-tip = The journal ranks { $rank } in { $category } (JCR { $year })
+info-look-up-citations = Look up citations
+info-look-up-journal = Look up the impact factor
+info-look-up-both = Look up impact factor and citations
 info-no-doi = No DOI, so its journal and citations can’t be looked up.
 info-add-doi = Add DOI
 info-authors = Authors
@@ -778,6 +781,7 @@ ai-error-server = The service has a problem. Try again later.
 ai-error-signin = Not signed in to ChatGPT, or the sign-in has expired.
 ai-error-toolong = The content is longer than this model can read. Nothing was cut or sent. Choose a model with a longer context.
 ai-error-truncated = The reply was cut off and was not used. Please try again.
+ai-open-settings = Open Settings
 ai-signing-in = Finish signing in in your browser…
 ai-signed-in = Signed in: { $account }
 ai-signed-out = Signed out.
@@ -936,6 +940,7 @@ works-added = Added to your library: { $title }
 
 # ---- settings ----
 set-groups = Zest settings
+set-group-failed = These settings could not be shown. Restart Zotero and try again.
 set-group-list = List
 set-group-side = Side pane
 set-group-workbench = Workbench

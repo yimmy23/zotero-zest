@@ -6,7 +6,8 @@ import {
   type LibraryHost,
 } from "../host/library";
 import { refreshDataFor } from "../modules/bulk";
-import { openZestPreferences, selectedRegularItems } from "../modules/menus";
+import { selectedRegularItems } from "../modules/menus";
+import { openZestPreferences } from "../settings/open";
 import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";

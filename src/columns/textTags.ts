@@ -83,6 +83,8 @@ function filterOnClick(node: HTMLElement, label: TagLabel, view: any) {
   let armed = false;
   let timer: number | undefined;
   node.addEventListener("mousedown", (ev: MouseEvent) => {
+    // the second press of a double click
+    clearTimeout(timer);
     armed =
       ev.detail < 2 &&
       isPlainClick(ev) &&
@@ -100,5 +102,4 @@ function filterOnClick(node: HTMLElement, label: TagLabel, view: any) {
     if (!host) return;
     timer = setTimeout(() => toggleLabelFilter(host, label), DOUBLE_CLICK);
   });
-  node.addEventListener("dblclick", () => clearTimeout(timer));
 }

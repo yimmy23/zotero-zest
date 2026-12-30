@@ -310,6 +310,9 @@ info-figure-cited = 被引
 info-figure-top = 同领域期刊
 info-figure-top-value = 前 { $percent }%
 info-figure-top-tip = 期刊在 { $category } 中排第 { $rank }（JCR { $year }）
+info-look-up-citations = 查被引数
+info-look-up-journal = 查影响因子
+info-look-up-both = 查影响因子和被引数
 info-no-doi = 这篇没有 DOI，查不到期刊和被引。
 info-add-doi = 填写 DOI
 info-authors = 作者
@@ -712,6 +715,7 @@ ai-error-server = 服务暂时出错，请稍后再试。
 ai-error-signin = 尚未登录 ChatGPT，或登录已失效。
 ai-error-toolong = 内容超过了这个模型的长度上限，没有发送删减版。请换用上下文更长的模型。
 ai-error-truncated = 回答没有写完，没有采用。请重试。
+ai-open-settings = 打开设置
 ai-signing-in = 请在浏览器里完成登录…
 ai-signed-in = 已登录：{ $account }
 ai-signed-out = 已退出登录。
@@ -828,6 +832,7 @@ works-added = 已加入文库：{ $title }
 
 # ---- settings ----
 set-groups = Zest 设置
+set-group-failed = 这一组没能打开，重启 Zotero 后再试。
 set-group-list = 列表
 set-group-side = 侧栏
 set-group-workbench = 工作台

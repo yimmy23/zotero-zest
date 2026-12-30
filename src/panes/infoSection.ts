@@ -229,11 +229,15 @@ export function yearOf(item: Zotero.Item): string {
   }
 }
 
-/** Impact factor, citations and the journal's place in its best field. */
+/**
+ * Impact factor, citations and the journal's place in its best field. What
+ * nobody has asked for yet can be asked for right there.
+ */
 function figureLine(
-  { doc, item }: PaneContext,
+  context: PaneContext,
   record: JournalRecord | undefined,
 ): HTMLElement | null {
+  const { doc, item, state, editable } = context;
   const metric = resolveImpactFactor(
     record,
     String(getPref("if.field") || "sciif"),
@@ -276,16 +280,14 @@ function figureLine(
         .filter(Boolean)
         .join("\n"),
     );
-  } else if (journalKeyOf(item).key)
-    add(
-      "if",
-      "",
-      getString("info-figure-if"),
-      getString(
-        getPref("rank.autoFetch") ? "rank-empty-tip" : "rank-offline-tip",
-      ),
-    );
-  if (cites || hasIdentifier(item))
+  }
+  const journal = !metric && !!journalKeyOf(item).key;
+  const unasked = journal && !getPref("rank.autoFetch");
+  if (journal && !unasked)
+    add("if", "", getString("info-figure-if"), getString("rank-empty-tip"));
+  // the count is kept in Extra, which a read-only library doesn't take
+  const uncounted = !cites && hasIdentifier(item) && editable;
+  if (cites || (hasIdentifier(item) && !uncounted))
     add(
       "cited",
       cites ? cites.count.toLocaleString() : "",
@@ -318,6 +320,25 @@ function figureLine(
         },
       }),
     );
+  if (unasked || uncounted) {
+    const ask = doc.createElement("button");
+    ask.type = "button";
+    ask.className = "zest-link";
+    ask.textContent = getString(
+      !uncounted
+        ? "info-look-up-journal"
+        : unasked
+          ? "info-look-up-both"
+          : "info-look-up-citations",
+    );
+    if (unasked) ask.title = getString("rank-offline-tip");
+    ask.disabled = !!state?.citationRequest;
+    ask.addEventListener(
+      "click",
+      guard("info look up", () => void refreshData(context)),
+    );
+    line.appendChild(ask);
+  }
   return line.childNodes.length ? line : null;
 }
 

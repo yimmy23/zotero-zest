@@ -83,7 +83,13 @@ export function openSettings(win: Window) {
     box.setAttribute("role", "tabpanel");
     box.setAttribute("aria-label", name);
     const list = el("div", "zest-set-list");
-    list.append(...rows(form));
+    try {
+      list.append(...rows(form));
+    } catch (e) {
+      // one group's trouble must not take the other five with it
+      ztoolkit.log("[settings] group failed", id, e);
+      list.append(el("p", "zest-set-caption", getString("set-group-failed")));
+    }
     box.append(el("h2", "zest-set-name-of-group", name), list);
     boxes.set(id, box);
     const tab = el("button", "", name);

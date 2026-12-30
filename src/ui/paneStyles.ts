@@ -54,7 +54,7 @@ export const PANE_CSS = `
     .zest-info-grow > .zest-info-input, .zest-info-grow::after { grid-area: 1 / 1; box-sizing: border-box; min-width: 0; max-height: 14em; margin: 0; padding: 2px 6px; border: 0; font: inherit; line-height: 1.45; overflow-wrap: anywhere; }
     .zest-info-input { appearance: none; width: 100%; resize: none; overflow: auto; background-color: transparent; color: var(--fill-primary); }
     .zest-info .zest-info-input { border-radius: var(--zest-control-radius); }
-    .zest-info-input::placeholder { color: var(--fill-tertiary); opacity: 1; }
+    .zest-info-input::placeholder { color: var(--fill-secondary); opacity: 1; }
     .zest-info-input:not(:disabled):is(:hover, :focus), .open .zest-info-input { background-color: var(--fill-quinary); }
     /* the form of 研读札记: fields to write in, so with air around them */
     .zest-info-notes.open { row-gap: 6px; margin-block: 3px 1px; }

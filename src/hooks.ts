@@ -20,7 +20,7 @@ import {
   installStartupConsoleProbe,
   devMark,
 } from "./modules/devEval";
-import { registerMenus, unregisterMenus, setPrefPaneID } from "./modules/menus";
+import { registerMenus, unregisterMenus } from "./modules/menus";
 import {
   installExportPatch,
   uninstallExportPatch,
@@ -80,6 +80,7 @@ import { forgetAIReading } from "./panes/aiReading";
 import { closeWorkbenches } from "./workbench/window";
 import { closeRatingImport, closeAllRatingImports } from "./panes/ratingImport";
 import { disposeSettings, openSettings } from "./settings/pane";
+import { setPrefPaneID } from "./settings/open";
 import { stopAuthorshipFetches } from "./authors/authorFetch";
 import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";

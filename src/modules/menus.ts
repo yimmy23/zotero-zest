@@ -2,7 +2,7 @@ import { config } from "../../package.json";
 import { activeHost } from "../host/library";
 import { openNotesFor } from "../panes/notesForm";
 import { paneShown } from "../panes/paneState";
-import { showSettingsGroup, type SettingsGroup } from "../settings/pane";
+import { openZestPreferences } from "../settings/open";
 import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
 import { menuIcon } from "../ui/icons";
 import { guard } from "../utils/guard";
@@ -21,21 +21,6 @@ import {
  */
 
 const registered: string[] = [];
-
-/** the pane id returned by PreferencePanes.register (set from hooks) */
-export let prefPaneID = "";
-export function setPrefPaneID(id: string) {
-  prefPaneID = id;
-}
-/** Zotero's settings at Zest's pane, at one group of it if that matters. */
-export function openZestPreferences(group?: SettingsGroup) {
-  try {
-    if (group) showSettingsGroup(group);
-    (Zotero.Utilities.Internal as any).openPreferences(prefPaneID || undefined);
-  } catch (e) {
-    ztoolkit.log("[menus] openPreferences failed", e);
-  }
-}
 
 function regularItems(context: any): Zotero.Item[] {
   return ((context?.items || []) as any[]).filter(

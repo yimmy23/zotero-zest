@@ -943,7 +943,6 @@ function render(state: TreeState) {
         "click",
         guard("tag twisty", (ev: Event) => {
           ev.stopPropagation();
-          if (state.loading) return;
           state.focusPath = node.name;
           state.collapsed.set(node.name, !collapsed);
           render(state);
@@ -976,17 +975,15 @@ function render(state: TreeState) {
       args: { path: node.name, items: node.total, tags: realNames.size },
     });
 
-    // While the tags are read again the rows stay as they are, only at rest:
-    // greying them for a moment would flash at every tag that is added.
+    // The rows work on while the tags are read again, which every change of
+    // the list sets off: a second tag picked right after the first one counts.
     const usable = showAll || inView || selected;
-    const clickable = usable && !state.loading;
     if (!usable) row.classList.add("disabled");
-    row.setAttribute("aria-disabled", String(!clickable));
+    row.setAttribute("aria-disabled", String(!usable));
     row.addEventListener(
       "click",
       guard("tag click", () => {
-        if (!clickable) return;
-        toggleNode(state, node, realNames);
+        if (usable) toggleNode(state, node, realNames);
       }),
     );
     row.addEventListener(
@@ -1066,7 +1063,7 @@ function syncControls(state: TreeState) {
       SORTS.find((mode) => mode === getPref("nestedTags.sort")) ?? "az";
     sort.title = getString(`tags-sort-${mode}`);
     sort.setAttribute("aria-label", sort.title);
-    sort.disabled = state.loading;
+    sort.disabled = !state.rows.length;
   }
   const collapse =
     state.root.querySelector<HTMLButtonElement>(".zest-collapse");
@@ -1079,7 +1076,7 @@ function syncControls(state: TreeState) {
     );
     collapse.title = getString(open ? "tags-collapse-all" : "tags-expand-all");
     collapse.setAttribute("aria-label", collapse.title);
-    collapse.disabled = !branches.length || !!state.query || state.loading;
+    collapse.disabled = !branches.length || !!state.query || state.failed;
   }
 }
 
@@ -1102,14 +1099,7 @@ function installTreeKeys(host: LibraryHost, body: HTMLElement) {
     "keydown",
     guard("tag keys", (ev: KeyboardEvent) => {
       const state = states.get(host);
-      if (
-        state?.body !== body ||
-        state.loading ||
-        ev.altKey ||
-        ev.ctrlKey ||
-        ev.metaKey
-      )
-        return;
+      if (state?.body !== body || ev.altKey || ev.ctrlKey || ev.metaKey) return;
       const { rows, rowByPath } = state;
       if (!rows.length) return;
       const active = rowByPath.get(
@@ -1176,6 +1166,8 @@ function installTreeKeys(host: LibraryHost, body: HTMLElement) {
 }
 
 function toggleNode(state: TreeState, node: TagNode, realNames: Set<string>) {
+  // another library was chosen, and its tags aren't here yet
+  if (selectedLibraryID(state.host) !== state.libraryID) return;
   if (state.selection.has(node.name)) state.selection.delete(node.name);
   else state.selection.set(node.name, realNames);
   applyTagFilter(state);
@@ -1188,8 +1180,7 @@ function toggleNode(state: TreeState, node: TagNode, realNames: Set<string>) {
  */
 export function toggleBranch(host: LibraryHost, path: string): boolean {
   const state = states.get(host);
-  if (!state || !treeActive() || state.loading || !onScreen(state))
-    return false;
+  if (!state || !treeActive() || !onScreen(state)) return false;
   const branch = state.branches.get(path);
   if (!branch) return false;
   const link = linkSymbol();
