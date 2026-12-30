@@ -1,4 +1,4 @@
-import type { PaperUse } from "../reading/notes";
+import type { PaperUse } from "../tags/uses";
 
 export const USE_LABELS = {
   background: "notes-use-background",

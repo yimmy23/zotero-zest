@@ -87,8 +87,8 @@ export interface ItemReading {
   /** derived: key of the attachment the page map came from ("" = unknown) */
   primaryAtt: string;
   /** render caches (invalidated on every update) */
-  _heat?: string;
-  _heatKey?: string;
+  _bars?: BarPaths | null;
+  _strip?: string;
 }
 
 export function readingKey(libraryID: number, itemKey: string): ReadingKey {
@@ -196,7 +196,8 @@ function recompute(it: ItemReading) {
     it.page = primary.page;
     it.pages = primary.pages;
   }
-  it._heat = undefined;
+  it._bars = undefined;
+  it._strip = undefined;
 }
 
 class ReadingStore {

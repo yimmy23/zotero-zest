@@ -1,5 +1,5 @@
 import type { CardAnnotation } from "../panes/annotSection";
-import type { PaperUse } from "../reading/notes";
+import type { PaperUse } from "../tags/uses";
 import { csvRow } from "../utils/csv";
 
 /** A read-only snapshot: filtering never looks up Zotero items again. */

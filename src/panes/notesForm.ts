@@ -1,5 +1,6 @@
 import { effectiveStatus } from "../reading/status";
-import { notesOf, saveNotes, USES, type ReadingNotes } from "../reading/notes";
+import { notesOf, saveNotes, type ReadingNotes } from "../reading/notes";
+import { USES } from "../tags/uses";
 import { setRemark } from "../columns/remark";
 import { buildOmissions } from "./aiReading";
 import { getExtraLine } from "../utils/extra";

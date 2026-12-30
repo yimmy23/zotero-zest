@@ -4,7 +4,8 @@ import {
   selectedRowsOf,
   type LibraryHost,
 } from "../host/library";
-import { useOf, type PaperUse } from "../reading/notes";
+import { useOf } from "../reading/notes";
+import type { PaperUse } from "../tags/uses";
 
 /**
  * Which papers the workbench looks at. Chosen once, in the sidebar, and used

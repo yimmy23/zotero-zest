@@ -1,6 +1,6 @@
 import { config } from "../../package.json";
 import { USE_LABELS } from "../panes/useLabels";
-import { USES } from "../reading/notes";
+import { USES } from "../tags/uses";
 import { icon, type IconName } from "../ui/icons";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
