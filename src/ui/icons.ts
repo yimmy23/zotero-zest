@@ -85,6 +85,7 @@ export function iconButton(
   size = 16,
 ): HTMLButtonElement {
   const button = doc.createElement("button");
+  button.type = "button";
   button.className = className;
   button.title = tooltip;
   button.setAttribute("aria-label", tooltip);
@@ -101,6 +102,7 @@ export function iconLabelButton(
   size = 16,
 ): HTMLButtonElement {
   const button = doc.createElement("button");
+  button.type = "button";
   button.className = className;
   button.appendChild(icon(doc, name, size));
   const span = doc.createElement("span");

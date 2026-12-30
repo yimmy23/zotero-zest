@@ -50,6 +50,21 @@ export function badge(
   return label;
 }
 
+/** The same label to press: a ring marks the ones that are on. */
+export function badgeButton(
+  doc: Document,
+  text: string,
+  hue: Hue,
+  title = "",
+): HTMLButtonElement {
+  const label = doc.createElement("button");
+  label.type = "button";
+  label.className = `zest-badge ${hueClass(hue)}`;
+  label.textContent = text;
+  if (title) label.title = title;
+  return label;
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Page heat: a bar per stretch of pages, a dash where nothing was read. */
@@ -168,9 +183,13 @@ export const MARKS_CSS = `
     .zest-dot { flex: 0 0 auto; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: var(--zest-mark, var(--fill-tertiary)); }
     .zest-badge {
       display: inline-block; box-sizing: border-box; flex: 0 0 auto; max-width: 100%; padding: 0 .52em; border-radius: 4px;
-      font-size: calc(var(--zotero-font-size, 13px) * .885); font-weight: 400; line-height: 1.565; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: calc(var(--zotero-font-size, 13px) * .885); font-weight: 500; line-height: 1.565; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       background-color: var(--zest-wash, var(--fill-quinary)); color: var(--zest-ink, var(--fill-primary));
     }
+    button.zest-badge { appearance: none; margin: 0; border: 0; box-shadow: none; font-family: inherit; cursor: default; }
+    button.zest-badge:not(:disabled):hover { background-color: color-mix(in srgb, var(--zest-mark) 22%, var(--zest-wash)); }
+    button.zest-badge[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--zest-mark); }
+    button.zest-badge:focus-visible { outline: 2px solid var(--color-focus-border, AccentColor); outline-offset: 1px; }
     .zest-badge[hidden] { display: none; }
     .zest-badges { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 0 ${GAP}px; min-width: 0; max-height: calc(var(--zotero-font-size, 13px) * 1.385); overflow: hidden; }
     .zest-badges-tight > .zest-badge:first-child { max-width: calc(100% - ${GAP + MORE}px); }

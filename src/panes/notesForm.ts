@@ -1,15 +1,21 @@
 import { effectiveStatus } from "../reading/status";
 import { notesOf, saveNotes, type ReadingNotes } from "../reading/notes";
-import { USES } from "../tags/uses";
+import { USE_HUES, useOfTag, USES, type PaperUse } from "../tags/uses";
+import { toggleLabelFilter } from "../tags/labelFilter";
 import { setRemark } from "../columns/remark";
 import { buildOmissions } from "./aiReading";
 import { getExtraLine } from "../utils/extra";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
-import { icon } from "../ui/icons";
+import { badge, badgeButton } from "../ui/marks";
 import { USE_LABELS } from "./useLabels";
 import { grow, growing, lineEditor, trackEditor } from "./lineEditor";
-import { refreshInfoSections, row, type PaneContext } from "./paneState";
+import {
+  libraryOf,
+  refreshInfoSections,
+  row,
+  type PaneContext,
+} from "./paneState";
 
 /**
  * 研读札记 / Reading Notes. Folded, it is the one-line finding plus whatever
@@ -34,6 +40,15 @@ function justRead(context: PaneContext, status: string): boolean {
   return age >= 0 && age < JUST_READ;
 }
 
+export const notesOpen = (itemID: number) => choices.get(itemID) === "open";
+
+/** The button in the section's header, and N in the workbench. */
+export function openNotes({ item, state }: PaneContext) {
+  choices.set(item.id, "open");
+  if (state) state.focusNext = "notes-finding";
+  refreshInfoSections(item.id);
+}
+
 export function buildNotes(context: PaneContext): HTMLElement {
   const { doc, item, state, editable } = context;
   const saved = notesOf(item);
@@ -49,7 +64,7 @@ export function buildNotes(context: PaneContext): HTMLElement {
     choices.set(item.id, "open");
   const wrap = doc.createElement("div");
   wrap.className = "zest-info-notes";
-  if (editable && choices.get(item.id) === "open") {
+  if (editable && notesOpen(item.id)) {
     wrap.classList.add("open");
     // An unsaved quick edit moves into the form instead of being lost.
     const quick = state?.drafts?.get("remark");
@@ -78,40 +93,32 @@ export function buildNotes(context: PaneContext): HTMLElement {
   }
   if (saved.use) {
     const line = row(doc, getString("notes-use"));
-    const text = doc.createElement("span");
-    text.className = "zest-info-value";
-    text.textContent = getString(USE_LABELS[saved.use]);
-    line.appendChild(text);
+    line.appendChild(useLabel(context, saved.use));
     wrap.appendChild(line);
   }
   return wrap;
 }
 
-/** The button that unfolds the form; absent while it is open. */
-export function buildNotesOpen({
-  doc,
-  item,
-  editable,
-}: PaneContext): HTMLElement | null {
-  if (!editable || choices.get(item.id) === "open") return null;
-  const saved = notesOf(item);
-  const open = button(
+/** Beside the item list a click narrows it, as on any other label. */
+function useLabel(context: PaneContext, use: PaperUse): HTMLElement {
+  const { doc, item, reader } = context;
+  const name = getString(USE_LABELS[use]);
+  if (reader) return badge(doc, name, USE_HUES[use]);
+  const label = badgeButton(
     doc,
-    getString(
-      saved.finding || saved.value || saved.use ? "notes-edit" : "notes-open",
-    ),
-    () => openNotes(item.id),
+    name,
+    USE_HUES[use],
+    getString("notes-use-filter", { args: { use: name } }),
   );
-  open.classList.add("zest-info-notes-open");
-  const text = open.textContent!;
-  open.textContent = "";
-  open.append(icon(doc, "note"), doc.createTextNode(text));
-  return open;
-}
-
-export function openNotes(itemID: number) {
-  choices.set(itemID, "open");
-  refreshInfoSections(itemID);
+  label.addEventListener(
+    "click",
+    guard("use label", () => {
+      const host = libraryOf(context);
+      const tag = item.getTags().find(({ tag }) => useOfTag(tag) === use)?.tag;
+      if (host && tag) toggleLabelFilter(host, { tag, text: tag });
+    }),
+  );
+  return label;
 }
 
 function buildForm(
@@ -121,24 +128,21 @@ function buildForm(
 ) {
   const { doc, item, state } = context;
   const inputs = new Map<string, HTMLTextAreaElement>();
-  const heading = doc.createElement("div");
-  heading.className = "zest-info-notes-title";
-  heading.textContent = getString("notes-title");
+  const feedback = doc.createElement("span");
+  feedback.className = "zest-info-feedback";
+  feedback.setAttribute("role", "status");
   const hint = doc.createElement("p");
   hint.className = "zest-info-notes-hint";
   hint.textContent = getString("notes-hint");
-  wrap.append(heading, hint);
+  wrap.append(hint);
   for (const field of ["finding", "value"] as const) {
-    const label = doc.createElement("label");
-    label.className = "zest-info-notes-field";
-    const name = doc.createElement("span");
-    name.className = "zest-info-notes-label";
-    name.textContent = getString(`notes-${field}`);
+    const line = row(doc, getString(`notes-${field}`));
     const input = doc.createElement("textarea");
     input.className = `zest-info-input zest-info-notes-${field}`;
     input.rows = 2;
     input.value = draft[field];
     input.placeholder = getString(`notes-${field}-hint`);
+    input.setAttribute("aria-label", getString(`notes-${field}`));
     input.addEventListener("input", () => {
       draft[field] = input.value;
       grow(input);
@@ -146,9 +150,33 @@ function buildForm(
     });
     inputs.set(field, input);
     trackEditor(state, `notes-${field}`, input);
-    label.append(name, growing(doc, input));
-    wrap.appendChild(label);
+    line.append(growing(doc, input));
+    wrap.appendChild(line);
   }
+  const uses = row(doc, getString("notes-use"));
+  const choicesBox = doc.createElement("div");
+  choicesBox.className = "zest-info-notes-uses";
+  choicesBox.setAttribute("role", "group");
+  choicesBox.setAttribute("aria-label", getString("notes-use"));
+  const chips = USES.map((use) => {
+    const chip = badgeButton(doc, getString(USE_LABELS[use]), USE_HUES[use]);
+    chip.addEventListener(
+      "click",
+      guard("notes use", () => {
+        draft.use = draft.use === use ? undefined : use;
+        mark();
+      }),
+    );
+    choicesBox.appendChild(chip);
+    return [use, chip] as const;
+  });
+  const mark = () => {
+    for (const [use, chip] of chips)
+      chip.setAttribute("aria-pressed", String(draft.use === use));
+  };
+  mark();
+  uses.appendChild(choicesBox);
+  wrap.appendChild(uses);
   const omissions = buildOmissions(
     context,
     () => draft,
@@ -161,33 +189,8 @@ function buildForm(
     },
   );
   if (omissions) wrap.appendChild(omissions);
-  const uses = doc.createElement("div");
-  uses.className = "zest-info-notes-uses";
-  uses.setAttribute("role", "group");
-  uses.setAttribute("aria-label", getString("notes-use"));
-  const usesLabel = doc.createElement("span");
-  usesLabel.className = "zest-info-notes-label";
-  usesLabel.textContent = getString("notes-use");
-  uses.appendChild(usesLabel);
-  const chips = USES.map((use) => {
-    const chip = button(doc, getString(USE_LABELS[use]), () => {
-      draft.use = draft.use === use ? undefined : use;
-      mark();
-    });
-    chip.classList.add("zest-info-notes-use");
-    uses.appendChild(chip);
-    return [use, chip] as const;
-  });
-  const mark = () => {
-    for (const [use, chip] of chips)
-      chip.setAttribute("aria-pressed", String(draft.use === use));
-  };
-  mark();
   const actions = doc.createElement("div");
   actions.className = "zest-info-notes-actions";
-  const feedback = doc.createElement("span");
-  feedback.className = "zest-info-feedback";
-  feedback.setAttribute("role", "status");
   const later = button(doc, getString("notes-later"), () => {
     choices.set(item.id, "closed");
     refreshInfoSections(item.id);
@@ -217,7 +220,7 @@ function buildForm(
   });
   save.classList.add("zest-btn-primary");
   actions.append(feedback, later, save);
-  wrap.append(uses, actions);
+  wrap.append(actions);
 }
 
 function button(doc: Document, text: string, run: () => void | Promise<void>) {

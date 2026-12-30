@@ -111,6 +111,13 @@ export function trackEditor(
 
 /** Put focus back after the renderer has attached the new editors. */
 export function restoreEditor(state: PaneContext["state"]) {
+  const next = state?.focusNext && state.editors?.get(state.focusNext);
+  if (next) {
+    state.focusNext = undefined;
+    next.focus();
+    next.setSelectionRange?.(next.value.length, next.value.length);
+    return;
+  }
   const focus = state?.editorFocus;
   if (!focus) return;
   const input = state!.editors?.get(focus.name);

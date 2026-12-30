@@ -17,6 +17,7 @@ import { compileTagBranches } from "./branchFilter";
 import { toggleBranch } from "./nestedTree";
 import { linkSymbol } from "./rules";
 import { cachedTags } from "./scope";
+import { sameUse } from "./uses";
 
 /**
  * "Only the papers with this label": what a click on a label in the list does.
@@ -50,7 +51,7 @@ export function toggleLabelFilter(
   clearLabelFilter(host);
   if (same) return;
   const matches = compileTagBranches({
-    branches: [{ path: label.text, names: [label.tag] }],
+    branches: [{ path: label.text, names: sameUse(label.tag) }],
     linkSymbol: linkSymbol(),
     matchRule: String(getPref("textTags.match") || "#"),
   });

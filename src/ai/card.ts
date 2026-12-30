@@ -38,7 +38,9 @@ export interface AICardOptions<T> {
   button: string;
   tip?: string;
   disabled?: boolean;
-  /** Collect and phrase the material. Throw a plain Error to explain a stop. */
+  /** A button elsewhere starts it: nothing to see here until then. */
+  headless?: boolean;
+  /** Collect and phrase the material. Throw an AIStop to explain a stop. */
   prepare(): Promise<Prepared<T>>;
   show(result: T, box: HTMLElement): void;
 }
@@ -69,6 +71,52 @@ export function stopSession(session: AISession<any>) {
 /** A reason the reader can read as it is. */
 export class AIStop extends Error {}
 
+function move<T>(session: AISession<T>, next: Partial<AISession<T>>) {
+  Object.assign(session, next);
+  for (const [card, repaint] of [...(session.cards ?? [])])
+    if (card.isConnected) repaint();
+    else session.cards!.delete(card);
+}
+
+function explain(e: unknown): string {
+  if (e instanceof AIError && e.kind === "cancelled") return "";
+  if (e instanceof AIStop) return e.message;
+  // Kinds only: a reply or prompt never goes into the log.
+  ztoolkit.log("[ai] failed", e instanceof AIError ? e.kind : "unexpected");
+  if (!(e instanceof AIError)) return getString("ai-error-prepare");
+  const said = getString(`ai-error-${e.kind}`);
+  return e.detail ? `${said} ${e.detail}` : said;
+}
+
+/** Collect the material, then ask before any of it is sent. */
+async function start<T>(
+  session: AISession<T>,
+  prepare: AICardOptions<T>["prepare"],
+) {
+  if (session.phase !== "idle" && session.phase !== "done") return;
+  move(session, { phase: "preparing", message: "", pasted: "" });
+  try {
+    const prepared = await prepare();
+    move(session, { phase: "confirm", prepared });
+  } catch (e) {
+    move(session, {
+      phase: session.result === undefined ? "idle" : "done",
+      message: explain(e),
+    });
+  }
+}
+
+/** The button of a headless card: ask, or show and hide what came back. */
+export function pressAI<T>(
+  session: AISession<T>,
+  prepare: AICardOptions<T>["prepare"],
+) {
+  if (session.phase === "done") return move(session, { phase: "idle" });
+  if (session.phase === "idle" && session.result !== undefined)
+    return move(session, { phase: "done", message: "" });
+  void start(session, prepare);
+}
+
 export function aiCard<T>(
   doc: Document,
   session: AISession<T>,
@@ -94,47 +142,21 @@ export function aiCard<T>(
     node.addEventListener("click", guard("ai action", run));
     return node;
   };
-  const move = (next: Partial<AISession<T>>) => {
-    Object.assign(session, next);
-    for (const [card, repaint] of [...(session.cards ?? [])])
-      if (card.isConnected) repaint();
-      else session.cards!.delete(card);
-  };
-  const fail = (e: unknown) => {
-    if (e instanceof AIError && e.kind === "cancelled") return "";
-    if (e instanceof AIStop) return e.message;
-    // Kinds only: a reply or prompt never goes into the log.
-    ztoolkit.log("[ai] failed", e instanceof AIError ? e.kind : "unexpected");
-    if (!(e instanceof AIError)) return getString("ai-error-prepare");
-    const said = getString(`ai-error-${e.kind}`);
-    return e.detail ? `${said} ${e.detail}` : said;
-  };
-
-  async function start() {
-    if (session.phase === "preparing" || session.phase === "busy") return;
-    move({ phase: "preparing", message: "", pasted: "" });
-    try {
-      const prepared = await options.prepare();
-      move({ phase: "confirm", prepared });
-    } catch (e) {
-      move({ phase: session.result ? "done" : "idle", message: fail(e) });
-    }
-  }
 
   async function send() {
     const { prepared } = session;
     const service = currentService();
     if (session.phase !== "confirm" || !prepared || service === "paste") return;
     // Settings changed since: show where it would go now, and ask again.
-    if (target(service).name !== confirmed) return move({});
+    if (target(service).name !== confirmed) return move(session, {});
     const controller = new (
       (Zotero.getMainWindow() as any).AbortController as typeof AbortController
     )();
-    move({ phase: "busy", controller, message: "" });
+    move(session, { phase: "busy", controller, message: "" });
     try {
       const reply = await ask(service, prepared.prompt, controller.signal);
       if (session.controller !== controller) return;
-      move({
+      move(session, {
         phase: "done",
         result: prepared.check(reply),
         prepared: undefined,
@@ -142,7 +164,11 @@ export function aiCard<T>(
       });
     } catch (e) {
       if (session.controller !== controller) return;
-      move({ phase: "confirm", controller: undefined, message: fail(e) });
+      move(session, {
+        phase: "confirm",
+        controller: undefined,
+        message: explain(e),
+      });
     }
   }
 
@@ -150,7 +176,7 @@ export function aiCard<T>(
     const { prepared, pasted } = session;
     if (!prepared || !pasted?.trim()) return;
     try {
-      move({
+      move(session, {
         phase: "done",
         result: prepared.check(parseJSON(pasted)),
         prepared: undefined,
@@ -158,7 +184,7 @@ export function aiCard<T>(
         message: "",
       });
     } catch (e) {
-      move({ message: fail(e) });
+      move(session, { message: explain(e) });
     }
   }
 
@@ -216,8 +242,8 @@ export function aiCard<T>(
     panel.append(details);
     const actions = el("div", "zest-ai-actions");
     const cancel = button(getString("ai-cancel"), "", () =>
-      move({
-        phase: session.result ? "done" : "idle",
+      move(session, {
+        phase: session.result === undefined ? "idle" : "done",
         prepared: undefined,
         message: "",
         pasted: "",
@@ -253,43 +279,53 @@ export function aiCard<T>(
 
   function paint() {
     box.textContent = "";
-    const { phase } = session;
-    if (phase === "idle" || phase === "done" || phase === "preparing") {
-      const run = button(
-        getString(
-          phase === "preparing"
-            ? "ai-preparing"
-            : phase === "done"
-              ? "ai-again"
-              : "ai-label",
-          { args: { action: options.button } },
-        ),
-        "zest-ai-run",
-        () => void start(),
-      );
-      if (options.tip) run.title = options.tip;
-      run.disabled = !!options.disabled || phase === "preparing";
-      if (phase === "done" && session.result !== undefined) {
-        const result = el("div", "zest-ai-result");
-        options.show(session.result, result);
-        box.append(result);
-      }
-      box.append(run);
-    } else if (phase === "confirm") box.append(confirm());
-    else {
+    const { phase, message } = session;
+    if (phase === "confirm") box.append(confirm());
+    else if (phase === "busy") {
       const wait = el("div", "zest-ai-actions");
       wait.append(
         el("span", "zest-ai-note", getString("ai-busy")),
         button(getString("ai-cancel"), "", () => {
           session.controller?.abort();
-          move({ phase: "confirm", controller: undefined, message: "" });
+          move(session, {
+            phase: "confirm",
+            controller: undefined,
+            message: "",
+          });
         }),
       );
       box.append(wait);
+    } else {
+      const done = phase === "done" && session.result !== undefined;
+      if (done) {
+        const result = el("div", "zest-ai-result");
+        options.show(session.result!, result);
+        box.append(result);
+      }
+      if (options.headless && phase === "preparing")
+        box.append(el("span", "zest-ai-note", getString("ai-preparing")));
+      else if (done || !options.headless) {
+        const run = button(
+          getString(
+            phase === "preparing"
+              ? "ai-preparing"
+              : done
+                ? "ai-again"
+                : "ai-label",
+            { args: { action: options.button } },
+          ),
+          "zest-ai-run",
+          () => void start(session, options.prepare),
+        );
+        if (options.tip) run.title = options.tip;
+        run.disabled = !!options.disabled || phase === "preparing";
+        box.append(run);
+      }
     }
-    const status = el("p", "zest-ai-status", session.message || "");
+    const status = el("p", "zest-ai-status", message || "");
     status.setAttribute("role", "status");
     box.append(status);
+    box.hidden = !!options.headless && phase === "idle" && !message;
   }
   (session.cards ??= new Map()).set(box, paint);
   paint();

@@ -1,4 +1,10 @@
-import { aiCard, AIStop, newSession, type AISession } from "../ai/card";
+import {
+  aiCard,
+  AIStop,
+  newSession,
+  pressAI,
+  type AISession,
+} from "../ai/card";
 import { aiEnabled } from "../ai/service";
 import {
   checkOmissions,
@@ -69,24 +75,31 @@ function line(doc: Document, cls: string, text: string) {
 }
 
 /** 定位证据: where this paper speaks to the research question. */
+async function prepareLocate(item: Zotero.Item) {
+  const question = questionOf(item);
+  if (!question) throw new AIStop(getString("ai-need-question"));
+  const { attachment, pages } = await readPages(item);
+  return {
+    prompt: locatePrompt(question, pages),
+    what: getString("ai-what-pages", { args: { pages: pages.length } }),
+    check: (reply: unknown): Located => ({
+      attachment,
+      passages: checkPassages(reply, pages),
+    }),
+  };
+}
+
+export const pressLocate = (item: Zotero.Item) =>
+  pressAI(sessionOf(located, item.id), () => prepareLocate(item));
+
+/** What the button in the section's header brings up. */
 export function buildLocate({ doc, item }: PaneContext): HTMLElement | null {
   if (!aiEnabled()) return null;
   return aiCard(doc, sessionOf(located, item.id), {
+    headless: true,
     button: getString("ai-locate"),
     tip: getString("ai-locate-tip"),
-    prepare: async () => {
-      const question = questionOf(item);
-      if (!question) throw new AIStop(getString("ai-need-question"));
-      const { attachment, pages } = await readPages(item);
-      return {
-        prompt: locatePrompt(question, pages),
-        what: getString("ai-what-pages", { args: { pages: pages.length } }),
-        check: (reply) => ({
-          attachment,
-          passages: checkPassages(reply, pages),
-        }),
-      };
-    },
+    prepare: () => prepareLocate(item),
     show: ({ attachment, passages }, box) => {
       box.append(
         line(

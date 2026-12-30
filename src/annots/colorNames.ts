@@ -1,23 +1,24 @@
-import type { FluentMessageId } from "../../typings/i10n";
+import { HUE_NAMES } from "../ui/hueNames";
+import { hueOf } from "../ui/hues";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 
 /**
- * What each annotation colour stands for, in the reader's own words. Colours
- * without a name keep Zotero's colour name.
+ * What each annotation colour stands for, in the reader's own words. A colour
+ * without a name is called by its hue.
  */
 
-const COLOR_LABELS: Record<string, FluentMessageId> = {
-  "#ffd400": "matrix-color-yellow",
-  "#ff6666": "matrix-color-red",
-  "#5fb236": "matrix-color-green",
-  "#2ea8e5": "matrix-color-blue",
-  "#a28ae5": "matrix-color-purple",
-  "#e56eee": "matrix-color-magenta",
-  "#f19837": "matrix-color-orange",
-  "#aaaaaa": "matrix-color-gray",
-};
-const ORDER = Object.keys(COLOR_LABELS);
+/** the reader's palette, in Zotero's order */
+const ORDER = [
+  "#ffd400",
+  "#ff6666",
+  "#5fb236",
+  "#2ea8e5",
+  "#a28ae5",
+  "#e56eee",
+  "#f19837",
+  "#aaaaaa",
+];
 const MAX_NAME = 40;
 
 function names(): Record<string, string> {
@@ -37,9 +38,8 @@ export function colorNames(): (color: string) => string {
   return (color) => {
     const name = own[color];
     if (typeof name === "string" && name) return name;
-    return COLOR_LABELS[color]
-      ? getString(COLOR_LABELS[color])
-      : color || getString("matrix-color-none");
+    const hue = hueOf(color);
+    return hue ? getString(HUE_NAMES[hue]) : getString("matrix-color-none");
   };
 }
 

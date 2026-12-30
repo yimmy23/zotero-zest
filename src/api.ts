@@ -3,7 +3,6 @@ import { version } from "../package.json";
 import {
   readingStore,
   pagesSeen,
-  formatDuration,
   type ItemReading,
 } from "./reading/store";
 import { effectiveStatus } from "./reading/status";
@@ -98,6 +97,16 @@ const HOLLOW: Record<string, string> = {
   "■": "□",
 };
 
+/** Fixed units, whatever the interface language: templates may parse them. */
+function plainDuration(seconds: number): string {
+  if (!(seconds > 0)) return "";
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = minutes / 60;
+  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)} h`;
+}
+
 /* ------------------------------------------------------------------ */
 /* the surface                                                         */
 /* ------------------------------------------------------------------ */
@@ -112,9 +121,9 @@ export const api = {
   readingSeconds: (item: ItemLike): number =>
     safe(() => Math.round(reading(item)?.total ?? 0), 0),
 
-  /** the same figure the Reading column shows: "45 min", "1.5 h" */
+  /** the same time in words: "45 min", "1.5 h" */
   readingTime: (item: ItemLike): string =>
-    safe(() => formatDuration(reading(item)?.total ?? 0), ""),
+    safe(() => plainDuration(reading(item)?.total ?? 0), ""),
 
   /** pages that got more than `minSeconds` of attention */
   pagesRead: (item: ItemLike, minSeconds = 5): number =>

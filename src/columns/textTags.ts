@@ -1,12 +1,7 @@
 import { drawingItemsView, hostOfNode } from "../host/library";
 import { toggleLabelFilter } from "../tags/labelFilter";
-import { tagHue } from "../tags/hue";
-import { parseTagRule } from "../tags/match";
-import { linkSymbol } from "../tags/rules";
-import { useOfTag } from "../tags/uses";
+import { labelsOf, type TagLabel } from "../tags/labels";
 import { badge, badgeRow } from "../ui/marks";
-import type { Hue } from "../ui/hues";
-import { getPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
 import { clearTimeout, setTimeout } from "../utils/timers";
 import { isPlainClick, makeCell, rowItem, type ColumnSpec } from "./registry";
@@ -17,53 +12,18 @@ import { isPlainClick, makeCell, rowItem, type ColumnSpec } from "./registry";
  * whole path is in its tooltip. The colour rules are in tags/hue.ts.
  */
 
-export interface TextTag {
-  tag: string;
-  /** the tag as the match rule shows it, nesting included */
-  text: string;
-  /** its colour in Zotero, if it has one */
-  color: string;
-}
-export interface TagLabel extends TextTag {
-  /** last part of the path, which is what the label says */
-  leaf: string;
-  hue: Hue;
-}
+export type TextTag = Pick<TagLabel, "tag" | "text" | "color">;
 
 export function tagLabelsOf(item: Zotero.Item): TagLabel[] {
-  const matcher = parseTagRule(getPref("textTags.match") as string);
-  const link = linkSymbol();
-  const colors = Zotero.Tags.getColors(item.libraryID) as Map<
-    string,
-    { color: string; position: number }
-  >;
-  let tags: Array<{ tag: string }>;
   try {
-    tags = item.getTags();
+    return labelsOf(
+      item.libraryID,
+      item.getTags().map(({ tag }) => tag),
+    );
   } catch {
+    // tags not loaded
     return [];
   }
-  const out: TagLabel[] = [];
-  for (const { tag } of tags) {
-    const text = matcher.test(tag);
-    if (text === null) continue;
-    const color = colors.get(tag)?.color ?? "";
-    out.push({
-      tag,
-      text,
-      color,
-      // Zest's own use labels nest with "/" whatever the reader nests with
-      leaf:
-        text
-          .split(useOfTag(tag) ? "/" : link)
-          .filter(Boolean)
-          .at(-1) ?? text,
-      hue: tagHue(text, link, color),
-    });
-  }
-  const order = ({ tag }: TagLabel) =>
-    useOfTag(tag) ? -1 : (colors.get(tag)?.position ?? 99);
-  return out.sort((a, b) => order(a) - order(b) || a.text.localeCompare(b.text));
 }
 
 /** The same tags for templates and scripts (see api.ts). */

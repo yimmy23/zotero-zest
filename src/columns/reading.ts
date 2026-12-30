@@ -1,5 +1,6 @@
 import { getString } from "../utils/locale";
-import { readingStore, formatDuration, pagesSeen } from "../reading/store";
+import { durationText } from "../reading/duration";
+import { readingStore, pagesSeen } from "../reading/store";
 import { pageBars } from "../ui/marks";
 import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
 import { isTrackedItem } from "../utils/items";
@@ -25,7 +26,7 @@ export function readingColumn(): ColumnSpec {
       if (!(Number(data) > 0)) return cell;
       const item = rowItem(doc, index);
       const rec = item && readingStore.getForItem(item);
-      const time = formatDuration(Number(data));
+      const time = durationText(Number(data));
       const bars = rec && pageBars(doc, rec);
       textSpan.textContent = time;
       if (!bars) return cell; // time without pages: a snapshot, an old import

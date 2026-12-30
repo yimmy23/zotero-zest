@@ -40,5 +40,11 @@ export function useTag(use: PaperUse): string {
 
 export const useOfTag = (tag: string) => USE_BY_TAG.get(tag);
 
+/** Every spelling of the use a tag stands for; the tag itself otherwise. */
+export function sameUse(tag: string): string[] {
+  const use = useOfTag(tag);
+  return use ? Object.values(USE_TAGS[use]) : [tag];
+}
+
 /** The branch the five hang on: neutral, since they differ below it. */
 export const isUseBranch = (name: string) => name === "用途" || name === "Use";

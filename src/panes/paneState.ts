@@ -1,6 +1,6 @@
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
-import type { LibraryHost } from "../host/library";
+import { activeHost, type LibraryHost } from "../host/library";
 import { icon, iconButton, type IconName } from "../ui/icons";
 import { getLocaleID, getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
@@ -29,13 +29,19 @@ const SWITCHES = {
   info: "info.enable",
 } as const satisfies Record<PaneID, string>;
 
+/** Where a pane in a window of our own belongs. */
+export interface PaneHome {
+  /** the main window */
+  main: Window;
+  /** the library view that filters act on */
+  library(): LibraryHost | undefined;
+}
+
 export interface SectionState {
   pane: PaneID;
   refresh: () => void;
   /** shown inside the workbench, whatever the item-pane preference says */
-  embedded?: boolean;
-  /** the library view its filters act on, when the pane is in another window */
-  library?: () => LibraryHost | undefined;
+  embedded?: PaneHome;
   setEnabled?: (enabled: boolean) => void;
   item?: Zotero.Item;
   itemID?: number;
@@ -69,6 +75,8 @@ export interface SectionState {
     end: number;
     direction: HTMLTextAreaElement["selectionDirection"];
   };
+  /** the editor to put the caret in once it has been drawn */
+  focusNext?: string;
   /** effective status at the previous repaint of the same paper */
   lastStatus?: string;
   citedBy?: {
@@ -138,6 +146,7 @@ export function sectionState(
     state.draftMessages = undefined;
     state.editors = undefined;
     state.editorFocus = undefined;
+    state.focusNext = undefined;
     state.lastStatus = undefined;
     state.citedBy = undefined;
     state.ratingMessage = "";
@@ -227,15 +236,32 @@ export interface PaneContext {
   body: HTMLElement;
   item: Zotero.Item;
   state: SectionState | undefined;
+  /** the main window this pane is in, or whose workbench it is in */
+  main: Window;
   /** group libraries and feeds can be read-only: show values, disable controls */
   editable: boolean;
   /** beside an open PDF */
   reader: boolean;
 }
 
+/** The library view on which a filter set from this pane acts. */
+export const libraryOf = ({ state, main }: PaneContext) =>
+  state?.embedded ? state.embedded.library() : activeHost(main);
+
+/** False once the pane has been repainted, moved on or taken down. */
+export function paintedNow({ body, state, item }: PaneContext): () => boolean {
+  const paint = state?.paint;
+  return () =>
+    addon.data.alive &&
+    body.isConnected &&
+    !!paint &&
+    sections.get(body) === state &&
+    state!.itemID === item.id &&
+    state!.paint === paint;
+}
+
 /** An icon button in a section's header. */
 export interface PaneAction {
-  /** also the class and the event name Zotero gives it: letters and dashes */
   id: string;
   icon: IconName;
   label: FluentMessageId;
@@ -263,6 +289,9 @@ let notifierEpoch = 0;
 const file = (path: string) =>
   `chrome://${config.addonRef}/content/icons/${path}.svg`;
 
+/** Zotero also uses this as an event name, and "copy" is one already. */
+const buttonType = ({ id }: PaneAction) => `zest-${id}`;
+
 export function registerPane(options: PaneOptions) {
   const { paneID, l10n } = options;
   available.set(paneID, options);
@@ -286,7 +315,7 @@ export function registerPane(options: PaneOptions) {
       icon: file(`20/${options.icon}`),
     },
     sectionButtons: options.actions.map((action) => ({
-      type: action.id,
+      type: buttonType(action),
       icon: file(action.icon),
       l10nID: getLocaleID(action.label),
       onClick: (props: any) => {
@@ -356,6 +385,7 @@ function contextOf(
     body,
     item,
     state,
+    main: state?.embedded?.main ?? body.ownerDocument!.defaultView!,
     editable: props.editable !== false && itemIsEditable(item),
     reader: props.tabType === "reader",
   };
@@ -398,7 +428,7 @@ function renderPane(
   body.classList.add("zest-info");
   const wanted = wantsSection(
     props.item,
-    state ?? { pane: options.paneID, embedded: false },
+    state ?? { pane: options.paneID },
   );
   const context = wanted ? contextOf(props, state) : undefined;
   props.setEnabled?.(!!context);
@@ -406,7 +436,7 @@ function renderPane(
   const summary = options.render(context) || "";
   props.setSectionSummary?.(summary);
   for (const action of options.actions)
-    props.setSectionButtonStatus?.(action.id, {
+    props.setSectionButtonStatus?.(buttonType(action), {
       hidden: action.shown?.(context) === false,
       disabled: !!action.busy?.(context),
     });
@@ -415,11 +445,7 @@ function renderPane(
 }
 
 /** The same section in a page of our own, under a header we draw. */
-export function embedPane(
-  paneID: PaneID,
-  host: HTMLElement,
-  library: () => LibraryHost | undefined,
-) {
+export function embedPane(paneID: PaneID, host: HTMLElement, home: PaneHome) {
   const doc = host.ownerDocument!;
   const head = doc.createElement("header");
   head.className = "zest-pane-head";
@@ -472,7 +498,7 @@ export function embedPane(
         return;
       }
       state = sectionState({ body, item, refresh }, paneID);
-      if (state) Object.assign(state, { embedded: true, library });
+      if (state) state.embedded = home;
       try {
         refresh();
       } catch (e) {

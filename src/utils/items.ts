@@ -92,6 +92,18 @@ export async function openAttachment(attachment: Zotero.Item) {
   return await (Zotero as any).FileHandlers.open(attachment);
 }
 
+/** the PDF page Zotero will open the file at, 0-based */
+export function lastPageOf(attachment: Zotero.Item): number | undefined {
+  try {
+    // other kinds of file keep a position in the text, or a percentage
+    if (attachment.attachmentContentType !== "application/pdf") return;
+    const page = (attachment as any).getAttachmentLastPageIndex();
+    return Number.isInteger(page) && page >= 0 ? page : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** the attachment a reading record was measured on, else the best one */
 export function recordedAttachment(
   item: Zotero.Item,
