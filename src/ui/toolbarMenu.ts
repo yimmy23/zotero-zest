@@ -5,30 +5,27 @@ import {
   windowOf,
   type LibraryHost,
 } from "../host/library";
-import { getString } from "../utils/locale";
+import { refreshDataFor } from "../modules/bulk";
+import { openZestPreferences, selectedRegularItems } from "../modules/menus";
+import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
 import { guard } from "../utils/guard";
-import { openWorkbench } from "../workbench/window";
+import { getString } from "../utils/locale";
 import {
-  openZestPreferences,
-  refreshJournalsFor,
-  selectedRegularItems,
-} from "../modules/menus";
-import {
-  applyLayout,
+  canApplyViews,
+  currentView,
   layoutName,
   LAYOUTS,
+  layoutViewID,
+  switchLayout,
   type LayoutID,
 } from "../views/viewGroups";
-import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
-import { getPref, setPref } from "../utils/prefs";
+import { openWorkbench } from "../workbench/window";
+import { menuIcon, type IconName } from "./icons";
 
 /**
- * The Zest button in Zotero's item toolbar.
- *
- * Everything Zest opens as a window or a panel used to live in Tools ▸ Zest,
- * which is three clicks away from the item list where you actually are. The
- * button drops a short menu: reading statistics, annotation matrix, the
- * recommended column layout, settings.
+ * The Zest button in Zotero's item toolbar: the pages of the workbench, the
+ * three column layouts, the tag tree and the settings, one click away from the
+ * item list.
  *
  * The icon is the 20px line mark, drawn in Zotero's own toolbar idiom (1.25
  * stroke, `context-fill`) so it inherits the toolbar's colour in both themes
@@ -41,22 +38,73 @@ import { getPref, setPref } from "../utils/prefs";
 const BUTTON_ID = `${config.addonRef}-tb-menu`;
 const buttons = new Map<LibraryHost, Element>();
 
+interface Entry {
+  icon?: IconName;
+  type?: "checkbox" | "radio";
+  checked?: boolean;
+  disabled?: boolean;
+  run?: () => void;
+}
+
 function addItem(
-  doc: Document,
   popup: Element,
   label: string,
-  onCommand: () => void,
-  opts: { checked?: boolean } = {},
+  { icon, type, checked, disabled, run }: Entry,
 ) {
-  const item = doc.createXULElement("menuitem");
+  const item = popup.ownerDocument!.createXULElement("menuitem");
   item.setAttribute("label", label);
-  if (opts.checked !== undefined) {
-    item.setAttribute("type", "checkbox");
-    if (opts.checked) item.setAttribute("checked", "true");
+  if (icon) {
+    item.className = "menuitem-iconic";
+    item.setAttribute("image", menuIcon(icon));
   }
-  item.addEventListener("command", guard("zest menu", onCommand));
+  if (type) item.setAttribute("type", type);
+  if (checked) item.setAttribute("checked", "true");
+  if (disabled) item.setAttribute("disabled", "true");
+  if (run) item.addEventListener("command", guard("zest menu", run));
   popup.appendChild(item);
-  return item;
+}
+
+function fill(popup: Element, host: LibraryHost) {
+  const win = windowOf(host);
+  const separate = () =>
+    popup.appendChild(popup.ownerDocument!.createXULElement("menuseparator"));
+  popup.textContent = "";
+  for (const [page, label, icon] of [
+    ["reading", "workbench-reading", "book"],
+    ["works", "works-title", "works"],
+    ["synthesis", "matrix-title", "grid"],
+  ] as const)
+    addItem(popup, getString(label), {
+      icon,
+      run: () => openWorkbench(win, page, host),
+    });
+  separate();
+  addItem(popup, getString("menu-layout"), { disabled: true });
+  const current = currentView(host);
+  for (const id of Object.keys(LAYOUTS) as LayoutID[])
+    addItem(popup, layoutName(id), {
+      type: "radio",
+      checked: current === layoutViewID(id),
+      disabled: !canApplyViews(host),
+      run: () => void switchLayout(host, id),
+    });
+  separate();
+  addItem(popup, getString("menu-tagtree", "label"), {
+    type: "checkbox",
+    checked: isTreeShown(),
+    run: () => toggleTagTree(host),
+  });
+  const papers = selectedRegularItems(win);
+  addItem(popup, getString("menu-refresh-selected"), {
+    icon: "refresh",
+    disabled: !papers.length,
+    run: () => void refreshDataFor(selectedRegularItems(win)),
+  });
+  separate();
+  addItem(popup, getString("menu-settings", "label"), {
+    icon: "settings",
+    run: openZestPreferences,
+  });
 }
 
 export function installToolbarMenu(host: LibraryHost) {
@@ -88,61 +136,11 @@ export function installToolbarMenu(host: LibraryHost) {
 
   const popup = doc.createXULElement("menupopup");
   popup.id = `${id}-popup`;
-  // rebuilt on every open: checkbox states and labels have to be
-  // current, and the menu is small enough that rebuilding is free
+  // rebuilt on every open: ticks and labels have to be current, and the menu
+  // is small enough that rebuilding is free
   popup.addEventListener(
     "popupshowing",
-    guard("zest menu build", () => {
-      popup.textContent = "";
-      addItem(doc, popup, getString("menu-workbench", "label"), () =>
-        openWorkbench(win, undefined, host),
-      );
-      addItem(doc, popup, getString("menu-matrix", "label"), () =>
-        openWorkbench(win, "synthesis", host),
-      );
-      addItem(doc, popup, getString("menu-stats", "label"), () =>
-        openWorkbench(win, "stats", host),
-      );
-      popup.appendChild(doc.createXULElement("menuseparator"));
-      const layouts = doc.createXULElement("menu");
-      layouts.setAttribute("label", getString("menu-layout", "label"));
-      const layoutPopup = doc.createXULElement("menupopup");
-      layouts.appendChild(layoutPopup);
-      for (const id of Object.keys(LAYOUTS) as LayoutID[])
-        addItem(doc, layoutPopup, layoutName(id), () => applyLayout(host, id));
-      popup.appendChild(layouts);
-      addItem(
-        doc,
-        popup,
-        getString("menu-tagtree", "label"),
-        () => toggleTagTree(host),
-        { checked: isTreeShown() },
-      );
-      popup.appendChild(doc.createXULElement("menuseparator"));
-      // A one-off refresh must not opt the user into future lookups.
-      const refresh = addItem(
-        doc,
-        popup,
-        getString("rank-menu-refresh", "label"),
-        () => {
-          void refreshJournalsFor(selectedRegularItems(win)).catch((error) =>
-            ztoolkit.log("[toolbar] journal refresh failed", error),
-          );
-        },
-      );
-      if (!selectedRegularItems(win).length)
-        refresh.setAttribute("disabled", "true");
-      addItem(
-        doc,
-        popup,
-        getString("menu-rank-fetch", "label"),
-        () => setPref("rank.autoFetch", !getPref("rank.autoFetch")),
-        { checked: !!getPref("rank.autoFetch") },
-      );
-      addItem(doc, popup, getString("menu-settings", "label"), () =>
-        openZestPreferences(),
-      );
-    }),
+    guard("zest menu build", () => fill(popup, host)),
   );
   button.appendChild(popup);
 

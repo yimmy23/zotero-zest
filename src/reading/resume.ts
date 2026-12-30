@@ -1,6 +1,18 @@
-import { isTrackedItem } from "../utils/items";
+import {
+  isTrackedItem,
+  openAttachment,
+  recordedAttachment,
+} from "../utils/items";
 import { effectiveStatus } from "./status";
 import { readingStore, splitKey, type ItemReading } from "./store";
+
+/** Open a paper where it was left, in the file its reading record is about. */
+export async function resumePaper(item: Zotero.Item) {
+  const attachment = item.isAttachment()
+    ? item
+    : recordedAttachment(item, readingStore.getForItem(item)?.primaryAtt);
+  if (attachment) await openAttachment(attachment);
+}
 
 export interface ResumeEntry {
   key: string;

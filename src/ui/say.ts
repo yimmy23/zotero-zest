@@ -4,6 +4,7 @@ import {
   libraryInFront,
   type LibraryHost,
 } from "../host/library";
+import { getString } from "../utils/locale";
 import {
   hideNotice,
   showNotice,
@@ -55,6 +56,20 @@ export function noticeLine(
     },
   };
 }
+
+/** How far a long task is: "正在更新被引数 12 / 40", with a bar. */
+export const progressNotice = (
+  what: string,
+  done: number,
+  total: number,
+): Notice => ({
+  kind: "busy",
+  text:
+    total > 1
+      ? getString("batch-progress", { args: { what, done, total } })
+      : what,
+  progress: total ? done / total : 0,
+});
 
 /** Something that needs no further word. */
 export const say = (name: string, notice: Notice, win?: Window) =>

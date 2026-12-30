@@ -197,6 +197,20 @@ export function refreshInfoSections(itemID?: number) {
   }
 }
 
+/** Whether the item pane has this section, going by the settings. */
+export const paneShown = (pane: PaneID) =>
+  registered.has(pane) && getPref(SWITCHES[pane]) !== false;
+
+/** Bring a section of the item pane into view, opening the pane if it is shut. */
+export function revealPane(win: Window, pane: PaneID) {
+  const itemPane = (win as any).ZoteroPane?.itemPane;
+  if (!itemPane) return;
+  itemPane.collapsed = false;
+  void itemPane
+    .querySelector("item-details")
+    ?.scrollToPane?.(registered.get(pane), "smooth");
+}
+
 /** Repaint one kind of section in the item panes, not in the workbench. */
 export function refreshPane(pane: PaneID) {
   for (const state of sections.values()) {

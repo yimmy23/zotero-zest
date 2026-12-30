@@ -5,25 +5,23 @@ import {
   type MetaRow,
   type PageRow,
 } from "../core/db";
+import { say } from "../ui/say";
 import { getNumPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
 import { setInterval, clearInterval } from "../utils/timers";
-import { config } from "../../package.json";
 import type { BarPaths } from "./heat";
 
 let dbWarned = false;
 /** one visible warning per session when zest.sqlite cannot be opened */
 function warnDBUnavailable(e: unknown) {
+  ztoolkit.log("[store] database unavailable", e);
   if (dbWarned) return;
   dbWarned = true;
   try {
-    new ztoolkit.ProgressWindow(config.addonName, { closeTime: 8000 })
-      .createLine({ text: getString("db-unavailable"), type: "fail" })
-      .show();
+    say("database", { kind: "error", text: getString("db-unavailable") });
   } catch {
     // UI is optional here
   }
-  ztoolkit.log("[store] database unavailable", e);
 }
 
 /**

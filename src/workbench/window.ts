@@ -107,6 +107,8 @@ export function openWorkbench(
   parent?: Window | null,
   page?: PageID,
   library?: LibraryHost,
+  /** which papers to look at; otherwise what suits the page */
+  kind?: WorkScope["kind"],
 ) {
   const host = (parent ||
     (Zotero.getMainWindow() as unknown as Window)) as Window | null;
@@ -118,8 +120,11 @@ export function openWorkbench(
     if (moved) existing.library = source;
     existing.current = page ?? existing.current;
     if (existing.slots.size) {
-      if (moved)
-        setScope(existing, startScope(existing.current, existing.library));
+      if (moved || kind)
+        setScope(
+          existing,
+          startScope(existing.current, existing.library, kind),
+        );
       select(existing, existing.current);
     }
     existing.win.focus();
@@ -139,7 +144,7 @@ export function openWorkbench(
     host,
     library: source,
     current,
-    scope: startScope(current, source),
+    scope: startScope(current, source, kind),
     source: scopeSource(
       () => bench.scope,
       () => libraryOf(bench),
@@ -166,10 +171,11 @@ export function openWorkbench(
 }
 
 /** What is in progress is asked of the whole library, the rest of a list. */
-const startScope = (page: PageID, library?: LibraryHost): WorkScope => ({
-  kind: tabOf(page) === "reading" ? "library" : "view",
-  libraryID: libraryIDOf(library),
-});
+const startScope = (
+  page: PageID,
+  library?: LibraryHost,
+  kind: WorkScope["kind"] = tabOf(page) === "reading" ? "library" : "view",
+): WorkScope => ({ kind, libraryID: libraryIDOf(library) });
 
 /** Choosing the current scope again reads it afresh. */
 function setScope(bench: Workbench, scope: WorkScope) {

@@ -63,9 +63,20 @@ menu-status =
 menu-rating =
     .label = Rating
 menu-clear-reading =
-    .label = Clear reading data of selected items…
+    .label = Clear reading record…
+menu-resume =
+    .label = Continue reading
+menu-notes =
+    .label = Write reading notes…
+menu-compare =
+    .label = Compare their annotations…
+menu-works =
+    .label = Find their foundational works…
+menu-refresh =
+    .label = Update citations and journal data
+menu-refresh-selected = Update citations and journal data of the selection
 menu-settings =
-    .label = Zest Settings…
+    .label = Settings…
 status-menu-new =
     .label = New
 status-menu-to-read =
@@ -94,26 +105,46 @@ rating-menu-clear =
 # ---- batch / dialogs ----
 
 export-title = Export reading data
-export-nothing = No reading data to export yet
-export-done = Exported reading data of { $count } items
+export-nothing = There is no reading record to export yet
+export-done = Exported the reading record of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }
 import-title = Import reading data
-import-mode-question = { $count } records found. How should they be merged with existing data?
-import-mode-max = Merge (keep larger)
-import-mode-sum = Add up
-import-parse-failed = Could not read the file: { $error }
-import-nothing = No reading records found in that file
-import-result = Imported { $count } items · { $hours } h of reading · skipped { $skipped } (ambiguous matches: { $ambiguous })
-import-write-failed = Could not save the import. None of its records were applied; fix the reported problem and retry. { $error }
+import-busy = Importing reading records
+import-mode-question = { $count ->
+    [one] 1 record was
+   *[other] { $count } records were
+    } found. What should happen where they overlap with yours?
+import-mode-max = Keep the larger
+import-mode-sum = Add them up
+import-parse-failed = This file can't be read: { $error }
+import-nothing = There are no reading records in this file
+import-result = Imported { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }, { $hours } h in all{ $skipped ->
+    [0] {""}
+   *[other] ; { $skipped } without a matching paper
+    }{ $ambiguous ->
+    [0] {""}
+   *[other] {" "}({ $ambiguous } with several matches)
+    }
+import-write-failed = Nothing was imported: the database didn't save, and your records are unchanged. { $error }
 
-migrate-title = Import reading data from the old plugin
-migrate-scanning = Scanning libraries for “Addon Item” / “ZoteroStyle” notes and JSON files…
-migrate-nothing = No legacy reading records found ({ $parents } legacy parents, { $notes } notes scanned).
-migrate-done = Merged { $merged } items · { $hours } h of reading
-migrate-report-line = Legacy parents: { $parents } · notes: { $notes } · parsed: { $parsed } · skipped: { $skipped } · files: { $files } · off-by-one fixed: { $offset } · unresolved keys: { $unresolved } · ambiguous keys: { $ambiguous } · merged: { $merged } ({ $hours } h)
+migrate-title = Import reading records from Zotero Style
+migrate-scanning = Looking for Zotero Style reading records in every library
+migrate-nothing = No Zotero Style reading records found ({ $parents } data items and { $notes } notes were checked)
+migrate-done = Merged { $merged ->
+    [one] 1 paper
+   *[other] { $merged } papers
+    }, { $hours } h in all. The old data is untouched
+migrate-details = Details
+migrate-report-line = Data items { $parents }, notes { $notes }, files { $files }, read { $parsed }, skipped { $skipped }, page numbers corrected { $offset }, paper not found { $unresolved }, several matches { $ambiguous }, merged { $merged } ({ $hours } h)
 import-sum-unallocated = These histories have different page and date coverage, so their sum cannot be preserved exactly. No changes were made to this record. Use the larger-value (max) merge, or import matching page/date detail.
-migrate-legacy-kept = Legacy notes and files were left untouched. You can move the “Addon Item” to the trash yourself once you are happy with the result.
+migrate-legacy-kept = The old notes and files are unchanged. Once everything looks right you can move “Addon Item” to the trash yourself.
 
-db-unavailable = Zest could not open its reading database (zest.sqlite). Reading time is kept in memory and will be saved once the database is available; see the Error Console for details.
+db-unavailable = The reading database can't be opened. Time is kept in memory and written as soon as it opens.
 
 # ---- nested tag tree ----
 tags-view-label = Tag view
@@ -138,14 +169,13 @@ tags-tree-toggle =
     .label = Nested tag tree
 tags-search-placeholder = Filter tags
 tags-empty = No tags match the current rule
-tags-row-tip = { $path } · { $items } items · { $tags } tags in this branch
+tags-row-tip = { $path } · { $items } papers · { $tags } tags in this branch
 tags-menu-rename = Rename branch…
 tags-menu-copy = Copy tag
 tags-menu-copy-full = Copy full tag
 tags-menu-color = Colour
 tags-menu-color-clear = Automatic
-tags-menu-emoji = Emoji…
-tags-menu-rule-clear = Remove Zest rule
+tags-menu-emoji = Set an emoji…
 tags-menu-delete = Delete tags…
 tags-rename-title = Rename tag branch
 tags-rename-label = New prefix for { $count } tags
@@ -159,6 +189,9 @@ tags-rename-busy = Renaming tags
 tags-rename-done = Renamed { $count ->
     [one] 1 tag
    *[other] { $count } tags
+    }{ $skipped ->
+    [0] {""}
+   *[other] ; { $skipped } could not be traced back and stayed as they are
     }
 tags-rename-failed = Renaming stopped. { $count ->
     [one] 1 tag keeps its new name.
@@ -272,16 +305,17 @@ rank-value-premier-journal = Premier Journal
 rank-value-top-journal = Top Journal
 
 # ---- view groups ----
-views-menu = Zest views
-views-empty = No saved views
-views-add = Save current layout as a view…
-views-add-label = Name for this column layout
-views-update = Update a view with the current layout
-views-delete = Delete a view
-views-delete-confirm = Delete the view “{ $name }”? The columns themselves are not changed.
-views-restore = Restore the layout from before the last switch
-views-untitled = New view
-views-previous = Previous layout
+views-menu = Zest layouts
+views-empty = No layouts of your own yet
+views-add = Save these columns as a layout…
+views-add-label = Name of the layout
+views-update = Update with these columns
+views-delete = Delete a layout
+views-deleted = Deleted the layout “{ $name }”
+views-switched = Switched to the layout “{ $name }”
+views-restore = Bring the earlier columns back
+views-untitled = New layout
+views-previous = Earlier columns
 
 # ---- settings pane (rendered from JS) ----
 pref-key-save = Save
@@ -607,13 +641,11 @@ pref-accent-preset-teal = Teal
 pref-accent-preset-violet = Violet
 pref-accent-preset-wood = Terracotta
 pref-accent-preset-grey = Graphite
-config-damaged = zest-config.json could not be read — view groups, tag rules and datasets are unavailable and Zest will not overwrite the file. Fix or remove it, then restart Zotero.
+config-damaged = zest-config.json can't be read. Layouts and tag colours are unavailable for now, and Zest won't overwrite the file.
 tags-tree-label = Nested tag tree
-views-layout-triage = Choosing papers
+views-layout-triage = Choosing
 views-layout-reading = Reading
 views-layout-review = Looking back
-menu-layout =
-    .label = Column layout
 rank-offline-tip = No local journal data is available for this item. Download ShowJCR or import a table in Zest Settings → Local Journal Datasets, or enable online journal lookups from the toolbar menu.
 rank-empty-tip = No ranking data found for this journal yet. Right-click the cell to look it up again; the Chinese ranking systems need an easyScholar key.
 
@@ -629,8 +661,13 @@ author-filter-active = Showing { $count } items by { $name }
 author-filter-loading = Looking for items by { $name }…
 author-filter-none = Could not locate { $name } in this library
 
-config-damaged-backup = The config file was unreadable — it was set aside as { $name }; this session starts from an empty config and new changes save normally
-migrate-idmatch-confirm = { $count } legacy records match items by this machine's database ID — reliable only on the same machine and profile; after a move or database rebuild they can credit reading time to unrelated items. Import them anyway? (Cancel skips them; everything else imports as usual)
+config-damaged-backup = zest-config.json is damaged. It was saved as { $name } and Zest starts with an empty one.
+migrate-idmatch-confirm = { $count ->
+    [one] 1 old record has
+   *[other] { $count } old records have
+    } only a number from this computer to go by. If you changed computers or rebuilt the database, the time would land on other papers.
+migrate-idmatch-keep = Import them too
+migrate-idmatch-skip = Skip them
 tags-rename-skipped = { $count ->
     [one] 1 tag was
    *[other] { $count } tags were
@@ -665,7 +702,7 @@ workbench-reading-empty = No paper in progress. Open a PDF, or set a paper's sta
 workbench-reading-continue = Continue reading
 workbench-reading-pages = { $pages } / { $total } pages
 menu-workbench =
-    .label = Reading workbench…
+    .label = Reading workbench
 reading-section-header =
     .label = Reading
 reading-section-sidenav =
@@ -918,3 +955,4 @@ clear-reading-done = Cleared the reading record of { $count ->
     [one] 1 paper
    *[other] { $count } papers
     }
+menu-layout = Column layout

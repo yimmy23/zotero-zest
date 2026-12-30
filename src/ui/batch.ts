@@ -1,7 +1,7 @@
 import { getString } from "../utils/locale";
 import { clearTimeout, setTimeout } from "../utils/timers";
 import type { Notice } from "./notices";
-import { noticeLine } from "./say";
+import { noticeLine, progressNotice } from "./say";
 
 export interface BatchResult {
   ok: number;
@@ -57,14 +57,7 @@ export async function runBatch<T>(
     if (!shouldContinue()) return;
     shown = true;
     line.show({
-      kind: "busy",
-      text:
-        total > 1
-          ? getString("batch-progress", {
-              args: { what: busy, done: reached, total },
-            })
-          : busy,
-      progress: reached / total,
+      ...progressNotice(busy, reached, total),
       action: {
         label: getString("batch-stop"),
         run: () => {

@@ -1,30 +1,29 @@
 import { config } from "../../package.json";
-import type { FluentMessageId } from "../../typings/i10n";
-import { getString } from "../utils/locale";
-import { guard } from "../utils/guard";
 import { runBatch } from "../ui/batch";
-import {
-  copyTagRules,
-  ownRule,
-  removeTagRule,
-  setTagRule,
-  shortEmoji,
-} from "./rules";
-import { parseTagRule } from "./match";
+import { confirmAction } from "../ui/confirm";
+import { HUE_NAMES } from "../ui/hueNames";
+import { hueOf, HUES, hueSwatch, SAVED_COLORS } from "../ui/hues";
+import { say } from "../ui/say";
+import { undoAction } from "../ui/undo";
+import { guard } from "../utils/guard";
+import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
-import type { TagNode } from "./tree";
+import { parseTagRule } from "./match";
 import { planTagRenames } from "./rename";
+import { copyTagRules, ownRule, setTagRule, shortEmoji } from "./rules";
+import type { TagNode } from "./tree";
 
 /**
- * Context menu of a nested-tag row: rename the whole branch, copy the segment
- * or the full path, colour it, delete it.
+ * Context menu of a nested-tag row: rename the whole branch, copy its name,
+ * colour it, give it an emoji, delete it.
  *
- * Renaming a branch rewrites the prefix of every tag under it. Zotero MERGES
- * tags when the new name already exists and there is no undo, so the
- * confirmation says how many tags and how many items are affected and uses the
- * word "merge" — the original plugin renamed silently, in parallel, without
- * awaiting, against a hardcoded library id.
+ * Renaming a branch rewrites the prefix of every tag under it. A name that is
+ * free can be given back afterwards. Zotero MERGES a tag into one that already
+ * has the new name, and nothing takes that apart again, so that is asked first.
  */
+
+/** renaming and deleting say how it went in one place */
+const NOTICE = "tags";
 
 export interface TagMenuContext {
   node: TagNode;
@@ -49,95 +48,68 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
   }
   while (popup.firstChild) popup.firstChild.remove();
 
-  const item = (label: string, fn: () => void, disabled = false) => {
-    const mi = doc.createXULElement("menuitem");
-    mi.setAttribute("label", label);
-    if (disabled) mi.setAttribute("disabled", "true");
-    else mi.addEventListener("command", guard("tag menu", fn));
-    popup.appendChild(mi);
+  const add = (
+    label: string,
+    run: () => void,
+    { into = popup, disabled = false, image = "", checked = false } = {},
+  ) => {
+    const item = doc.createXULElement("menuitem");
+    item.setAttribute("label", label);
+    if (image) {
+      item.className = "menuitem-iconic";
+      item.setAttribute("image", image);
+      item.setAttribute("type", "radio");
+      if (checked) item.setAttribute("checked", "true");
+    }
+    if (disabled) item.setAttribute("disabled", "true");
+    else item.addEventListener("command", guard("tag menu", run));
+    into.appendChild(item);
   };
-  const sep = () => popup.appendChild(doc.createXULElement("menuseparator"));
+  const separator = (into = popup) =>
+    into.appendChild(doc.createXULElement("menuseparator"));
+  const { name, segment } = ctx.node;
+  const style = (rule: Parameters<typeof setTagRule>[1]) => {
+    setTagRule(name, rule);
+    ctx.onChanged();
+  };
 
-  item(getString("tags-menu-rename"), () => void renameBranch(win, ctx));
-  sep();
-  item(getString("tags-menu-copy"), () => copy(ctx.node.segment));
-  item(getString("tags-menu-copy-full"), () => copy(ctx.node.name));
-  sep();
-
-  // colour: Zotero's own nine slots for real tags, our local rule for the rest
-  const colorMenu = doc.createXULElement("menu");
-  colorMenu.setAttribute("label", getString("tags-menu-color"));
+  add(getString("tags-menu-rename"), () => void renameBranch(win, ctx), {
+    disabled: !ctx.realNames.length,
+  });
+  const colors = doc.createXULElement("menu");
+  colors.setAttribute("label", getString("tags-menu-color"));
   const colorPopup = doc.createXULElement("menupopup");
-  colorMenu.appendChild(colorPopup);
-  // Zotero's own nine tag colours, under the names people know them by
-  const PALETTE: Array<[string, FluentMessageId]> = [
-    ["#FF6666", "tags-color-red"],
-    ["#FF8C19", "tags-color-orange"],
-    ["#999999", "tags-color-gray"],
-    ["#5FB236", "tags-color-green"],
-    ["#009980", "tags-color-teal"],
-    ["#2EA8E5", "tags-color-blue"],
-    ["#576DD9", "tags-color-indigo"],
-    ["#A28AE5", "tags-color-violet"],
-    ["#A6507B", "tags-color-plum"],
-  ];
-  const current = ownRule(ctx.node.name)?.color?.toUpperCase();
-  for (const [c, name] of PALETTE) {
-    const mi = doc.createXULElement("menuitem");
-    mi.setAttribute("label", getString(name));
-    // a swatch in the native icon slot; coloured text alone is hard to read
-    mi.className = "menuitem-iconic";
-    mi.setAttribute("image", swatch(c));
-    mi.setAttribute("type", "radio");
-    if (current === c) mi.setAttribute("checked", "true");
-    mi.addEventListener(
-      "command",
-      guard("tag colour", () => {
-        setTagRule(ctx.node.name, { color: c });
-        ctx.onChanged();
-      }),
+  colors.appendChild(colorPopup);
+  const current = hueOf(ownRule(name)?.color);
+  for (const hue of HUES)
+    add(
+      getString(HUE_NAMES[hue]),
+      () => style({ color: SAVED_COLORS[hue], textColor: undefined }),
+      { into: colorPopup, image: hueSwatch(hue), checked: current === hue },
     );
-    colorPopup.appendChild(mi);
-  }
-  const clear = doc.createXULElement("menuitem");
-  clear.setAttribute("label", getString("tags-menu-color-clear"));
-  clear.addEventListener(
-    "command",
-    guard("tag colour clear", () => {
-      // only the colour: the branch may carry an emoji as well
-      setTagRule(ctx.node.name, { color: undefined, textColor: undefined });
-      ctx.onChanged();
-    }),
+  separator(colorPopup);
+  // only the colour: the branch may carry an emoji as well
+  add(
+    getString("tags-menu-color-clear"),
+    () => style({ color: undefined, textColor: undefined }),
+    { into: colorPopup, disabled: !current },
   );
-  colorPopup.appendChild(doc.createXULElement("menuseparator"));
-  colorPopup.appendChild(clear);
-  popup.appendChild(colorMenu);
-
-  item(getString("tags-menu-emoji"), () => void setEmoji(win, ctx));
-  if (ownRule(ctx.node.name)) {
-    item(getString("tags-menu-rule-clear"), () => {
-      removeTagRule(ctx.node.name);
-      ctx.onChanged();
-    });
-  }
-  sep();
-  item(
-    getString("tags-menu-delete"),
-    () => void deleteBranch(win, ctx),
-    !ctx.realNames.length,
-  );
+  popup.appendChild(colors);
+  add(getString("tags-menu-emoji"), () => void setEmoji(win, ctx));
+  separator();
+  if (segment !== name)
+    add(getString("tags-menu-copy"), () => copy(segment));
+  add(getString("tags-menu-copy-full"), () => copy(name));
+  separator();
+  add(getString("tags-menu-delete"), () => void deleteBranch(win, ctx), {
+    disabled: !ctx.realNames.length,
+  });
 
   try {
     popup.openPopupAtScreen(ctx.screenX, ctx.screenY, true);
   } catch (e) {
     ztoolkit.log("[tags] menu failed", e);
   }
-}
-
-function swatch(color: string): string {
-  return `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="5" fill="${color}"/></svg>`,
-  )}`;
 }
 
 function copy(text: string) {
@@ -148,7 +120,7 @@ function copy(text: string) {
   }
 }
 
-function prompt(win: Window, title: string, label: string, value: string) {
+function ask(win: Window, title: string, label: string, value: string) {
   const out = { value };
   const ok = Services.prompt.prompt(
     win as any,
@@ -164,7 +136,7 @@ function prompt(win: Window, title: string, label: string, value: string) {
 export async function renameBranch(win: Window, ctx: TagMenuContext) {
   const names = ctx.realNames;
   if (!names.length) return;
-  const next = prompt(
+  const next = ask(
     win,
     getString("tags-rename-title"),
     getString("tags-rename-label", { args: { count: names.length } }),
@@ -200,23 +172,16 @@ export async function renameBranch(win: Window, ctx: TagMenuContext) {
     // dropping it silently made the whole action look broken
     else unrewritable++;
   }
-  if (unrewritable) {
-    try {
-      new ztoolkit.ProgressWindow(getString("tags-rename-title"), {
-        closeTime: 6000,
-      })
-        .createLine({
-          text: getString("tags-rename-skipped", {
-            args: { count: unrewritable },
-          }),
-          type: "fail",
-        })
-        .show();
-    } catch {
-      // toast is best-effort
-    }
+  if (!pairs.length) {
+    if (unrewritable)
+      say(NOTICE, {
+        kind: "error",
+        text: getString("tags-rename-skipped", {
+          args: { count: unrewritable },
+        }),
+      });
+    return;
   }
-  if (!pairs.length) return;
 
   const existing = new Set(
     ((await Zotero.Tags.getAll(ctx.libraryID)) as Array<{ tag: string }>).map(
@@ -228,41 +193,79 @@ export async function renameBranch(win: Window, ctx: TagMenuContext) {
     plan = planTagRenames(pairs, existing);
   } catch (e) {
     ztoolkit.log("[tags] rename plan rejected", e);
-    Services.prompt.alert(
-      win as any,
-      getString("tags-rename-title"),
-      getString("tags-rename-invalid"),
-    );
+    say(NOTICE, { kind: "error", text: getString("tags-rename-invalid") });
     return;
   }
   const { ordered, merges } = plan;
-  const message = merges
-    ? getString("tags-rename-confirm-merge", {
-        args: { count: pairs.length, merges },
-      })
-    : getString("tags-rename-confirm", { args: { count: pairs.length } });
+  if (
+    merges &&
+    !confirmAction(
+      win,
+      getString("tags-rename-merge-title"),
+      getString("tags-rename-confirm-merge", { args: { merges } }),
+      getString("tags-rename-merge-button"),
+    )
+  )
+    return;
 
-  const result = await runBatch(
-    getString("tags-rename-title"),
+  const renamed: Array<[string, string]> = [];
+  const undo = {
+    async undo() {
+      for (const [oldName, newName] of renamed.splice(0).reverse())
+        if (Zotero.Tags.getID(newName))
+          await Zotero.Tags.rename(ctx.libraryID, newName, oldName);
+      ctx.onChanged();
+    },
+  };
+  await runBatch(
+    NOTICE,
     ordered,
     async ([oldName, newName]) => {
       // the menu context is a snapshot; a sync or another client may have
-      // removed the tag while the confirm dialog was open
+      // removed the tag while the dialog was open
       if (!Zotero.Tags.getID(oldName)) return;
       await Zotero.Tags.rename(ctx.libraryID, oldName, newName);
+      renamed.push([oldName, newName]);
     },
-    { confirmMessage: message, stopOnError: true },
+    {
+      busy: getString("tags-rename-busy"),
+      stopOnError: true,
+      done: ({ fail, stopped }) => {
+        const whole = !fail && !stopped;
+        if (whole) copyTagRules(from, target, ctx.linkSymbol);
+        return {
+          kind: fail ? "error" : "done",
+          text: whole
+            ? getString("tags-rename-done", {
+                args: { count: renamed.length, skipped: unrewritable },
+              })
+            : getString("tags-rename-failed", {
+                args: { count: renamed.length },
+              }),
+          timeout: 12_000,
+          action:
+            renamed.length && !merges ? undoAction(NOTICE, undo) : undefined,
+        };
+      },
+    },
   );
-  if (result && !result.fail && !result.stopped)
-    copyTagRules(from, target, ctx.linkSymbol);
   ctx.onChanged();
 }
 
 async function deleteBranch(win: Window, ctx: TagMenuContext) {
   const names = ctx.realNames;
-  if (!names.length) return;
+  if (
+    !names.length ||
+    !confirmAction(
+      win,
+      getString("tags-delete-title", { args: { count: names.length } }),
+      getString("tags-delete-text", { args: { path: ctx.node.name } }),
+      getString("tags-delete-button"),
+    )
+  )
+    return;
   await runBatch(
-    getString("tags-menu-delete"),
+    NOTICE,
     names,
     async (tag) => {
       const tagID = Zotero.Tags.getID(tag) as number | false;
@@ -270,8 +273,13 @@ async function deleteBranch(win: Window, ctx: TagMenuContext) {
         await (Zotero.Tags as any).removeFromLibrary(ctx.libraryID, [tagID]);
     },
     {
-      confirmMessage: getString("tags-delete-confirm", {
-        args: { count: names.length, path: ctx.node.name },
+      busy: getString("tags-delete-busy"),
+      done: ({ ok, fail }) => ({
+        kind: fail ? "error" : "done",
+        text: fail
+          ? getString("tags-delete-failed", { args: { count: fail } })
+          : getString("tags-delete-done", { args: { count: ok } }),
+        timeout: 6000,
       }),
     },
   );
@@ -280,7 +288,7 @@ async function deleteBranch(win: Window, ctx: TagMenuContext) {
 
 async function setEmoji(win: Window, ctx: TagMenuContext) {
   const current = ownRule(ctx.node.name)?.emoji || "";
-  const next = prompt(
+  const next = ask(
     win,
     getString("tags-emoji-title"),
     getString("tags-emoji-label"),

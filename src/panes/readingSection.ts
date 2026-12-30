@@ -6,6 +6,7 @@ import { getRating, setRating } from "../columns/rating";
 import { durationText } from "../reading/duration";
 import { heatBuckets, UNREAD, type HeatBucket } from "../reading/heat";
 import { questionOf, setQuestion } from "../reading/notes";
+import { resumePaper } from "../reading/resume";
 import { effectiveStatus, statusLabel } from "../reading/status";
 import { openStatusMenu } from "../reading/statusMenu";
 import { pagesSeen, readingStore, type ItemReading } from "../reading/store";
@@ -16,7 +17,6 @@ import { rove, tabStop } from "../ui/roving";
 import {
   hasReadableAttachment,
   lastPageOf,
-  openAttachment,
   openAttachmentAt,
   recordedAttachment,
 } from "../utils/items";
@@ -48,13 +48,7 @@ export function registerReadingSection() {
         icon: "open",
         label: "reading-action-resume",
         shown: ({ item, reader }) => !reader && hasReadableAttachment(item),
-        run: async ({ item }) => {
-          const attachment = recordedAttachment(
-            item,
-            readingStore.getForItem(item)?.primaryAtt,
-          );
-          if (attachment) await openAttachment(attachment);
-        },
+        run: ({ item }) => resumePaper(item),
       },
       {
         id: "locate",

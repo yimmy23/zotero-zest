@@ -13,6 +13,7 @@ import { grow, growing, lineEditor, trackEditor } from "./lineEditor";
 import {
   libraryOf,
   refreshInfoSections,
+  revealPane,
   row,
   type PaneContext,
 } from "./paneState";
@@ -49,6 +50,17 @@ export function openNotes({ item, state }: PaneContext) {
   refreshInfoSections(item.id);
 }
 
+/** the paper whose form the item pane still has to put the caret in */
+let awaited: number | undefined;
+
+/** From a menu: the pane may be shut, or not drawn for this paper yet. */
+export function openNotesFor(win: Window, item: Zotero.Item) {
+  choices.set(item.id, "open");
+  awaited = item.id;
+  revealPane(win, "reading");
+  refreshInfoSections(item.id);
+}
+
 export function buildNotes(context: PaneContext): HTMLElement {
   const { doc, item, state, editable } = context;
   const saved = notesOf(item);
@@ -66,6 +78,10 @@ export function buildNotes(context: PaneContext): HTMLElement {
   wrap.className = "zest-info-notes";
   if (editable && notesOpen(item.id)) {
     wrap.classList.add("open");
+    if (state && !state.embedded && awaited !== undefined) {
+      if (awaited === item.id) state.focusNext = "notes-finding";
+      awaited = undefined;
+    }
     // An unsaved quick edit moves into the form instead of being lost.
     const quick = state?.drafts?.get("remark");
     if (!drafts.has(item.id))

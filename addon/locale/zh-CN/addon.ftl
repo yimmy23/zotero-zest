@@ -63,9 +63,20 @@ menu-status =
 menu-rating =
     .label = 评级
 menu-clear-reading =
-    .label = 清除所选条目的阅读记录…
+    .label = 清除阅读记录…
+menu-resume =
+    .label = 继续读
+menu-notes =
+    .label = 写研读札记…
+menu-compare =
+    .label = 对照它们的标注…
+menu-works =
+    .label = 查它们的奠基文献…
+menu-refresh =
+    .label = 更新被引和期刊数据
+menu-refresh-selected = 更新所选文献的被引和期刊数据
 menu-settings =
-    .label = Zest 设置…
+    .label = 设置…
 status-menu-new =
     .label = 未读
 status-menu-to-read =
@@ -94,26 +105,34 @@ rating-menu-clear =
 # ---- batch / dialogs ----
 
 export-title = 导出阅读记录
-export-nothing = 还没有可导出的阅读记录
-export-done = 已导出 { $count } 个条目的阅读记录
+export-nothing = 还没有可以导出的阅读记录
+export-done = 已导出 { $count } 篇文献的阅读记录
 import-title = 导入阅读记录
-import-mode-question = 找到 { $count } 条记录。如何与现有数据合并？
-import-mode-max = 合并（取较大值）
-import-mode-sum = 累加
-import-parse-failed = 无法读取文件：{ $error }
-import-nothing = 该文件中没有阅读记录
-import-result = 已导入 { $count } 个条目 · 共 { $hours } 小时 · 跳过 { $skipped } 项（其中 { $ambiguous } 项有多个匹配）
-import-write-failed = 导入未能保存，本次导入的记录均未生效。请解决所报告的问题后重试。{ $error }
+import-busy = 正在导入阅读记录
+import-mode-question = 找到 { $count } 条记录。和现有记录重叠时怎么办？
+import-mode-max = 取较大的
+import-mode-sum = 相加
+import-parse-failed = 这个文件读不出来：{ $error }
+import-nothing = 这个文件里没有阅读记录
+import-result = 已导入 { $count } 篇，共 { $hours } 小时{ $skipped ->
+    [0] {""}
+   *[other] ，{ $skipped } 条没有找到对应的文献
+    }{ $ambiguous ->
+    [0] {""}
+   *[other] （{ $ambiguous } 条有多个匹配）
+    }
+import-write-failed = 没有导入：数据库没有保存成功，现有记录没有变。{ $error }
 
-migrate-title = 导入旧插件的阅读数据
-migrate-scanning = 正在扫描各文库中的“Addon Item”/“ZoteroStyle”笔记与 JSON 文件…
-migrate-nothing = 未找到旧版阅读记录（扫描了 { $parents } 个旧版载体条目、{ $notes } 条笔记）。
-migrate-done = 已合并 { $merged } 个条目 · 共 { $hours } 小时
-migrate-report-line = 旧版载体条目：{ $parents } · 笔记：{ $notes } · 解析成功：{ $parsed } · 跳过：{ $skipped } · 文件：{ $files } · 修正页码偏移：{ $offset } · 未能定位的条目：{ $unresolved } · 歧义条目：{ $ambiguous } · 已合并：{ $merged }（{ $hours } 小时）
+migrate-title = 导入 Zotero Style 的阅读记录
+migrate-scanning = 正在各个文库里找 Zotero Style 的阅读记录
+migrate-nothing = 没有找到 Zotero Style 的阅读记录（看了 { $parents } 个数据条目和 { $notes } 条笔记）
+migrate-done = 已并入 { $merged } 篇，共 { $hours } 小时，旧数据没有动
+migrate-details = 查看明细
+migrate-report-line = 数据条目 { $parents }，笔记 { $notes }，文件 { $files }，读出 { $parsed }，跳过 { $skipped }，修正页码 { $offset }，找不到文献 { $unresolved }，有多个匹配 { $ambiguous }，并入 { $merged } 篇（{ $hours } 小时）
 import-sum-unallocated = 这些记录的页级与日期明细覆盖范围不同，无法准确相加。本条记录未作更改。请使用保留较大值（max）的合并方式，或导入覆盖范围一致的页级和日期明细。
-migrate-legacy-kept = 旧版笔记与文件原样保留，未做任何修改；确认无误后可自行把“Addon Item”移入回收站。
+migrate-legacy-kept = 旧的笔记和文件没有改动。确认无误后，可以自己把“Addon Item”移到回收站。
 
-db-unavailable = Zest 无法打开阅读数据库（zest.sqlite）。阅读时长暂存在内存中，数据库可用后会自动写入；详情见错误控制台。
+db-unavailable = 阅读记录的数据库打不开。时长先记在内存里，能打开后会自动补写。
 
 # ---- nested tag tree ----
 tags-sort-tip = 排序方式——点击切换
@@ -138,14 +157,13 @@ tags-tree-toggle =
     .label = 嵌套标签树
 tags-search-placeholder = 筛选标签
 tags-empty = 没有符合当前规则的标签
-tags-row-tip = { $path } · { $items } 个条目 · 该分支下 { $tags } 个标签
+tags-row-tip = { $path } · { $items } 篇文献 · 该分支下 { $tags } 个标签
 tags-menu-rename = 重命名整个分支…
 tags-menu-copy = 复制本层标签
 tags-menu-copy-full = 复制完整标签
 tags-menu-color = 颜色
 tags-menu-color-clear = 自动
-tags-menu-emoji = Emoji…
-tags-menu-rule-clear = 删除 Zest 规则
+tags-menu-emoji = 设置 Emoji…
 tags-menu-delete = 删除标签…
 tags-rename-title = 重命名标签分支
 tags-rename-label = { $count } 个标签的新前缀
@@ -153,7 +171,10 @@ tags-rename-confirm-merge = { $merges } 个新名称已经是现有的标签，�
 tags-rename-merge-title = 合并标签？
 tags-rename-merge-button = 合并标签
 tags-rename-busy = 正在改名
-tags-rename-done = 已改名 { $count } 个标签
+tags-rename-done = 已改名 { $count } 个标签{ $skipped ->
+    [0] {""}
+   *[other] ，另有 { $skipped } 个对不回原来的标签，没有改
+    }
 tags-rename-failed = 改名没有完成，已改的 { $count } 个标签保持新名称。
 tags-delete-title = 删除 { $count } 个标签？
 tags-delete-text = “{ $path }”和它下面的标签会从本文库的所有文献上去掉，不能撤销。
@@ -254,16 +275,17 @@ rank-value-premier-journal = 超一流期刊
 rank-value-top-journal = 顶尖期刊
 
 # ---- view groups ----
-views-menu = Zest 视图
-views-empty = 还没有保存的视图
-views-add = 把当前列布局保存为视图…
-views-add-label = 为这套列布局起个名字
-views-update = 用当前布局更新某个视图
-views-delete = 删除视图
-views-delete-confirm = 删除视图「{ $name }」？当前的列布局不会改变。
-views-restore = 恢复切换前的列布局
-views-untitled = 新视图
-views-previous = 上一次的布局
+views-menu = Zest 列布局
+views-empty = 还没有自己的布局
+views-add = 把现在的列存为布局…
+views-add-label = 布局名称
+views-update = 用现在的列更新
+views-delete = 删除布局
+views-deleted = 已删除布局“{ $name }”
+views-switched = 已换成“{ $name }”布局
+views-restore = 恢复之前的列
+views-untitled = 新布局
+views-previous = 之前的列
 
 # ---- settings pane (rendered from JS) ----
 pref-key-save = 保存
@@ -589,13 +611,11 @@ pref-accent-preset-teal = 青
 pref-accent-preset-violet = 紫
 pref-accent-preset-wood = 陶土
 pref-accent-preset-grey = 石墨
-config-damaged = 无法读取 zest-config.json——视图组、标签规则与数据集暂不可用，Zest 不会覆盖该文件。请修复或移除它后重启 Zotero。
+config-damaged = zest-config.json 读不出来，列布局和标签颜色暂时不可用，Zest 不会覆盖这个文件。
 tags-tree-label = 嵌套标签树
-views-layout-triage = 挑选
-views-layout-reading = 在读
-views-layout-review = 回看
-menu-layout =
-    .label = 列布局
+views-layout-triage = 挑选时
+views-layout-reading = 阅读时
+views-layout-review = 回看时
 rank-offline-tip = 当前没有可用的本地期刊数据。可在 Zest 设置 → 本地期刊数据集中下载 ShowJCR 或导入数据；也可在工具栏菜单中开启自动联网查询。
 rank-empty-tip = 尚未查到这本期刊的分级数据。右键该单元格可单独重新查询；中科院分区、北大核心等中文体系需要 easyScholar 密钥。
 
@@ -611,8 +631,10 @@ author-filter-active = 只显示 { $name } 的文献，{ $count } 篇
 author-filter-loading = 正在查找 { $name } 的文献…
 author-filter-none = 未能在文库中定位 { $name }
 
-config-damaged-backup = 配置文件损坏，已备份为 { $name }；本次从空白配置开始，新的修改会正常保存
-migrate-idmatch-confirm = 有 { $count } 条旧记录按本机数据库编号匹配条目——仅在同一台机器、同一配置下可靠；换过机器或重建过数据库会把阅读时长算到无关条目上。仍要导入这些记录吗？（取消则跳过它们，其余照常导入）
+config-damaged-backup = zest-config.json 已损坏，备份为 { $name }，这次从空白开始。
+migrate-idmatch-confirm = { $count } 条旧记录只有本机编号，没有别的线索。换过电脑或重建过数据库的话，时长会记到别的文献上。
+migrate-idmatch-keep = 一起导入
+migrate-idmatch-skip = 跳过这些
 tags-rename-skipped = { $count } 个标签的显示名对不回原来的标签，没有改
 tags-rename-invalid = 无法安全地依次重命名这些标签，请更换分支名称或匹配规则。
 
@@ -641,7 +663,7 @@ workbench-reading-empty = 还没有在读的文献。打开一篇 PDF，或把�
 workbench-reading-continue = 继续读
 workbench-reading-pages = { $pages } / { $total } 页
 menu-workbench =
-    .label = 阅读工作台…
+    .label = 阅读工作台
 reading-section-header =
     .label = 阅读
 reading-section-sidenav =
@@ -858,3 +880,4 @@ clear-reading-text = 会删除每页和每天的时长，不能撤销。状态�
 clear-reading-button = 清除记录
 clear-reading-busy = 正在清除阅读记录
 clear-reading-done = 已清除 { $count } 篇的阅读记录
+menu-layout = 列布局

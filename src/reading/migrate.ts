@@ -1,7 +1,9 @@
 import { config } from "../../package.json";
+import { confirmAction } from "../ui/confirm";
+import { noticeLine, progressNotice } from "../ui/say";
 import { getString } from "../utils/locale";
+import { askMergeMode, resolveUniqueLibrary, TRANSFER } from "./exportImport";
 import { readingStore } from "./store";
-import { askMergeMode, resolveUniqueLibrary } from "./exportImport";
 
 /**
  * One-time importer for legacy zotero-style / Ethereal Style reading
@@ -383,96 +385,92 @@ export async function applyLegacy(
   }
 }
 
-/** Menu entry: scan → confirm → merge → report. */
+/** From the settings: scan, ask, merge, say what came of it. */
 export async function migrateLegacyUI() {
-  const win = Zotero.getMainWindow();
-  const pw = new ztoolkit.ProgressWindow(getString("migrate-title"), {
-    closeTime: -1,
-    closeOtherProgressWindows: true,
-  })
-    .createLine({ text: getString("migrate-scanning"), type: "default" })
-    .show();
-  // eslint-disable-next-line prefer-const
-  let { records, report } = await scanLegacy();
-  pw.close();
+  const win = Zotero.getMainWindow() as unknown as Window | null;
+  const title = getString("migrate-title");
+  const line = noticeLine(TRANSFER);
+  line.show({ kind: "busy", text: getString("migrate-scanning") });
+  const found = await scanLegacy();
+  const { report } = found;
+  let { records } = found;
   if (!records.length) {
-    Services.prompt.alert(
-      win as any,
-      getString("migrate-title"),
-      getString("migrate-nothing", {
+    line.show({
+      kind: "info",
+      text: getString("migrate-nothing", {
         args: { parents: report.parents, notes: report.notes },
       }),
-    );
+    });
     return;
   }
+  line.hide();
   // records matched by the local numeric itemID can point at the wrong
   // paper on any other machine — merging those silently is data corruption
   const idMatched = records.filter((r) => r.viaItemID).length;
   if (idMatched) {
-    const keep = Services.prompt.confirm(
-      win as any,
-      getString("migrate-title"),
-      getString("migrate-idmatch-confirm", { args: { count: idMatched } }),
-    );
-    if (!keep) {
+    if (
+      confirmAction(
+        win,
+        title,
+        getString("migrate-idmatch-confirm", { args: { count: idMatched } }),
+        getString("migrate-idmatch-keep"),
+        getString("migrate-idmatch-skip"),
+      )
+    )
+      report.details.push(`id-matched records accepted: ${idMatched}`);
+    else {
       records = records.filter((r) => !r.viaItemID);
       report.skipped += idMatched;
       report.details.push(`id-matched records skipped by user: ${idMatched}`);
       if (!records.length) return;
-    } else {
-      report.details.push(`id-matched records accepted: ${idMatched}`);
     }
   }
   const mode = askMergeMode(records.length);
   if (!mode) return;
-  const pw2 = new ztoolkit.ProgressWindow(getString("migrate-title"), {
-    closeTime: -1,
-    closeOtherProgressWindows: true,
-  })
-    .createLine({ text: `0/${records.length}`, type: "default", progress: 0 })
-    .show();
+  const progress = (done: number) =>
+    line.show(progressNotice(getString("import-busy"), done, records.length));
+  progress(0);
   try {
-    await applyLegacy(records, mode, report, (d, t) =>
-      pw2.changeLine({ text: `${d}/${t}`, progress: (d / t) * 100 }),
-    );
+    await applyLegacy(records, mode, report, progress);
   } catch (e) {
     ztoolkit.log("[migrate] failed", e);
-    pw2.changeLine({
+    line.show({
+      kind: "error",
       text: getString("import-write-failed", { args: { error: String(e) } }),
-      type: "fail",
-      progress: 100,
     });
-    pw2.startCloseTimer(6000);
     return;
   }
-  const hours = (report.totalSeconds / 3600).toFixed(1);
-  pw2.changeLine({
-    text: getString("migrate-done", {
-      args: { merged: report.merged, hours },
-    }),
-    type: "success",
-    progress: 100,
-  });
-  pw2.startCloseTimer(5000);
-  const summary = [
-    getString("migrate-report-line", {
-      args: {
-        parents: report.parents,
-        notes: report.notes,
-        parsed: report.parsed,
-        skipped: report.skipped,
-        files: report.files,
-        offset: report.offsetFixed,
-        unresolved: report.unresolved,
-        ambiguous: report.ambiguous,
-        merged: report.merged,
-        hours,
-      },
-    }),
-    ...report.details.slice(0, 10),
-    "",
-    getString("migrate-legacy-kept"),
-  ].join("\n");
-  Services.prompt.alert(win as any, getString("migrate-title"), summary);
   ztoolkit.log(`[${config.addonName}] migration report`, report);
+  const hours = (report.totalSeconds / 3600).toFixed(1);
+  line.show({
+    kind: "done",
+    text: getString("migrate-done", { args: { merged: report.merged, hours } }),
+    action: {
+      label: getString("migrate-details"),
+      run: () =>
+        Services.prompt.alert(
+          win as any,
+          title,
+          [
+            getString("migrate-report-line", {
+              args: {
+                parents: report.parents,
+                notes: report.notes,
+                parsed: report.parsed,
+                skipped: report.skipped,
+                files: report.files,
+                offset: report.offsetFixed,
+                unresolved: report.unresolved,
+                ambiguous: report.ambiguous,
+                merged: report.merged,
+                hours,
+              },
+            }),
+            ...report.details.slice(0, 10),
+            "",
+            getString("migrate-legacy-kept"),
+          ].join("\n"),
+        ),
+    },
+  });
 }

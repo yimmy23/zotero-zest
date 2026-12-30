@@ -1,5 +1,6 @@
 import { config, version } from "../../package.json";
 import { setTimeout, clearTimeout } from "../utils/timers";
+import { say } from "../ui/say";
 import { getString } from "../utils/locale";
 
 /**
@@ -301,36 +302,26 @@ export function newId(prefix: string): string {
   return `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 }
 
-export /**
+/**
  * A damaged config is the one case where saying nothing is wrong: the user
- * would see every view group and tag rule gone, change one setting, and the
- * file that still held them would be replaced by the empty default.
+ * would see every layout and tag rule gone, change one setting, and the file
+ * that still held them would be replaced by the empty default.
  */
-function warnConfigDamaged(path: string, e: unknown) {
+function warnConfig(text: string) {
   try {
-    new ztoolkit.ProgressWindow(config.addonName, { closeTime: 12000 })
-      .createLine({ text: getString("config-damaged"), type: "fail" })
-      .show();
+    say("config", { kind: "error", text });
   } catch {
     // UI is optional here
   }
-  ztoolkit.log(`[zest] config unreadable, writes disabled: ${path}`, e);
 }
 
-function warnConfigBackedUp(backupName: string) {
-  try {
-    new ztoolkit.ProgressWindow(config.addonName, { closeTime: 15000 })
-      .createLine({
-        text: getString("config-damaged-backup", {
-          args: { name: backupName },
-        }),
-        type: "fail",
-      })
-      .show();
-  } catch {
-    // UI is optional here
-  }
+function warnConfigDamaged(path: string, e: unknown) {
+  ztoolkit.log(`[zest] config unreadable, writes disabled: ${path}`, e);
+  warnConfig(getString("config-damaged"));
 }
+
+const warnConfigBackedUp = (name: string) =>
+  warnConfig(getString("config-damaged-backup", { args: { name } }));
 
 export class ConfigStore {
   private damaged = false;

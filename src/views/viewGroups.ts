@@ -9,6 +9,8 @@ import {
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { registeredDataKey } from "../columns/registry";
+import { say } from "../ui/say";
+import { undoAction } from "../ui/undo";
 import { guard } from "../utils/guard";
 import {
   zestConfig,
@@ -115,6 +117,9 @@ const LAYOUT_NAMES = {
 export function layoutName(id: LayoutID): string {
   return getString(LAYOUT_NAMES[id]);
 }
+
+/** what one of our own layouts is remembered as once it is applied */
+export const layoutViewID = (id: LayoutID) => `zest-${id}`;
 
 /**
  * [narrowest useful, comfortable] px per recommended column except the title,
@@ -312,6 +317,24 @@ export function removeView(id: string) {
   });
 }
 
+/** From the menu: gone at once, and back in its place with one click. */
+function dropView(view: ViewGroup) {
+  const at = views().findIndex(({ id }) => id === view.id);
+  removeView(view.id);
+  say(NOTICE, {
+    kind: "done",
+    text: getString("views-deleted", { args: { name: view.name } }),
+    timeout: 12_000,
+    action: undoAction(NOTICE, {
+      undo: async () =>
+        zestConfig.update((draft) => {
+          if (!draft.viewGroups.some(({ id }) => id === view.id))
+            draft.viewGroups.splice(at, 0, view);
+        }),
+    }),
+  });
+}
+
 export function renameView(id: string, name: string) {
   zestConfig.update((draft) => {
     const v = draft.viewGroups.find((g) => g.id === id);
@@ -328,6 +351,9 @@ export function moveView(id: string, delta: number) {
     draft.viewGroups.splice(j, 0, item);
   });
 }
+
+/** the line that says which layout it is now */
+const NOTICE = "views";
 
 /** the layout the user had before the last apply, so it can be restored */
 const previous = new WeakMap<LibraryHost, ViewGroup>();
@@ -520,7 +546,7 @@ export async function applyLayout(
   return applyView(
     host,
     {
-      id: `zest-${id}`,
+      id: layoutViewID(id),
       name: layoutName(id),
       columns,
       ...sort,
@@ -528,6 +554,24 @@ export async function applyLayout(
     before,
   );
 }
+
+/** From a menu: change the columns, and offer the way back. */
+async function switchView(name: string, change: () => Promise<boolean>, host: LibraryHost) {
+  if (!(await change())) return;
+  say(NOTICE, {
+    kind: "done",
+    text: getString("views-switched", { args: { name } }),
+    timeout: 8000,
+    action: {
+      label: getString("views-restore"),
+      icon: "undo",
+      run: () => void restorePreviousLayout(host),
+    },
+  });
+}
+
+export const switchLayout = (host: LibraryHost, id: LayoutID) =>
+  switchView(layoutName(id), () => applyLayout(host, id), host);
 
 export async function restorePreviousLayout(
   host: LibraryHost,
@@ -608,12 +652,15 @@ function buildMenu(win: Window, host: LibraryHost): Element {
   const popup = doc.createXULElement("menupopup");
   menu.appendChild(popup);
 
+  const current = currentView(host);
   for (const id of Object.keys(LAYOUTS) as LayoutID[]) {
     const mi = doc.createXULElement("menuitem");
     mi.setAttribute("label", layoutName(id));
+    mi.setAttribute("type", "radio");
+    if (current === layoutViewID(id)) mi.setAttribute("checked", "true");
     mi.addEventListener(
       "command",
-      guard("apply layout", () => void applyLayout(host, id)),
+      guard("apply layout", () => void switchLayout(host, id)),
     );
     popup.appendChild(mi);
   }
@@ -624,9 +671,13 @@ function buildMenu(win: Window, host: LibraryHost): Element {
     const mi = doc.createXULElement("menuitem");
     mi.setAttribute("label", view.name);
     mi.setAttribute("type", "radio");
+    if (current === view.id) mi.setAttribute("checked", "true");
     mi.addEventListener(
       "command",
-      guard("apply view", () => void applyView(host, view)),
+      guard(
+        "apply view",
+        () => void switchView(view.name, () => applyView(host, view), host),
+      ),
     );
     popup.appendChild(mi);
   }
@@ -682,14 +733,7 @@ function buildMenu(win: Window, host: LibraryHost): Element {
       mi.setAttribute("label", view.name);
       mi.addEventListener(
         "command",
-        guard("delete view", () => {
-          const ok = Services.prompt.confirm(
-            win as any,
-            getString("views-delete"),
-            getString("views-delete-confirm", { args: { name: view.name } }),
-          );
-          if (ok) removeView(view.id);
-        }),
+        guard("delete view", () => dropView(view)),
       );
       delPopup.appendChild(mi);
     }
@@ -770,17 +814,20 @@ export async function cycleView(host: LibraryHost, delta: number) {
   await applyView(host, list[nextIndex]);
 }
 
-function currentIndex(list: ViewGroup[], host: LibraryHost): number {
+const currentIndex = (list: ViewGroup[], host: LibraryHost): number => {
+  const current = currentView(host);
+  return list.findIndex(({ id }) => id === current);
+};
+
+/** The layout the list has now, ours or a saved one, while nobody changed it. */
+export function currentView(host: LibraryHost): string | undefined {
   const current = captureView(host, "");
-  if (!current) return -1;
+  if (!current) return undefined;
   const signature = layoutSignature(current);
   const last = applied.get(host);
-  if (last?.signature === signature) {
-    const index = list.findIndex((view) => view.id === last.id);
-    if (index >= 0) return index;
-  }
+  if (last?.signature === signature) return last.id;
   // Sorting, resizing, hiding or reordering by hand invalidates the remembered
   // identity. A complete saved layout can still be recognized after reload.
   applied.delete(host);
-  return list.findIndex((view) => layoutSignature(view) === signature);
+  return views().find((view) => layoutSignature(view) === signature)?.id;
 }
