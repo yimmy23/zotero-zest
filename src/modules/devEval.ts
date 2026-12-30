@@ -91,6 +91,10 @@ import * as annotationActions from "../annots/actions";
 import * as hues from "../ui/hues";
 import * as dialogTheme from "../ui/dialogTheme";
 import * as citationKey from "../utils/citationKey";
+import * as settings from "../settings/open";
+import * as notices from "../ui/notices";
+import * as labelFilter from "../tags/labelFilter";
+import * as popup from "../ui/popup";
 
 const TOKEN = "zest-dev-5c1e9a27";
 
@@ -219,6 +223,10 @@ export function registerDevEval() {
             tagBranches,
             rankTypes,
             citationKey,
+            settings,
+            notices,
+            labelFilter,
+            popup,
             annotationActions,
             hues,
             bulk,

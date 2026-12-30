@@ -36,7 +36,20 @@ PROBES = {
         "workbench.closingOneKeepsOther",
     },
     "phase-f": {"status.manual", "reader.noListeners"},
-    "preferences": {"preferences.narrowPaneNoOverflow"},
+    "ui": {
+        "labels.clickShowsOnlyItsPapers",
+        "menus.onePaper",
+        "workbench.keyboardIsInTheListAtOnce",
+        "workbench.everyPageFitsANarrowWindow",
+        "strings.everythingHasWords",
+        "colors.labelsReadInTheLight",
+        "colors.labelsReadInTheDark",
+    },
+    "preferences": {
+        "preferences.everyGroupIsBuilt",
+        "preferences.narrowPaneNoOverflow",
+        "preferences.storedKeyNeverEntersTheWindow",
+    },
     "reading-schema": {
         "failed marker rolls back all original rows",
         "native SQLite quick_check passes",

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Screenshot the DEV Zotero main window (or a CSS-selected element) to PNG.
-Usage: scripts/dev-shot.py out.png [css-selector] [--dark|--light] [--prefs]
+Usage: scripts/dev-shot.py out.png [css-selector] [--dark|--light] [--prefs|--works|--reading|--synthesis|--stats]
 --prefs shoots the Settings window instead of the main window.
---stats and --matrix shoot that page of an open workbench.
+--works, --reading, --synthesis and --stats shoot that page of an open workbench,
+--bench its whole window.
 --dark/--light force the theme via ui.systemUsesDarkTheme (dev profile only) for the shot,
 then restore the pref.
 """
@@ -13,13 +14,15 @@ def ev(code):
         data=json.dumps({"token": token, "code": code}).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=120) as r:
         d = json.loads(r.read().decode()); return d.get("result") if d.get("ok") else "ERROR: " + str(d.get("error"))
-out = sys.argv[1]; sel = None; theme = None; prefs = False; stats = False; matrix = False
+PAGE = "dev.workbench.pageWindow(Zotero.getMainWindow(), '%s')"
+WINDOWS = {"--prefs": "[...Services.wm.getEnumerator('zotero:pref')][0]",
+           "--bench": "['works','reading','synthesis','stats'].map(id => " + PAGE.replace("'%s'", "id") + ").find(Boolean).top"}
+WINDOWS.update({"--" + page: PAGE % page for page in ("works", "reading", "synthesis", "stats")})
+out = sys.argv[1]; sel = None; theme = None; shot = "Zotero.getMainWindow()"
 for a in sys.argv[2:]:
     if a == "--dark": theme = 1
     elif a == "--light": theme = 0
-    elif a == "--prefs": prefs = True
-    elif a == "--stats": stats = True
-    elif a == "--matrix": matrix = True
+    elif a in WINDOWS: shot = WINDOWS[a]
     else: sel = a
 pre = ""
 post = ""
@@ -39,5 +42,5 @@ ctx.drawWindow(win, x, y, w, h, 'rgb(255,255,255)');
 const dataURL = canvas.toDataURL('image/png');
 const bytes = Uint8Array.from(atob(dataURL.split(',')[1]), c => c.charCodeAt(0));
 await IOUtils.write(%s, bytes);
-""" % ("[...Services.wm.getEnumerator('zotero:pref')][0]" if prefs else ("dev.workbench.pageWindow(Zotero.getMainWindow(), 'stats')" if stats else ("dev.workbench.pageWindow(Zotero.getMainWindow(), 'synthesis')" if matrix else "Zotero.getMainWindow()")), json.dumps(sel), json.dumps(out)) + post + "return 'saved '+w+'x'+h+' @'+scale;"
+""" % (shot, json.dumps(sel), json.dumps(out)) + post + "return 'saved '+w+'x'+h+' @'+scale;"
 print(ev(code))

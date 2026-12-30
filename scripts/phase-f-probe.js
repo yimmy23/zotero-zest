@@ -2,10 +2,11 @@
  * Phase F probe — run inside the DEV Zotero instance:
  *   scripts/dev-eval.sh -f scripts/phase-f-probe.js
  *
- * Covers the 2026-08-23 round: the derived read status and its picker, the
- * IF metric resolution, and the removals (no Venue column, nothing registered in
- * the reader, no type-filter menu). Creates and deletes its own probe items,
- * restores every preference it touches, never talks to the network.
+ * Covers the read status that comes from the reading record and the picker that
+ * overrules it, which value stands for a journal's impact factor, and what was
+ * taken out for good (nothing registered in the reader, no type-filter menu).
+ * Creates and deletes its own probe items, restores every preference it
+ * touches, never talks to the network.
  */
 const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
@@ -50,7 +51,7 @@ check(
   /^Read_Status: To Read$/m.test(bare.getField("extra")) &&
     /^Read_Status_Date: /m.test(bare.getField("extra")),
 );
-await dev.statusMenu.setStatusForAll([bare], null);
+await dev.bulk.setStatusForAll([bare], null);
 eff = dev.status.effectiveStatus(bare);
 check(
   "status.cleared",
@@ -85,42 +86,57 @@ eff = dev.status.effectiveStatus(read);
 check("status.derive.off", eff.source === "none");
 setPref("status.derive", true);
 
-/* ---------- 4. the Status column: dot + ring, picker opens and writes ---------- */
+/* ---------- 4. the Status column: dot, words, and the picker that writes ---------- */
 const view = win.ZoteroPane.itemsView;
 await delay(400);
-let rowIdx = -1;
-for (let i = 0; i < view.rowCount; i++) {
-  if (view.getRow(i).ref?.id === read.id) {
-    rowIdx = i;
-    break;
-  }
-}
+const rowOf = (item) => {
+  for (let i = 0; i < view.rowCount; i++)
+    if (view.getRow(i).ref?.id === item.id) return i;
+  return -1;
+};
+const rowIdx = rowOf(read);
 if (rowIdx < 0) {
   out.notes.push("status.column: probe item not in the current view — skipped");
 } else {
   view.ensureRowIsVisible(rowIdx);
   await delay(200);
-  const rowEl = doc.querySelector(`#item-tree-main-default-row-${rowIdx}`);
-  const dot = rowEl?.querySelector(".zest-status-dot");
+  const cellOf = () =>
+    doc.querySelector(
+      `#item-tree-main-default-row-${rowOf(read)} .cell.zest-status`,
+    );
+  const picture = (node) => {
+    const css = node && win.getComputedStyle(node);
+    return css
+      ? {
+          fill: css.backgroundColor,
+          line: `${css.borderTopWidth} ${css.borderTopStyle}`,
+          ink: css.borderTopColor,
+        }
+      : null;
+  };
+  const dot = cellOf()?.querySelector(".zest-status-dot");
+  const drawn = picture(dot);
   check(
-    "status.column.ring",
-    !!dot &&
-      dot.classList.contains("zest-status-auto") &&
-      dot.classList.contains("zest-status-read"),
-    dot?.className,
+    "status.column.readIsAFullDot",
+    !!drawn &&
+      dot.classList.contains("zest-status-read") &&
+      drawn.fill === drawn.ink &&
+      drawn.fill !== "rgba(0, 0, 0, 0)",
+    JSON.stringify(drawn),
   );
-  const ring = dot && win.getComputedStyle(dot);
+  const words = cellOf()?.querySelector(".cell-text");
   check(
-    "status.column.ringDrawn",
-    !!ring &&
-      ring.backgroundColor === "rgba(0, 0, 0, 0)" &&
-      ring.borderTopWidth === "2px" &&
-      ring.borderTopColor !== "rgba(0, 0, 0, 0)",
-    ring &&
-      `${ring.backgroundColor} / ${ring.borderTopWidth} ${ring.borderTopColor}`,
+    "status.column.derivedWordsAreQuieter",
+    !!words &&
+      words.classList.contains("zest-status-auto-text") &&
+      words.textContent === dev.status.statusLabel("Read") &&
+      win.getComputedStyle(words).color !==
+        win.getComputedStyle(cellOf().closest(".row")).color,
+    words &&
+      `${words.className} / ${win.getComputedStyle(words).color} on ${win.getComputedStyle(cellOf().closest(".row")).color}`,
   );
-  const mk2 = (t) =>
-    new win.MouseEvent(t, {
+  const press = (type) =>
+    new win.MouseEvent(type, {
       bubbles: true,
       cancelable: true,
       button: 0,
@@ -128,8 +144,8 @@ if (rowIdx < 0) {
       screenX: 300,
       screenY: 300,
     });
-  dot?.dispatchEvent(mk2("mousedown"));
-  dot?.dispatchEvent(mk2("mouseup"));
+  dot?.dispatchEvent(press("mousedown"));
+  dot?.dispatchEvent(press("mouseup"));
   await delay(300);
   const popup = doc.querySelector("#zest-popupset menupopup");
   const labels = popup
@@ -142,19 +158,21 @@ if (rowIdx < 0) {
     !!popup && ["open", "showing"].includes(popup.state) && labels.length === 7,
     labels.join(" | "),
   );
-  const checked =
-    popup &&
-    [...popup.querySelectorAll('menuitem[type="radio"]')].find(
-      (m) => m.getAttribute("checked") === "true",
-    );
+  const choices = popup
+    ? [...popup.querySelectorAll('menuitem[type="radio"]')]
+    : [];
+  const checked = choices.find((m) => m.getAttribute("checked") === "true");
   check(
     "status.picker.checked",
-    !!checked &&
-      checked.getAttribute("label") === dev.status.statusLabel("Read"),
+    checked?.getAttribute("label") === dev.status.statusLabel("Read"),
   );
-  const pick =
-    popup && [...popup.querySelectorAll('menuitem[type="radio"]')][1]; // To Read
-  pick?.dispatchEvent(new win.Event("command", { bubbles: true }));
+  check(
+    "status.picker.everyStatusHasItsDot",
+    choices.length === 5 &&
+      new Set(choices.map((m) => m.getAttribute("image"))).size === 5 &&
+      choices.every((m) => /^data:image\/svg/.test(m.getAttribute("image"))),
+  );
+  choices[1]?.dispatchEvent(new win.Event("command", { bubbles: true })); // To Read
   popup?.hidePopup?.();
   await delay(800);
   check(
@@ -163,7 +181,17 @@ if (rowIdx < 0) {
     dev.status.getReadStatus(read),
   );
   check("status.picker.closed", !doc.querySelector("#zest-popupset menupopup"));
-  await dev.statusMenu.setStatusForAll([read], null);
+  const set = picture(cellOf()?.querySelector(".zest-status-dot"));
+  check(
+    "status.column.setStatusIsShownAtOnce",
+    !!set &&
+      set.fill !== set.ink &&
+      !cellOf().querySelector(".zest-status-auto-text") &&
+      cellOf().querySelector(".cell-text").textContent ===
+        dev.status.statusLabel("To Read"),
+    JSON.stringify(set),
+  );
+  await dev.bulk.setStatusForAll([read], null);
 }
 
 /* ---------- 5. IF metric resolution ---------- */
@@ -182,11 +210,9 @@ check(
 );
 check("if.noInventedPercentile", metric?.jcr === undefined);
 check(
-  "if.prefs",
-  ["percentile", "none"].includes(
-    String(Zotero.Prefs.get(prefKey("if.style"), true)),
-  ),
-  String(Zotero.Prefs.get(prefKey("if.style"), true)),
+  "if.retiredStyleIsCleared",
+  Zotero.Prefs.get(prefKey("if.style"), true) === undefined &&
+    Zotero.Prefs.get(prefKey("if.progress"), true) === undefined,
 );
 
 /* ---------- 6. removals ---------- */

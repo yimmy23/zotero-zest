@@ -200,10 +200,10 @@ try {
   check("expand all", rows().length > 30);
   row("研究主题/淋巴结评估").click();
   await settle();
+  const line = () => doc.querySelector("#zest-notices .zest-notice-filter");
   check(
-    "selected branch chip",
-    roots().querySelector(".zest-tagtree-chip span").textContent ===
-      "研究主题/淋巴结评估",
+    "selected branch is said above the list",
+    line()?.querySelector("strong")?.textContent === "研究主题 / 淋巴结评估",
   );
   await shot("rich-light", false);
   await shot("rich-dark", true);
@@ -228,10 +228,10 @@ try {
     new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
   check("escape clears search", search.value === "");
-  roots().querySelector(".zest-tagtree-chip").click();
+  line().querySelector(".zest-notice-action").click();
   await settle();
   check(
-    "chip clears only tag filter",
+    "the line clears only the branch",
     dev.tagTreeUI.selectedTagNames(libraryHost).length === 0,
   );
   for (const width of [200, 240, 320]) {
