@@ -1,13 +1,15 @@
 import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
+import { chosenHue } from "../ui/accent";
+import { setHue } from "../ui/hues";
 import { getExtraLine, setExtraLine } from "../utils/extra";
 import { makeCell, rowItem, isPlainClick, type ColumnSpec } from "./registry";
 
 /**
  * "Rating" column — 1–5 stars in Extra. Reads `Rating:` and the legacy
  * zotero-style `rate:` line; writes back to whichever key the item already
- * has (default `Rating`). Hover preview is pure CSS (:has); click star k
- * sets k, clicking the current top star lowers it by one (click 1 → clear).
+ * has (default `Rating`). Hover preview is pure CSS (:has). Click star k to
+ * set k; click the star the rating ends on to take the rating away.
  */
 
 /** read both spellings; write the one the pref says (default `rate`, the
@@ -74,8 +76,7 @@ export function ratingColumn(): ColumnSpec {
       box.title = getString("rating-tip");
       const mark = (getPref("rating.mark") as string) || "★";
       const option = (getPref("rating.option") as string) || mark;
-      const color = (getPref("rating.color") as string) || "";
-      if (color) box.style.setProperty("--zest-star-color", color);
+      setHue(box, chosenHue("rating.color"));
       for (let k = 1; k <= 5; k++) {
         const star = doc.createElement("span");
         star.className = `zest-star${k <= n ? " on" : ""}`;
@@ -93,7 +94,7 @@ export function ratingColumn(): ColumnSpec {
           const item = rowItem(doc, index);
           if (!item || !item.isEditable()) return;
           const cur = getRating(item);
-          void setRating(item, cur === k ? k - 1 : k);
+          void setRating(item, cur === k ? 0 : k);
         });
         box.appendChild(star);
       }

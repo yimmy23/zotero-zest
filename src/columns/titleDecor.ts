@@ -1,10 +1,12 @@
 import { hostsOf, itemsViewOf, whileDrawing } from "../host/library";
 import { getPref } from "../utils/prefs";
 import { readingStore } from "../reading/store";
-import { cachedHeat } from "../reading/heat";
+import { heatStrip } from "../reading/heat";
 import { effectiveStatus } from "../reading/status";
 import { isTrackedItem } from "../utils/items";
-import { heatColor, heatOpacity } from "./reading";
+import { chosenHue } from "../ui/accent";
+import { setHue } from "../ui/hues";
+import { columnShown } from "./registry";
 import {
   getRating,
   ratingListDisplayEnabled,
@@ -15,8 +17,9 @@ import { getString } from "../utils/locale";
 import { setTimeout, clearTimeout } from "../utils/timers";
 
 /**
- * Optional decoration of the built-in Title column: reading heat as the
- * cell background and bold text for unread items.
+ * Optional decoration of the built-in Title column: bold text for unread
+ * items, and page heat as a thin strip under the title while the Reading
+ * column, which shows the same, is hidden.
  *
  * Zotero offers no hook for the primary column, so this wraps
  * `ItemTree.prototype._renderCell` per main window — private, but its name,
@@ -67,6 +70,7 @@ function cleanupCell(win: Window, cell: any) {
   }
   cell.classList?.remove("zest-unread");
   cell.classList?.remove("zest-heat-cell");
+  if (cellState.has(cell)) setHue(cell, undefined);
   const state = cellState.get(cell);
   if (
     state &&
@@ -110,6 +114,7 @@ function applyHeat(cell: any, backgroundImage: string) {
     appliedHeat: backgroundImage,
   });
   cell.classList?.add("zest-heat-cell");
+  setHue(cell, chosenHue("heat.color"));
 }
 
 /** Hide only a native swatch whose *raw* tag is a legacy star rating. The
@@ -157,8 +162,7 @@ function addTitleRating(win: Window, item: Zotero.Item, cell: any) {
   box.title = getString("rating-title-tip", { args: { rating } });
   box.setAttribute("aria-hidden", "true");
   const mark = (getPref("rating.mark") as string) || "★";
-  const color = (getPref("rating.color") as string) || "";
-  if (color) box.style.setProperty("--zest-star-color", color);
+  setHue(box, chosenHue("rating.color"));
   for (let i = 0; i < rating; i++) {
     const star = doc.createElement("span");
     star.className = "zest-title-rating-star";
@@ -174,9 +178,13 @@ function decorate(win: Window, tree: any, index: number, cell: any) {
   cleanupCell(win, cell);
   const item = tree?.getRow?.(index)?.ref;
   if (!(item instanceof Zotero.Item)) return;
-  if (isTrackedItem(item) && getPref("titleDecor.heat")) {
+  if (
+    isTrackedItem(item) &&
+    getPref("titleDecor.heat") &&
+    !columnShown(tree, "reading")
+  ) {
     const rec = readingStore.getForItem(item);
-    const bg = rec ? cachedHeat(rec, heatColor(), heatOpacity()) : "";
+    const bg = rec ? heatStrip(rec) : "";
     if (bg) {
       applyHeat(cell, bg);
       rememberCell(win, cell);

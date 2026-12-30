@@ -330,6 +330,23 @@ export function rowItem(doc: Document, index: number): Zotero.Item | null {
   }
 }
 
+/**
+ * Is this column of ours on screen? A renderer asks so that it doesn't repeat
+ * what the column beside it already says.
+ */
+export function columnShown(view: any, key: string): boolean {
+  const dataKey = registered.get(key);
+  if (!dataKey) return false;
+  try {
+    const columns = view?.tree?._columns?.getAsArray?.() ?? view?._columns;
+    return !!columns?.some?.(
+      (column: any) => column.dataKey === dataKey && !column.hidden,
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** `<span class="cell {className} zest-cell zest-<key>"><span class="cell-text">text</span></span>` */
 export function makeCell(
   doc: Document,

@@ -1,15 +1,16 @@
 import { getString } from "../utils/locale";
 import { statusDot } from "../ui/marks";
 import { effectiveStatus, statusLabel, statusRank } from "../reading/status";
+import { readingStore } from "../reading/store";
 import { openStatusMenu } from "../reading/statusMenu";
 import { makeCell, rowItem, isPlainClick, type ColumnSpec } from "./registry";
 
 /**
  * "Status" column — the effective read status (see reading/status.ts).
  *
- * Cell = dot + label. A status the user set is a filled dot; one read from
- * the data (the automatic layer) is a ring in the same colour, with the label
- * in the secondary text colour, so the two are told apart at a glance.
+ * Cell = dot + label. The dot says the status by its shape as well as its
+ * colour (see ui/marks.ts); the label of a status read from the data, rather
+ * than set by the reader, is in the secondary text colour.
  *
  * Clicking the DOT opens the status picker (reading/statusMenu.ts) for this
  * row — or for the whole selection when the row is part of it. The label is
@@ -46,7 +47,12 @@ export function statusColumn(): ColumnSpec {
       const status = m ? m[3] : "";
       const auto = !!m && m[2] === "1";
       const { cell, textSpan } = makeCell(doc, column, "status");
-      const dot = statusDot(doc, status, auto);
+      const item = rowItem(doc, index);
+      const dot = statusDot(
+        doc,
+        status,
+        (item && readingStore.getForItem(item)) || undefined,
+      );
       dot.title =
         status && auto
           ? getString("status-auto-tip", {

@@ -54,7 +54,9 @@ import {
 } from "./tags/nestedTree";
 import { clearItemFilters, clearWindowFilters } from "./views/itemFilter";
 import { clearAuthorFilter, clearAllAuthorFilters } from "./authors/authorMenu";
+import { clearAllLabelFilters, clearLabelFilter } from "./tags/labelFilter";
 import { clearTagCache } from "./tags/scope";
+import { removeAllNotices, removeNotices } from "./ui/notices";
 import {
   installRevealGuard,
   uninstallRevealGuard,
@@ -500,8 +502,10 @@ function registerPanes() {
 function onLibraryViewUnload(host: LibraryHost) {
   uninstallTagTree(host);
   uninstallToolbarMenu(host);
+  clearLabelFilter(host);
   clearAuthorFilter(host);
   clearWindowFilters(host);
+  removeNotices(host);
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
@@ -555,7 +559,9 @@ async function onShutdown() {
     uninstallAllViewShortcuts();
     uninstallAllRevealGuards();
     clearItemFilters();
+    clearAllLabelFilters();
     clearAllAuthorFilters();
+    removeAllNotices();
     uninstallAllToolbarMenus();
     uninstallExportPatch();
     unregisterMenus();

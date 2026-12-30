@@ -258,17 +258,13 @@ export function registerAllColumns() {
   for (const p of [
     "rank.colors",
     "rank.defaultColor",
-    "rank.textColor",
-    "rank.opacity",
-    "if.style",
     // decides which citation counts are drawn dimmed
     "cite.staleDays",
     "annots.style",
     "annots.color",
     "textTags.color",
-    "textTags.textColor",
+    "nestedTags.linkSymbol",
     "heat.color",
-    "heat.opacity",
     "titleDecor.heat",
     "titleDecor.unreadBold",
     "titleDecor.unreadIncludesEmpty",

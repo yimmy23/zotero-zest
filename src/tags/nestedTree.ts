@@ -35,12 +35,13 @@ import {
   walk,
   type TagNode,
   type TagSortMode,
-  LINK_SYMBOLS,
 } from "./tree";
-import { resolveTagStyle, ruleFor } from "./rules";
+import { tagHue } from "./hue";
+import { linkSymbol, ruleFor } from "./rules";
 import { setItemFilter, refreshItemView, canFilter } from "../views/itemFilter";
 import { showTagContextMenu } from "./menu";
 import { icon, iconButton, type IconName } from "../ui/icons";
+import { hueClass, type Hue } from "../ui/hues";
 import { createDOMOwnership } from "../utils/domOwnership";
 
 /**
@@ -102,13 +103,6 @@ const ownership = createDOMOwnership();
 const NATIVE_VISIBILITY = "hidden:zest-native-tags";
 const TREE_ID = `${config.addonRef}-tag-tree`;
 let notifierID: string | undefined;
-
-export function linkSymbol(): string {
-  const raw = String(getPref("nestedTags.linkSymbol") || "/");
-  return (LINK_SYMBOLS as readonly string[]).includes(raw) && raw.length === 1
-    ? raw
-    : "/";
-}
 
 export function sortMode(): { mode: TagSortMode; descending: boolean } {
   switch (String(getPref("nestedTags.sort") || "az")) {
@@ -248,21 +242,14 @@ export function installTagTree(host: LibraryHost) {
   tabStrip.className = "zest-tagtree-tabs";
   tabStrip.setAttribute("role", "tablist");
   tabStrip.setAttribute("aria-label", getString("tags-view-label"));
-  for (const [mode, iconName, key] of [
-    ["tree", "tagnest", "tags-tab-tree"],
-    ["native", "list", "tags-tab-all"],
-  ] as Array<[TagPaneMode, IconName, "tags-tab-tree" | "tags-tab-all"]>) {
-    const tab = iconButton(
-      doc,
-      iconName,
-      getString(key),
-      "zest-tagtree-tab",
-      13,
-    );
+  for (const [mode, key] of [
+    ["tree", "tags-tab-tree"],
+    ["native", "tags-tab-all"],
+  ] as const) {
+    const tab = doc.createElement("button");
     tab.type = "button";
-    const text = doc.createElement("span");
-    text.textContent = getString(key);
-    tab.appendChild(text);
+    tab.className = "zest-tagtree-tab";
+    tab.textContent = getString(key);
     tab.setAttribute("role", "tab");
     tab.addEventListener(
       "click",
@@ -317,11 +304,11 @@ export function installTagTree(host: LibraryHost) {
   search.setAttribute("aria-label", getString("tags-search-placeholder"));
   const searchBar = doc.createElement("div");
   searchBar.className = "zest-tagtree-searchbar";
-  searchBar.appendChild(icon(doc, "search", 13));
+  searchBar.appendChild(icon(doc, "search", 14));
   searchBar.appendChild(search);
   const resetSearch = mkButton(
     "zest-search-clear",
-    "clear",
+    "close",
     getString("tags-search-clear"),
     () => {
       search.value = "";
@@ -367,15 +354,11 @@ export function installTagTree(host: LibraryHost) {
   const selectionBar = doc.createElement("div");
   selectionBar.className = "zest-tagtree-selection";
   selectionBar.hidden = true;
-  const count = doc.createElement("span");
-  count.className = "zest-tagtree-count";
-  count.setAttribute("role", "status");
-  selectionBar.appendChild(count);
   const chips = doc.createElement("div");
   chips.className = "zest-tagtree-chips";
   selectionBar.appendChild(chips);
   selectionBar.appendChild(
-    mkButton("zest-clear", "clear", getString("tags-clear-tip"), () =>
+    mkButton("zest-clear", "close", getString("tags-clear-tip"), () =>
       clearSelection(host),
     ),
   );
@@ -472,6 +455,12 @@ export function uninstallAllTagTrees() {
   clearTagCache();
 }
 
+/** the tag pane can be folded away with the tree still in it */
+const onScreen = ({ root }: TreeState) =>
+  !root.hidden &&
+  root.isConnected &&
+  !root.closest('[collapsed]:not([collapsed="false"])');
+
 /* ------------------------------------------------------------------ */
 /* Tab across the pane Zotero thinks is still its own                  */
 /* ------------------------------------------------------------------ */
@@ -502,12 +491,7 @@ function installPaneTabbing(host: LibraryHost) {
     if (!hostContains(host, from)) return;
     // renaming a collection in place: Tab belongs to the text field
     if (from.closest("input, textarea")) return;
-    if (
-      state.root.hidden ||
-      !state.root.isConnected ||
-      state.root.closest('[collapsed]:not([collapsed="false"])')
-    )
-      return;
+    if (!onScreen(state)) return;
     let target: HTMLElement | undefined;
     if (!ev.shiftKey && from.closest(selectorFor("zotero-collections-tree")))
       target = state.tabs.get("tree");
@@ -914,7 +898,12 @@ function render(state: TreeState) {
   rows.length = 0;
   rowByPath.clear();
   state.tabStop = undefined;
-  const addNode = (node: TagNode, depth: number, parent?: HTMLElement) => {
+  const link = linkSymbol();
+  const addNode = (
+    node: TagNode,
+    depth: number,
+    parent?: { row: HTMLElement; hue: Hue },
+  ) => {
     if (!matches(node)) return;
     const { names: realNames, inView } = state.branches.get(node.name)!;
     const selected = state.selection.has(node.name);
@@ -945,7 +934,7 @@ function render(state: TreeState) {
     const twisty = doc.createElement("span");
     twisty.className = "zest-tagtree-twisty";
     if (node.children.length) {
-      twisty.appendChild(icon(doc, "chevron", 10));
+      twisty.appendChild(icon(doc, "chevron", 14));
       twisty.addEventListener(
         "click",
         guard("tag twisty", (ev: Event) => {
@@ -960,24 +949,16 @@ function render(state: TreeState) {
     }
     row.appendChild(twisty);
 
-    const link = linkSymbol();
-    const style = resolveTagStyle(
-      node.name,
-      new Map(
-        node.color ? [[node.name, { color: node.color, position: 0 }]] : [],
-      ),
-      link,
-    );
-    if (node.color || style.emoji || ruleFor(node.name, link)?.color) {
-      const dot = doc.createElement("span");
-      if (style.emoji) {
-        dot.className = "zest-tagtree-emoji";
-        dot.textContent = style.emoji;
-      } else {
-        dot.className = "zest-tagtree-dot";
-        dot.style.backgroundColor = node.color || style.color;
-      }
-      row.appendChild(dot);
+    // A branch says its colour once: below it, a dot means "another colour".
+    const hue = tagHue(node.name, link, node.color);
+    const emoji = ruleFor(node.name, link)?.emoji;
+    if (emoji || hue !== parent?.hue) {
+      const mark = doc.createElement("span");
+      mark.className = emoji
+        ? "zest-tagtree-emoji"
+        : `zest-dot ${hueClass(hue)}`;
+      if (emoji) mark.textContent = emoji;
+      row.appendChild(mark);
     }
 
     const label = doc.createElement("span");
@@ -1019,9 +1000,10 @@ function render(state: TreeState) {
         });
       }),
     );
-    rowByPath.set(node.name, { row, index: rows.length, parent });
+    rowByPath.set(node.name, { row, index: rows.length, parent: parent?.row });
     rows.push(row);
-    if (!collapsed) for (const c of node.children) addNode(c, depth + 1, row);
+    if (!collapsed)
+      for (const c of node.children) addNode(c, depth + 1, { row, hue });
   };
 
   if (!state.failed) for (const n of state.nodes) addNode(n, 0);
@@ -1105,17 +1087,19 @@ function syncControls(state: TreeState) {
   if (chips) {
     const focused = doc.activeElement?.getAttribute("data-selected-tag");
     chips.textContent = "";
+    const link = linkSymbol();
     for (const path of state.selection.keys()) {
       const chip = doc.createElement("button");
       chip.type = "button";
-      chip.className = "zest-tagtree-chip";
+      const hue = tagHue(path, link, state.branches.get(path)?.node.color);
+      chip.className = `zest-badge ${hueClass(hue)} zest-tagtree-chip`;
       chip.setAttribute("data-selected-tag", path);
       chip.title = getString("tags-remove-selection", { args: { path } });
       chip.setAttribute("aria-label", chip.title);
       const text = doc.createElement("span");
-      text.textContent = path;
+      text.textContent = path.split(link).join(" / ");
       chip.appendChild(text);
-      chip.appendChild(icon(doc, "clear", 10));
+      chip.appendChild(icon(doc, "close", 12));
       chip.addEventListener(
         "click",
         guard("tag remove selection", () => {
@@ -1131,13 +1115,9 @@ function syncControls(state: TreeState) {
       if (focused === path) chip.focus({ preventScroll: true });
     }
   }
-
-  const counter = state.root.querySelector(".zest-tagtree-count");
-  if (counter) {
-    counter.textContent = state.selection.size
-      ? getString("tags-selected", { args: { count: state.selection.size } })
-      : "";
-  }
+  const clear = state.root.querySelector<HTMLElement>(".zest-clear");
+  // with one label, its own × is enough
+  if (clear) clear.hidden = state.selection.size < 2;
 }
 
 function focusTreePath(state: TreeState, path: string) {
@@ -1231,6 +1211,24 @@ function toggleNode(state: TreeState, node: TagNode, realNames: Set<string>) {
   else state.selection.set(node.name, realNames);
   applyTagFilter(state);
   render(state);
+}
+
+/**
+ * Pick or drop a branch from outside the tree (a label in the item list).
+ * False when the tree isn't there to show it.
+ */
+export function toggleBranch(host: LibraryHost, path: string): boolean {
+  const state = states.get(host);
+  if (!state || !treeActive() || state.loading || !onScreen(state))
+    return false;
+  const branch = state.branches.get(path);
+  if (!branch) return false;
+  const link = linkSymbol();
+  for (let at = path.lastIndexOf(link); at > 0; at = path.lastIndexOf(link, at - 1))
+    state.collapsed.set(path.slice(0, at), false);
+  toggleNode(state, branch.node, branch.names);
+  state.rowByPath.get(path)?.row.scrollIntoView?.({ block: "nearest" });
+  return true;
 }
 
 export function clearSelection(host: LibraryHost) {

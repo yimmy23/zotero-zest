@@ -1,4 +1,3 @@
-import { config } from "../../package.json";
 import {
   activeHost,
   collectionsViewOf,
@@ -14,7 +13,7 @@ import {
   refreshItemView,
   setItemFilter,
 } from "../views/itemFilter";
-import { hideFilterNotice, showFilterNotice } from "../views/filterNotice";
+import { hideNotice, showNotice, type Notice } from "../ui/notices";
 import { buildAuthorResolverAsync } from "./authorIdentity";
 import type { AuthorResolver } from "./authorIdentity";
 import type { AuthorLookupRef } from "./authorIdentity";
@@ -144,7 +143,7 @@ export function clearAllAuthorFilters() {
 
 export function clearAuthorFilter(host: LibraryHost) {
   generations.set(host, (generations.get(host) ?? 0) + 1);
-  hideFilterNotice(host);
+  hideNotice(host, FILTER_NAME);
   const w = requests.get(host);
   if (w) {
     requests.delete(host);
@@ -162,30 +161,26 @@ export function clearAuthorFilter(host: LibraryHost) {
   }
 }
 
-function notice(host: LibraryHost, text: string): boolean {
-  try {
-    return showFilterNotice(host, {
-      text,
-      clearLabel: getString("author-menu-clear"),
-      onClear: () => clearAuthorFilter(host),
-    });
-  } catch (e) {
-    ztoolkit.log("[author] notice failed", e);
-    return false;
-  }
-}
-
-function toast(text: string) {
-  try {
-    const pw = new ztoolkit.ProgressWindow(config.addonName, {
-      closeOtherProgressWindows: false,
-    });
-    pw.createLine({ text, type: "default" });
-    pw.show();
-    pw.startCloseTimer(4000);
-  } catch {
-    // cosmetic only
-  }
+function notice(
+  host: LibraryHost,
+  kind: Notice["kind"],
+  text: string,
+  name: string,
+) {
+  showNotice(host, FILTER_NAME, {
+    kind,
+    text,
+    strong: name,
+    ...(kind === "info"
+      ? { timeout: 6000 }
+      : {
+          action: {
+            label: getString("notice-clear"),
+            icon: "close",
+            run: () => clearAuthorFilter(host),
+          },
+        }),
+  });
 }
 
 /**
@@ -290,9 +285,12 @@ export async function applyAuthorFilter(
   try {
     request.libraryID = libraryID;
     // resolving a large library takes a moment; say so where the result lands
+    const args = { name: ref.label };
     notice(
       host,
-      getString("author-filter-loading", { args: { name: ref.label } }),
+      "busy",
+      getString("author-filter-loading", { args }),
+      ref.label,
     );
     const resolver = await libraryResolver(libraryID);
     if (!currentRequest(host, request)) return 0;
@@ -303,7 +301,12 @@ export async function applyAuthorFilter(
     const ids = resolver.memberItemIDs(ref);
     if (!ids.size) {
       clearAuthorFilter(host);
-      toast(getString("author-filter-none", { args: { name: ref.label } }));
+      notice(
+        host,
+        "info",
+        getString("author-filter-none", { args }),
+        ref.label,
+      );
       return 0;
     }
     // Whole library first. The watcher accepts only this exact row identity,
@@ -329,9 +332,14 @@ export async function applyAuthorFilter(
     }
     await refreshItemView(host);
     if (!currentRequest(host, request)) return 0;
-    const args = { name: ref.label, count: ids.size };
-    if (!notice(host, getString("author-filter-active", { args })))
-      toast(getString("author-filter-toast", { args }));
+    notice(
+      host,
+      "filter",
+      getString("author-filter-active", {
+        args: { name: ref.label, count: ids.size },
+      }),
+      ref.label,
+    );
     return ids.size;
   } catch (e) {
     if (currentRequest(host, request)) clearAuthorFilter(host);

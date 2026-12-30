@@ -98,6 +98,17 @@ export function setHue(element: Element, hue: Hue | undefined) {
   if (hue) element.classList.add(hueClass(hue));
 }
 
+/** The mark as numbers, for plugins that draw our labels themselves. */
+export const hueRGB = (hue: Hue) => parseHex(SHADES[hue].light[2])!;
+
+/** A dot for a native menu, which takes pictures but no stylesheet. */
+export function hueSwatch(hue: Hue): string {
+  const [light, dark] = [SHADES[hue].light[2], SHADES[hue].dark[2]];
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><style>circle{fill:${light}}@media(prefers-color-scheme:dark){circle{fill:${dark}}}</style><circle cx="8" cy="8" r="5"/></svg>`,
+  )}`;
+}
+
 function parseHex(color: string): [number, number, number] | undefined {
   const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())?.[1];
   if (!hex) return undefined;

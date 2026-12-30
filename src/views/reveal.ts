@@ -7,6 +7,7 @@ import { activeHost, itemsViewOf, type LibraryHost } from "../host/library";
 import { createWrapGuard } from "../utils/wrap";
 import { clearSelection as clearTagSelection } from "../tags/nestedTree";
 import { clearAuthorFilter } from "../authors/authorMenu";
+import { clearLabelFilter } from "../tags/labelFilter";
 
 /**
  * "Show Item in Library" must win over a Zest filter.
@@ -84,9 +85,10 @@ export async function clearZestFilters(host: LibraryHost) {
     ztoolkit.log("[reveal] clearing the tag selection failed", e);
   }
   try {
+    clearLabelFilter(host);
     clearAuthorFilter(host);
   } catch (e) {
-    ztoolkit.log("[reveal] clearing the author filter failed", e);
+    ztoolkit.log("[reveal] clearing the label or author filter failed", e);
   }
   clearWindowFilters(host);
   await refreshItemView(host);

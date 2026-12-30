@@ -5,6 +5,8 @@ import {
   getSummary,
   type AnnotSummary,
 } from "../annots/density";
+import { chosenHue } from "../ui/accent";
+import { hueClass, hueOf } from "../ui/hues";
 import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
 
 /**
@@ -27,10 +29,6 @@ export function annotStyle(): "bar" | "stack" | "circle" {
   return v === "stack" || v === "circle" ? v : "bar";
 }
 
-export function annotColor(): string {
-  return (getPref("annots.color") as string) || "";
-}
-
 function histogramPath(hist: number[], w: number, h: number): string {
   const max = Math.max(...hist);
   if (!max) return "";
@@ -51,42 +49,47 @@ function renderBar(doc: Document, sum: AnnotSummary): Element | null {
   const d = histogramPath(sum.histogram, 100, 10);
   if (!d) return null;
   const svg = doc.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", "zest-annot-bars");
+  const hue = chosenHue("annots.color");
+  svg.setAttribute("class", `zest-annot-bars${hue ? ` ${hueClass(hue)}` : ""}`);
   svg.setAttribute("viewBox", "0 0 100 10");
   svg.setAttribute("preserveAspectRatio", "none");
   const path = doc.createElementNS(SVG_NS, "path");
   path.setAttribute("d", d);
-  const color = annotColor();
-  if (color) path.setAttribute("fill", color);
   svg.appendChild(path);
   return svg;
 }
 
+/** Shares of the colours, which are drawn in Zest's shade of each. */
+function hueShares(sum: AnnotSummary) {
+  const shares = new Map<string, number>();
+  for (const { color, count } of sum.colors) {
+    const name = hueClass(hueOf(color) ?? "gray");
+    shares.set(name, (shares.get(name) ?? 0) + count);
+  }
+  return [...shares];
+}
+
 function renderStack(doc: Document, sum: AnnotSummary): Element | null {
   if (!sum.colors.length) return null;
-  const total = sum.colors.reduce((a, c) => a + c.count, 0) || 1;
-  const stops: string[] = [];
-  let at = 0;
-  for (const c of sum.colors) {
-    const next = at + (c.count / total) * 100;
-    stops.push(`${c.color} ${at.toFixed(2)}% ${next.toFixed(2)}%`);
-    at = next;
+  const stack = doc.createElement("span");
+  stack.className = "zest-annot-stack";
+  for (const [name, count] of hueShares(sum)) {
+    const part = doc.createElement("span");
+    part.className = name;
+    part.style.flexGrow = String(count);
+    stack.appendChild(part);
   }
-  const span = doc.createElement("span");
-  span.className = "zest-annot-stack";
-  span.style.backgroundImage = `linear-gradient(to right, ${stops.join(", ")})`;
-  return span;
+  return stack;
 }
 
 function renderCircles(doc: Document, sum: AnnotSummary): Element | null {
   if (!sum.colors.length) return null;
   const wrap = doc.createElement("span");
   wrap.className = "zest-annot-dots";
-  for (const c of sum.colors.slice(0, 6)) {
+  for (const [name, count] of hueShares(sum).slice(0, 6)) {
     const dot = doc.createElement("span");
-    dot.className = "zest-annot-dot";
-    dot.style.backgroundColor = c.color;
-    dot.title = `${c.count}`;
+    dot.className = `zest-dot ${name}`;
+    dot.title = String(count);
     wrap.appendChild(dot);
   }
   return wrap;
