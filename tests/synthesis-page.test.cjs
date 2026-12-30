@@ -486,6 +486,10 @@ test("the picked passages become one Zotero note in the collection at hand", asy
   assert.equal(t.notes.length, 1);
   assert.equal(t.notes[0].marks.length, 2);
   assert.deepEqual(t.notes[0].collections, [11]);
+  // a new note sets the library in motion, and the list with it
+  await t.notify("add", "item", [t.notes[0].id]);
+  await t.notify("add", "collection-item", [`11-${t.notes[0].id}`]);
+  await t.pass(2000);
   assert.deepEqual(t.said(), ["synthesis-note-made[2]"]);
   await t.click(t.button("workbench-reveal"));
   assert.deepEqual(

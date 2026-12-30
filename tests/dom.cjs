@@ -313,11 +313,15 @@ function select(root, selector, scope = root) {
 
 class Node {
   constructor(doc, name, type) {
-    this.ownerDocument = doc;
+    // left out when a failed comparison is printed: else the message holds
+    // everything around the node, and takes all the memory there is
+    Object.defineProperties(this, {
+      ownerDocument: { value: doc, writable: true },
+      parentNode: { value: null, writable: true },
+    });
     this.nodeType = type;
     this.nodeName = name;
     this.childNodes = [];
-    this.parentNode = null;
     events(this);
   }
   get parentElement() {
@@ -365,6 +369,8 @@ class Node {
     return this.childNodes.map((node) => node.textContent).join("");
   }
   set textContent(value) {
+    // a box that has been emptied is back at its top
+    if (this.scrollTop) this.scrollTop = 0;
     this.replaceChildren(
       ...(value === null || value === "" ? [] : [String(value)]),
     );
