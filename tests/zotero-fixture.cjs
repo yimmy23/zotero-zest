@@ -265,6 +265,9 @@ function zoteroHost({
       this.tags = this.tags.filter(({ tag }) => tag !== name);
       return true;
     }
+    setTags(tags) {
+      this.tags = tags.map((tag) => ({ ...tag }));
+    }
     kidsOf(kind) {
       return this.kids.filter((id) => items.get(id)?.kind === kind);
     }
@@ -308,7 +311,10 @@ function zoteroHost({
   /** what reading.sqlite holds */
   const rows = { pages: [], atts: [], days: [], meta: [] };
 
-  /** A paper with its file, the marks in it and what was read of it. */
+  /**
+   * A paper with its file, the marks in it and what was read of it. Several
+   * authors are a list of "Family, Given".
+   */
   function paper({
     title = "A paper",
     year = "2020",
@@ -336,9 +342,10 @@ function zoteroHost({
         extra,
         abstractNote: abstract,
       },
-      creators: author
-        ? [{ firstName: "", lastName: author, creatorTypeID: 1 }]
-        : [],
+      creators: listOf(author || []).map((name) => {
+        const [lastName, firstName = ""] = name.split(", ");
+        return { firstName, lastName, creatorTypeID: 1 };
+      }),
       tags: tags.map((tag) => ({ tag })),
     });
     if (!file) return item;

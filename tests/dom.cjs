@@ -710,9 +710,10 @@ class Element extends Node {
     this.selectionStart = 0;
     this.selectionEnd = this.value.length;
   }
-  setSelectionRange(from, to) {
+  setSelectionRange(from, to, direction = "none") {
     this.selectionStart = from;
     this.selectionEnd = to;
+    this.selectionDirection = direction;
   }
   /** A press and what the browser does by itself afterwards. */
   click(payload) {

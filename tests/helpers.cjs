@@ -24,7 +24,11 @@ const patient =
     return timer;
   };
 
-/** Execute real source modules with isolated host/transport substitutes. */
+/**
+ * Execute real source modules with isolated host/transport substitutes. A
+ * substitute that is a function gets the real module and answers with what
+ * stands in for it.
+ */
 function createHarness({ mocks = {}, globals = {} } = {}) {
   const modules = new Map();
   const context = vm.createContext({
@@ -55,7 +59,13 @@ function createHarness({ mocks = {}, globals = {} } = {}) {
   function load(name) {
     const filename = path.resolve(root, name);
     const key = path.relative(root, filename).split(path.sep).join("/");
+    if (typeof mocks[key] === "function")
+      mocks[key] = mocks[key](execute(filename, key));
     if (Object.hasOwn(mocks, key)) return mocks[key];
+    return execute(filename, key);
+  }
+
+  function execute(filename, key) {
     if (modules.has(filename)) return modules.get(filename).exports;
     if (filename.endsWith(".json")) {
       return JSON.parse(fs.readFileSync(filename, "utf8"));

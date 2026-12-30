@@ -63,12 +63,11 @@ export function lineEditor(
       const draft = input.value;
       (state!.drafts ??= new Map()).set(name, draft);
       const unchanged = () => current() && state!.drafts?.get(name) === draft;
+      // Saving repaints the pane: an earlier failure must not be drawn again.
+      say("");
       try {
         await save(draft);
-        if (unchanged()) {
-          state!.drafts!.delete(name);
-          say("");
-        }
+        if (unchanged()) state!.drafts!.delete(name);
       } catch (e) {
         ztoolkit.log(`[info] ${name} save failed`, e);
         if (unchanged()) {
