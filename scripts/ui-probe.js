@@ -225,6 +225,26 @@ try {
     await until(() => popup.state === "open", 1500);
     await delay(100);
   };
+  /**
+   * The lines of a menu inside a menu. Zotero makes them when it opens, and
+   * names them a moment later. A window that isn't in front may not open it at
+   * all; then it is told that it opens.
+   */
+  const unfold = async (menu) => {
+    const popup = menu?.querySelector(":scope > menupopup");
+    if (!popup) return undefined;
+    const named = () =>
+      entries(popup).length > 0 && kinds(popup).every(Boolean);
+    menu.openMenu(true);
+    if (!(await until(named, 1500))) {
+      popup.dispatchEvent(new win.Event("popupshowing", { bubbles: true }));
+      await until(named, 1500);
+      out.notes.push(
+        `menus: "${menu.getAttribute("label")}" did not open by itself, ${entries(popup).length} lines when told`,
+      );
+    }
+    return popup;
+  };
   const button = doc.getElementById("zest-tb-menu");
   const toolbar = button?.querySelector("menupopup");
   if (toolbar) {
@@ -251,11 +271,7 @@ try {
     await view.selectItems(items.map((item) => item.id));
     await win.ZoteroPane.buildItemContextMenu();
     await show(itemMenu, rowOf(items[0]));
-    const menu = await until(ours, 1500);
-    const popup = menu?.querySelector(":scope > menupopup");
-    if (popup) await show(popup, menu);
-    await until(() => kinds(popup).every(Boolean), 1500);
-    return popup;
+    return unfold(await until(ours, 1500));
   };
   try {
     await dev.status.setReadStatus(labelled, "To Read");
@@ -264,13 +280,11 @@ try {
     check(
       "menus.onePaper",
       wellFormed(popup) && forOne.length === 8,
-      forOne.join(" | "),
+      popup ? forOne.join(" | ") : "no Zest entry in the menu",
     );
     const status = entries(popup).find((node) => node.localName === "menu");
-    const choices = status?.querySelector(":scope > menupopup");
+    const choices = await unfold(status);
     if (choices) {
-      await show(choices, status);
-      await until(() => kinds(choices).every(Boolean), 1500);
       const ticked = entries(choices).filter(
         (node) => node.getAttribute("checked") === "true",
       );

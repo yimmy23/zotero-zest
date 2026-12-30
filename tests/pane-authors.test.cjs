@@ -559,6 +559,14 @@ test("of many institutions three show, one of each part among them, and none los
   assert.equal(folded.length, 2);
   for (const { roles } of folded)
     assert.deepEqual(roles, ["info-affiliation-first"]);
+  // A row is a label and what it says. A button between the two pushed the
+  // list under the label, and the label's column took the width of the pane.
+  assert.deepEqual(
+    s
+      .allPlaces()
+      .parentNode.children.map((node) => node.className.split(" ")[0]),
+    ["zest-info-key", "zest-info-value", "zest-link"],
+  );
   s.allPlaces().click();
   assert.equal(shownNames(s.places()).length, 5);
 });

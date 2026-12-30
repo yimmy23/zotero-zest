@@ -897,10 +897,21 @@ if (rows.length > 1) {
       doc.activeElement?.getAttribute("data-tag") === path,
     );
   }
+  const nameOf = (node) =>
+    (node.getAttribute("aria-label") || node.textContent).trim();
+  const controls = [
+    ...doc.querySelectorAll(
+      ":is(.zest-tagtree-bar, .zest-tagtree-searchbar) :is(button, input)",
+    ),
+  ];
+  const nameless = controls.filter((node) => !nameOf(node));
   check(
     "tagtree.namedControls",
-    !!doc.querySelector(".zest-tagtree-search")?.getAttribute("aria-label") &&
-      doc.querySelectorAll(".zest-tagtree-tab span").length === 2,
+    controls.length === 6 &&
+      !nameless.length &&
+      controls.some((node) => node.matches(".zest-tagtree-search")) &&
+      controls.filter((node) => node.matches(".zest-tagtree-tab")).length === 2,
+    `${controls.length} controls, without a name: ${nameless.map((node) => node.className).join()}`,
   );
   check(
     "tagtree.multiselect",
@@ -1012,7 +1023,7 @@ check(
   "tagpane.arrowSwitchesTab",
   Zotero.Prefs.get(prefKey("nestedTags.tab"), true) === "tree" &&
     doc.activeElement === paneTabs[0],
-  String(Zotero.Prefs.get(prefKey("nestedTags.tab"), true)),
+  `${Zotero.Prefs.get(prefKey("nestedTags.tab"), true)}, tabs ${paneStrip.isConnected ? "in place" : "replaced"}, focus on ${doc.activeElement?.textContent.slice(0, 20)}`,
 );
 check(
   "tagpane.catchUpOnReturn",

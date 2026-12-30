@@ -22,6 +22,8 @@ export const PANE_CSS = `
 
     /* label and value */
     .zest-info-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start; min-width: 0; }
+    /* only labels in the first column: it is as wide as what stands in it */
+    .zest-info-row > * + * { grid-column: 2; }
     .zest-info-key { padding-block: 2px; color: var(--fill-secondary); font-size: var(--zest-small); line-height: calc(var(--zest-text) * 1.45); }
     .zest-info-value { min-width: 0; padding-block: 2px; overflow-wrap: anywhere; }
     .zest-info-row > .zest-badge { justify-self: start; align-self: center; }
@@ -107,7 +109,7 @@ export const PANE_CSS = `
     .zest-info-missing { color: var(--fill-secondary); }
     .zest-info-missing > .zest-link { margin-inline-start: 6px; }
 
-    .zest-info-metadata > .zest-info-metadata-toggle { grid-column: 2; justify-self: start; }
+    .zest-info-metadata > .zest-info-metadata-toggle { justify-self: start; }
     .zest-info-metadata-toggle, .zest-affiliations-fetch { font-size: var(--zest-small); }
     .zest-info-authors > .zest-info-metadata-toggle { margin-inline-start: 6px; white-space: nowrap; }
     .zest-info-author-entry { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: top; }

@@ -157,6 +157,8 @@ export function renderAuthors(context: PaneContext) {
       r.classList.add("zest-info-metadata", "zest-info-affiliations-block");
       const value = doc.createElement("span");
       value.className = "zest-info-value";
+      // before the button that unfolds the rest, which stands under the list
+      r.appendChild(value);
       if (insts.length) {
         const names = doc.createElement("ul");
         names.className = "zest-info-institutions";
@@ -242,7 +244,6 @@ export function renderAuthors(context: PaneContext) {
           queueAuthorshipTopUp(item, body, state);
         }
       }
-      r.appendChild(value);
       body.appendChild(r);
     }
   }

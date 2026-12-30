@@ -345,9 +345,12 @@ function build(bench: Workbench) {
   side.append(list, bench.scopes.node);
   root.append(side, pages);
   doc.body!.append(style, root);
-  // Single keys belong to the page in front, wherever the focus is.
-  const key = (event: Event) =>
+  // Single keys belong to the page in front, wherever the focus is. The keys
+  // pressed in the page itself it has had: Gecko hands them on to this document.
+  const key = (event: Event) => {
+    if ((event.target as Node | null)?.ownerDocument !== doc) return;
     bench.slots.get(bench.current)?.page?.key?.(event as KeyboardEvent);
+  };
   const touched = () => {
     bench.fresh = false;
   };

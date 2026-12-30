@@ -24,9 +24,10 @@ import { ExtraUndo, undoAction } from "../ui/undo";
 import { getString } from "../utils/locale";
 
 /**
- * What the menus and the pickers do to the chosen papers. A single paper shows
- * the change where it is drawn. For several, one line above the list says what
- * happened and takes it back; only what can't be taken back is asked first.
+ * What the menus and the pickers do to the chosen papers. In Zotero's list a
+ * single paper shows the change where it is drawn, and that is all. For
+ * several papers, and in the workbench also for one, a line above the list says
+ * what happened and takes it back; only what can't be taken back is asked first.
  */
 
 const editable = (items: Zotero.Item[]) =>

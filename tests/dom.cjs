@@ -41,7 +41,7 @@ class Event {
     for (const [key, value] of Object.entries(init)) this[key] = value;
   }
   preventDefault() {
-    this.defaultPrevented = true;
+    if (this.cancelable) this.defaultPrevented = true;
   }
   stopPropagation() {
     this.stopped = true;
@@ -66,10 +66,17 @@ function events(target) {
   target.dispatchEvent = (event) => {
     event.target = target;
     const path = [];
-    for (let node = target.parentNode; node; node = node.parentNode)
-      path.push(node);
-    const view = target.nodeType && target.ownerDocument?.defaultView;
-    if (view?.listeners && target.isConnected) path.push(view);
+    for (let from = target; from;) {
+      for (let node = from.parentNode; node; node = node.parentNode)
+        path.push(node);
+      const view = from.nodeType && from.ownerDocument?.defaultView;
+      if (!view?.listeners || !from.isConnected) break;
+      path.push(view);
+      // Gecko hands what happens in a frame of a chrome window on to the
+      // frame element, and so to the document around it.
+      from = view.frameElement;
+      if (from) path.push(from);
+    }
     const run = (node, capture) => {
       event.currentTarget = node;
       for (const [callback, options] of [

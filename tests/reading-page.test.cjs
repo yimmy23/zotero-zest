@@ -324,6 +324,16 @@ test("L shows the paper in the library, N opens its notes; a paper that is read-
   assert.deepEqual(t.said(), ["reading-not-shown"]);
 });
 
+test("a key pressed in the page counts once, though Gecko tells the window around it too", async () => {
+  const t = setup();
+  await t.show();
+  const shown = [];
+  t.main.ZoteroPane.selectItem = async (id) => shown.push(id);
+  // whether or not its default can be prevented
+  await t.press("l", t.row("Alpha"), { cancelable: false });
+  assert.deepEqual(shown, [t.paperOf("Alpha").id]);
+});
+
 test("the search finds words in either title, the author, the year and the finding", async () => {
   const t = setup({
     papers: [

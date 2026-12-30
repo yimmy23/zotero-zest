@@ -129,9 +129,27 @@ const withPdf = (await Zotero.Items.getAll(1)).find(
 if (withPdf) {
   await win.ZoteroPane.selectItem(withPdf.id);
   await delay(1800);
-  const panel = doc.querySelector(".zest-info");
-  const rows = [...(panel?.querySelectorAll(".zest-info-row") || [])].length;
-  check("infoPanel.rows", rows >= 4, `${rows} rows`);
+  // the three sections, each with the part that is always in it
+  const sections = [...doc.querySelectorAll(".zest-info")].filter(
+    (body) => body.getClientRects().length,
+  );
+  const parts = [
+    ".zest-info-state .zest-info-status",
+    ".zest-info-kept .zest-info-question",
+    ".zest-info-kept .zest-info-remark",
+    ".zest-annot-card, .zest-annot-empty",
+    ".zest-info-title",
+    ".zest-info-figures, .zest-info-missing",
+    ".zest-info-links .zest-link",
+  ];
+  const missing = parts.filter(
+    (part) => !sections.some((body) => body.querySelector(part)),
+  );
+  check(
+    "infoPanel.partsAreThere",
+    sections.length === 3 && !missing.length,
+    `${sections.length} sections, missing: ${missing.join(" / ") || "nothing"}`,
+  );
   check(
     "infoPanel.icons",
     doc.querySelectorAll(".zest-btn .zest-icon").length > 0,
