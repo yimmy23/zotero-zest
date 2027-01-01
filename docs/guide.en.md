@@ -365,9 +365,18 @@ select and copy its text, or right-click to copy a whole field.
   itself, turn it on at **Settings → Side pane → Assessment**.
 - **Abstract**: if it is missing or incomplete, **Fetch abstract** looks it up in Europe
   PMC, PubMed or Crossref by DOI or PMID. It is only shown, never written to the item.
-- **Translate** shows a translation, and **Original** goes back. Zest uses Translate for
-  Zotero and its target language, or Microsoft Translator when that plugin is not
-  installed.
+- **Translate** shows a translation, and **Original** goes back. With the Translate
+  for Zotero plugin installed, Zest uses the translation service and target language you
+  chose there; without it, Microsoft Translator. Hover over **Translate** to see which of
+  the two is used.
+  - **If it feels slow**: the abstract is sent whole and shown once all of it is
+    translated, so the speed depends mainly on the service. You can choose another one in
+    the settings of Translate for Zotero. After 30 seconds without a result, Zest stops
+    waiting and asks you to try again.
+  - **How long a translation is kept**: in memory only, never written to the item.
+    Translating the same abstract again within an hour usually shows the earlier result,
+    even after you change the service, so compare speeds with a different abstract. After
+    Zotero restarts, it has to be translated again.
 - **Links** open the paper on PubMed, Google Scholar and other sites.
 - **How later papers cite it**: **Show the sentences** asks Semantic Scholar, by DOI or
   PMID, for the sentences in which others cite this paper.
