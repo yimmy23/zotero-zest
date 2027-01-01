@@ -276,7 +276,7 @@ function authorHarness(request) {
   });
   return {
     cache,
-    api: h.load("src/graph/authorFetch.ts"),
+    api: h.load("src/authors/authorFetch.ts"),
     calls: () => calls,
     enable: () => {
       automatic = true;

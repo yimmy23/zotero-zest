@@ -13,6 +13,7 @@ if (
   throw Error("Isolated development profile and data directory required");
 const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
+const libraryHost = dev.library.activeHost(win);
 const doc = win.document;
 const delay = (ms) => Zotero.Promise.delay(ms);
 const check = (name, cond, note) => {
@@ -36,7 +37,17 @@ const mk = async (fields, creators) => {
 };
 const trash = [];
 
-/* ---------- Phase C: native controls, exact copy and semantic colours ---------- */
+/** Waits for something that is about to be so. */
+const waitFor = async (condition, what) => {
+  for (let i = 0; i < 160; i++) {
+    if (condition()) return;
+    await delay(25);
+  }
+  throw new Error(`${what}: not there after four seconds`);
+};
+const visible = (node) => !!node?.getClientRects().length;
+
+/* ---------- controls, exact copy and labels ---------- */
 {
   const row = { text: "Literal <text>", comment: "Comment\nline" };
   const before = JSON.stringify(row);
@@ -54,48 +65,38 @@ const trash = [];
     "ui.annotationActionsAreNamedNativeButtons",
     button.localName === "button" &&
       button.type === "button" &&
-      !!button.textContent.trim(),
+      !!button.getAttribute("aria-label")?.trim(),
   );
-  const badge = doc.createElement("span");
-  badge.className = "zest-badge";
-  dev.uiColor.setSemanticBadge(badge, [128, 128, 128], 1);
-  check(
-    "ui.autoBadgeUsesNativeTextAndPreservesNeutralColour",
-    badge.classList.contains("zest-readable-text") &&
-      !badge.style.color &&
-      badge.style.getPropertyValue("--zest-badge-rgb") === "128,128,128",
-  );
-  const sampleHost = doc.createElement("div");
-  sampleHost.style.cssText =
-    "position:fixed;left:-10000px;top:0;pointer-events:none";
-  const nativeSurface = doc.createElement("span");
-  nativeSurface.style.color = "var(--fill-primary)";
-  nativeSurface.style.backgroundColor = "var(--material-background)";
-  badge.textContent = "Probe";
-  dev.uiColor.setSemanticBadge(badge, [64, 196, 99], 0.15);
-  sampleHost.append(badge, nativeSurface);
-  doc.documentElement.appendChild(sampleHost);
+  // A label is a light wash with dark ink of the same hue, and nothing more.
+  const label = doc.createElement("span");
+  label.className = `zest-badge ${dev.hues.hueClass("teal")}`;
+  label.textContent = "Probe";
+  label.style.cssText = "position:fixed;left:-10000px;top:0";
+  doc.documentElement.append(label);
   try {
-    const badgeStyle = win.getComputedStyle(badge);
-    const nativeStyle = win.getComputedStyle(nativeSurface);
+    const style = win.getComputedStyle(label);
+    const dark = win.matchMedia("(prefers-color-scheme: dark)").matches;
+    const [wash, ink] = dev.hues.SHADES.teal[dark ? "dark" : "light"].map(
+      (hex) =>
+        `rgb(${hex
+          .match(/\w\w/g)
+          .map((part) => parseInt(part, 16))
+          .join(", ")})`,
+    );
     check(
-      "ui.autoBadgeUsesTintedBackgroundWithoutSquareMarker",
-      ["::before", "::after"].every((pseudo) =>
-        ["none", "normal"].includes(
-          win.getComputedStyle(badge, pseudo).content,
+      "ui.labelIsAWashWithInkOfItsHue",
+      style.backgroundColor === wash &&
+        style.color === ink &&
+        ["::before", "::after"].every((part) =>
+          ["none", "normal"].includes(
+            win.getComputedStyle(label, part).content,
+          ),
         ),
-      ) &&
-        badgeStyle.backgroundColor !== nativeStyle.backgroundColor &&
-        badgeStyle.color === nativeStyle.color,
-      `background=${badgeStyle.backgroundColor}; native=${nativeStyle.backgroundColor}`,
+      `${style.color} on ${style.backgroundColor}`,
     );
   } finally {
-    sampleHost.remove();
+    label.remove();
   }
-  check(
-    "ui.neutralAnnotationBorderStaysNeutral",
-    dev.uiColor.readableTextColor([128, 128, 128], false).includes(" 0%,"),
-  );
 }
 
 /* ---------- author identity: strict shared matcher, entirely in memory ---------- */
@@ -182,710 +183,596 @@ const trash = [];
   );
 }
 
-/* ---------- matrix: native read-only scope and deduplication ---------- */
-const matrixItems = win.ZoteroPane.itemsView.getSortedItems();
-const matrixRows = dev.matrix.collectMatrix(matrixItems);
-check("matrix.nativeAnnotations", matrixRows.length > 0);
-check(
-  "matrix.expandedRowsDeduplicated",
-  dev.matrix.collectMatrix([...matrixItems, ...matrixItems]).length ===
-    matrixRows.length,
-);
-if (matrixRows.length) {
-  const first = matrixRows[0];
-  const before = first.annotation.annotationText;
-  const single = dev.matrix.collectMatrix([first.annotation]);
+/* ---------- evidence synthesis: what is read from the library ---------- */
+/** A paper with a PDF and these highlights in it, one on each page. */
+const annotated = async (title, ...texts) => {
+  const paper = await mk({ title });
+  trash.push(paper);
+  const file = new Zotero.Item("attachment");
+  file.libraryID = paper.libraryID;
+  file.parentID = paper.id;
+  file.attachmentLinkMode = Zotero.Attachments.LINK_MODE_IMPORTED_FILE;
+  file.attachmentContentType = "application/pdf";
+  file.attachmentPath = "storage:probe.pdf";
+  await file.saveTx();
+  const marks = [];
+  for (const [page, words] of texts.entries()) {
+    const mark = new Zotero.Item("annotation");
+    mark.libraryID = file.libraryID;
+    mark.parentID = file.id;
+    mark.annotationType = "highlight";
+    mark.annotationText = words;
+    mark.annotationColor = "#ffd400";
+    mark.annotationPageLabel = String(page + 1);
+    mark.annotationSortIndex = `${String(page).padStart(5, "0")}|000000|00000`;
+    mark.annotationPosition = JSON.stringify({
+      pageIndex: page,
+      rects: [[10, 10, 90, 20]],
+    });
+    await mark.saveTx();
+    marks.push(mark);
+  }
+  return { paper, file, marks };
+};
+let evidence;
+try {
+  evidence = {
+    a: await annotated(
+      "Phase E evidence A",
+      "First mark of A",
+      "Second mark of A",
+    ),
+    b: await annotated("Phase E evidence B", "Only mark of B"),
+    c: await annotated("Phase E evidence C"),
+  };
+  const { a, b } = evidence;
+  const { collectMatrix } = dev.matrixSource;
+  const rows = collectMatrix([a.paper, b.paper]);
+  check(
+    "matrix.nativeAnnotations",
+    rows.map(({ text }) => text).join() ===
+      "First mark of A,Second mark of A,Only mark of B",
+    rows.map(({ text }) => text).join(),
+  );
+  check(
+    "matrix.expandedRowsDeduplicated",
+    collectMatrix([a.paper, a.file, ...a.marks, a.paper]).length === 2,
+  );
+  const [single, ...more] = collectMatrix([a.marks[1]]);
   check(
     "matrix.directAnnotationScope",
-    single.length === 1 && single[0].key === first.key,
+    !more.length && single?.key === a.marks[1].key,
   );
-  check(
-    "matrix.directAttachmentScope",
-    dev.matrix.collectMatrix([first.attachment]).length ===
-      matrixRows.filter((r) => r.attachment.id === first.attachment.id).length,
-  );
-  const markdown = dev.matrix.toMarkdown(single);
+  check("matrix.directAttachmentScope", collectMatrix([a.file]).length === 2);
+  const markdown = dev.matrixModel.toMarkdown([single]);
   check(
     "matrix.exportSourceLink",
-    markdown.includes("zotero://open-pdf/") &&
-      markdown.includes("annotation=" + first.key),
+    markdown.includes(`zotero://open-pdf/library/items/${a.file.key}`) &&
+      markdown.includes(`annotation=${a.marks[1].key}`),
+    markdown.replace(/\n/g, " | "),
   );
-  check("matrix.exportReadOnly", before === first.annotation.annotationText);
   check(
-    "matrix.clipboardSourceAndNativeAPI",
-    markdown.includes("annotation=" + first.key) &&
-      first.annotation.annotationText === before &&
+    "matrix.exportReadOnly",
+    a.marks[1].annotationText === "Second mark of A" &&
       typeof Zotero.Utilities.Internal.copyTextToClipboard === "function",
   );
+} catch (error) {
+  check("matrix.sourceCompleted", false, String(error));
 }
 
-// Predictable last pages without writing a document or a single annotation.
-function matrixFixture(count, id = 800000) {
-  return {
-    id,
-    key: "A" + id,
-    libraryID: Zotero.Libraries.userLibraryID,
-    isRegularItem: () => false,
-    isAttachment: () => true,
-    getField: () => "Phase E",
-    getAnnotations() {
-      return Array.from({ length: count }, (_, i) => ({
-        id: id + 1 + i,
-        parentItemID: id,
-        key: "Z" + String(id + i).padStart(7, "0"),
-        libraryID: this.libraryID,
-        isAnnotation: () => true,
-        annotationType: "highlight",
-        annotationText: "Mark " + (i + 1),
-        getTags: () => [],
-      }));
-    },
-  };
-}
-const matrixIdle = (d) =>
-  d?.querySelector(".zest-matrix-list")?.getAttribute("aria-busy") === "false";
-const matrixOutputs = (d, disabled) =>
-  ["copy-md", "export-md", "export-csv"].every(
-    (key) => d.querySelector(`.zest-matrix-${key}`)?.disabled === disabled,
-  );
-const matrixTotal = (d, count) => {
-  const summary = d.querySelector(".zest-matrix-export summary");
-  const hint = d.querySelector(".zest-matrix-export-hint");
-  const hasCount = (text) => text?.replace(/\D/g, "") === String(count);
-  return (
-    hasCount(summary?.textContent) &&
-    hasCount(summary.getAttribute("aria-label") || summary.textContent) &&
-    hasCount(hint?.textContent) &&
-    summary.getAttribute("aria-describedby") === hint.id
-  );
-};
-async function waitForMatrix(condition, step = "refresh") {
-  for (let i = 0; i < 120; i++) {
-    if (condition()) return;
-    await delay(25);
-  }
-  throw new Error(`Matrix ${step} did not settle`);
-}
-
-/* ---------- matrix: empty scopes do not advertise unusable choices ---------- */
-{
-  const frame = doc.createElementNS("http://www.w3.org/1999/xhtml", "iframe");
-  frame.style.cssText =
-    "position:fixed;left:-10000px;width:360px;height:600px;border:0;padding:0;max-width:none";
-  frame.src = "chrome://zest/content/panel.xhtml";
-  doc.documentElement.append(frame);
-  let controller;
-  try {
-    await waitForMatrix(
-      () =>
-        frame.contentWindow?.location.href === frame.src &&
-        frame.contentDocument?.readyState === "complete",
-      "frame load",
-    );
-    controller = dev.matrix.mountMatrix(frame.contentWindow, win, {
-      allowViewScope: false,
-      getItems: () => [],
-    });
-    const matrixDoc = frame.contentDocument;
-    const idle = () => matrixIdle(matrixDoc);
-    await waitForMatrix(idle);
-    check(
-      "matrix.emptyScopeDisablesUnavailableFilters",
-      ["item", "type", "color", "tag", "sort"].every(
-        (key) => matrixDoc.querySelector(`.zest-matrix-${key}`)?.disabled,
-      ),
-    );
-    const hint = addon.data.locale.current.formatMessagesSync([
-      { id: "zest-matrix-empty-current-hint" },
-    ])[0]?.value;
-    check(
-      "matrix.readerEmptyHintMatchesAvailableScope",
-      !!hint &&
-        matrixDoc.querySelector(".zest-matrix-empty p")?.textContent === hint &&
-        matrixDoc.querySelector(".zest-matrix-scope")?.disabled,
-    );
-
-    // Use Zotero's native dispatcher, which runs after collection/search/tag
-    // refreshes. Only this iframe's in-memory source changes; library selection
-    // and stored annotations stay untouched.
-    const itemsView = win.ZoteroPane.itemsView;
-    if (
-      typeof itemsView.runListeners !== "function" ||
-      typeof itemsView.onRefresh?.addListener !== "function" ||
-      !matrixRows.length
-    )
-      throw new Error(
-        "Native refresh dispatcher or annotation fixture missing",
+/* ---------- evidence synthesis: the page follows the library's list ---------- */
+if (evidence) {
+  const { a, b, c } = evidence;
+  const filterName = "phase-e-evidence";
+  const view = () => dev.library.itemsViewOf(libraryHost);
+  const before = win.ZoteroPane.getSelectedItems().map((item) => item.id);
+  const select = async (...chosen) => {
+    if (chosen.length)
+      await view().selectItems(
+        chosen.map(({ paper }) => paper.id),
+        true,
+        true,
       );
-    let sourceItems = [];
-    let sourceReads = 0;
-    controller.dispose();
-    controller = dev.matrix.mountMatrix(frame.contentWindow, win, {
-      allowViewScope: true,
-      getItems: () => {
-        sourceReads++;
-        return sourceItems;
-      },
-    });
-    await waitForMatrix(idle);
-    const scope = matrixDoc.querySelector(".zest-matrix-scope");
-    scope.value = "view";
-    scope.dispatchEvent(new frame.contentWindow.Event("change"));
-    await waitForMatrix(idle);
-    const selectedBefore = JSON.stringify(
-      win.ZoteroPane.getSelectedItems().map((item) => item.id),
+    else view().selection.clearSelection();
+  };
+  const narrow = async (filter) => {
+    dev.itemFilter.setItemFilter(libraryHost, filterName, filter);
+    await dev.itemFilter.refreshItemView(libraryHost);
+  };
+  // Counts how often A is read, and can make its file unreadable.
+  const { getAnnotations } = a.file;
+  let reads = 0;
+  let broken = false;
+  a.file.getAnnotations = function (...args) {
+    reads++;
+    if (broken) throw new Error("Unreadable file fixture");
+    return getAnnotations.apply(this, args);
+  };
+  try {
+    await dev.reveal.clearZestFilters(libraryHost);
+    await win.ZoteroPane.collectionsView.selectByID("L1");
+    await waitFor(() => {
+      const listed = new Set(
+        (view()?.getSortedItems() ?? []).map((item) => item.id),
+      );
+      return [a, b, c].every(({ paper }) => listed.has(paper.id));
+    }, "probe papers in the list");
+    await select(a, b);
+    dev.workbench.openWorkbench(win, "synthesis", libraryHost, "selected");
+    await waitFor(
+      () => dev.workbench.pageWindow(win, "synthesis"),
+      "evidence page",
     );
-    const emptyReads = sourceReads;
-    sourceItems = [matrixRows[0].annotation];
-    await itemsView.runListeners("refresh");
-    await waitForMatrix(() => sourceReads > emptyReads && idle());
+    const page = dev.workbench.pageWindow(win, "synthesis");
+    const d = page.document;
+    const all = (selector) => [...d.querySelectorAll(selector)];
+    const passages = () =>
+      d.querySelector(".zest-evidence").hidden
+        ? []
+        : all(".zest-evidence .zest-passage");
+    const scope = (name) =>
+      page.parent.document.querySelector(`.zest-wb-nav[data-scope="${name}"]`);
+    const shows = (count, step) =>
+      waitFor(() => passages().length === count, step);
+    await shows(3, "the selected papers");
     check(
-      "matrix.nativeViewRefreshRestoresEmptyFiltersWithoutSelectionChange",
-      matrixDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
-        ["item", "type"].every(
-          (key) => !matrixDoc.querySelector(`.zest-matrix-${key}`).disabled,
-        ) &&
-        JSON.stringify(
-          win.ZoteroPane.getSelectedItems().map((item) => item.id),
-        ) === selectedBefore,
+      "matrix.selectedPapersAreRead",
+      scope("selected").getAttribute("aria-pressed") === "true" &&
+        all(".zest-evidence-paper").length === 2,
     );
-
-    controller.setActive(false);
-    const hiddenReads = sourceReads;
-    const hiddenHTML = matrixDoc.body.innerHTML;
-    sourceItems = [];
-    await itemsView.runListeners("refresh");
-    await itemsView.runListeners("refresh");
-    await delay(50);
-    check(
-      "matrix.hiddenViewRefreshDoesNotScanOrPaint",
-      sourceReads === hiddenReads && matrixDoc.body.innerHTML === hiddenHTML,
-    );
-    controller.setActive(true);
-    await waitForMatrix(() => sourceReads > hiddenReads && idle());
-    check(
-      "matrix.hiddenViewRefreshCoalescesAndUpdatesOnResume",
-      sourceReads === hiddenReads + 1 &&
-        matrixDoc.querySelectorAll(".zest-matrix-row").length === 0 &&
-        ["item", "type", "color", "tag"].every(
-          (key) => matrixDoc.querySelector(`.zest-matrix-${key}`).disabled,
-        ),
-    );
-    check("matrix.emptyScopeDisablesOutput", matrixOutputs(matrixDoc, true));
-    const find = (key) => matrixDoc.querySelector(".zest-matrix-" + key);
-    const first = matrixFixture(2);
-    sourceItems = [first, matrixFixture(1, 810000)];
-    controller.refresh();
-    await waitForMatrix(idle);
-    find("pick").click();
-    find("pick-row").click();
+    const id = `${a.paper.libraryID}/${a.marks[0].key}`;
+    const first = () => d.querySelector(`[data-focus="mark-${id}"]`);
+    const cards = () => all(".zest-picked .zest-annot-card").length;
     const picked = () =>
-      find("pick").getAttribute("aria-pressed") === "true" &&
-      find("pick-row")?.checked &&
-      find("export summary").textContent.replace(/\D/g, "") === "1" &&
-      matrixOutputs(matrixDoc, false);
-    const reads = sourceReads;
-    sourceItems.push(matrixFixture(0, 820000));
-    await itemsView.runListeners("refresh");
-    await waitForMatrix(() => sourceReads > reads && idle());
+      first()?.getAttribute("aria-checked") === "true" &&
+      first().querySelector(".zest-passage-number")?.textContent === "1" &&
+      cards() === 1;
+    first().click();
+    let seen = reads;
+    await select(a, b, c);
+    await waitFor(() => reads > seen, "the longer selection");
+    await delay(200);
     check(
       "matrix.passiveAdditionKeepsOneOfThree",
-      picked() && matrixDoc.querySelectorAll(".zest-matrix-row").length === 3,
+      picked() && passages().length === 3,
     );
-    const original = first.getAnnotations;
-    first.getAnnotations = () => {
-      throw new Error("Unreadable file fixture");
-    };
-    find("refresh").click();
-    await waitForMatrix(idle);
+
+    broken = true;
+    scope("selected").click();
+    await waitFor(() => d.querySelector(".zest-notice-error"), "partial list");
     check(
       "matrix.incompleteScanPreservesReadableSibling",
-      matrixOutputs(matrixDoc, true) &&
-        !!find("retry") &&
-        matrixDoc.querySelectorAll(".zest-matrix-row").length === 1,
+      passages().length === 1 &&
+        passages()[0].textContent.includes("Only mark of B") &&
+        cards() === 1,
     );
-    first.getAnnotations = original;
-    find("retry").click();
-    await waitForMatrix(idle);
-    check("matrix.retryRestoresExactPick", picked() && !find("retry"));
-    find("pick").click();
-    sourceItems = [matrixFixture(26)];
-    controller.refresh();
-    await waitForMatrix(idle);
-    find("next").click();
-    find("export summary").click();
+    broken = false;
+    d.querySelector(".zest-notice-error .zest-notice-action").click();
+    await shows(3, "the retry");
     check(
-      "matrix.sidebarFinalPageExportsAllMatches",
-      matrixDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
-        find("text")?.textContent === "Mark 26" &&
-        matrixTotal(matrixDoc, 26) &&
-        matrixOutputs(matrixDoc, false),
+      "matrix.retryRestoresExactPick",
+      picked() && !d.querySelector(".zest-notice-error"),
     );
-    for (const width of [320, 360, 380, 700, 701, 1100]) {
-      frame.style.width = width + "px";
-      await waitForMatrix(
-        () => frame.contentWindow.innerWidth === width,
-        "width",
+
+    scope("view").click();
+    await narrow((items) => items.filter((item) => item.id === a.paper.id));
+    await shows(2, "the narrowed list");
+    const onlyA = passages().every((each) =>
+      /mark of A/.test(each.textContent),
+    );
+    await narrow(null);
+    await waitFor(() => passages().length > 2, "the whole list again");
+    check("matrix.followsTheListAsItIsNarrowed", onlyA);
+
+    await select(a, b);
+    scope("selected").click();
+    await shows(3, "the selection again");
+    dev.workbench.openWorkbench(win, "stats");
+    await waitFor(() => dev.workbench.pageWindow(win, "stats"), "statistics");
+    await delay(300);
+    seen = reads;
+    await select(a, b, c);
+    await delay(600);
+    const asleep = reads === seen;
+    dev.workbench.openWorkbench(win, "synthesis");
+    await waitFor(() => reads > seen, "the page in front again");
+    await delay(200);
+    check(
+      "matrix.hiddenPageReadsNothingAndCatchesUp",
+      asleep && passages().length === 3,
+      `${reads - seen} reads on return`,
+    );
+
+    d.querySelector('[data-focus="picked-clear"]').click();
+    // the first button with a menu exports; the funnel beside it has no words
+    const save = d.querySelector(
+      '.zest-page-bar .zest-btn[aria-haspopup="menu"]',
+    );
+    await select(b);
+    await shows(1, "another selection");
+    check(
+      "matrix.changedSelectionIsShown",
+      passages()[0].textContent.includes("Only mark of B") && !save.disabled,
+    );
+    await select();
+    const whole = () =>
+      d.querySelector(
+        '.zest-page-empty [data-focus="workbench-whole-library"]',
       );
-      check(
-        `matrix.exportVisibleAt${width}`,
-        [
-          "export summary",
-          "export-hint",
-          "copy-md",
-          "export-md",
-          "export-csv",
-        ].every((key) => {
-          const node = find(key);
-          const rect = node.getBoundingClientRect();
-          return (
-            rect.height > 0 &&
-            rect.width > 0 &&
-            rect.left >= -1 &&
-            rect.right <= width + 1 &&
-            node.scrollWidth <= node.clientWidth + 1
-          );
-        }),
-      );
-    }
-    const search = find("search");
-    const input = (value) => {
-      search.value = value;
-      search.dispatchEvent(
-        new frame.contentWindow.Event("input", { bubbles: true }),
-      );
-    };
-    input("absent");
+    await waitFor(() => visible(whole()), "an empty selection");
     check(
-      "matrix.openMenuDisablesNoMatchesImmediately",
-      matrixOutputs(matrixDoc, true) &&
-        matrixTotal(matrixDoc, 0) &&
-        !find("row"),
+      "matrix.emptySelectionSaysSoAndExportsNothing",
+      !passages().length &&
+        !!d.querySelector(".zest-page-empty").textContent.trim() &&
+        save.disabled,
     );
-    input("");
-    check(
-      "matrix.openMenuRestoresCountWithoutWaitingForDebounce",
-      matrixTotal(matrixDoc, 26) && matrixOutputs(matrixDoc, false),
-    );
-    find("copy-md").focus();
-    find("copy-md").dispatchEvent(
-      new frame.contentWindow.KeyboardEvent("keydown", {
-        key: "Escape",
-        bubbles: true,
-      }),
-    );
-    check(
-      "matrix.escapeRestoresSummaryFocus",
-      !find("export").open &&
-        matrixDoc.activeElement === find("export summary"),
-    );
+    await select(a);
+    await shows(2, "the first paper again");
+    check("matrix.restoredSelectionIsShown", !save.disabled);
   } catch (error) {
-    check("matrix.emptyScopeProbeCompleted", false, String(error));
+    check("matrix.pageCompleted", false, String(error));
   } finally {
-    controller?.dispose();
-    frame.remove();
+    delete a.file.getAnnotations;
+    dev.workbench.closeWorkbenches();
+    await narrow(null);
+    if (before.length) await win.ZoteroPane.selectItems(before);
+    else view().selection.clearSelection();
   }
 }
 
-/* ---------- matrix: real selection events and two independent dialogs ---------- */
+/* ---------- statistics: the records are only read ---------- */
 {
-  const pane = win.ZoteroPane;
-  const view = pane.itemsView;
-  const selectedIDs = () => pane.getSelectedItems().map((item) => item.id);
-  const savedSelection = selectedIDs();
-  const dialogs = [];
-  // Private host identities prevent reusing (or closing) a pre-existing dialog.
-  // Both windows use the real library pane, without replacing any host methods.
-  async function openProbeMatrix(source) {
-    let dialog;
-    dev.matrix.openMatrix(
-      {
-        ZoteroPane: pane,
-        openDialog(...args) {
-          dialog = win.openDialog(...args);
-          dialogs.push(dialog);
-          return dialog;
-        },
-      },
-      source,
+  const encode = () =>
+    JSON.stringify([...dev.readingStore.entries()], (_key, value) =>
+      value instanceof Map ? [...value] : value,
     );
-    await waitForMatrix(() => matrixIdle(dialog?.document), "dialog open");
-    return dialog;
-  }
-  let touchedSelection = false;
-  try {
-    const pinned = await openProbeMatrix({
-      getItems: () => [matrixFixture(101)],
-    });
-    const pinnedDoc = pinned.document;
-    pinnedDoc.querySelector(".zest-matrix-next").click();
-    pinnedDoc.querySelector(".zest-matrix-export summary").click();
-    const last = pinnedDoc.querySelector(".zest-matrix-text");
-    check(
-      "matrix.dialogFinalPageExportsAllMatches",
-      pinnedDoc.querySelectorAll(".zest-matrix-row").length === 1 &&
-        last?.textContent === "Mark 101" &&
-        matrixTotal(pinnedDoc, 101) &&
-        matrixOutputs(pinnedDoc, false),
-    );
-    const canSelect =
-      typeof view.onSelect?.addListener === "function" &&
-      typeof view.onSelect?.removeListener === "function" &&
-      typeof view.selectItems === "function" &&
-      typeof view.selection?.clearSelection === "function";
-    check("matrix.nativeSelectEventAvailable", canSelect);
-    if (!canSelect) throw Error("Native selection API unavailable");
+  const before = encode();
+  dev.readingStats.aggregateReadingStats(
+    dev.readingStore.entries(),
+    new Date(),
+  );
+  check("stats.readOnlySnapshot", before === encode());
+}
 
-    // Only select rows already in the view; never expand a parent or reset
-    // a collection/search to find a hidden attachment. One marked item suffices.
-    const marked = new Set(matrixRows.map((row) => row.itemID));
-    const papers = matrixItems.filter(
-      (item) => item.isRegularItem?.() || item.isAttachment?.(),
-    );
-    const a =
-      papers.find((item) => marked.has(item.id)) ||
-      papers.find((item) => item.id === matrixRows[0]?.attachment.id);
-    if (!a) throw Error("No visible annotated item");
-    const b =
-      papers.find((item) => item.id !== a.id && marked.has(item.id)) ||
-      papers.find((item) => item.id !== a.id);
-    touchedSelection = true;
-    await view.selectItems([a.id], true, true);
-    const live = await openProbeMatrix();
-    const d = live.document;
-    const scope = d.querySelector(".zest-matrix-scope");
-    scope.value = "selected";
-    scope.dispatchEvent(new live.Event("change", { bubbles: true }));
-    await waitForMatrix(() => matrixIdle(d), "first selection");
-    const matches = (item) => {
-      const rows = item ? dev.matrix.collectMatrix([item]) : [];
-      return (
-        d.querySelectorAll(".zest-matrix-row").length ===
-          Math.min(100, rows.length) &&
-        matrixOutputs(d, !rows.length) &&
-        (rows.length
-          ? matrixTotal(d, rows.length) &&
-            (!rows[0].itemTitle ||
-              d.querySelector(".zest-matrix-item-title")?.textContent ===
-                rows[0].itemTitle)
-          : matrixTotal(d, 0) && !!d.querySelector(".zest-matrix-empty p"))
+/* ---------- AI: off by default; its transports work without a service ---------- */
+{
+  const root = "extensions.zotero.zest.ai.";
+  check(
+    "ai.offByDefault",
+    Services.prefs.getDefaultBranch(root).getBoolPref("enable") === false,
+  );
+  const address = Zotero.Prefs.get(root + "url.lmstudio", true);
+  const model = Zotero.Prefs.get(root + "model.lmstudio", true);
+  try {
+    // Nothing listens on the discard port: this checks fetch and abort only.
+    Zotero.Prefs.set(root + "url.lmstudio", "http://127.0.0.1:9", true);
+    Zotero.Prefs.set(root + "model.lmstudio", "none", true);
+    const kind = await dev.aiClient
+      .ask("lmstudio", { name: "x", system: "s", input: "i", schema: {} })
+      .then(
+        () => "answered",
+        (e) => e.kind,
       );
-    };
-    check("matrix.selectedItemReady", matches(a) && matrixOutputs(d, false));
-    d.querySelector(".zest-matrix-export summary").click();
-    async function select(item, step) {
-      let notified = false;
-      let blocked = false;
-      // Registered after the matrix: inspect inside the native dispatch,
-      // before its zero-delay refresh can complete. Never invoke output itself.
-      const inspect = () => {
-        const ids = selectedIDs();
-        if (item ? ids.length !== 1 || ids[0] !== item.id : ids.length) return;
-        if (notified) return;
-        notified = true;
-        blocked =
-          matrixOutputs(d, true) &&
-          d.querySelector(".zest-matrix-list")?.getAttribute("aria-busy") ===
-            "true" &&
-          !d.querySelector(".zest-matrix-row");
-      };
-      view.onSelect.addListener(inspect);
-      try {
-        if (item) await view.selectItems([item.id], true, true);
-        else view.selection.clearSelection();
-        await waitForMatrix(() => notified && matrixIdle(d), step);
-        check(`matrix.${step}BlocksOldOutputOnSelect`, blocked);
-        check(`matrix.${step}SettlesOnNewScope`, matches(item));
-      } finally {
-        view.onSelect.removeListener(inspect);
-      }
-    }
-    if (b) await select(b, "changedSelection");
-    else
-      out.notes.push("matrix: only one selectable item, testing A → empty → A");
-    await select(null, "clearedSelection");
-    await select(a, "restoredSelection");
-    check(
-      "matrix.pinnedDialogUnaffectedByLibrarySelection",
-      last?.isConnected &&
-        matrixTotal(pinnedDoc, 101) &&
-        pinnedDoc.querySelector(".zest-matrix-export").open,
-    );
-  } catch (error) {
-    check("matrix.selectionProbeCompleted", false, String(error));
+    check("ai.transportFailsCleanly", kind === "network", kind);
   } finally {
-    for (const dialog of dialogs.reverse())
-      if (dialog && !dialog.closed) dialog.close();
-    if (touchedSelection) {
-      if (savedSelection.length)
-        await view.selectItems(savedSelection, true, true);
-      else view.selection.clearSelection();
+    Zotero.Prefs.set(root + "url.lmstudio", address, true);
+    Zotero.Prefs.set(root + "model.lmstudio", model, true);
+  }
+}
+
+/* ---------- the texts that Zotero looks up are those of this copy ---------- */
+{
+  // an update used to leave the link of the copy before, and the old texts
+  const links = doc.querySelectorAll('link[href="zest-addon.ftl"]');
+  const [header] = await doc.l10n.formatMessages([
+    { id: "zest-reading-section-header", args: { count: 0 } },
+  ]);
+  const { value: label } =
+    header?.attributes?.find(({ name }) => name === "label") ?? {};
+  check(
+    "texts.windowReadsTheseMessages",
+    links.length === 1 && !!label,
+    `${links.length} link, "${label}"`,
+  );
+}
+
+/* ---------- API keys: in the login manager and nowhere else ---------- */
+{
+  const name = "deepseek";
+  const plain = prefKey(`secret.${name}`);
+  const inPrefs = () =>
+    [plain, `${plain}PrefWins`].filter(
+      (pref) => Zotero.Prefs.get(pref, true) !== undefined,
+    );
+  const kept = async () =>
+    (
+      await Services.logins.searchLoginsAsync({
+        origin: "chrome://zest",
+        httpRealm: name,
+      })
+    ).map(({ password }) => password);
+  const { getSecret, setSecret, tidySecrets } = dev.secrets;
+  if (await getSecret(name))
+    out.notes.push("a DeepSeek key is stored here: key checks skipped");
+  else
+    try {
+      const steps = [];
+      for (const key of ["zest-probe-first", "zest-probe-second", ""])
+        steps.push(`${await setSecret(name, key)} ${await kept()}`.trim());
       check(
-        "matrix.selectionRestored",
-        selectedIDs().length === savedSelection.length &&
-          selectedIDs().every((id) => savedSelection.includes(id)),
+        "secrets.savedReplacedAndRemoved",
+        steps.join(", ") ===
+          "saved zest-probe-first, saved zest-probe-second, removed" &&
+          !inPrefs().length,
+        `${steps.join(", ")}; in prefs: ${inPrefs().length}`,
       );
+      // where 1.7.4 put a key on Zotero 11 when it replaced another
+      await setSecret(name, "zest-probe-stale");
+      Zotero.Prefs.set(plain, "zest-probe-newer", true);
+      Zotero.Prefs.set(`${plain}PrefWins`, true, true);
+      await tidySecrets();
+      check(
+        "secrets.plainTextMovesToTheLoginManager",
+        (await kept()).join() === "zest-probe-newer" && !inPrefs().length,
+        `${await kept()}; in prefs: ${inPrefs().length}`,
+      );
+    } finally {
+      await setSecret(name, "");
     }
+}
+
+/* ---------- native reads behind the workbench and the AI material ---------- */
+{
+  const rows = dev.library.selectedRowsOf(libraryHost);
+  check(
+    "library.selectedRowsReadable",
+    rows.length > 0 &&
+      Number.isInteger(rows[0].ref?.libraryID) &&
+      typeof rows[0].isCollection === "function",
+    `${rows.length} rows`,
+  );
+  let pdfText;
+  const attachment = (
+    await Zotero.Items.getAll(Zotero.Libraries.userLibraryID, false)
+  ).find(
+    (item) =>
+      item.parentItemID &&
+      item.attachmentContentType === "application/pdf" &&
+      item.isFileAttachment(),
+  );
+  if (attachment && (await attachment.fileExists()))
+    pdfText = await Zotero.PDFWorker.getFullText(attachment.id, null);
+  check(
+    "ai.nativePageText",
+    !!pdfText &&
+      typeof pdfText.text === "string" &&
+      pdfText.text.replace(/\f\s*$/, "").split("\f").length <=
+        pdfText.totalPages,
+    pdfText
+      ? `${pdfText.totalPages} pages`
+      : "no PDF in the development library",
+  );
+  if (pdfText) {
+    const outcome = await dev.pageText.readPages(attachment.parentItem).then(
+      ({ pages }) => (pages.length ? "pages" : "none"),
+      (e) => (e instanceof dev.aiCard.AIStop ? "scan" : String(e)),
+    );
+    check("ai.readPages", ["pages", "scan"].includes(outcome), outcome);
   }
 }
 
-/* ---------- statistics: read-only aggregation and bounded title lookup ---------- */
-const statsEntries = [...dev.readingStore.entries()];
-const statsEncode = (entries) =>
-  JSON.stringify(entries, (_key, value) =>
-    value instanceof Map ? [...value] : value,
-  );
-const statsBefore = statsEncode(statsEntries);
-const statsLookup = Zotero.Items.getByLibraryAndKey;
-let statsLookups = 0;
-try {
-  Zotero.Items.getByLibraryAndKey = function (...args) {
-    statsLookups++;
-    return statsLookup.apply(this, args);
-  };
-  const snapshot = dev.stats.collectStats();
-  check(
-    "stats.readOnlySnapshot",
-    statsBefore === statsEncode([...dev.readingStore.entries()]),
-  );
-  check(
-    "stats.boundedTitleLookup",
-    statsLookups === snapshot.topItems.length && statsLookups <= 12,
-  );
-  const now = new Date();
-  const compact = dev.readingStats.aggregateReadingGoals(statsEntries, now);
-  const full = dev.readingStats.aggregateReadingStats(statsEntries, now);
-  check(
-    "stats.compactGoalsMatchFullSnapshot",
-    JSON.stringify(dev.readingStats.readingGoals(compact, 30, 5)) ===
-      JSON.stringify(dev.readingStats.readingGoals(full, 30, 5)),
-  );
-  let dayReads = 0;
-  const boundedDays = {
-    get() {
-      dayReads++;
-      return 60;
-    },
-    [Symbol.iterator]() {
-      throw Error("Compact rings must not traverse reading history");
-    },
-  };
-  const bounded = dev.readingStats.aggregateReadingGoals(
-    [["1/PERFONLY", { days: boundedDays }]],
-    now,
-  );
-  check(
-    "stats.compactUsesAtMostSevenDailyLookupsAndNoPages",
-    dayReads > 0 && dayReads <= 7 && bounded.byDay.size <= 7,
-  );
-} finally {
-  Zotero.Items.getByLibraryAndKey = statsLookup;
-}
-
-/* ---------- sidebar: native registrations, explicit sources and safe teardown ---------- */
-// No section expansion, selection change, iframe mounting or real window close
-// here. Detached bodies exercise cheap lifecycle hooks only; the dedicated
-// sidebar-loading probe verifies visible startup with native callbacks withheld.
+/* ---------- foundational works: with Refs, without it, and when it goes ---------- */
+// Refs is a plugin of its own. A pretend one, and a pretend OpenAlex, answer
+// for two papers here; no other request gets out.
 {
-  try {
-    // Verified Zotero 10 getter: { updateID, options }, without registration writes.
-    const options = Zotero.ItemPaneManager?.customSectionData?.options;
-    const kinds = ["stats", "matrix", "graph"];
-    const enabledKinds = kinds.filter(
-      (kind) => Zotero.Prefs.get(prefKey(`sidebar.${kind}`), true) !== false,
-    );
-    const sectionOptions = Array.isArray(options)
-      ? options.filter(
-          (option) =>
-            option.pluginID === "zest@zotero-zest.app" &&
-            kinds.some((kind) => option.paneID.endsWith(`-workspace-${kind}`)),
-        )
-      : [];
-    check(
-      "sidebar.nativeSectionRegistrationMatchesPreferences",
-      sectionOptions.length === enabledKinds.length &&
-        kinds.every(
-          (kind) =>
-            sectionOptions.filter((option) =>
-              option.paneID.endsWith(`-workspace-${kind}`),
-            ).length === (enabledKinds.includes(kind) ? 1 : 0),
-        ),
-    );
-    const iconNames = {
-      stats: "reading-stats",
-      matrix: "matrix",
-      graph: "local-graph",
-    };
-    check(
-      "sidebar.nativeIconsAndLazyHooks",
-      sectionOptions.length === enabledKinds.length &&
-        sectionOptions.every((option) => {
-          const kind = kinds.find((value) =>
-            option.paneID.endsWith(`-workspace-${value}`),
-          );
-          const name = iconNames[kind];
-          return (
-            option.header?.icon === `chrome://zest/content/icons/${name}.svg` &&
-            option.sidenav?.icon ===
-              `chrome://zest/content/icons/20/${name}.svg` &&
-            ["onAsyncRender", "onItemChange", "onToggle", "onDestroy"].every(
-              (hook) => typeof option[hook] === "function",
-            ) &&
-            option.sectionButtons?.some(
-              (button) =>
-                button.type === "zest-popout" &&
-                button.icon === "chrome://zest/content/icons/open-window.svg",
-            )
-          );
-        }),
-    );
-
-    const current =
-      matrixItems.find((item) => item.isRegularItem?.()) ||
-      matrixRows[0]?.attachment;
-    check("sidebar.currentItemFixtureAvailable", !!current);
-    if (current) {
-      for (const kind of ["stats", "matrix"]) {
-        const option = sectionOptions.find((entry) =>
-          entry.paneID.endsWith(`-workspace-${kind}`),
-        );
-        if (!option) continue;
-        const body = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
-        const props = { body, doc, item: current, tabType: "reader" };
-        const schedule = win.setTimeout;
-        let scheduled = 0;
-        win.setTimeout = function (...args) {
-          scheduled++;
-          return schedule.apply(this, args);
-        };
-        try {
-          option.onInit(props);
-          option.onItemChange(props);
-          option.onRender(props);
-          option.onToggle(props);
-          check(
-            `sidebar.${kind}HiddenShellDoesNotNeedAsyncRenderOrMountContent`,
-            body.querySelector(".zest-sidebar-shell")?.dataset.loadState ===
-              "loading" &&
-              !body.querySelector("iframe") &&
-              !body.hasAttribute("data-zest-sidebar-requested"),
-          );
-          check(
-            `sidebar.${kind}HiddenShellDoesNotScheduleReadinessPolling`,
-            scheduled === 0,
-          );
-        } finally {
-          win.setTimeout = schedule;
-          option.onDestroy({ body, doc });
-        }
-        check(
-          `sidebar.${kind}DetachedBodyTeardownClearsShell`,
-          !body.querySelector(".zest-sidebar-shell"),
-        );
-      }
-      const sourceView = [current];
-      let viewReads = 0;
-      let selectionReads = 0;
-      const sourceOwner = {
-        ZoteroPane: {
-          itemsView: {
-            getSortedItems() {
-              viewReads++;
-              return sourceView;
+  const { http } = dev.httpMod;
+  const request = http.requestResult;
+  const refsBefore = Object.getOwnPropertyDescriptor(Zotero, "Refs");
+  const view = () => dev.library.itemsViewOf(libraryHost);
+  const before = win.ZoteroPane.getSelectedItems().map((item) => item.id);
+  const DOI = "10.5555/zest-probe-";
+  const TITLE = "Phase-e works: what two papers of this library rest on";
+  const WORK = "W4200000001";
+  const papers = [
+    await mk({ title: "phase-e works: both know it", DOI: `${DOI}citing` }),
+    await mk({ title: "phase-e works: only Refs knows it" }),
+    // the work itself, kept without a DOI; nobody has its references
+    await mk({ title: TITLE.toUpperCase(), date: "2016" }),
+  ];
+  trash.push(...papers);
+  const [both, onlyRefs, itself] = papers;
+  http.requestResult = async (method, url) => {
+    const { origin, searchParams } = new win.URL(url);
+    if (origin !== "https://api.openalex.org")
+      return { kind: "cancelled", status: 0, value: null };
+    const filter = searchParams.get("filter");
+    const results = /referenced_works/.test(searchParams.get("select"))
+      ? [
+          {
+            doi: `https://doi.org/${DOI}citing`,
+            referenced_works: [`https://openalex.org/${WORK}`],
+          },
+        ]
+      : filter.includes(WORK) || filter.includes(`${DOI}work`)
+        ? [
+            {
+              id: `https://openalex.org/${WORK}`,
+              doi: `https://doi.org/${DOI}work`,
+              title: TITLE,
+              publication_year: 2016,
+              authorships: [{ author: { display_name: "Ada Lovelace" } }],
+              cited_by_count: 1234,
             },
-          },
-          getSelectedItems() {
-            selectionReads++;
-            throw new Error("Sidebar must use its pane item, not selection");
-          },
-        },
-      };
-      const library = dev.sidebarSections.sidebarMatrixSource(
-        current,
-        "library",
-        sourceOwner,
-      );
-      const selected = library.getItems("selected");
-      check(
-        "sidebar.currentItemNotLibrarySelection",
-        library.allowViewScope === true &&
-          library.selectedLabel === "matrix-scope-current" &&
-          selected.length === 1 &&
-          selected[0] === current &&
-          viewReads === 0 &&
-          selectionReads === 0,
-      );
-      check(
-        "sidebar.libraryViewIsExplicit",
-        library.getItems("view") === sourceView &&
-          viewReads === 1 &&
-          selectionReads === 0,
-      );
-      const reader = dev.sidebarSections.sidebarMatrixSource(
-        current,
-        "reader",
-        sourceOwner,
-      );
-      const readerView = reader.getItems("view");
-      check(
-        "sidebar.readerNeverReadsBackgroundLibrary",
-        reader.allowViewScope === false &&
-          reader.getItems("selected")[0] === current &&
-          readerView.length === 1 &&
-          readerView[0] === current &&
-          viewReads === 1 &&
-          selectionReads === 0,
-      );
-      const readerOnlyOwner = {
-        get ZoteroPane() {
-          throw new Error("A reader window has no source library pane");
-        },
-      };
-      const readerOnly = dev.sidebarSections.sidebarMatrixSource(
-        current,
-        "reader",
-        readerOnlyOwner,
-      );
-      const emptyReader = dev.sidebarSections.sidebarMatrixSource(
-        undefined,
-        "reader",
-        readerOnlyOwner,
-      );
-      check(
-        "sidebar.readerSourceDoesNotRequireMainWindow",
-        readerOnly.getItems("selected")[0] === current &&
-          readerOnly.getItems("view")[0] === current &&
-          emptyReader.getItems("view").length === 0,
+          ]
+        : [];
+    return { kind: "ok", status: 200, value: { results } };
+  };
+  const cited = {
+    keys: [`doi:${DOI}work`],
+    doi: `${DOI}work`,
+    title: TITLE,
+    authors: ["Ada Lovelace"],
+    year: 2016,
+  };
+  let readings = 0;
+  const pretend = {
+    api: {
+      version: 1,
+      async savedReferences(ids) {
+        return ids.map((id) =>
+          id === both.id || id === onlyRefs.id
+            ? { at: Date.now(), complete: true, refs: [cited, cited] }
+            : null,
+        );
+      },
+      async readReferences(ids, { onProgress }) {
+        readings++;
+        onProgress(ids.length, ids.length);
+        return ids.map(() => ({ at: Date.now(), complete: true, refs: [] }));
+      },
+    },
+  };
+  const page = () => dev.workbench.pageWindow(win, "works");
+  const shown = (selector) =>
+    [...(page()?.document.querySelectorAll(selector) ?? [])].filter(visible);
+  const calm = () => !shown(".zest-notice-busy, .zest-notice-error").length;
+  const again = () =>
+    shown(".zest-page-tools-end > .zest-btn[aria-label]")[0]?.click();
+  try {
+    delete Zotero.Refs;
+    await dev.reveal.clearZestFilters(libraryHost);
+    await win.ZoteroPane.collectionsView.selectByID("L1");
+    const ids = papers.map(({ id }) => id);
+    await waitFor(() => {
+      const listed = (view()?.getSortedItems() ?? []).map(({ id }) => id);
+      return ids.every((id) => listed.includes(id));
+    }, "the papers in the list");
+    await view().selectItems(ids, true, true);
+    dev.workbench.openWorkbench(win, "works", libraryHost, "selected");
+    const find = () => shown(".zest-page-empty > .zest-btn-primary")[0];
+    await waitFor(find, "the works page");
+    check("workbench.worksPageRenders", true);
+    find().click();
+    // one paper has its references, so no work is shared yet
+    await waitFor(
+      () => calm() && !find() && shown(".zest-page-empty").length,
+      "the answer of OpenAlex alone",
+    );
+    check(
+      "workbench.worksCountsWithoutRefs",
+      !shown(".zest-table-row, .zest-btn-offer").length,
+    );
+
+    Zotero.Refs = pretend;
+    again();
+    await waitFor(
+      () => calm() && shown(".zest-table-row").length,
+      "the answer of both",
+    );
+    const [row, ...more] = shown(".zest-table-row");
+    const count = row
+      .querySelector(".zest-cell-count")
+      .textContent.replace(/\s/g, "");
+    check(
+      "workbench.worksCountsEachPaperOnce",
+      count === "2/2" && !more.length,
+      count,
+    );
+    check(
+      "workbench.worksKnowsTheLibrarysOwnCopy",
+      !row.querySelector(".zest-cell-add"),
+    );
+    check(
+      "workbench.worksAsksRefsOnlyWhenTold",
+      readings === 0 && shown(".zest-btn-offer").length === 1,
+    );
+
+    // the bar has all it can have now, and what it says depends on the language
+    const bench = page().top;
+    const size = [bench.outerWidth, bench.outerHeight];
+    const outside = () =>
+      shown(".zest-page-bar button, .zest-page-bar input").filter((node) => {
+        const { left, right } = node.getBoundingClientRect();
+        return left < -1 || right > page().innerWidth + 1;
+      });
+    const wide = [];
+    for (const width of [1280, 1100, 900, 700, 560]) {
+      bench.resizeTo(width, 760);
+      await delay(150);
+      await waitFor(() => !outside().length, `${width}`).catch(() =>
+        wide.push(`${outside().length} at ${width}`),
       );
     }
+    bench.resizeTo(...size);
+    check(
+      "workbench.theFullestBarFitsEveryWindow",
+      !wide.length,
+      wide.join(", "),
+    );
 
-    // Like the APP_SHUTDOWN guard below, pin the production close boundaries
-    // without invoking them against another probe's open dialogs. Functional
-    // main/iframe exclusion is tested with isolated owner doubles in unit tests.
-    const matrixClose = String(dev.matrix.closeMatrix);
-    const statsClose = String(dev.stats.closeStatsDialog);
-    check(
-      "sidebar.matrixCloseRequiresStandaloneHost",
-      /\.location\?\.href\s*===\s*HOST_URL\d*\b/.test(matrixClose) &&
-        /!\w+\.frameElement/.test(matrixClose) &&
-        matrixClose.includes('".zest-matrix"'),
+    shown(".zest-btn-offer")[0]?.click();
+    await waitFor(
+      () => calm() && !shown(".zest-btn-offer").length,
+      "the answer of Refs",
     );
-    check(
-      "sidebar.statsCloseRequiresStandaloneMarker",
-      /\.location\?\.href\s*===\s*panelURL\b/.test(statsClose) &&
-        statsClose.includes('".zest-stats-standalone"') &&
-        !statsClose.includes('".zest-stats"'),
+    check("workbench.worksHasRefsLookOnce", readings === 1, `${readings}`);
+
+    delete Zotero.Refs;
+    again();
+    await waitFor(
+      () => calm() && !shown(".zest-table-row").length,
+      "the answer after Refs has gone",
     );
-    check(
-      "sidebar.embeddingLifecycleExportsAvailable",
-      typeof dev.matrix.mountMatrix === "function" &&
-        typeof dev.stats.mountStats === "function" &&
-        typeof dev.sidebarSections.closeSidebarSectionsForWindow ===
-          "function" &&
-        typeof dev.sidebarSections.unregisterSidebarSections === "function",
-    );
+    check("workbench.worksGoesOnWithoutRefs", true);
   } catch (e) {
-    check("sidebar.invariantProbeCompleted", false, String(e));
+    check("workbench.worksCompleted", false, String(e));
+  } finally {
+    http.requestResult = request;
+    if (refsBefore) Object.defineProperty(Zotero, "Refs", refsBefore);
+    else delete Zotero.Refs;
+    dev.workbench.closeWorkbenches();
+    await view().selectItems(before, true, true);
+  }
+}
+
+/* ---------- item pane: three sections; the rest lives in the workbench ---------- */
+{
+  // Verified Zotero 10 getter: { updateID, options }, without registration writes.
+  const options = Zotero.ItemPaneManager?.customSectionData?.options ?? [];
+  const mine = options
+    .filter((option) => option.pluginID === "zest@zotero-zest.app")
+    .map((option) => option.paneID.replace(/^.*-/, ""));
+  check(
+    "panes.threeSectionsRegisteredOnce",
+    mine.length <= 3 &&
+      new Set(mine).size === mine.length &&
+      !options.some((option) => /-workspace-/.test(option.paneID)),
+    mine.join(", "),
+  );
+  dev.workbench.openWorkbench(win, "reading");
+  dev.workbench.openWorkbench(win, "reading");
+  try {
+    await waitFor(
+      () => !!dev.workbench.pageWindow(win, "reading"),
+      "reading page",
+    );
+    const bench = dev.workbench.pageWindow(win, "reading").parent;
+    check(
+      "workbench.onePerMainWindow",
+      [...Services.wm.getEnumerator("")].filter((w) =>
+        w.document?.querySelector?.(".zest-workbench"),
+      ).length === 1,
+    );
+    check(
+      "workbench.pagesLoadOnDemand",
+      bench.document.querySelectorAll("iframe").length === 1,
+    );
+    dev.workbench.closeWorkbenches();
+    await delay(100);
+    check("workbench.closes", bench.closed);
+  } catch (e) {
+    check("workbench.completed", false, String(e));
+    dev.workbench.closeWorkbenches();
   }
 }
 
@@ -975,61 +862,52 @@ check(
   }
 }
 
-/* ---------- 0b. the recommended layout is the production default ---------- */
+/* ---------- 0b. three layouts, all built on the same reading columns ---------- */
 check(
-  "layout.recommendedMatchesProduction",
-  JSON.stringify(dev.viewGroups.RECOMMENDED_LAYOUT) ===
-    JSON.stringify({
-      columns: [
-        "title",
-        "remark",
-        "year",
-        "authors",
-        "reading",
-        "status",
-        "rating",
-        "publicationTitle",
-        "pubtags",
-        "if",
-        "citations",
-        "dateAdded",
-        "hasAttachment",
-      ],
-      sortField: "dateAdded",
-      sortDirection: -1,
-    }),
+  "layout.threeLayoutsShareTheReadingColumns",
+  Object.keys(dev.viewGroups.LAYOUTS).join() === "triage,reading,review" &&
+    Object.values(dev.viewGroups.LAYOUTS).every(({ columns }) =>
+      ["title", "year", "authors", "status"].every((key) =>
+        columns.includes(key),
+      ),
+    ),
 );
 
-/* ---------- 1. collection counts never suppress selection events ---------- */
-setPref("collectionCounts.enable", true);
-setPref("collectionCounts.mode", 2);
-await delay(2600);
-const cv = win.ZoteroPane.collectionsView;
-check("counts.badges", doc.querySelectorAll(".zest-count").length > 0);
+/* ---------- 1. retired replacements stay gone, even with their old prefs on ---------- */
+for (const name of [
+  "collectionCounts.enable",
+  "tabs.sidebar",
+  "tabs.hideNative",
+  "graph.visible",
+])
+  setPref(name, true);
+await delay(800);
 check(
-  "counts.selectionNotSuppressed",
-  cv.selection?.selectEventsSuppressed === false,
-  String(cv.selection?.selectEventsSuppressed),
+  "retired.nativeTabsAndCollectionsUntouched",
+  !doc.querySelector(".zest-count, #zest-tabbar, #zest-graph-pane") &&
+    !doc.documentElement.classList.contains("zest-hide-native-tabs"),
 );
-const collectionRows = [...Array(cv.rowCount).keys()].filter((i) =>
-  cv.getRow(i)?.isCollection?.(),
-);
-if (collectionRows.length) {
-  const seen = [];
-  for (const row of collectionRows.slice(0, 2)) {
-    cv.selection.select(row);
-    await delay(1200);
-    seen.push({
-      name: cv.getRow(row)?.ref?.name,
-      rows: win.ZoteroPane.itemsView?.rowCount ?? -1,
-      suppressed: cv.selection?.selectEventsSuppressed,
-    });
+
+/* ---------- 1b. every library view of the window is served on its own ---------- */
+{
+  // Zotero 11: open a second library tab first to make this meaningful
+  const hosts = dev.library.hostsOf(win);
+  const name = "phase-e-views";
+  try {
+    dev.itemFilter.setItemFilter(libraryHost, name, (items) => items);
+    check(
+      "libraryViews.separateState",
+      hosts.length > 0 &&
+        hosts.every(
+          (host) =>
+            dev.toolbarMenu.toolbarMenuInstalled(host) &&
+            dev.itemFilter.activeItemFilters(host).includes(name) ===
+              (host === libraryHost),
+        ),
+    );
+  } finally {
+    dev.itemFilter.setItemFilter(libraryHost, name, null);
   }
-  check(
-    "counts.collectionClickStillLoads",
-    seen.every((s) => s.suppressed === false && s.rows >= 0),
-    JSON.stringify(seen),
-  );
 }
 
 /* ---------- 2. reveal wins over a Zest filter ---------- */
@@ -1169,17 +1047,28 @@ if (rows.length > 1) {
   if (focus) {
     focus.focus();
     const path = focus.getAttribute("data-tag");
-    await dev.tagTreeUI.refreshTagTree(win);
+    await dev.tagTreeUI.refreshTagTree(libraryHost);
     await delay(500);
     check(
       "tagtree.refreshPreservesFocus",
       doc.activeElement?.getAttribute("data-tag") === path,
     );
   }
+  const nameOf = (node) =>
+    (node.getAttribute("aria-label") || node.textContent).trim();
+  const controls = [
+    ...doc.querySelectorAll(
+      ":is(.zest-tagtree-bar, .zest-tagtree-searchbar) :is(button, input)",
+    ),
+  ];
+  const nameless = controls.filter((node) => !nameOf(node));
   check(
     "tagtree.namedControls",
-    !!doc.querySelector(".zest-tagtree-search")?.getAttribute("aria-label") &&
-      doc.querySelectorAll(".zest-tagtree-tab span").length === 2,
+    controls.length === 6 &&
+      !nameless.length &&
+      controls.some((node) => node.matches(".zest-tagtree-search")) &&
+      controls.filter((node) => node.matches(".zest-tagtree-tab")).length === 2,
+    `${controls.length} controls, without a name: ${nameless.map((node) => node.className).join()}`,
   );
   check(
     "tagtree.multiselect",
@@ -1233,12 +1122,18 @@ check(
 
 doc.querySelector('.zest-tagtree-row[data-tag="ZestTabAlpha"]')?.click();
 await delay(500);
-check("tagpane.selectionChip", !!doc.querySelector(".zest-tagtree-chip"));
+// the line above the list names what is picked, wherever it was picked
+const filterLine = () => doc.querySelector(".zest-notice-filter");
+check(
+  "tagpane.selectionIsSaidAboveTheList",
+  !!filterLine()?.textContent.includes("ZestTabAlpha"),
+  String(filterLine()?.textContent),
+);
 setPref("nestedTags.tab", "native");
 await delay(800);
 check(
   "tagpane.preferenceClearsSelection",
-  dev.tagTreeUI.selectedTagNames(win).length === 0,
+  dev.tagTreeUI.selectedTagNames(libraryHost).length === 0 && !filterLine(),
 );
 tabbed.addTag("#ZestTabGamma");
 await tabbed.saveTx();
@@ -1285,7 +1180,7 @@ check(
   "tagpane.arrowSwitchesTab",
   Zotero.Prefs.get(prefKey("nestedTags.tab"), true) === "tree" &&
     doc.activeElement === paneTabs[0],
-  String(Zotero.Prefs.get(prefKey("nestedTags.tab"), true)),
+  `${Zotero.Prefs.get(prefKey("nestedTags.tab"), true)}, tabs ${paneStrip.isConnected ? "in place" : "replaced"}, focus on ${doc.activeElement?.textContent.slice(0, 20)}`,
 );
 check(
   "tagpane.catchUpOnReturn",
@@ -1335,7 +1230,11 @@ check(
 {
   const p = Zotero.CollectionTreeRow.prototype;
   const zotOriginal = p.getItems.__zestOriginal || p.getItems;
-  dev.itemFilter.setItemFilter(win, "phase-e-foreign", (items) => items);
+  dev.itemFilter.setItemFilter(
+    libraryHost,
+    "phase-e-foreign",
+    (items) => items,
+  );
   await delay(300);
   const ours = p.getItems;
   const foreign = async function (...a) {
@@ -1343,7 +1242,7 @@ check(
   };
   foreign.__foreignMark = true;
   p.getItems = foreign;
-  dev.itemFilter.setItemFilter(win, "phase-e-foreign", null);
+  dev.itemFilter.setItemFilter(libraryHost, "phase-e-foreign", null);
   await delay(300);
   check("teardown.keepsForeignGetItems", !!p.getItems.__foreignMark);
   p.getItems = zotOriginal;
@@ -1370,15 +1269,21 @@ check(
   await delay(500);
 }
 
-/* ---------- 6d2. the recommended layout leaves the title readable --------- */
+/* ---------- 6d2. every layout leaves the title readable --------- */
 {
   const listWidth = doc.getElementById("zotero-items-tree")?.clientWidth;
-  await dev.viewGroups.applyRecommendedLayout(win);
-  await delay(900);
-  const cell = doc.querySelector("#zotero-items-tree .cell.title");
-  const width = cell?.getBoundingClientRect().width ?? 0;
-  check("layout.titleReadable", width >= 150, `${width} of ${listWidth} px`);
-  await dev.viewGroups.restorePreviousLayout(win);
+  for (const id of Object.keys(dev.viewGroups.LAYOUTS)) {
+    await dev.viewGroups.applyLayout(libraryHost, id);
+    await delay(900);
+    const cell = doc.querySelector("#zotero-items-tree .cell.title");
+    const width = cell?.getBoundingClientRect().width ?? 0;
+    check(
+      `layout.titleReadable.${id}`,
+      width >= 150,
+      `${width} of ${listWidth} px`,
+    );
+    await dev.viewGroups.restorePreviousLayout(libraryHost);
+  }
   await delay(500);
 }
 
@@ -1441,9 +1346,9 @@ check(
 const rootStyle = win.getComputedStyle(doc.documentElement);
 check(
   "accent.tokenFromPref",
-  rootStyle.getPropertyValue("--zest-accent").trim().toLowerCase() ===
+  rootStyle.getPropertyValue("--zest-accent-picked").trim().toLowerCase() ===
     String(Zotero.Prefs.get(prefKey("ui.accent"), true) || "").toLowerCase(),
-  rootStyle.getPropertyValue("--zest-accent").trim(),
+  rootStyle.getPropertyValue("--zest-accent-picked").trim(),
 );
 const probeEl = doc.createElement("div");
 doc.documentElement.appendChild(probeEl);
@@ -1483,8 +1388,11 @@ const setTheme = async (dark) => {
 };
 await setTheme(false);
 const light = resolve("var(--zest-accent-strong)");
+const lightAccent = resolve("var(--zest-accent)");
+const pickedAccent = resolve("var(--zest-accent-picked)");
 await setTheme(true);
 const dark = resolve("var(--zest-accent-strong)");
+const darkAccent = resolve("var(--zest-accent)");
 themePrefs.forEach((p, i) => {
   try {
     if (themeBefore[i] === null) Services.prefs.clearUserPref(p);
@@ -1496,6 +1404,22 @@ themePrefs.forEach((p, i) => {
 await delay(1200);
 probeEl.remove();
 check("accent.strongFollowsTheme", light !== dark, `${light} | ${dark}`);
+// as picked in the light, lighter in the dark: it has to stand out from both
+const channels = (color) =>
+  color
+    .match(/[\d.]+/g)
+    .slice(0, 3)
+    .map((n) => Math.round(color.startsWith("color(") ? n * 255 : Number(n)));
+const [picked, inTheLight, inTheDark] = [
+  pickedAccent,
+  lightAccent,
+  darkAccent,
+].map(channels);
+check(
+  "accent.drawnForTheTheme",
+  picked.every((n, i) => n === inTheLight[i] && n < inTheDark[i]),
+  `${pickedAccent} | ${lightAccent} | ${darkAccent}`,
+);
 
 /* ---------- 8. rating prefs reach both surfaces ---------- */
 setPref("rating.mark", "♥");
@@ -2012,6 +1936,14 @@ check(
 }
 
 /* ---------- visible panel: offline by default and reversible ---------- */
+/** The section that is on screen and has this part in it. */
+const sectionWith = (part) =>
+  [...doc.querySelectorAll(".zest-info")].find(
+    (body) => visible(body) && body.querySelector(part),
+  );
+// Assessment has the title; question, finding and notes are in Reading.
+const assessment = () => sectionWith(".zest-info-title");
+const reading = () => sectionWith(".zest-info-kept");
 // Rendering the default panel must remain offline; the manual control is the
 // explicit network action. Stub the transport so this probe never sends a DOI.
 {
@@ -2049,57 +1981,30 @@ check(
     };
   };
   try {
-    await dev.reveal.clearZestFilters(win);
+    await dev.reveal.clearZestFilters(libraryHost);
     await win.ZoteroPane.selectItem(item.id);
     await delay(900);
     setPref("info.enable", false);
     await delay(150);
-    check(
-      "info.disabledPanelHidden",
-      ![...doc.querySelectorAll(".zest-info")].some(
-        (el) => el.getClientRects().length,
-      ),
-    );
+    check("info.disabledSectionHidden", !assessment() && !!reading());
     setPref("info.enable", true);
     await delay(250);
-    const button = doc.querySelector(".zest-affiliations-fetch");
-    check("info.sameItemCanReopen", !!button?.getClientRects().length);
+    const button = assessment()?.querySelector(".zest-affiliations-fetch");
+    check("info.sameItemCanReopen", visible(button));
     check("info.affiliationsDefaultOffline", requests === 0 && !!button);
-    const link = doc.querySelector(".zest-info-link");
-    const linkStyle = link && win.getComputedStyle(link);
-    const visibleInfo = [...doc.querySelectorAll(".zest-info")].find(
-      (el) => el.getClientRects().length,
-    );
-    const keyRow = visibleInfo?.querySelector(".zest-info-citation-key");
-    const keyValue = keyRow?.querySelector(".zest-info-citation-key-value");
-    const keyCopy = keyRow?.querySelector("button");
+    // no key, no row, and none is made up from Zotero's own item key
+    const keyRow = () => assessment()?.querySelector(".zest-info-citation-key");
     check(
-      "info.emptyCitationKeyShowsExplainedDisabledPlaceholder",
-      !!keyRow?.getClientRects().length &&
-        keyValue?.classList.contains("zest-info-placeholder") &&
-        !!keyValue?.textContent.trim() &&
-        !!keyValue?.title &&
-        !!keyValue?.getAttribute("aria-label") &&
-        keyCopy?.disabled === true &&
-        !keyRow.querySelector('input,textarea,[contenteditable="true"]'),
+      "info.noCitationKeyNoRow",
+      !keyRow() &&
+        !dev.citationKey.citationKeyOf(item) &&
+        item.getField("citationKey") === keyBefore.citationKey &&
+        item.getField("extra") === keyBefore.extra &&
+        item.key === keyBefore.key,
     );
-    const clipboard = Zotero.Utilities.Internal.copyTextToClipboard;
-    let emptyCopies = 0;
-    try {
-      Zotero.Utilities.Internal.copyTextToClipboard = () => emptyCopies++;
-      keyCopy?.click();
-      check(
-        "info.emptyCitationKeyCannotCopyGenerateOrWriteFields",
-        emptyCopies === 0 &&
-          !dev.citationKey.citationKeyOf(item) &&
-          item.getField("citationKey") === keyBefore.citationKey &&
-          item.getField("extra") === keyBefore.extra &&
-          item.key === keyBefore.key,
-      );
-    } finally {
-      Zotero.Utilities.Internal.copyTextToClipboard = clipboard;
-    }
-    const rounded = [button, link, keyCopy, doc.getElementById("zest-tb-menu")];
+    const rounded = [
+      ...doc.querySelectorAll(".zest-info .zest-btn, .zest-info-input"),
+    ].filter(visible);
     const radius = parseFloat(
       win
         .getComputedStyle(doc.documentElement)
@@ -2114,8 +2019,8 @@ check(
     check(
       "ui.mainButtonsShareRoundedCorners",
       radius > 0 &&
+        rounded.length > 1 &&
         rounded.every((element) => {
-          if (!element) return false;
           const style = win.getComputedStyle(element);
           return corners.every((corner) =>
             style[corner]
@@ -2123,30 +2028,45 @@ check(
               .every((value) => parseFloat(value) === radius),
           );
         }),
-      `radius=${radius}; controls=${rounded.filter(Boolean).length}`,
+      `radius=${radius}; controls=${rounded.length}`,
+    );
+    const ours = doc.getElementById("zest-tb-menu");
+    const native = ours?.parentElement?.querySelector(
+      "toolbarbutton.zotero-tb-button:not(#zest-tb-menu)",
     );
     check(
-      "info.linkSpacingAndSubtleBorder",
-      linkStyle?.margin === "0px" &&
-        linkStyle.borderTopWidth === "1px" &&
-        linkStyle.borderTopColor !== linkStyle.color,
+      "ui.toolbarButtonMatchesNativeCorners",
+      !!native &&
+        corners.every(
+          (corner) =>
+            win.getComputedStyle(ours)[corner] ===
+            win.getComputedStyle(native)[corner],
+        ),
+      ours && win.getComputedStyle(ours).borderTopLeftRadius,
     );
-    const input = doc.querySelector(".zest-info-input");
-    const inputStyle = input && win.getComputedStyle(input);
+    // what stands where a value would be is a link: words, no box
+    const linkStyle = button && win.getComputedStyle(button);
     check(
-      "info.remarkAlignedToContentColumn",
-      inputStyle?.margin === "0px" &&
+      "info.linksArePlainText",
+      linkStyle?.borderTopWidth === "0px" &&
+        linkStyle.paddingLeft === "0px" &&
+        linkStyle.backgroundColor === "rgba(0, 0, 0, 0)" &&
+        linkStyle.color !== win.getComputedStyle(assessment()).color,
+    );
+    const input = reading()?.querySelector(".zest-info-input");
+    check(
+      "info.fieldsStayInTheValueColumn",
+      !!input &&
+        win.getComputedStyle(input).margin === "0px" &&
         input.getBoundingClientRect().right <=
-          input.parentElement.getBoundingClientRect().right + 1,
+          reading().getBoundingClientRect().right + 1,
     );
     button?.click();
     await delay(600);
     check(
       "info.affiliationsManualFetch",
       requests === 1 &&
-        doc
-          .querySelector(".zest-info")
-          ?.textContent.includes("Zest Probe Institute"),
+        !!assessment()?.textContent.includes("Zest Probe Institute"),
     );
     // Exercise Zotero's real item modify notification. Calling our refresh
     // helper here would mask a missing notifier subscription in the plugin.
@@ -2155,19 +2075,16 @@ check(
     await delay(300);
     check(
       "info.savedCitationKeyRefreshesWithoutReselection",
-      doc.querySelector(".zest-info-citation-key-value")?.textContent ===
+      keyRow()?.querySelector(".zest-info-citation-key-value")?.textContent ===
         "ZestNotifierProbe" &&
-        doc.querySelector(".zest-info-citation-key button")?.disabled === false,
+        keyRow().querySelector("button")?.disabled === false,
     );
     item.setField("citationKey", "");
     await item.saveTx();
     await delay(300);
     check(
       "info.clearedCitationKeyRefreshesWithoutReselection",
-      !!doc.querySelector(".zest-info-citation-key .zest-info-placeholder") &&
-        doc.querySelector(".zest-info-citation-key button")?.disabled ===
-          true &&
-        item.getField("extra") === keyBefore.extra,
+      !keyRow() && item.getField("extra") === keyBefore.extra,
     );
   } finally {
     dev.httpMod.http.requestResult = request;
@@ -2187,7 +2104,6 @@ check(
     setPref("info.abstract", true);
     setPref("info.affiliations.autoFetch", false);
     setPref("rank.autoFetch", false);
-    setPref("graph.mode", "related");
     setPref("authors.order", "given-family");
     setPref("authors.given", "full");
     setPref("authors.markLast", true);
@@ -2252,8 +2168,7 @@ check(
     ].join("\n");
     let item;
     let cacheKey;
-    let sizedBody;
-    let previousStyle;
+    const sized = [];
     const calls = [];
     let unexpectedRequests = 0;
     // Only these fixture URLs receive data. Every other request is cancelled,
@@ -2289,10 +2204,6 @@ check(
       unexpectedRequests++;
       return { kind: "cancelled", status: 0, value: null };
     };
-    const visibleBody = () =>
-      [...doc.querySelectorAll(".zest-info")].find(
-        (body) => body.getClientRects().length,
-      );
     try {
       // Scope this no-network API substitute to the fixture and restore the
       // exact plugin handle afterward. The real adapter still runs normally.
@@ -2335,19 +2246,16 @@ check(
           af: [{ i: `I970000000${index + 1}`, n: a }],
         })),
       );
-      await dev.reveal.clearZestFilters(win);
+      await dev.reveal.clearZestFilters(libraryHost);
       await win.ZoteroPane.selectItem(item.id);
       await delay(900);
-      let body = visibleBody();
-      const empty = body?.querySelector(".zest-info-abstract-empty");
+      let body = assessment();
       const button = body?.querySelector(".zest-abstract-fetch");
       check(
         "abstract.emptyStateIsOffline",
-        !empty &&
-          !body?.querySelector(".zest-info-abstract-text") &&
-          !body?.querySelector(".zest-info-abstract-note") &&
+        !body?.querySelector(".zest-info-abstract-text") &&
           !body?.querySelector(".zest-abstract-translate") &&
-          !!button?.getClientRects().length &&
+          visible(button) &&
           !button.disabled &&
           calls.length === 0 &&
           translationCalls.length === 0 &&
@@ -2362,7 +2270,7 @@ check(
         await delay(100);
       }
       await delay(100);
-      body = visibleBody();
+      body = assessment();
       const abstract = body?.querySelector(".zest-info-abstract");
       const text = abstract?.querySelector(".zest-info-abstract-text");
       const source = abstract?.querySelector(".zest-info-abstract-source");
@@ -2401,9 +2309,9 @@ check(
       const authorEntries = [
         ...(body?.querySelectorAll(".zest-info-author-entry") || []),
       ];
-      const authorToggle = body?.querySelector(
-        ".zest-info-authors-block > .zest-info-metadata-toggle",
-      );
+      const authorsToggle = () =>
+        body?.querySelector(".zest-info-authors > .zest-info-metadata-toggle");
+      const authorToggle = authorsToggle();
       check(
         "info.authorsNativeWholeEntryDisclosure",
         authorEntries.length === 7 &&
@@ -2435,17 +2343,13 @@ check(
       const expandedAuthors = authorEntries.every(
         (entry) => !entry.hidden && entry.getClientRects().length,
       );
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
-      body = visibleBody();
+      body = assessment();
       check(
         "info.authorsSameItemRefreshKeepsExpanded",
         expandedAuthors &&
-          body
-            ?.querySelector(
-              ".zest-info-authors-block > .zest-info-metadata-toggle",
-            )
-            ?.getAttribute("aria-expanded") === "true" &&
+          authorsToggle()?.getAttribute("aria-expanded") === "true" &&
           body.querySelectorAll(".zest-info-author-entry:not([hidden])")
             .length === 7,
       );
@@ -2484,9 +2388,9 @@ check(
       const expandedInstitutions = institutionEntries.every(
         (entry) => !entry.hidden && entry.getClientRects().length,
       );
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
-      body = visibleBody();
+      body = assessment();
       check(
         "info.affiliationsSameItemRefreshKeepsExpanded",
         expandedInstitutions &&
@@ -2498,29 +2402,27 @@ check(
           body.querySelectorAll(".zest-info-institutions > li:not([hidden])")
             .length === 4,
       );
-      const bibliography = body?.querySelector(".zest-info-bibliography");
-      const bibliographyChildren = [...(bibliography?.children || [])];
-      const titleIndex = bibliographyChildren.findIndex((node) =>
-        node.classList.contains("zest-info-heading"),
-      );
-      const sourceIndex = bibliographyChildren.findIndex((node) =>
-        node.classList.contains("zest-info-source"),
-      );
-      const authorsIndex = bibliographyChildren.findIndex((node) =>
-        node.classList.contains("zest-info-authors-block"),
-      );
-      const citationKeyIndex = bibliographyChildren.findIndex((node) =>
-        node.classList.contains("zest-info-citation-key"),
+      // where it was published, who wrote it, how to cite it, what it says
+      const places = [
+        "zest-info-title",
+        "zest-info-venue",
+        "zest-info-authors-block",
+        "zest-info-affiliations-block",
+        "zest-info-abstract",
+        "zest-info-links",
+      ].map((name) =>
+        [...(body?.children ?? [])].findIndex((node) =>
+          node.classList.contains(name),
+        ),
       );
       check(
-        "info.sourceBeforeAuthors",
-        titleIndex >= 0 &&
-          citationKeyIndex === titleIndex + 1 &&
-          sourceIndex === citationKeyIndex + 1 &&
-          authorsIndex > sourceIndex &&
-          !!bibliographyChildren[sourceIndex].querySelector(
-            ".zest-info-venue-name",
-          )?.textContent,
+        "info.partsStandInTheOrderTheyAreRead",
+        places.every(
+          (place, i) => place >= 0 && place > (places[i - 1] ?? -1),
+        ) &&
+          !!body.querySelector(".zest-info-venue > .zest-info-venue-name")
+            ?.textContent,
+        places.join(),
       );
       const translated =
         "背景：已有译文首段\n\nMethods: 已有译文方法段\nResults: 已有译文结果段\nConclusions: 已有译文结论段";
@@ -2536,9 +2438,9 @@ check(
         ),
       );
       await item.saveTx();
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(200);
-      body = visibleBody();
+      body = assessment();
       check(
         "abstract.structuredTranslationStopsAtRealFields",
         dev.extra.getExtraBlockText(translatedExtra, ["abstractTranslation"])
@@ -2548,7 +2450,6 @@ check(
           body
             .querySelector(".zest-info-abstract-text")
             ?.textContent.includes(resultTail) &&
-          !body.querySelector(".zest-info-abstract-original") &&
           item.getField("abstractNote") === "An existing short local abstract.",
       );
       const originalAbstract = item.getField("abstractNote");
@@ -2568,13 +2469,13 @@ check(
       for (let attempt = 0; attempt < 30; attempt++) {
         await delay(50);
         if (
-          visibleBody()
+          assessment()
             ?.querySelector(".zest-info-abstract-text")
             ?.getAttribute("data-language") === "translation"
         )
           break;
       }
-      body = visibleBody();
+      body = assessment();
       const translationText = body?.querySelector(".zest-info-abstract-text");
       const sent = translationCalls[0];
       check(
@@ -2597,8 +2498,7 @@ check(
           ) &&
           translationText.textContent.includes("P<0.001、字面 <b>") &&
           !translationText.querySelector("b, script, img, a, iframe") &&
-          !translationText.textContent.includes(resultTail) &&
-          !body.querySelector(".zest-info-abstract-note"),
+          !translationText.textContent.includes(resultTail),
       );
       const translatedHeadings = [
         ...(translationText?.querySelectorAll(".zest-info-abstract-heading") ||
@@ -2645,7 +2545,7 @@ check(
       );
       body?.querySelector(".zest-abstract-translate")?.click();
       await delay(75);
-      body = visibleBody();
+      body = assessment();
       const restoredOriginal =
         body?.querySelectorAll(".zest-info-abstract-text").length === 1 &&
         body
@@ -2659,7 +2559,7 @@ check(
           ?.querySelector("ul, ol");
       body?.querySelector(".zest-abstract-translate")?.click();
       await delay(75);
-      body = visibleBody();
+      body = assessment();
       check(
         "abstract.translationToggleReusesSingleResult",
         restoredOriginal &&
@@ -2675,13 +2575,13 @@ check(
       // Continue existing long-abstract layout/focus assertions on the original.
       body?.querySelector(".zest-abstract-translate")?.click();
       await delay(75);
-      body = visibleBody();
+      body = assessment();
       const details = body?.querySelector(".zest-info-abstract");
       if (details) details.open = false;
       await delay(75);
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
-      body = visibleBody();
+      body = assessment();
       check(
         "abstract.sameItemRefreshKeepsDisclosure",
         body?.querySelector(".zest-info-abstract")?.open === false,
@@ -2689,58 +2589,65 @@ check(
       const freshDetails = body?.querySelector(".zest-info-abstract");
       if (freshDetails) freshDetails.open = true;
       await delay(50);
-      sizedBody = body;
-      previousStyle = sizedBody?.getAttribute("style");
-      sizedBody?.style.setProperty("width", "320px", "important");
-      sizedBody?.style.setProperty("max-width", "320px", "important");
-      sizedBody?.style.setProperty("min-width", "0", "important");
-      sizedBody?.style.setProperty("box-sizing", "border-box", "important");
+      for (const node of [body, reading()]) {
+        if (!node) continue;
+        sized.push([node, node.getAttribute("style")]);
+        node.style.setProperty("width", "320px", "important");
+        node.style.setProperty("max-width", "320px", "important");
+        node.style.setProperty("min-width", "0", "important");
+        node.style.setProperty("box-sizing", "border-box", "important");
+      }
       await delay(75);
-      const bounds = sizedBody?.getBoundingClientRect();
-      const layoutNodes = [
-        ...(sizedBody?.querySelectorAll(
-          ".zest-info-card, .zest-info-row, .zest-info-input, .zest-info-links, .zest-info-link",
-        ) || []),
-      ];
-      const input = sizedBody?.querySelector(".zest-info-input");
+      const input = reading()?.querySelector(".zest-info-remark");
       check(
         "abstract.narrowCardsAndRemarkDoNotOverflow",
-        !!bounds &&
-          Math.abs(bounds.width - 320) <= 1 &&
-          sizedBody.scrollWidth <= sizedBody.clientWidth + 1 &&
+        sized.length === 2 &&
           input?.localName === "textarea" &&
-          layoutNodes.length > 4 &&
-          layoutNodes.every((node) => {
-            const rect = node.getBoundingClientRect();
+          sized.every(([node]) => {
+            const bounds = node.getBoundingClientRect();
+            const inner = [
+              ...node.querySelectorAll(
+                ".zest-info-row, .zest-info-value, .zest-info-input, .zest-info-abstract, .zest-info-links",
+              ),
+            ].filter(visible);
             return (
-              rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+              Math.abs(bounds.width - 320) <= 1 &&
+              node.scrollWidth <= node.clientWidth + 1 &&
+              inner.length > 2 &&
+              inner.every((child) => {
+                const rect = child.getBoundingClientRect();
+                return (
+                  rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+                );
+              })
             );
           }),
       );
       const metadataRows = [
-        ...(sizedBody?.querySelectorAll(".zest-info-metadata") || []),
+        ...(body?.querySelectorAll(".zest-info-metadata") || []),
       ];
       check(
-        "info.metadataUsesFullWidth",
-        metadataRows.length === 3 &&
+        "info.labelsAndValuesShareOneGrid",
+        metadataRows.length === 2 &&
           metadataRows.every((row) => {
-            const value = row.querySelector(":scope > .zest-info-value");
-            const key = row.querySelector(":scope > .zest-info-key");
-            if (!value || !key) return false;
-            const style = win.getComputedStyle(value);
-            const rowBounds = row.getBoundingClientRect();
-            const valueBounds = value.getBoundingClientRect();
+            const value = row
+              .querySelector(":scope > .zest-info-value")
+              ?.getBoundingClientRect();
+            const key = row
+              .querySelector(":scope > .zest-info-key")
+              ?.getBoundingClientRect();
+            const first = metadataRows[0]
+              .querySelector(".zest-info-value")
+              .getBoundingClientRect();
             return (
-              style.gridColumnStart === "1" &&
-              style.gridColumnEnd === "-1" &&
-              style.gridRowStart === "2" &&
-              Math.abs(valueBounds.left - rowBounds.left) <= 1 &&
-              Math.abs(valueBounds.right - rowBounds.right) <= 1 &&
-              valueBounds.top >= key.getBoundingClientRect().bottom - 1
+              !!key &&
+              value?.left >= key.right &&
+              Math.abs(value.left - first.left) <= 1 &&
+              Math.abs(value.right - row.getBoundingClientRect().right) <= 1
             );
           }),
       );
-      const stars = [...(sizedBody?.querySelectorAll(".zest-info-star") || [])];
+      const stars = [...(reading()?.querySelectorAll(".zest-info-star") || [])];
       check(
         "info.accessibleRatingAndRemark",
         stars.length === 5 &&
@@ -2753,21 +2660,9 @@ check(
           ) &&
           !!input?.getAttribute("aria-label")?.trim(),
       );
-      const regions = [
-        ...sizedBody.querySelectorAll(
-          ":scope > .zest-info-bibliography, :scope > .zest-info-abstract, :scope > .zest-info-workspace, :scope > .zest-info-open",
-        ),
-      ];
       check(
-        "abstract.readingOrderAndPreviewBoundary",
-        regions.length === 4 &&
-          regions[0].classList.contains("zest-info-bibliography") &&
-          regions[1].classList.contains("zest-info-abstract") &&
-          regions[2].classList.contains("zest-info-workspace") &&
-          regions[3].classList.contains("zest-info-open") &&
-          !body.querySelector(".zest-info-abstract-note") &&
-          !body.querySelector(".zest-info-abstract-original") &&
-          body.querySelectorAll(".zest-info-abstract-text").length === 1 &&
+        "abstract.oneTextInTheChosenLanguage",
+        body.querySelectorAll(".zest-info-abstract-text").length === 1 &&
           body
             .querySelector(".zest-info-abstract-text")
             ?.getAttribute("data-language") === "original" &&
@@ -2787,10 +2682,10 @@ check(
         input?.selectionStart === 5 &&
         input.selectionEnd === 27 &&
         input.selectionDirection === "backward";
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
-      body = visibleBody();
-      const refreshedInput = body?.querySelector(".zest-info-input");
+      body = assessment();
+      const refreshedInput = reading()?.querySelector(".zest-info-remark");
       check(
         "info.remarkDraftSurvivesFocusedRefresh",
         hadFocusedDraft &&
@@ -2819,9 +2714,9 @@ check(
         ],
       }));
       dev.cache.set("oaAuthors", authorshipKey, ownershipRows);
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
-      body = visibleBody();
+      body = assessment();
       const collapseMetadata = () => {
         body
           .querySelectorAll('.zest-info-metadata-toggle[aria-expanded="true"]')
@@ -2867,9 +2762,9 @@ check(
       ownershipRows[3].c = true;
       ownershipRows[3].af.push(shared);
       dev.cache.set("oaAuthors", authorshipKey, ownershipRows);
-      dev.infoSection.refreshInfoSections(item.id);
+      dev.paneState.refreshInfoSections(item.id);
       await delay(100);
-      body = visibleBody();
+      body = assessment();
       check(
         "info.explicitCorrespondingReplacesPositionalFallback",
         [...body.querySelectorAll(".zest-info-author-entry:not([hidden])")]
@@ -2885,9 +2780,9 @@ check(
       check("abstract.probeCompleted", false, String(e));
     } finally {
       try {
-        if (sizedBody?.isConnected) {
-          if (previousStyle === null) sizedBody.removeAttribute("style");
-          else sizedBody.setAttribute("style", previousStyle || "");
+        for (const [node, style] of sized) {
+          if (style === null) node.removeAttribute("style");
+          else node.setAttribute("style", style);
         }
         if (cacheKey) dev.cache.remove("abstracts", cacheKey);
         if (item) {
@@ -2910,104 +2805,6 @@ check(
       }
     }
   }
-}
-
-/* ---------- graph controls: layout and keyboard interaction ---------- */
-{
-  const wasVisible = dev.graphPane.isGraphVisible(win);
-  setPref("graph.mode", "related");
-  const first = await mk({ title: "phase-e graph keyboard first" });
-  const second = await mk({ title: "phase-e graph keyboard second" });
-  trash.push(first, second);
-  first.addRelatedItem(second);
-  await first.saveTx();
-  await dev.reveal.clearZestFilters(win);
-  await win.ZoteroPane.selectItem(first.id);
-  dev.graphPane.hideGraphPane(win);
-  dev.graphPane.showGraphPane(win);
-  await delay(1200);
-  const pane = doc.querySelector(".zest-graph-pane");
-  check(
-    "graph.statusHasOwnRow",
-    !!pane?.querySelector(".zest-graph-footer .zest-graph-status"),
-  );
-  check(
-    "graph.savedLinksNeedNoFallback",
-    pane?.querySelector(".zest-graph-try-mixed")?.hidden === true,
-  );
-  const scopeButtons = pane?.querySelectorAll(".zest-graph-range button");
-  check(
-    "graph.scopeIsLocalAndAccessible",
-    scopeButtons?.length === 2 &&
-      scopeButtons[1].getAttribute("aria-pressed") === "true",
-  );
-  const modes = pane?.querySelector(".zest-graph-modes");
-  check(
-    "graph.combinedIsOptIn",
-    modes?.children.length === 5 &&
-      modes.children[0].getAttribute("aria-pressed") === "true" &&
-      modes.children[4].getAttribute("aria-pressed") === "false",
-  );
-  const fitButton = pane?.querySelector(".zest-graph-fit");
-  check("graph.fitViewControl", !!fitButton?.textContent && !!fitButton?.title);
-  fitButton?.click();
-  check(
-    "graph.selectedModeAccessible",
-    modes?.querySelectorAll('[aria-pressed="true"]').length === 1,
-  );
-  const activeMode = modes?.querySelector('[aria-pressed="true"]');
-  const inactiveMode = modes?.querySelector('[aria-pressed="false"]');
-  check(
-    "graph.segmentedControlsHaveOwnSpacing",
-    !!activeMode &&
-      !!inactiveMode &&
-      win.getComputedStyle(activeMode).margin === "0px" &&
-      win.getComputedStyle(activeMode).backgroundColor !==
-        win.getComputedStyle(inactiveMode).backgroundColor,
-  );
-  const nodes = [...(pane?.querySelectorAll(".zest-graph-node") || [])];
-  check(
-    "graph.singleKeyboardEntry",
-    nodes.length > 1 &&
-      nodes.filter((node) => node.getAttribute("tabindex") === "0").length ===
-        1,
-  );
-  const initial = nodes.find((node) => node.getAttribute("tabindex") === "0");
-  initial?.focus({ preventScroll: true });
-  initial?.dispatchEvent(
-    new win.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
-  );
-  check(
-    "graph.keyboardMovesFocus",
-    !!initial &&
-      doc.activeElement !== initial &&
-      nodes.includes(doc.activeElement),
-  );
-  const selected = doc.activeElement;
-  selected?.dispatchEvent(
-    new win.KeyboardEvent("keydown", {
-      key: "Enter",
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-  const back = pane?.querySelector(".zest-graph-back");
-  check(
-    "graph.keyboardPinsNeighborhood",
-    selected?.getAttribute("aria-pressed") === "true" && back?.hidden === false,
-  );
-  selected?.dispatchEvent(
-    new win.KeyboardEvent("keydown", {
-      key: "Escape",
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-  check(
-    "graph.escapeRestoresOverview",
-    selected?.getAttribute("aria-pressed") === "false" && back?.hidden === true,
-  );
-  if (!wasVisible) dev.graphPane.hideGraphPane(win);
 }
 
 /* ---------- real sqlite: failed imports do not poison a retry ---------- */
@@ -3124,14 +2921,14 @@ check(
   const button = doc.getElementById("zest-tb-menu");
   try {
     button?.remove();
-    dev.toolbarMenu.installToolbarMenu(win);
+    dev.toolbarMenu.installToolbarMenu(libraryHost);
     check(
       "toolbar.repairsLegacySweep",
-      dev.toolbarMenu.toolbarMenuInstalled(win) &&
+      dev.toolbarMenu.toolbarMenuInstalled(libraryHost) &&
         doc.querySelectorAll("#zest-tb-menu").length === 1,
     );
   } finally {
-    dev.toolbarMenu.installToolbarMenu(win);
+    dev.toolbarMenu.installToolbarMenu(libraryHost);
   }
 }
 {
@@ -3232,7 +3029,7 @@ check(
   );
 }
 
-/* ---------- hidden graph work stops even when items have no creators ---------- */
+/* ---------- author work stops even when items have no creators ---------- */
 {
   let reads = 0,
     cancelled = false;
@@ -3250,21 +3047,7 @@ check(
   } catch (error) {
     cancelled = error.name === "WorkCancelled";
   }
-  check("graph.creatorlessScanYieldsAndCancels", cancelled && reads === 1);
-  let graphReads = 0;
-  await dev.graphBuild.buildGraph(
-    [
-      {
-        isRegularItem() {
-          graphReads++;
-          return true;
-        },
-      },
-    ],
-    "author",
-    { maxNodes: 250, shouldContinue: () => false },
-  );
-  check("graph.cancelledBuildDoesNotReadItems", graphReads === 0);
+  check("authors.creatorlessScanYieldsAndCancels", cancelled && reads === 1);
 }
 
 /* ---------- Phase B: whole-file atomicity, tag branches and parsing ---------- */
@@ -3367,14 +3150,31 @@ check(
   });
   const windows = [];
   const located = [];
-  const owner = (name) => ({
-    openDialog(...args) {
-      const dialog = win.openDialog(...args);
-      windows.push(dialog);
-      return dialog;
-    },
-    ZoteroPane: { selectItem: (id) => located.push([name, id]) },
-  });
+  // A second main window as far as the workbench can tell: this one, with a
+  // library pane of its own.
+  const owner = (name) => {
+    const own = {
+      openDialog(...args) {
+        const dialog = win.openDialog(...args);
+        windows.push(dialog);
+        return dialog;
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      focus() {},
+      ZoteroPane: { selectItem: (id) => located.push([name, id]) },
+    };
+    return new Proxy(
+      {},
+      {
+        get(_target, key) {
+          if (key in own) return own[key];
+          const value = win[key];
+          return typeof value === "function" ? value.bind(win) : value;
+        },
+      },
+    );
+  };
   try {
     const before = item.getField("extra");
     setPref("statusAuto.enable", true);
@@ -3392,29 +3192,41 @@ check(
     await dev.status.setReadStatus(item, "In Progress");
     const a = owner("A"),
       b = owner("B");
-    dev.stats.openStatsDialog(a);
-    dev.stats.openStatsDialog(b);
-    const locate = (w) =>
-      w?.document.querySelector(`[data-focus="resume-${item.id}"]`);
-    await waitForMatrix(
-      () => windows.length === 2 && windows.every(locate),
-      "statistics windows",
+    dev.workbench.openWorkbench(a);
+    dev.workbench.openWorkbench(b);
+    const row = (host) =>
+      [
+        ...(dev.workbench
+          .pageWindow(host, "reading")
+          ?.document.querySelectorAll(".zest-table-row") ?? []),
+      ].find((each) => each.textContent.includes("Zest reading status probe"));
+    await waitFor(
+      () => windows.length === 2 && [a, b].every(row),
+      "workbench windows",
     );
-    locate(windows[1]).click();
-    await delay(50);
+    // chosen as a pointer does, then shown in the library with the key for it
+    const page = dev.workbench.pageWindow(b, "reading");
+    const chosen = row(b);
+    for (const type of ["mousedown", "mouseup", "click"])
+      chosen.dispatchEvent(
+        new page.MouseEvent(type, { bubbles: true, cancelable: true }),
+      );
+    page.document.body.dispatchEvent(
+      new page.KeyboardEvent("keydown", { key: "l", bubbles: true }),
+    );
+    await waitFor(() => located.length, "the paper shown in the library");
+    await delay(100);
     check(
-      "stats.resumeUsesRequestingWindow",
+      "workbench.locateUsesItsOwnWindow",
       located.length === 1 &&
         located[0][0] === "B" &&
         located[0][1] === item.id,
+      JSON.stringify(located),
     );
     windows[0].close();
-    await delay(50);
-    dev.stats.openStatsDialog(b);
-    check(
-      "stats.closingOneKeepsOther",
-      windows.length === 2 && !!locate(windows[1]),
-    );
+    await delay(100);
+    dev.workbench.openWorkbench(b);
+    check("workbench.closingOneKeepsOther", windows.length === 2 && !!row(b));
   } catch (error) {
     check("statusAndStats.completed", false, String(error));
   } finally {

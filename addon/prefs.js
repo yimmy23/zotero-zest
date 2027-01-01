@@ -26,16 +26,26 @@ pref("column.textTags.enable", true);
 pref("column.annots.enable", false);
 pref("annots.style", "bar");
 pref("annots.color", "");
+pref("ai.enable", false);
+pref("ai.service", "openai");
+pref("ai.model.openai", "gpt-6.2-sol");
+pref("ai.model.claude", "claude-opus-5-6");
+pref("ai.model.deepseek", "deepseek-v4-pro");
+pref("ai.model.ollama", "");
+pref("ai.model.lmstudio", "");
+pref("ai.url.ollama", "http://localhost:11434");
+pref("ai.url.lmstudio", "http://localhost:1234");
+pref("matrix.layout", "papers");
+pref("matrix.colorNames", "{}");
 
 // Reading heat (Reading column + optional title decoration)
-// Accent colour for every Zest surface (heat map and #tag badges have their
-// own colours; the settings pane can push this one onto them)
-pref("ui.accent", "#40C463");
+// Accent colour for every Zest surface. The other colour preferences are empty
+// unless the user set one before Zest had a palette of its own.
+pref("ui.accent", "#3B6FD8");
 // Reading dashboard targets; editable only by the user in its goal controls.
 pref("stats.dailyGoalMinutes", 30);
 pref("stats.weeklyGoalDays", 5);
-pref("heat.color", "#40C463");
-pref("heat.opacity", "0.62");
+pref("heat.color", "");
 pref("titleDecor.heat", true);
 pref("titleDecor.unreadBold", true);
 pref("titleDecor.unreadIncludesEmpty", false);
@@ -43,8 +53,9 @@ pref("titleDecor.unreadIncludesEmpty", false);
 // Tags
 pref("tags.hideInTitle", false);
 pref("textTags.match", "#");
-pref("textTags.color", "#2DA44E");
-pref("textTags.textColor", "auto");
+pref("textTags.color", "");
+// which hue each top-level tag was given, so that it keeps it
+pref("tags.hues", "{}");
 
 // Rating
 pref("rating.mark", "★");
@@ -61,14 +72,6 @@ pref("network.cacheTTLHours", 168);
 pref("statusAuto.markEmpty", false);
 // Strip Read_Status / Read_Status_Date / Rating / Remark lines from exported Extra
 pref("extra.stripOnExport", true);
-
-// Graph pane (item-list bottom panel)
-pref("graph.visible", false);
-pref("graph.mode", "related");
-pref("graph.authorRoles", "firstlast");
-pref("graph.minShared", 2);
-pref("graph.height", 400);
-pref("graph.maxNodes", 250);
 
 // Nested tag tree
 pref("nestedTags.show", false);
@@ -88,24 +91,15 @@ pref("rank.sortBy", "");
 pref("rank.map", "");
 pref("rank.colors", "");
 pref("rank.defaultColor", "");
-pref("rank.textColor", "auto");
-pref("rank.opacity", "0.15");
 pref("rank.ttlDays", 30);
 pref("rank.useEasyScholar", true);
 pref("rank.useOpenAlex", true);
 // off by default: fetching journal ranks talks to third-party APIs, so the
 // user opts in (local datasets and the cache work without it)
 pref("rank.autoFetch", false);
-pref("secret.easyscholar", "");
 // IF column
 pref("if.field", "sciif");
 pref("if.standardOnly", false);
-// percentile (IF above the JCR percentile marker) | none (number only)
-pref("if.style", "percentile");
-
-// Collection counts (off by default — Zotero deliberately hides these)
-pref("collectionCounts.enable", false);
-pref("collectionCounts.mode", 0);
 
 // Author columns (all off by default; Zotero's own Creator column stays)
 pref("column.authors.enable", false);
@@ -132,21 +126,15 @@ pref("cite.useCrossref", true);
 pref("cite.useOpenAlex", true);
 pref("cite.useSemanticScholar", false);
 pref("cite.staleDays", 90);
-pref("secret.semanticscholar", "");
 
-// Remark column and the literature info panel
+// Remark column and the sections of the item pane
 pref("column.remark.enable", false);
+pref("reading.section", true);
+pref("annots.section", true);
 pref("info.enable", true);
 pref("info.affiliations.autoFetch", false);
 // One abstract body; translation is displayed only after an explicit click.
 pref("info.abstract", true);
 
-// Optional item-pane tools; hiding them never disables their standalone menus.
-pref("sidebar.stats", true);
-pref("sidebar.matrix", true);
-pref("sidebar.graph", true);
-
-// Vertical tab manager (off by default — it changes a window people know)
-pref("tabs.sidebar", false);
-pref("tabs.width", 200);
-pref("tabs.hideNative", false);
+// how far the preferences above have been moved over from older releases
+pref("migrated", 0);

@@ -1,3 +1,4 @@
+import { BARS, pageCounts } from "../reading/heat";
 import { readingStore } from "../reading/store";
 import { config } from "../../package.json";
 import { setTimeout, clearTimeout } from "../utils/timers";
@@ -17,7 +18,7 @@ export interface AnnotSummary {
   count: number;
   /** characters of highlighted text + comments (the original's "density") */
   chars: number;
-  /** annotations per page bucket, 0-based, length = BUCKETS */
+  /** annotations in each stretch of pages; empty where there are no pages */
   histogram: number[];
   /** annotation count per colour, most used first */
   colors: Array<{ color: string; count: number }>;
@@ -33,8 +34,6 @@ export const EMPTY_SUMMARY: AnnotSummary = {
   maxPage: -1,
 };
 
-const BUCKETS = 40;
-
 const summaries = new Map<number, AnnotSummary>();
 /**
  * annotation id → the regular item it belongs to. Zotero's `delete` event only
@@ -48,9 +47,29 @@ const queue = new Set<number>();
 let queueTimer: number | undefined;
 let notifierID: string | undefined;
 let onReady: ((ids: number[]) => void) | undefined;
+const watchers = new Set<SummaryWatcher>();
 let unsubscribeReading: (() => void) | undefined;
 let generation = 0;
 let draining = false;
+
+/** `fresh`: counted anew; otherwise the marks of these papers changed */
+type SummaryWatcher = (ids: number[], fresh: boolean) => void;
+
+/** For the surfaces beside the item list. Returns the way out. */
+export function watchSummaries(watcher: SummaryWatcher): () => void {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}
+
+function tell(ids: number[], fresh: boolean) {
+  for (const watcher of watchers) {
+    try {
+      watcher(ids, fresh);
+    } catch (e) {
+      ztoolkit.log("[annots] watcher failed", e);
+    }
+  }
+}
 
 /** synchronous cache read — safe inside dataProvider/renderCell */
 export function getSummary(itemID: number): AnnotSummary | undefined {
@@ -99,7 +118,10 @@ async function drain() {
   }
   if (run !== generation) return;
   draining = false;
-  if (done.length) onReady?.(done);
+  if (done.length) {
+    onReady?.(done);
+    tell(done, true);
+  }
   if (queue.size) enqueue(queue.values().next().value!);
 }
 
@@ -156,24 +178,19 @@ export function computeSummary(item: Zotero.Item): AnnotSummary {
       }
     }
   }
-  const histogram = new Array<number>(BUCKETS).fill(0);
   const known = pagesOfItem(item);
   pageSpans.set(`${item.libraryID}/${item.key}`, {
     itemID: item.id,
     pages: known,
   });
-  if (pages.length && maxPage >= 0) {
-    // scale to the DOCUMENT, not to the last annotated page: six highlights in
-    // the first ten pages of a 400-page book otherwise fill the whole bar and
-    // read as "annotated throughout". The reading tracker already records the
-    // real page count per attachment; fall back to the last annotated page for
-    // EPUBs and snapshots, which have no page count.
-    const span = Math.max(maxPage + 1, known);
-    for (const page of pages) {
-      const b = Math.min(BUCKETS - 1, Math.floor((page / span) * BUCKETS));
-      histogram[b] += 1;
-    }
-  }
+  // scale to the DOCUMENT, not to the last annotated page: six highlights in
+  // the first ten pages of a 400-page book otherwise fill the whole bar and
+  // read as "annotated throughout". The reading tracker already records the
+  // real page count per attachment; fall back to the last annotated page for
+  // EPUBs and snapshots, which have no page count.
+  const histogram = pages.length
+    ? pageCounts(pages, Math.max(maxPage + 1, known), BARS)
+    : [];
   const colors = [...perColor.entries()]
     .map(([color, n]) => ({ color, count: n }))
     .sort((a, b) => b.count - a.count);
@@ -281,6 +298,7 @@ export function startAnnotationWatch(refresh: (ids: number[]) => void) {
         const list = [...parents];
         for (const id of list) summaries.delete(id);
         refresh(list);
+        tell(list, false);
       },
     },
     ["item", "trash"],

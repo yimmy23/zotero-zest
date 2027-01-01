@@ -1,3 +1,4 @@
+import { windowOf, type LibraryHost } from "../host/library";
 import { getPref } from "../utils/prefs";
 import { parseTagRule } from "./match";
 import type { TagInput } from "./tree";
@@ -33,8 +34,9 @@ export interface TagScope {
  * selection can span libraries; we take the first one and fall back to the
  * user library.
  */
-export function selectedLibraryID(win: Window): number {
-  const zp = (win as any).ZoteroPane;
+export function selectedLibraryID(host: LibraryHost): number {
+  // answers for the active view, the only one that computes anything
+  const zp = (windowOf(host) as any).ZoteroPane;
   try {
     const many = zp?.getSelectedLibraryIDs?.();
     if (Array.isArray(many) && many.length) return Number(many[0]);

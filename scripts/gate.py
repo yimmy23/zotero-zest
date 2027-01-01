@@ -17,10 +17,11 @@ COMPAT = {"strict_min_version": "10.0", "strict_max_version": "11.*"}
 HOSTS = ("10", "11")
 # Behavioral sentinels, not a total that can be met by unrelated passing tests.
 PROBES = {
-    "phase-b-graph": {"budget.connectedRelationshipsRemain", "budget.noOrphanCategories"},
     "phase-c": {"tagtree.mounted", "tagtree.branchFilter"},
     "phase-d": {"authors.roleFromItemType", "authors.markNotInSortKey"},
     "phase-e": {
+        "retired.nativeTabsAndCollectionsUntouched",
+        "libraryViews.separateState",
         "lifecycle.appShutdownStopsSweepRecovery",
         "lifecycle.walNativeCheckPassed",
         "lifecycle.walReadingRestored",
@@ -31,11 +32,26 @@ PROBES = {
         "matrix.passiveAdditionKeepsOneOfThree",
         "matrix.incompleteScanPreservesReadableSibling",
         "matrix.retryRestoresExactPick",
-        "stats.resumeUsesRequestingWindow",
-        "stats.closingOneKeepsOther",
+        "workbench.worksCountsEachPaperOnce",
+        "workbench.worksGoesOnWithoutRefs",
+        "workbench.locateUsesItsOwnWindow",
+        "workbench.closingOneKeepsOther",
     },
     "phase-f": {"status.manual", "reader.noListeners"},
-    "preferences": {"preferences.narrowPaneNoOverflow"},
+    "ui": {
+        "labels.clickShowsOnlyItsPapers",
+        "menus.onePaper",
+        "workbench.keyboardIsInTheListAtOnce",
+        "workbench.everyPageFitsANarrowWindow",
+        "strings.everythingHasWords",
+        "colors.labelsReadInTheLight",
+        "colors.labelsReadInTheDark",
+    },
+    "preferences": {
+        "preferences.everyGroupIsBuilt",
+        "preferences.narrowPaneNoOverflow",
+        "preferences.storedKeyNeverEntersTheWindow",
+    },
     "reading-schema": {
         "failed marker rolls back all original rows",
         "native SQLite quick_check passes",

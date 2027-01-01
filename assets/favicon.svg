@@ -1,7 +1,12 @@
-<svg width="96" height="96" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M6.4 4.6H13.6M13.95 6.05L6.05 13.95M6.4 15.4H13.6" stroke="#35B85C" stroke-width="1.6" stroke-linecap="round"/>
-<circle cx="4.6" cy="4.6" r="1.85" fill="#35B85C"/>
-<circle cx="15.4" cy="4.6" r="1.85" fill="#35B85C"/>
-<circle cx="4.6" cy="15.4" r="1.85" fill="#35B85C"/>
-<circle cx="15.4" cy="15.4" r="1.85" fill="#35B85C"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<!-- Zest plugin mark: a citrus slice on an orange tile -->
+<rect x="4" y="4" width="88" height="88" rx="21" fill="#FF8A00"/>
+<g transform="translate(48 48) scale(.92) translate(-44.8 -47.7)">
+<g transform="rotate(-20 48 48)">
+<path d="M14.5 36A33.5 33.5 0 0 0 81.5 36" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/>
+<path fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round" d="M53.72 39.3L72.72 39.30A19 19 0 0 1 63.22 55.75Z"/>
+<path fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round" d="M48 42.6L57.50 59.05A19 19 0 0 1 38.50 59.05Z"/>
+<path fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round" d="M42.28 39.3L32.78 55.75A19 19 0 0 1 23.28 39.30Z"/>
+</g>
+</g>
 </svg>

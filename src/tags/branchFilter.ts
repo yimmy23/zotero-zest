@@ -5,6 +5,8 @@ import { parseTagRule } from "./match";
 export interface TagBranch {
   path: string;
   names: readonly string[];
+  /** its own colour in Zotero, if it has one */
+  color?: string;
 }
 
 export interface TagBranchSelection {

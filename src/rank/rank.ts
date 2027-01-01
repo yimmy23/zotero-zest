@@ -1,11 +1,11 @@
 import { getPref } from "../utils/prefs";
+import { hueOf, type Hue } from "../ui/hues";
 import { parseRankNumber } from "./types";
 
 /**
- * Turning a rank VALUE ("1区", "Q2", "58.7") into a 1–5 grade and a colour.
+ * Turning a rank VALUE ("1区", "Q2", "58.7") into a 1–5 grade and a hue.
  *
- * Thresholds and colours keep the original plugin's defaults so a migrating
- * user sees the same picture, with three deliberate fixes:
+ * Thresholds keep the original plugin's defaults, with three deliberate fixes:
  *   - unknown shapes fall through to "no rank" instead of throwing
  *     (`rankColors[NaN]` used to blank the whole cell);
  *   - a value that IS "A" is no longer treated as "not found" (the original
@@ -14,24 +14,8 @@ import { parseRankNumber } from "./types";
  *   - grades are recognised case-insensitively and with full-width digits.
  */
 
-export const DEFAULT_RANK_COLORS = [
-  "#EE0000",
-  "#2F998C",
-  "#D2A500",
-  "#DA6D00",
-  "#007BF6",
-];
-
-/** colour-vision-friendly alternative: one hue, five lightness steps */
-export const CVD_RANK_COLORS = [
-  "#08306B",
-  "#2171B5",
-  "#4292C6",
-  "#6BAED6",
-  "#9ECAE1",
-];
-
-export const DEFAULT_RANK_COLOR = "#86DAD1";
+/** Grade 1 first; anything lower, or without a grade, is gray. */
+export const RANK_HUES: readonly Hue[] = ["plum", "violet", "blue", "teal"];
 
 /** numeric thresholds, highest first → rank 1..n */
 const THRESHOLDS: Record<string, number[]> = {
@@ -43,25 +27,21 @@ const THRESHOLDS: Record<string, number[]> = {
 
 const IMPACT_FIELD = /(^|[^a-z])(if|impact|factor|因子)/i;
 
-export function rankColors(): string[] {
-  const raw = String(getPref("rank.colors") || "").trim();
-  const list = raw
-    ? raw
-        .split(/[,，;；]\s*/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : [];
-  return list.length ? list : DEFAULT_RANK_COLORS;
+/** The hues for grades 1, 2, …; the reader's own list, or the shipped one. */
+export function rankHues(): readonly Hue[] {
+  const own = String(getPref("rank.colors") || "")
+    .split(/[,，;；]/)
+    .map((color) => hueOf(color.trim()))
+    .filter((hue) => hue !== undefined);
+  return own.length ? own : RANK_HUES;
 }
 
-export function colorForRank(rank: number | undefined): string {
-  if (!rank || rank < 1) return defaultRankColor();
-  const colors = rankColors();
-  return colors[Math.min(rank, colors.length) - 1] || defaultRankColor();
-}
-
-export function defaultRankColor(): string {
-  return String(getPref("rank.defaultColor") || "") || DEFAULT_RANK_COLOR;
+export function rankHue(rank: number | undefined): Hue {
+  const other = hueOf(String(getPref("rank.defaultColor") || "")) ?? "gray";
+  if (!rank || rank < 1) return other;
+  const hues = rankHues();
+  // An own list ends with the colour for every lower grade.
+  return hues[rank - 1] ?? (hues === RANK_HUES ? other : hues.at(-1)!);
 }
 
 /**

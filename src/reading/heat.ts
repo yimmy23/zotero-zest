@@ -1,108 +1,134 @@
 import type { ItemReading } from "./store";
-import { HEAT_COLOR_DEFAULT, HEAT_LEVELS } from "../ui/palette";
 
 /**
- * Per-page reading heat → CSS gradient (used as cell/title background).
+ * Per-page reading heat, drawn as bars (item list, workbench) or as a thin
+ * strip (under the title, when the Reading column is hidden).
  *
- * Intensity (kept from zotero-style so numbers mean the same thing):
- * t_i = time_i / max(60 s, mean + (max - mean) / 2), clamped to [0, 1].
+ * Heat compares each stretch of pages with the longest-read one. Time counts
+ * by its square root, so a page read for a quarter as long still stands half
+ * as high and short visits stay visible. Until some stretch has had a minute
+ * and a half per page, that is the measure instead: a paper only leafed
+ * through must not look read.
  *
- * Rendering follows the GitHub / Codex contribution graph: t is quantised to
- * four discrete steps (HEAT_LEVELS) instead of a smooth ramp, so "read a
- * little" and "read a lot" are told apart at a glance in a 90 px column.
- * Alpha compositing (rather than opaque shades) keeps the strip correct over
- * selected/hovered rows and in dark mode. Pages are bucketed to ≤ MAX_BUCKETS
- * segments so a 600-page book does not produce a 600-stop gradient, and runs
- * of equal level are merged.
+ * Pages are bucketed, so a 600-page book draws no more than a 14-page paper.
  */
 
-const MAX_BUCKETS = 160;
+/** more bars than this are too thin to tell apart in a list */
+export const BARS = 14;
+const STRIP = 60;
+/** seconds on one page from which it can count as fully read */
+const THOROUGH = 90;
 
-export function hexToRgb(hex: string): [number, number, number] | null {
-  const m = hex.trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (!m) return null;
-  let h = m[1];
-  if (h.length === 3)
-    h = h
-      .split("")
-      .map((c) => c + c)
-      .join("");
-  const n = parseInt(h, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+export interface HeatBucket {
+  /** first and last page of the stretch, 0-based */
+  from: number;
+  to: number;
+  seconds: number;
+  /** 0 to 1 */
+  heat: number;
 }
 
-export function heatAlphas(rec: ItemReading, buckets = MAX_BUCKETS): number[] {
-  let maxIdx = -1;
-  for (const i of rec.page.keys()) if (i > maxIdx) maxIdx = i;
-  const pages = Math.max(rec.pages || 0, maxIdx + 1);
-  if (pages <= 0 || !rec.page.size) return [];
-  const n = Math.min(pages, buckets);
-  const per = pages / n;
-  const sums = new Array<number>(n).fill(0);
-  let max = 0;
-  let total = 0;
-  let count = 0;
-  for (const [i, s] of rec.page) {
-    if (i < 0 || i >= pages) continue;
-    const b = Math.min(n - 1, Math.floor(i / per));
-    sums[b] += s;
-    total += s;
-    count++;
-    if (s > max) max = s;
-  }
-  if (!count) return [];
-  const mean = total / count;
-  const norm = Math.max(60, mean + (max - mean) / 2) * (pages > n ? per : 1);
-  return sums.map((s) => Math.min(1, s / norm));
-}
-
-/** continuous intensity → GitHub-style step (0 = untouched, 1..4) */
-export function heatLevel(t: number): number {
-  if (t <= 0.005) return 0;
-  return Math.min(
-    HEAT_LEVELS.length,
-    Math.max(1, Math.ceil(t * HEAT_LEVELS.length)),
+/** The document in at most `buckets` stretches of whole pages. */
+export function heatBuckets(rec: ItemReading, buckets: number): HeatBucket[] {
+  if (!rec.page.size) return [];
+  const pages = Math.max(
+    rec.pages || 0,
+    ...[...rec.page.keys()].map((i) => i + 1),
   );
+  const count = Math.min(pages, buckets);
+  if (count <= 0) return [];
+
+  // stretch b starts at the first page that falls into it
+  const start = (b: number) => Math.ceil((b * pages) / count);
+  const stretches = Array.from({ length: count }, (_, b) => ({
+    from: start(b),
+    to: start(b + 1) - 1,
+    seconds: 0,
+  }));
+  // Only pages that were read take time here: this runs while a row is drawn,
+  // and an imported record can claim any number of pages.
+  for (const [page, seconds] of rec.page)
+    if (page >= 0)
+      stretches[Math.floor((page * count) / pages)].seconds += seconds;
+  const full = Math.max(
+    (THOROUGH * pages) / count,
+    ...stretches.map(({ seconds }) => seconds),
+  );
+  return stretches.map((stretch) => ({
+    ...stretch,
+    heat: Math.sqrt(Math.max(0, stretch.seconds) / full),
+  }));
 }
 
-export function heatGradient(
-  rec: ItemReading,
-  color: string,
-  opacity: number,
-): string {
-  const rgb = hexToRgb(color) || hexToRgb(HEAT_COLOR_DEFAULT)!;
-  const alphas = heatAlphas(rec);
-  if (!alphas.length) return "";
-  const n = alphas.length;
-  const levels = alphas.map(heatLevel);
-  const stops: string[] = [];
-  let runStart = 0;
-  for (let i = 1; i <= n; i++) {
-    if (i === n || levels[i] !== levels[runStart]) {
-      const lvl = levels[runStart];
-      const a = lvl ? HEAT_LEVELS[lvl - 1] * opacity : 0;
-      const s = ((runStart / n) * 100).toFixed(2);
-      const e = ((i / n) * 100).toFixed(2);
-      stops.push(
-        a <= 0.005
-          ? `transparent ${s}% ${e}%`
-          : `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a.toFixed(3)}) ${s}% ${e}%`,
-      );
-      runStart = i;
+export const heatAlphas = (rec: ItemReading, buckets: number): number[] =>
+  heatBuckets(rec, buckets).map(({ heat }) => heat);
+
+/** How often each of at most `buckets` stretches of `pages` pages is named. */
+export function pageCounts(
+  named: number[],
+  pages: number,
+  buckets: number,
+): number[] {
+  const count = Math.min(pages, buckets);
+  const stretches = new Array<number>(Math.max(0, count)).fill(0);
+  for (const page of named) stretches[Math.floor((page * count) / pages)]++;
+  return stretches;
+}
+
+/** below this a stretch of pages counts as not read */
+export const UNREAD = 0.05;
+
+export interface BarPaths {
+  /** width of the drawing; it is 14 high */
+  width: number;
+  read: string;
+  rest: string;
+}
+
+/** Cached on the record; the store clears it on every update. */
+export const barPaths = (rec: ItemReading): BarPaths | null =>
+  rec._bars === undefined
+    ? (rec._bars = drawBars(heatAlphas(rec, BARS)))
+    : rec._bars;
+
+/** A bar for each stretch, as high as its share of 1; a dash for none. */
+export function drawBars(shares: number[]): BarPaths | null {
+  if (!shares.length) return null;
+  let read = "";
+  let rest = "";
+  shares.forEach((t, i) => {
+    const x = i * 5;
+    if (t <= UNREAD) rest += `M${x} 13h4v1h-4z`;
+    else {
+      const height = Math.round((3 + t * 11) * 10) / 10;
+      read += `M${x} ${Math.round((14 - height) * 10) / 10}h4V14h-4z`;
     }
-  }
-  return `linear-gradient(to right, ${stops.join(", ")})`;
+  });
+  return { width: shares.length * 5 - 1, read, rest };
 }
 
-/** cached per record: invalidated by the store on every update */
-export function cachedHeat(
-  rec: ItemReading,
-  color: string,
-  opacity: number,
-): string {
-  const key = `${color}|${opacity}`;
-  if (rec._heat !== undefined && rec._heatKey === key) return rec._heat;
-  rec._heat = heatGradient(rec, color, opacity);
-  rec._heatKey = key;
-  return rec._heat;
+/** Four steps for the strip: 2px are too thin to read a height from. */
+const STEPS = [0.3, 0.5, 0.75, 1];
+
+/** The strip as a CSS gradient in the colour the cell gives it. */
+export function heatStrip(rec: ItemReading): string {
+  if (rec._strip !== undefined) return rec._strip;
+  const alphas = heatAlphas(rec, STRIP);
+  const levels = alphas.map((t) =>
+    t <= UNREAD ? 0 : Math.max(1, Math.ceil(t * STEPS.length)),
+  );
+  const stops: string[] = [];
+  let from = 0;
+  for (let i = 1; i <= levels.length; i++) {
+    if (i < levels.length && levels[i] === levels[from]) continue;
+    const color = levels[from]
+      ? `color-mix(in srgb, var(--zest-mark, var(--zest-accent)) ${STEPS[levels[from] - 1] * 100}%, transparent)`
+      : "transparent";
+    const at = (n: number) => `${((n / levels.length) * 100).toFixed(1)}%`;
+    stops.push(`${color} ${at(from)} ${at(i)}`);
+    from = i;
+  }
+  return (rec._strip = stops.length
+    ? `linear-gradient(to right, ${stops.join(", ")})`
+    : "");
 }

@@ -11,16 +11,22 @@ export function guard<T extends (...args: any[]) => any>(
   name: string,
   fn: T,
 ): T {
+  const failed = (e: unknown) => {
+    ztoolkit.log(`[guard] ${name} failed`, e);
+    try {
+      Zotero.logError(e as any);
+    } catch {
+      // logging must never throw either
+    }
+  };
   return ((...args: any[]) => {
     try {
-      return fn(...args);
+      const result = fn(...args);
+      // nobody waits for what a click started
+      if (typeof result?.catch === "function") result.catch(failed);
+      return result;
     } catch (e) {
-      ztoolkit.log(`[guard] ${name} failed`, e);
-      try {
-        Zotero.logError(e as any);
-      } catch {
-        // logging must never throw either
-      }
+      failed(e);
       return undefined;
     }
   }) as T;

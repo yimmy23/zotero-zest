@@ -10,8 +10,6 @@ export interface DayReading {
 export interface TopReading {
   key: string;
   seconds: number;
-  /** Primary-attachment pages with at least five recorded seconds. */
-  pages: number;
 }
 
 export type AchievementID =
@@ -37,18 +35,15 @@ export interface Achievement {
 export interface ReadingStats {
   byDay: Map<string, number>;
   totalSeconds: number;
-  daysRead: number;
-  bestDay: DayReading | null;
   streak: number;
   longestStreak: number;
   itemCount: number;
+  /** Primary-attachment pages with at least five recorded seconds. */
   pages: number;
-  topItems: TopReading[];
   today: string;
   datedSeconds: number;
   /** Sum of each record's positive total-minus-dated difference. */
   undatedSeconds: number;
-  inconsistentDays: boolean;
   achievements: Achievement[];
 }
 
@@ -62,34 +57,28 @@ export interface PeriodStats {
   weekdays: number[];
 }
 
-export interface GoalDay extends DayReading {
-  achieved: boolean;
-  future: boolean;
-}
-
-export interface GoalRing {
-  id: "today" | "week-time" | "week-days";
-  value: number;
-  target: number;
-  progress: number;
-}
-
 export interface ReadingGoals {
   dailyMinutes: number;
   weeklyDays: number;
   todaySeconds: number;
+  /** since Monday */
   weekSeconds: number;
+  /** days of this week on which the daily goal was reached */
   goalDays: number;
-  /** Current local calendar week, Monday through Sunday. */
-  week: GoalDay[];
-  rings: GoalRing[];
 }
 
-/** The smallest view of the reading index needed to render current goals. */
-export interface ReadingGoalsStats {
-  today: string;
-  byDay: ReadonlyMap<string, number>;
+/** The part of the statistics that calendars and goals are drawn from. */
+export type DatedStats = Pick<ReadingStats, "today" | "byDay">;
+
+export interface ReadingYear {
+  /** Every day from a Monday 52 weeks ago up to today. */
+  days: DayReading[];
+  activeDays: number;
+  best: DayReading | null;
 }
+
+export const DAILY_GOALS = [15, 30, 45, 60];
+export const WEEKLY_GOALS = [3, 5, 7];
 
 /** Local calendar date: never derive a reading day through UTC conversion. */
 export function isoDay(date: Date): string {
@@ -104,10 +93,13 @@ export function addDays(date: Date, days: number): Date {
   return result;
 }
 
-function dateOf(day: string): Date {
+export function dateOf(day: string): Date {
   // Noon avoids transitions at local midnight while keeping the same date.
   return new Date(`${day}T12:00:00`);
 }
+
+/** Days since Monday: weeks begin there on every calendar of ours. */
+const mondayOffset = (date: Date) => (date.getDay() + 6) % 7;
 
 function validDay(day: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
@@ -139,14 +131,9 @@ function primaryPages(record: ItemReading): number {
   return count;
 }
 
-function rankTopItems(a: TopReading, b: TopReading): number {
-  return b.seconds - a.seconds || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-}
-
 /**
  * Snapshot only: never mutate the live reading index or load item metadata.
- * Attachment totals and calendar totals are independent after legacy/max imports;
- * neither is repaired or added to the other here.
+ * A total can hold more than its days do: time from before days were kept.
  */
 export function aggregateReadingStats(
   entries: Iterable<[string, ItemReading]>,
@@ -154,18 +141,15 @@ export function aggregateReadingStats(
 ): ReadingStats {
   const today = isoDay(now);
   const byDay = new Map<string, number>();
-  const topItems: TopReading[] = [];
   let totalSeconds = 0;
   let datedSeconds = 0;
   let undatedSeconds = 0;
-  let inconsistentDays = false;
   let itemCount = 0;
   let pages = 0;
   let focusedItems = 0;
 
-  for (const [key, record] of entries) {
+  for (const [, record] of entries) {
     const seconds = positiveSeconds(record.total);
-    const itemPages = primaryPages(record);
     let itemDated = 0;
     for (const [day, raw] of record.days ?? []) {
       const value = positiveSeconds(raw);
@@ -179,22 +163,11 @@ export function aggregateReadingStats(
     totalSeconds += seconds;
     datedSeconds += itemDated;
     undatedSeconds += Math.max(0, seconds - itemDated);
-    inconsistentDays ||= itemDated > seconds;
-    pages += itemPages;
+    pages += primaryPages(record);
     if (seconds >= 300) focusedItems++;
-    if (seconds > 0) {
-      itemCount++;
-      const candidate = { key, seconds, pages: itemPages };
-      const index = topItems.findIndex(
-        (item) => rankTopItems(candidate, item) < 0,
-      );
-      if (index >= 0) topItems.splice(index, 0, candidate);
-      else if (topItems.length < 12) topItems.push(candidate);
-      if (topItems.length > 12) topItems.pop();
-    }
+    if (seconds > 0) itemCount++;
   }
 
-  let bestDay: DayReading | null = null;
   let longestStreak = 0;
   let longestFocusedStreak = 0;
   let run = 0;
@@ -206,8 +179,6 @@ export function aggregateReadingStats(
     focusedRun = seconds >= 300 ? (day === nextDay ? focusedRun + 1 : 1) : 0;
     longestStreak = Math.max(longestStreak, run);
     longestFocusedStreak = Math.max(longestFocusedStreak, focusedRun);
-    // Equal-duration days favour the most recent date.
-    if (!bestDay || seconds >= bestDay.seconds) bestDay = { day, seconds };
     nextDay = isoDay(addDays(dateOf(day), 1));
   }
   let streak = 0;
@@ -245,24 +216,20 @@ export function aggregateReadingStats(
   return {
     byDay,
     totalSeconds,
-    daysRead: byDay.size,
-    bestDay,
     streak,
     longestStreak,
     itemCount,
     pages,
-    topItems,
     today,
     datedSeconds,
     undatedSeconds,
-    inconsistentDays,
     achievements,
   };
 }
 
 /** Inclusive trailing calendar days, compared with an adjacent equal window. */
 export function readingPeriod(
-  stats: ReadingStats,
+  stats: DatedStats,
   range: StatsRange,
 ): PeriodStats {
   const end = dateOf(stats.today);
@@ -278,7 +245,7 @@ export function readingPeriod(
     days.push({ day, seconds });
     totalSeconds += seconds;
     if (seconds > 0) activeDays++;
-    weekdays[(date.getDay() + 6) % 7] += seconds;
+    weekdays[mondayOffset(date)] += seconds;
     previousSeconds += stats.byDay.get(isoDay(addDays(date, -range))) ?? 0;
   }
   return {
@@ -292,33 +259,58 @@ export function readingPeriod(
 }
 
 /**
- * Aggregate only the current calendar week for the compact sidebar.
- *
- * This intentionally probes each record's day map by the at-most seven dates
- * in the current week. It must not touch totals, pages, or historical keys:
- * those are only needed by the complete statistics window.
+ * What was read from the first of these days to the last, the longest first.
+ * Time imported without a date belongs to no day, so it isn't here.
  */
-export function aggregateReadingGoals(
-  entries: Iterable<[string, Pick<ItemReading, "days">]>,
-  now = new Date(),
-): ReadingGoalsStats {
-  const today = isoDay(now);
-  const todayDate = dateOf(today);
-  const monday = addDays(todayDate, -((todayDate.getDay() + 6) % 7));
-  const byDay = new Map<string, number>();
-  const days: string[] = [];
-  for (let offset = 0; offset < 7; offset++) {
-    const day = isoDay(addDays(monday, offset));
-    if (day > today) break;
-    days.push(day);
+export function readBetween(
+  entries: Iterable<[string, ItemReading]>,
+  from: string,
+  to: string,
+): TopReading[] {
+  const read: TopReading[] = [];
+  for (const [key, { days }] of entries) {
+    let seconds = 0;
+    for (const [day, value] of days ?? [])
+      if (day >= from && day <= to && validDay(day))
+        seconds += positiveSeconds(value);
+    if (seconds > 0) read.push({ key, seconds });
   }
-  for (const [, record] of entries) {
-    for (const day of days) {
-      const value = positiveSeconds(record.days?.get(day) ?? 0);
-      if (value) byDay.set(day, (byDay.get(day) ?? 0) + value);
-    }
+  return read.sort((a, b) => b.seconds - a.seconds || (a.key < b.key ? -1 : 1));
+}
+
+/** The year up to today, in whole weeks from Monday to Sunday. */
+export function readingYear({ today, byDay }: DatedStats): ReadingYear {
+  const end = dateOf(today);
+  const days: DayReading[] = [];
+  let activeDays = 0;
+  let best: DayReading | null = null;
+  for (let offset = -mondayOffset(end) - 52 * 7; offset <= 0; offset++) {
+    const day = isoDay(addDays(end, offset));
+    const seconds = byDay.get(day) ?? 0;
+    days.push({ day, seconds });
+    if (!seconds) continue;
+    activeDays++;
+    // Equal-duration days favour the most recent date.
+    if (!best || seconds >= best.seconds) best = { day, seconds };
   }
-  return { today, byDay };
+  return { days, activeDays, best };
+}
+
+/**
+ * Weeks of the year view that carry a month name. The first column usually
+ * belongs to the tail of a month whose successor starts a week or two later;
+ * two names cannot share that space, so the tail goes unnamed.
+ */
+export function calendarMonthWeeks(start: Date): Set<number> {
+  const weeks = new Set<number>();
+  let last = -1;
+  for (let week = 0; week < 53; week++) {
+    const month = addDays(start, week * 7).getMonth();
+    if (month === last) continue;
+    last = month;
+    if (week || addDays(start, 14).getMonth() === month) weeks.add(week);
+  }
+  return weeks;
 }
 
 /**
@@ -326,49 +318,26 @@ export function aggregateReadingGoals(
  * achievements, whose five-minute thresholds are fixed in the aggregate model.
  */
 export function readingGoals(
-  stats: ReadingGoalsStats,
+  stats: DatedStats,
   dailyMinutes = 30,
   weeklyDays = 5,
 ): ReadingGoals {
-  if (![15, 30, 45, 60].includes(dailyMinutes)) dailyMinutes = 30;
-  if (![3, 5, 7].includes(weeklyDays)) weeklyDays = 5;
-  const dailySeconds = dailyMinutes * 60;
+  if (!DAILY_GOALS.includes(dailyMinutes)) dailyMinutes = 30;
+  if (!WEEKLY_GOALS.includes(weeklyDays)) weeklyDays = 5;
   const today = dateOf(stats.today);
-  const monday = addDays(today, -((today.getDay() + 6) % 7));
-  const todaySeconds = positiveSeconds(stats.byDay.get(stats.today) ?? 0);
-  const week: GoalDay[] = [];
   let weekSeconds = 0;
   let goalDays = 0;
-  for (let offset = 0; offset < 7; offset++) {
-    const day = isoDay(addDays(monday, offset));
-    const future = day > stats.today;
-    const seconds = future ? 0 : positiveSeconds(stats.byDay.get(day) ?? 0);
-    const achieved = !future && seconds >= dailySeconds;
+  for (let offset = -mondayOffset(today); offset <= 0; offset++) {
+    const day = isoDay(addDays(today, offset));
+    const seconds = positiveSeconds(stats.byDay.get(day) ?? 0);
     weekSeconds += seconds;
-    if (achieved) goalDays++;
-    week.push({ day, seconds, achieved, future });
+    if (seconds >= dailyMinutes * 60) goalDays++;
   }
-  const ring = (
-    id: GoalRing["id"],
-    value: number,
-    target: number,
-  ): GoalRing => ({
-    id,
-    value,
-    target,
-    progress: Math.min(1, value / target),
-  });
   return {
     dailyMinutes,
     weeklyDays,
-    todaySeconds,
+    todaySeconds: positiveSeconds(stats.byDay.get(stats.today) ?? 0),
     weekSeconds,
     goalDays,
-    week,
-    rings: [
-      ring("today", todaySeconds, dailySeconds),
-      ring("week-time", weekSeconds, dailySeconds * weeklyDays),
-      ring("week-days", goalDays, weeklyDays),
-    ],
   };
 }

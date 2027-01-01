@@ -60,20 +60,24 @@ function outcome(row: RatingImportRow): string {
 
 function css() {
   return `${dialogThemeCSS()}
-    .zest-rating-import { box-sizing:border-box; max-width:1100px; margin:auto; padding:24px; }
-    .zest-rating-import h1 { margin:0; font-size:1.35rem; }
-    .zest-rating-import p { color:var(--zest-muted); }
-    .zest-rating-import table { width:100%; border-collapse:collapse; background:var(--zest-surface); box-shadow:var(--zest-shadow); }
-    .zest-rating-import th, .zest-rating-import td { padding:9px 10px; border-bottom:1px solid var(--zest-line); text-align:left; vertical-align:top; }
-    .zest-rating-import th { white-space:nowrap; color:var(--zest-muted); font-weight:600; }
-    .zest-rating-import td { word-break:break-word; }
-    .zest-rating-import .zest-rating-tags { color:var(--zest-muted); }
-    .zest-rating-import .zest-rating-ready { color:var(--zest-stats-blue); font-weight:600; }
-    .zest-rating-import-footer { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:16px; }
-    .zest-rating-import-actions { display:flex; gap:8px; }
-    .zest-rating-import-actions { flex-wrap:wrap; }
-    @media(max-width:520px) { .zest-rating-import { padding:12px; } .zest-rating-import-footer { flex-wrap:wrap; } }
-    .zest-rating-import-status { min-height:1.5em; color:var(--zest-muted); }
+    html, body { height: 100%; overflow: hidden; }
+    .zest-rating-import { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+    .zest-rating-import-head { padding: 10px 14px 9px; border-bottom: 1px solid var(--zest-line); color: var(--fill-secondary); }
+    .zest-rating-import-head > h1 { margin: 0; color: var(--fill-primary); font-size: 1.077rem; font-weight: 600; }
+    .zest-rating-import-head > p { margin: 2px 0 0; }
+    .zest-rating-import-list { padding: 0 9px 8px; overflow: auto; }
+    .zest-rating-import table { width: 100%; border-collapse: collapse; }
+    .zest-rating-import th { position: sticky; top: 0; height: 26px; padding: 0 6px; background-color: var(--material-background); box-shadow: inset 0 -1px var(--zest-line); color: var(--fill-secondary); font-size: .923rem; font-weight: 400; text-align: start; white-space: nowrap; }
+    .zest-rating-import td { padding: 5px 6px; overflow-wrap: anywhere; text-align: start; vertical-align: top; }
+    .zest-rating-import td:not(:first-child) { color: var(--fill-secondary); white-space: nowrap; }
+    .zest-rating-import td:first-child { border-radius: 5px 0 0 5px; }
+    .zest-rating-import td:last-child { border-radius: 0 5px 5px 0; }
+    .zest-rating-import tbody > tr:nth-child(odd) { background-color: color-mix(in srgb, var(--fill-quinary) 60%, transparent); }
+    .zest-rating-import td.zest-rating-tags { color: var(--zest-gold); }
+    .zest-rating-import td.zest-rating-ready { color: var(--fill-primary); }
+    .zest-rating-import td.zest-rating-failed { color: var(--zest-error); }
+    .zest-rating-import-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 14px 8px; border-top: 1px solid var(--zest-line); color: var(--fill-secondary); }
+    .zest-rating-import-actions { display: flex; gap: 6px; margin-inline-start: auto; }
   `;
 }
 
@@ -86,7 +90,8 @@ function render(state: ImportState) {
   body.textContent = "";
   body.append(element(doc, "style", "", css()));
   const root = element(doc, "main", "zest-rating-import");
-  root.append(
+  const head = element(doc, "header", "zest-rating-import-head");
+  head.append(
     element(doc, "h1", "", label("rating-import-title")),
     element(doc, "p", "", label("rating-import-subtitle")),
     element(
@@ -100,13 +105,14 @@ function render(state: ImportState) {
       }),
     ),
   );
+  root.append(head);
   if (!state.preview.rows.length) {
-    root.append(element(doc, "p", "", label("rating-import-empty")));
+    head.lastElementChild!.textContent = label("rating-import-empty");
     body.append(root);
     return;
   }
   const table = element(doc, "table");
-  const head = element(doc, "thead");
+  const heading = element(doc, "thead");
   const headRow = element(doc, "tr");
   for (const id of [
     "rating-import-col-title",
@@ -115,8 +121,8 @@ function render(state: ImportState) {
     "rating-import-col-outcome",
   ] as FluentMessageId[])
     headRow.append(element(doc, "th", "", label(id)));
-  head.append(headRow);
-  table.append(head);
+  heading.append(headRow);
+  table.append(heading);
   const tableBody = element(doc, "tbody");
   const pages = Math.max(1, Math.ceil(state.preview.rows.length / PAGE_SIZE));
   state.page = Math.max(0, Math.min(state.page, pages - 1));
@@ -129,31 +135,28 @@ function render(state: ImportState) {
         doc,
         "td",
         "",
-        row.existingRating ? String(row.existingRating) : "—",
+        row.existingRating ? String(row.existingRating) : "",
       ),
+      element(doc, "td", "zest-rating-tags", row.tagCandidates.join(" · ")),
       element(
         doc,
         "td",
-        "zest-rating-tags",
-        row.tagCandidates.join(" · ") || "—",
-      ),
-      element(
-        doc,
-        "td",
-        row.status === "ready" ? "zest-rating-ready" : "",
+        row.status === "ready" || row.status === "failed"
+          ? `zest-rating-${row.status}`
+          : "",
         outcome(row),
       ),
     );
     tableBody.append(tr);
   }
   table.append(tableBody);
-  root.append(table);
-  const footer = element(doc, "div", "zest-rating-import-footer");
-  const pager = element(doc, "div");
+  const list = element(doc, "div", "zest-rating-import-list");
+  list.append(table);
+  const footer = element(doc, "footer", "zest-rating-import-footer");
   const previous = element(
     doc,
     "button",
-    "zest-flat-btn",
+    "zest-btn",
     label("rating-import-previous"),
   );
   previous.disabled = state.page === 0 || state.committing;
@@ -163,12 +166,7 @@ function render(state: ImportState) {
       render(state);
     }
   });
-  const next = element(
-    doc,
-    "button",
-    "zest-flat-btn",
-    label("rating-import-next"),
-  );
+  const next = element(doc, "button", "zest-btn", label("rating-import-next"));
   next.disabled = state.page >= pages - 1 || state.committing;
   next.addEventListener("click", () => {
     if (!state.disposed && state.page < pages - 1) {
@@ -176,29 +174,34 @@ function render(state: ImportState) {
       render(state);
     }
   });
-  pager.append(
-    previous,
-    doc.createTextNode(
-      ` ${label("rating-import-range", {
-        start: start + 1,
-        end: Math.min(start + PAGE_SIZE, state.preview.rows.length),
-        total: state.preview.rows.length,
-      })} `,
-    ),
-    next,
-  );
+  // one page needs no buttons to turn it
+  if (pages > 1)
+    footer.append(
+      previous,
+      next,
+      element(
+        doc,
+        "span",
+        "",
+        label("rating-import-range", {
+          start: start + 1,
+          end: Math.min(start + PAGE_SIZE, state.preview.rows.length),
+          total: state.preview.rows.length,
+        }),
+      ),
+    );
   const actions = element(doc, "div", "zest-rating-import-actions");
   const cancel = element(
     doc,
     "button",
-    "zest-flat-btn",
+    "zest-btn zest-btn-fill",
     label("rating-import-cancel"),
   );
   cancel.addEventListener("click", () => closeRatingImport(state.owner));
   const confirm = element(
     doc,
     "button",
-    "zest-flat-btn",
+    "zest-btn zest-btn-primary",
     state.committing
       ? label("rating-import-working")
       : label("rating-import-confirm", { count: state.preview.eligible }),
@@ -237,8 +240,8 @@ function render(state: ImportState) {
       });
   });
   actions.append(cancel, confirm);
-  footer.append(pager, actions);
-  root.append(footer);
+  footer.append(actions);
+  root.append(list, footer);
   body.append(root);
 }
 
@@ -254,7 +257,7 @@ export function openRatingImport(host: Window, items: Zotero.Item[]) {
   const win = host.openDialog(
     HOST_URL,
     "zest-rating-import",
-    "chrome,centerscreen,resizable,width=1080,height=720",
+    "chrome,centerscreen,resizable,width=860,height=600",
   ) as Window | null;
   if (!win) return;
   const state: ImportState = {
@@ -265,6 +268,9 @@ export function openRatingImport(host: Window, items: Zotero.Item[]) {
     disposed: false,
     committing: false,
   };
+  // what will be imported comes first
+  const ready = ({ status }: RatingImportRow) => Number(status === "ready");
+  state.preview.rows.sort((a, b) => ready(b) - ready(a));
   states.set(host, state);
   state.unload = () => {
     // Ignore the initial about:blank navigation, but also clean up if the

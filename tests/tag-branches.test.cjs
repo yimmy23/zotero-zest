@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
 const { windowFixture } = require("./dialog-fixture.cjs");
+const { zoteroHost } = require("./zotero-fixture.cjs");
 
 function selection(branches, linkSymbol = "/", matchRule = "#") {
   return {
@@ -78,128 +79,72 @@ test("path normalization matches the tree when raw tags contain empty segments",
   assert.equal(matches(["#Method/AB"]), false);
 });
 
-function cardFixture() {
-  const win = windowFixture(),
-    other = windowFixture(),
-    selected = new Map(),
-    errors = [];
-  class Item {
-    isRegularItem() {
-      return true;
-    }
-    getAttachments() {
-      return [2];
-    }
-  }
-  const item = new Item();
-  let annotations = [],
-    section;
-  const harness = createHarness({
-    globals: {
-      ztoolkit: { log: (...args) => errors.push(args) },
-      Zotero: {
-        Item,
-        Items: {
-          get: () => ({
-            id: 2,
-            getAnnotations: () => annotations,
-            getField: () => "PDF",
-          }),
-        },
-        ItemPaneManager: {
-          registerSection: (options) => {
-            section = options;
-            return "annots";
-          },
-        },
-      },
-    },
+/** The cards of one paper in two windows, each with its own choice of tags. */
+function cardFixture(marks) {
+  const host = zoteroHost({
+    papers: [{ marks: marks.map(([text, tags]) => ({ text, tags })) }],
     mocks: {
-      "src/utils/locale.ts": {
-        getString: (key) => key,
-        getLocaleID: (key) => key,
-      },
-      "src/utils/guard.ts": { guard: (_name, fn) => fn },
-      "src/utils/items.ts": {},
-      "src/ui/color.ts": { setReadableColorVariants() {} },
-      "src/reading/heat.ts": { hexToRgb: () => null },
-      "src/ui/icons.ts": {
-        iconLabelButton: (doc, _icon, label, cls) => {
-          const button = doc.createElement("button");
-          button.className = cls;
-          button.textContent = label;
-          return button;
-        },
-      },
       "src/tags/nestedTree.ts": {
-        selectedTagBranches: (win) => selected.get(win) || selection({}),
+        selectedTagBranches: (win) => chosen.get(win) ?? selection({}),
         onTagSelectionChange: () => () => {},
       },
     },
   });
-  harness.load("src/panes/annotSection.ts").registerAnnotSection();
+  const other = windowFixture();
+  const chosen = new Map();
+  createHarness(host.options)
+    .load("src/panes/annotSection.ts")
+    .registerAnnotSection();
+  const [section] = host.sections;
+  const textsOf = (win, selector) =>
+    win.document.querySelectorAll(selector).map((el) => el.textContent);
   return {
-    win,
+    win: host.main,
     other,
-    selected,
-    annotations(rows) {
-      annotations = rows.map(([text, tags], i) => ({
-        key: `ANNOT00${i}`,
-        annotationText: text,
-        annotationType: "highlight",
-        getTags: () => tags.map((tag) => ({ tag })),
-      }));
-    },
+    chosen,
     render(win) {
       section.onRender({
         body: win.document.body,
         doc: win.document,
-        item,
+        item: host.library[0],
         tabType: "library",
+        setSectionButtonStatus() {},
       });
-      assert.deepEqual(errors, []);
-      return Array.from(
-        win.document.querySelectorAll(".zest-annot-text"),
-        (el) => el.textContent,
-      );
+      assert.deepEqual(host.did.logged, []);
+      // the page number stands at the end of the text
+      return textsOf(win, ".zest-annot-text").map((t) => t.split(" ")[0]);
     },
+    labels: (win) => textsOf(win, ".zest-annot-filters .zest-badge"),
   };
 }
 
-test("annotation cards preserve branch groups, show one chip per branch, and stay per window", () => {
-  const f = cardFixture();
-  f.annotations([
+test("annotation cards preserve branch groups, name each branch once, and stay per window", () => {
+  const f = cardFixture([
     ["A", ["#Method/A"]],
     ["B", ["#Method/B"]],
     ["neighbor", ["#Methodology"]],
     ["both", ["#Method/A", "#Topic/Lung"]],
   ]);
-  f.selected.set(f.win, selection({ Method: ["#Method/A", "#Method/B"] }));
+  f.chosen.set(f.win, selection({ Method: ["#Method/A", "#Method/B"] }));
   assert.deepEqual(f.render(f.win), ["A", "B", "both"]);
   assert.deepEqual(f.render(f.other), ["A", "B", "neighbor", "both"]);
-  f.selected.set(
+  assert.deepEqual(f.labels(f.other), []);
+  f.chosen.set(
     f.win,
     selection({ Method: ["#Method/A", "#Method/B"], Topic: ["#Topic/Lung"] }),
   );
   assert.deepEqual(f.render(f.win), ["both"]);
-  assert.deepEqual(
-    Array.from(
-      f.win.document.querySelectorAll(".zest-annot-chip"),
-      (el) => el.textContent,
-    ),
-    ["Method", "Topic"],
-  );
+  assert.deepEqual(f.labels(f.win), ["Method", "Topic"]);
 });
 
 test("annotation cards honor custom separators and regex display mapping", () => {
-  const f = cardFixture();
-  f.annotations([
+  const f = cardFixture([
     ["a", ["[Method:A] first"]],
     ["b", ["[Method:B] second"]],
     ["new", ["[Method:C] unseen"]],
     ["neighbor", ["[Methodology:A] adjacent"]],
   ]);
-  f.selected.set(
+  f.chosen.set(
     f.win,
     selection(
       { Method: ["[Method:A] first", "[Method:B] second"] },

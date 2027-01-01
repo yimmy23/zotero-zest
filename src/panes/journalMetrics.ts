@@ -2,42 +2,17 @@ import { resolveImpactFactor } from "../rank/impactFactor";
 import type { JournalRecord } from "../rank/types";
 import { getString } from "../utils/locale";
 
-/** In-place journal details over the same validated record used by the IF column. */
+/**
+ * The journal's place in each of its JCR categories. Nothing at all without
+ * them: the figures above say why (see figureLine in infoSection.ts).
+ */
 export function renderJournalMetrics(
   doc: Document,
   record: JournalRecord | undefined,
   preferredField: string,
-): HTMLElement | undefined {
-  const metric = resolveImpactFactor(record, preferredField);
-  if (!metric) return undefined;
-  const jcr = metric.jcr;
-  if (!jcr) {
-    const missing = doc.createElement("div");
-    missing.className = "zest-info-jcr zest-info-provenance";
-    const value = doc.createElement("div");
-    value.className = "zest-info-copyable";
-    value.textContent = getString("if-cell-tip", {
-      args: {
-        field: metric.field,
-        value: metric.raw,
-        source:
-          metric.source === "dataset"
-            ? getString("info-jcr-dataset")
-            : metric.source === "easyscholar"
-              ? "easyScholar"
-              : "OpenAlex",
-      },
-    });
-    const explanation = doc.createElement("div");
-    explanation.textContent = getString(
-      metric.field.toLowerCase() === "sciif"
-        ? "if-percentile-missing"
-        : "if-percentile-not-applicable",
-    );
-    missing.append(value, explanation);
-    return missing;
-  }
-
+): HTMLDetailsElement | undefined {
+  const jcr = resolveImpactFactor(record, preferredField)?.jcr;
+  if (!jcr) return undefined;
   const details = doc.createElement("details");
   details.className = "zest-info-jcr";
   details.open = false;

@@ -1,5 +1,5 @@
 import { csvCell } from "../utils/csv";
-import { config } from "../../package.json";
+import { noticeLine, progressNotice } from "../ui/say";
 import { getString } from "../utils/locale";
 import { readingStore, dayOf, type ReadingRecord } from "./store";
 
@@ -481,44 +481,60 @@ export async function importItems(
 
 /* ---------------- UI entry points (file pickers) ---------------- */
 
-export async function exportReadingDataUI(format: "json" | "csv") {
+/** exports, imports and migrations say how they went in one place */
+export const TRANSFER = "transfer";
+
+export async function exportReadingDataUI(
+  format: "json" | "csv",
+  win?: Window,
+) {
+  const line = noticeLine(TRANSFER, win);
   await readingStore.load();
   if (!readingStore.loaded) {
-    new ztoolkit.ProgressWindow(config.addonName)
-      .createLine({ text: getString("db-unavailable"), type: "fail" })
-      .show();
+    line.show({ kind: "error", text: getString("db-unavailable") });
     return;
   }
   const items = collectExport();
   if (!items.length) {
-    new ztoolkit.ProgressWindow(config.addonName)
-      .createLine({ text: getString("export-nothing"), type: "default" })
-      .show();
+    line.show({
+      kind: "info",
+      text: getString("export-nothing"),
+      timeout: 6000,
+    });
     return;
   }
-  const ext = format === "json" ? "json" : "csv";
-  const name = `zest-reading-${dayOf()}.${ext}`;
+  const name = `zest-reading-${dayOf()}.${format}`;
   const picker = new ztoolkit.FilePicker(
     getString("export-title"),
     "save",
-    [[format.toUpperCase(), `*.${ext}`]],
+    [[format.toUpperCase(), `*.${format}`]],
     name,
+    win,
   );
   const path = await picker.open();
   if (!path) return;
-  const text = format === "json" ? toJSON(items) : toCSV(items);
-  await Zotero.File.putContentsAsync(path, text);
-  new ztoolkit.ProgressWindow(config.addonName)
-    .createLine({
-      text: getString("export-done", { args: { count: items.length } }),
-      type: "success",
-    })
-    .show();
+  try {
+    await Zotero.File.putContentsAsync(
+      path,
+      format === "json" ? toJSON(items) : toCSV(items),
+    );
+  } catch (e) {
+    ztoolkit.log("[export] failed", e);
+    line.show({ kind: "error", text: getString("export-failed") });
+    return;
+  }
+  line.show({
+    kind: "done",
+    text: getString("export-done", { args: { count: items.length } }),
+    timeout: 8000,
+  });
 }
 
 /** Ask merge mode: 0 = max, 1 = sum, 2 = cancel */
-export function askMergeMode(count: number): "max" | "sum" | null {
-  const win = Zotero.getMainWindow();
+export function askMergeMode(
+  count: number,
+  win: Window | null = Zotero.getMainWindow() as unknown as Window | null,
+): "max" | "sum" | null {
   const ps = Services.prompt as any;
   const flags =
     ps.BUTTON_POS_0 * ps.BUTTON_TITLE_IS_STRING +
@@ -538,71 +554,60 @@ export function askMergeMode(count: number): "max" | "sum" | null {
   return idx === 0 ? "max" : idx === 1 ? "sum" : null;
 }
 
-export async function importReadingDataUI() {
-  const picker = new ztoolkit.FilePicker(getString("import-title"), "open", [
-    ["JSON / CSV", "*.json; *.csv"],
-  ]);
+export async function importReadingDataUI(win?: Window) {
+  const picker = new ztoolkit.FilePicker(
+    getString("import-title"),
+    "open",
+    [["JSON / CSV", "*.json; *.csv"]],
+    undefined,
+    win,
+  );
   const path = await picker.open();
   if (!path) return;
+  const line = noticeLine(TRANSFER, win);
   let items: ExportedItem[];
   try {
     const text = (await Zotero.File.getContentsAsync(path)) as string;
     items = /\.csv$/i.test(path) ? fromCSV(text) : fromJSON(text);
   } catch (e) {
-    Services.prompt.alert(
-      Zotero.getMainWindow() as any,
-      getString("import-title"),
-      getString("import-parse-failed", { args: { error: String(e) } }),
-    );
+    line.show({
+      kind: "error",
+      text: getString("import-parse-failed", { args: { error: String(e) } }),
+    });
     return;
   }
   if (!items.length) {
-    Services.prompt.alert(
-      Zotero.getMainWindow() as any,
-      getString("import-title"),
-      getString("import-nothing"),
-    );
+    line.show({ kind: "info", text: getString("import-nothing") });
     return;
   }
-  const mode = askMergeMode(items.length);
+  const mode = askMergeMode(items.length, win);
   if (!mode) return;
-  const pw = new ztoolkit.ProgressWindow(getString("import-title"), {
-    closeTime: -1,
-    closeOtherProgressWindows: true,
-  })
-    .createLine({ text: `0/${items.length}`, type: "default", progress: 0 })
-    .show();
-  let res: ImportResult;
+  const progress = (done: number) =>
+    line.show(progressNotice(getString("import-busy"), done, items.length));
+  progress(0);
+  let result: ImportResult;
   try {
-    res = await importItems(items, mode, (done, total) =>
-      pw.changeLine({
-        text: `${done}/${total}`,
-        progress: (done / total) * 100,
-      }),
-    );
+    result = await importItems(items, mode, progress);
   } catch (e) {
     // the database refused (locked, read-only): say so instead of leaving a
-    // progress window hanging at n/N
+    // bar hanging at n / N
     ztoolkit.log("[import] failed", e);
-    pw.changeLine({
+    line.show({
+      kind: "error",
       text: getString("import-write-failed", { args: { error: String(e) } }),
-      type: "fail",
-      progress: 100,
     });
-    pw.startCloseTimer(6000);
     return;
   }
-  pw.changeLine({
+  line.show({
+    kind: result.skipped ? "info" : "done",
     text: getString("import-result", {
       args: {
-        count: res.items,
-        hours: (res.seconds / 3600).toFixed(1),
-        skipped: res.skipped,
-        ambiguous: res.ambiguous,
+        count: result.items,
+        hours: (result.seconds / 3600).toFixed(1),
+        skipped: result.skipped,
+        ambiguous: result.ambiguous,
       },
     }),
-    type: res.skipped ? "default" : "success",
-    progress: 100,
+    timeout: result.skipped ? undefined : 10_000,
   });
-  pw.startCloseTimer(4000);
 }

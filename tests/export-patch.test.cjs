@@ -13,6 +13,10 @@ function load(Zotero, prefs = { enabled: true }) {
       },
       "src/columns/rating.ts": { RATING_KEYS: ["Rating"] },
       "src/columns/remark.ts": { REMARK_KEYS: ["Remark"] },
+      "src/reading/notes.ts": {
+        QUESTION_KEYS: ["Research_Question"],
+        VALUE_KEYS: ["Research_Value"],
+      },
     },
   }).load("src/modules/exportPatch.ts");
 }

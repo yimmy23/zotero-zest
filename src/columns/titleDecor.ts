@@ -1,9 +1,12 @@
+import { hostsOf, itemsViewOf, whileDrawing } from "../host/library";
 import { getPref } from "../utils/prefs";
 import { readingStore } from "../reading/store";
-import { cachedHeat } from "../reading/heat";
+import { heatStrip } from "../reading/heat";
 import { effectiveStatus } from "../reading/status";
 import { isTrackedItem } from "../utils/items";
-import { heatColor, heatOpacity } from "./reading";
+import { chosenHue } from "../ui/accent";
+import { setHue } from "../ui/hues";
+import { columnShown } from "./registry";
 import {
   getRating,
   ratingListDisplayEnabled,
@@ -14,8 +17,9 @@ import { getString } from "../utils/locale";
 import { setTimeout, clearTimeout } from "../utils/timers";
 
 /**
- * Optional decoration of the built-in Title column: reading heat as the
- * cell background and bold text for unread items.
+ * Optional decoration of the built-in Title column: bold text for unread
+ * items, and page heat as a thin strip under the title while the Reading
+ * column, which shows the same, is hidden.
  *
  * Zotero offers no hook for the primary column, so this wraps
  * `ItemTree.prototype._renderCell` per main window — private, but its name,
@@ -66,6 +70,7 @@ function cleanupCell(win: Window, cell: any) {
   }
   cell.classList?.remove("zest-unread");
   cell.classList?.remove("zest-heat-cell");
+  if (cellState.has(cell)) setHue(cell, undefined);
   const state = cellState.get(cell);
   if (
     state &&
@@ -109,6 +114,7 @@ function applyHeat(cell: any, backgroundImage: string) {
     appliedHeat: backgroundImage,
   });
   cell.classList?.add("zest-heat-cell");
+  setHue(cell, chosenHue("heat.color"));
 }
 
 /** Hide only a native swatch whose *raw* tag is a legacy star rating. The
@@ -145,25 +151,30 @@ function hideDuplicateStarTag(
   }
 }
 
-function addTitleRating(win: Window, item: Zotero.Item, cell: any) {
-  if (!ratingTitleDisplayEnabled() || !item.isRegularItem()) return;
-  const rating = getRating(item);
-  if (!rating) return; // no empty stars in the Title cell
-  const doc = cell.ownerDocument as Document | undefined;
-  if (!doc?.createElement) return;
+/** The stars in front of a title: only the ones that were given. */
+export function titleStars(doc: Document, rating: number): HTMLElement {
   const box = doc.createElement("span");
   box.className = "zest-title-rating";
-  box.title = getString("rating-title-tip", { args: { rating } });
   box.setAttribute("aria-hidden", "true");
   const mark = (getPref("rating.mark") as string) || "★";
-  const color = (getPref("rating.color") as string) || "";
-  if (color) box.style.setProperty("--zest-star-color", color);
+  setHue(box, chosenHue("rating.color"));
   for (let i = 0; i < rating; i++) {
     const star = doc.createElement("span");
     star.className = "zest-title-rating-star";
     star.textContent = mark;
     box.appendChild(star);
   }
+  return box;
+}
+
+function addTitleRating(win: Window, item: Zotero.Item, cell: any) {
+  if (!ratingTitleDisplayEnabled() || !item.isRegularItem()) return;
+  const rating = getRating(item);
+  if (!rating) return; // no empty stars in the Title cell
+  const doc = cell.ownerDocument as Document | undefined;
+  if (!doc?.createElement) return;
+  const box = titleStars(doc, rating);
+  box.title = getString("rating-title-tip", { args: { rating } });
   const text = cell.querySelector?.(".cell-text");
   cell.insertBefore(box, text || null);
   rememberCell(win, cell);
@@ -173,9 +184,13 @@ function decorate(win: Window, tree: any, index: number, cell: any) {
   cleanupCell(win, cell);
   const item = tree?.getRow?.(index)?.ref;
   if (!(item instanceof Zotero.Item)) return;
-  if (isTrackedItem(item) && getPref("titleDecor.heat")) {
+  if (
+    isTrackedItem(item) &&
+    getPref("titleDecor.heat") &&
+    !columnShown(tree, "reading")
+  ) {
     const rec = readingStore.getForItem(item);
-    const bg = rec ? cachedHeat(rec, heatColor(), heatOpacity()) : "";
+    const bg = rec ? heatStrip(rec) : "";
     if (bg) {
       applyHeat(cell, bg);
       rememberCell(win, cell);
@@ -191,7 +206,7 @@ function decorate(win: Window, tree: any, index: number, cell: any) {
 }
 
 function tryPatch(win: Window): boolean {
-  const view = (win as any).ZoteroPane?.itemsView;
+  const view = hostsOf(win).map(itemsViewOf).find(Boolean);
   if (!view) return false;
   const proto = Object.getPrototypeOf(view);
   if (!proto || typeof proto._renderCell !== "function") return false;
@@ -219,7 +234,9 @@ function tryPatch(win: Window): boolean {
     column: any,
     ...rest: any[]
   ) {
-    const cell = orig.call(this, index, data, column, ...rest);
+    const cell = whileDrawing(this, () =>
+      orig.call(this, index, data, column, ...rest),
+    );
     try {
       if (
         // set when we had to leave the chain in place (see uninstall)

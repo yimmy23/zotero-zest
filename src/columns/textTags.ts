@@ -1,50 +1,38 @@
-import { getPref } from "../utils/prefs";
+import { drawingItemsView, hostOfNode } from "../host/library";
+import { toggleLabelFilter } from "../tags/labelFilter";
+import { labelsOf, type TagLabel } from "../tags/labels";
+import { badge, badgeRow } from "../ui/marks";
 import { getString } from "../utils/locale";
-import { parseTagRule } from "../tags/match";
-import { hexToRgb } from "../reading/heat";
-import { setSemanticBadge } from "../ui/color";
-import { BADGE_COLOR_DEFAULT } from "../ui/palette";
-import { makeCell, rowItem, type ColumnSpec } from "./registry";
+import { clearTimeout, setTimeout } from "../utils/timers";
+import { isPlainClick, makeCell, rowItem, type ColumnSpec } from "./registry";
 
 /**
- * "#Tags" column — tags selected by the match rule, rendered as text badges.
- * Badge colour = the tag's Zotero colour when it has one, else the default
- * badge colour pref. (Phase C adds per-prefix rules / emoji.)
+ * "Labels" column: the tags the match rule picks, and what the paper is used
+ * for, as coloured labels. A label carries the last part of a nested tag; the
+ * whole path is in its tooltip. The colour rules are in tags/hue.ts.
  */
 
-export interface TextTag {
-  tag: string;
-  text: string;
-  color: string;
+export type TextTag = Pick<TagLabel, "tag" | "text" | "color">;
+
+export function tagLabelsOf(item: Zotero.Item): TagLabel[] {
+  try {
+    return labelsOf(
+      item.libraryID,
+      item.getTags().map(({ tag }) => tag),
+    );
+  } catch {
+    // tags not loaded
+    return [];
+  }
 }
 
+/** The same tags for templates and scripts (see api.ts). */
 export function textTagsOf(item: Zotero.Item): TextTag[] {
-  const matcher = parseTagRule(getPref("textTags.match") as string);
-  const colors = Zotero.Tags.getColors(item.libraryID) as Map<
-    string,
-    { color: string; position: number }
-  >;
-  const dflt = (getPref("textTags.color") as string) || BADGE_COLOR_DEFAULT;
-  const out: TextTag[] = [];
-  let tags: Array<{ tag: string }>;
-  try {
-    tags = item.getTags();
-  } catch {
-    return out;
-  }
-  for (const t of tags) {
-    const text = matcher.test(t.tag);
-    if (text === null) continue;
-    out.push({ tag: t.tag, text, color: colors.get(t.tag)?.color || dflt });
-  }
-  // coloured (Zotero position order) first, then alphabetically
-  out.sort((a, b) => {
-    const pa = colors.get(a.tag)?.position ?? 99;
-    const pb = colors.get(b.tag)?.position ?? 99;
-    if (pa !== pb) return pa - pb;
-    return a.text.localeCompare(b.text);
-  });
-  return out;
+  return tagLabelsOf(item).map(({ tag, text, color }) => ({
+    tag,
+    text,
+    color,
+  }));
 }
 
 export function textTagsColumn(): ColumnSpec {
@@ -54,41 +42,64 @@ export function textTagsColumn(): ColumnSpec {
     width: 120,
     enabledPref: "extensions.zotero.zest.column.textTags.enable",
     dataProvider: (item) =>
-      textTagsOf(item)
+      tagLabelsOf(item)
         .map((t) => t.text)
         .join(", "),
     renderCell: (index, data, column, _first, doc) => {
       const { cell, textSpan } = makeCell(doc, column, "texttags");
       if (!data) return cell;
       const item = rowItem(doc, index);
-      const list = item ? textTagsOf(item) : [];
-      if (!list.length) {
+      const labels = item ? tagLabelsOf(item) : [];
+      if (!labels.length) {
         textSpan.textContent = data;
         return cell;
       }
-      const wrap = doc.createElement("span");
-      wrap.className = "zest-badges";
-      for (const t of list) {
-        const b = doc.createElement("span");
-        b.className = "zest-badge";
-        b.textContent = t.text;
-        b.title = t.tag;
-        const rgb = hexToRgb(t.color);
-        if (rgb) {
-          const tc = (getPref("textTags.textColor") as string) || "auto";
-          if (tc === "auto") {
-            setSemanticBadge(b, rgb);
-          } else {
-            b.style.color = tc;
-            b.style.backgroundColor = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.16)`;
-          }
-        }
-        wrap.appendChild(b);
-      }
-      cell.insertBefore(wrap, textSpan);
+      const view = drawingItemsView(doc.defaultView);
+      const row = badgeRow(
+        doc,
+        labels.map((label) => {
+          const node = badge(doc, label.leaf, label.hue, label.text);
+          filterOnClick(node, label, view);
+          return node;
+        }),
+      );
+      cell.insertBefore(row, textSpan);
       textSpan.textContent = data;
       textSpan.classList.add("zest-visually-hidden");
       return cell;
     },
   };
+}
+
+/** longer than the pause inside a double-click, which opens the paper */
+const DOUBLE_CLICK = 280;
+
+/**
+ * On the row that is selected already, a click on a label shows only the
+ * papers that carry it. The first click on a row still selects it, a double
+ * click still opens it, and modified clicks stay Zotero's.
+ */
+function filterOnClick(node: HTMLElement, label: TagLabel, view: any) {
+  let armed = false;
+  let timer: number | undefined;
+  node.addEventListener("mousedown", (ev: MouseEvent) => {
+    // the second press of a double click
+    clearTimeout(timer);
+    armed =
+      ev.detail < 2 &&
+      isPlainClick(ev) &&
+      view?.selection?.count === 1 &&
+      !!node.closest(".row")?.classList.contains("selected");
+    // Zotero would draw the row again before the button comes up.
+    if (armed) ev.stopPropagation();
+  });
+  node.addEventListener("mouseup", (ev: MouseEvent) => {
+    if (!armed || !isPlainClick(ev)) return;
+    armed = false;
+    ev.stopPropagation();
+    const win = node.ownerDocument?.defaultView;
+    const host = win && hostOfNode(win, node);
+    if (!host) return;
+    timer = setTimeout(() => toggleLabelFilter(host, label), DOUBLE_CLICK);
+  });
 }

@@ -86,3 +86,33 @@ export async function openAttachmentAt(
 ): Promise<boolean | undefined> {
   return await (Zotero as any).FileHandlers.open(attachment, { location });
 }
+
+/** open an attachment where Zotero last left it */
+export async function openAttachment(attachment: Zotero.Item) {
+  return await (Zotero as any).FileHandlers.open(attachment);
+}
+
+/** the PDF page Zotero will open the file at, 0-based */
+export function lastPageOf(attachment: Zotero.Item): number | undefined {
+  try {
+    // other kinds of file keep a position in the text, or a percentage
+    if (attachment.attachmentContentType !== "application/pdf") return;
+    const page = (attachment as any).getAttachmentLastPageIndex();
+    return Number.isInteger(page) && page >= 0 ? page : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** the attachment a reading record was measured on, else the best one */
+export function recordedAttachment(
+  item: Zotero.Item,
+  attKey?: string | null,
+): Zotero.Item | undefined {
+  if (attKey) {
+    const id = Zotero.Items.getIDFromLibraryAndKey(item.libraryID, attKey);
+    const att = id ? Zotero.Items.get(id) : undefined;
+    if (att instanceof Zotero.Item) return att;
+  }
+  return bestAttachment(item);
+}

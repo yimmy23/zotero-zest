@@ -3,13 +3,14 @@ import { upsertExtraText } from "../utils/extra";
 import { STATUS_KEYS, STATUS_DATE_KEYS } from "../reading/status";
 import { RATING_KEYS } from "../columns/rating";
 import { REMARK_KEYS } from "../columns/remark";
+import { QUESTION_KEYS, VALUE_KEYS } from "../reading/notes";
 import { createWrapGuard } from "../utils/wrap";
 
 /**
  * Keep plugin bookkeeping out of bibliographies: Extra is exported by most
  * translators (BibTeX and BibLaTeX `note`, CSL `note`; Zotero's RIS translator skips it), so `Read_Status:` /
- * `Read_Status_Date:` / `Rating:` lines and the user's private `Remark:` would
- * leak into references. `Citations:` is a public count and stays. Like
+ * `Read_Status_Date:` / `Rating:` lines and the user's private
+ * `Remark:`, `Research_Question:` and `Research_Value:` would leak into references. `Citations:` is a public count and stays. Like
  * Zotero Reading List we wrap `Zotero.Utilities.Internal.itemToExportFormat`
  * (the single funnel every translator export goes through) and strip our
  * lines from the exported copy only. Feature-detected. On shutdown the
@@ -40,6 +41,8 @@ const STRIP: string[][] = [
   STATUS_DATE_KEYS,
   RATING_KEYS,
   REMARK_KEYS,
+  QUESTION_KEYS,
+  VALUE_KEYS,
 ];
 
 export function stripZestExtra(extra: string): string {

@@ -1,173 +1,167 @@
 import { config } from "../../package.json";
-import { getPref, setPref } from "../utils/prefs";
 
 /**
- * API keys (easyScholar today, others later).
+ * API keys, in Firefox's login manager and nowhere else. Preferences are plain
+ * text in prefs.js, get copied into bug reports and into backups, so a key that
+ * the login manager doesn't take is not saved at all, and the settings say so.
  *
- * Keys go into Firefox's login manager, not into prefs: prefs are plain text
- * in prefs.js, get copied into bug reports and are included in profile
- * backups. If the login manager is unavailable we fall back to a pref and the
- * settings pane says so in red — silently storing a key in the clear would be
- * worse than telling the user.
- *
- * Nothing here is ever logged, and requests that carry a key must pass
- * `logBodyLength: 0` and keep the key out of the URL that gets logged.
+ * Nothing here is ever logged, and requests that carry a key must go through
+ * `core/http.ts` with `secret: true`.
  */
 
 const ORIGIN = `chrome://${config.addonRef}`;
 
-export type SecretName = "easyscholar" | "semanticscholar" | "openalex";
-export type SecretStorage = "login-manager" | "prefs" | "clear-pending";
+const NAMES = [
+  "easyscholar",
+  "semanticscholar",
+  "openai",
+  "claude",
+  "deepseek",
+] as const;
+export type SecretName = (typeof NAMES)[number];
 
-const writes = new Map<SecretName, Promise<SecretStorage>>();
+/** "clear-pending": not used any more, but the login manager still has it */
+export type SecretOutcome = "saved" | "removed" | "unsaved" | "clear-pending";
+
+const turns = new Map<SecretName, Promise<unknown>>();
 const revisions = new Map<SecretName, number>();
 
-function prefKeyFor(name: SecretName): string {
-  return `secret.${name}` as const;
+/** One after the other, whatever became of the one before. */
+function inTurn<T>(name: SecretName, task: () => Promise<T>): Promise<T> {
+  const turn = (turns.get(name) ?? Promise.resolve()).then(task, task);
+  turns.set(name, turn);
+  return turn;
 }
 
-/** set while the PREF holds the newest value: a failed login-manager write
- *  leaves the old entry behind, and without this marker a later unlock
- *  would silently resurrect the stale key over the newer fallback */
-function prefWinsKey(name: SecretName): string {
-  return `secret.${name}PrefWins` as const;
+/* ---- the login manager ---- */
+
+async function stored(name: SecretName): Promise<any[]> {
+  const found = await Services.logins.searchLoginsAsync({
+    origin: ORIGIN,
+    httpRealm: name,
+  });
+  return (found || []).filter((login: any) => login.username === name);
+}
+
+/** Zotero 10 has only the second of the two, Zotero 11 only the first. */
+async function removeLogin(login: unknown) {
+  const manager = Services.logins as any;
+  if (manager.removeLoginAsync) await manager.removeLoginAsync(login);
+  else await manager.removeLogin(login);
+}
+
+/** Afterwards the login manager has this key, or none. Throws if not. */
+async function store(name: SecretName, key: string) {
+  for (const login of await stored(name)) await removeLogin(login);
+  if (key) {
+    const LoginInfo = Components.Constructor(
+      "@mozilla.org/login-manager/loginInfo;1",
+      Ci.nsILoginInfo,
+      "init",
+    ) as any;
+    await Services.logins.addLoginAsync(
+      new LoginInfo(ORIGIN, null, name, name, key, "", ""),
+    );
+  }
+  // some managers fail without a word
+  const [now, ...more] = await stored(name);
+  if (more.length || (now?.password ?? "") !== key)
+    throw new Error("The login manager did not do as it was told");
+}
+
+/* ---- what older versions left behind ---- */
+
+/**
+ * Up to 1.7.4 a key went into a preference when the login manager refused it.
+ * The mark says that the preference is the newer one of the two. A mark with no
+ * key beside it still has a use: the key was removed, and the login manager has
+ * yet to forget it.
+ */
+const plainPref = (name: SecretName) =>
+  `${config.prefsPrefix}.secret.${name}` as const;
+const markPref = (name: SecretName) => `${plainPref(name)}PrefWins` as const;
+
+function leftover(name: SecretName) {
+  const key = String(Zotero.Prefs.get(plainPref(name), true) || "");
+  const marked = !!Zotero.Prefs.get(markPref(name), true);
+  return key || marked ? { key, marked } : undefined;
+}
+
+function dropLeftover(name: SecretName) {
+  Zotero.Prefs.clear(plainPref(name), true);
+  Zotero.Prefs.clear(markPref(name), true);
+}
+
+/** Into the login manager with it; it stays for another try if that fails. */
+async function settle(name: SecretName) {
+  const rest = leftover(name);
+  if (!rest) return;
+  // without the mark, a key in the login manager is the newer one
+  const newer = rest.marked ? [] : await stored(name);
+  if (!newer.length) await store(name, rest.key);
+  dropLeftover(name);
+}
+
+/** At start, so that no key waits in the clear until it is used. */
+export async function tidySecrets() {
+  await Promise.all(
+    NAMES.map((name) =>
+      inTurn(name, () => settle(name)).catch(() => undefined),
+    ),
+  );
+}
+
+/* ---- reading and writing ---- */
+
+async function read(name: SecretName): Promise<string> {
+  const rest = leftover(name);
+  if (rest?.marked) return rest.key;
+  const [login] = await stored(name).catch(() => []);
+  return String(login?.password || rest?.key || "");
 }
 
 export async function getSecret(name: SecretName): Promise<string> {
-  // Reads already waiting on a locked manager must not resurrect an old key
-  // after a newer save/clear. Retry against the latest completed intent.
+  // A read that had to wait for a locked manager must not bring back a key
+  // that was replaced or removed in the meantime.
   for (;;) {
     const revision = revisions.get(name);
-    await writes.get(name)?.catch(() => undefined);
+    await inTurn(name, () => settle(name)).catch(() => undefined);
     if (revision !== revisions.get(name)) continue;
-    const value = await readSecret(name);
-    if (revision === revisions.get(name)) return value;
+    const key = await read(name);
+    if (revision === revisions.get(name)) return key;
   }
 }
 
-async function readSecret(name: SecretName): Promise<string> {
-  try {
-    if (getPref(prefWinsKey(name) as any)) {
-      const v = getPref(prefKeyFor(name) as any);
-      return typeof v === "string" ? v : "";
-    }
-  } catch {
-    // If the authority marker cannot be read, do not risk reviving a key the
-    // user cleared while the login manager was locked.
-    return "";
-  }
-  try {
-    const logins = await Services.logins.searchLoginsAsync({
-      origin: ORIGIN,
-      httpRealm: name,
-    });
-    const hit = logins?.find((l: any) => l.username === name);
-    if (hit?.password) return String(hit.password);
-  } catch {
-    // login manager locked or unavailable → fall through to the pref
-  }
-  try {
-    const fallback = Zotero.Prefs.get(
-      `${config.prefsPrefix}.${prefKeyFor(name)}`,
-      true,
-    );
-    return typeof fallback === "string" ? fallback : "";
-  } catch {
-    return "";
-  }
-}
-
-export async function setSecret(
+/** Saves this key in place of the one before; an empty one removes that. */
+export function setSecret(
   name: SecretName,
   value: string,
-): Promise<SecretStorage> {
-  const clean = value.trim();
+): Promise<SecretOutcome> {
   revisions.set(name, (revisions.get(name) ?? 0) + 1);
-  const previous = writes.get(name);
-  const pending = (async () => {
-    if (previous) await previous.catch(() => undefined);
-    return writeSecret(name, clean);
-  })();
-  writes.set(name, pending);
-  try {
-    return await pending;
-  } finally {
-    if (writes.get(name) === pending) writes.delete(name);
-  }
+  return inTurn(name, () => write(name, value.trim()));
 }
 
-async function writeSecret(
-  name: SecretName,
-  clean: string,
-): Promise<SecretStorage> {
+async function write(name: SecretName, key: string): Promise<SecretOutcome> {
+  // what is thrown here could contain the key, so none of it gets out
   try {
-    const existing = await Services.logins.searchLoginsAsync({
-      origin: ORIGIN,
-      httpRealm: name,
-    });
-    for (const l of existing || []) {
-      if (l.username === name) await Services.logins.removeLogin(l);
-    }
-    if (clean) {
-      const LoginInfo = Components.Constructor(
-        "@mozilla.org/login-manager/loginInfo;1",
-        Ci.nsILoginInfo,
-        "init",
-      ) as any;
-      const login = new LoginInfo(ORIGIN, null, name, name, clean, "", "");
-      await Services.logins.addLoginAsync(login);
-    }
-    // Some managers can fail without throwing. Only remove the fallback
-    // authority after read-back proves the requested state was persisted.
-    const stored = await Services.logins.searchLoginsAsync({
-      origin: ORIGIN,
-      httpRealm: name,
-    });
-    const own = (stored || []).filter((l: any) => l.username === name);
-    if (
-      clean ? own.length !== 1 || own[0].password !== clean : own.length !== 0
-    )
-      throw new Error("Secret storage verification failed");
-    // never leave a copy behind in prefs
-    Zotero.Prefs.clear(`${config.prefsPrefix}.${prefKeyFor(name)}`, true);
-    Zotero.Prefs.clear(`${config.prefsPrefix}.${prefWinsKey(name)}`, true);
-    return "login-manager";
+    await store(name, key);
+    dropLeftover(name);
+    return key ? "saved" : "removed";
   } catch {
-    // last resort: a pref, and the settings pane warns about it. The marker
-    // makes the pref authoritative — the login manager may still hold the
-    // OLD value (its removal just failed) and must not win a later read.
-    try {
-      setPref(prefKeyFor(name) as any, clean);
-      setPref(prefWinsKey(name) as any, true);
-    } catch {
-      // Never propagate host errors that could contain the supplied key.
-      throw new Error("Could not update secret storage");
-    }
-    return clean ? "prefs" : "clear-pending";
+    if (key) return "unsaved";
   }
-}
-
-export async function hasSecret(name: SecretName): Promise<boolean> {
-  return !!(await getSecret(name));
-}
-
-/** true when the key had to be stored in the clear */
-export function secretIsInPrefs(name: SecretName): boolean {
   try {
-    return !!(getPref(prefKeyFor(name) as any) as string);
+    Zotero.Prefs.set(plainPref(name), "", true);
+    Zotero.Prefs.set(markPref(name), true, true);
+    return "clear-pending";
   } catch {
-    return false;
+    throw new Error("Could not update secret storage");
   }
 }
 
-/** Logical clearing succeeded, but physical login-manager deletion is pending. */
-export function secretClearPending(name: SecretName): boolean {
-  try {
-    return (
-      !!getPref(prefWinsKey(name) as any) &&
-      getPref(prefKeyFor(name) as any) === ""
-    );
-  } catch {
-    return false;
-  }
-}
+/** An older version left it in the clear, and it can't be moved for now. */
+export const secretIsInPrefs = (name: SecretName) => !!leftover(name)?.key;
+
+/** Not used any more, but the login manager still has to forget it. */
+export const secretClearPending = (name: SecretName) =>
+  leftover(name)?.key === "";

@@ -5,24 +5,23 @@ import {
   type MetaRow,
   type PageRow,
 } from "../core/db";
+import { say } from "../ui/say";
 import { getNumPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
 import { setInterval, clearInterval } from "../utils/timers";
-import { config } from "../../package.json";
+import type { BarPaths } from "./heat";
 
 let dbWarned = false;
 /** one visible warning per session when zest.sqlite cannot be opened */
 function warnDBUnavailable(e: unknown) {
+  ztoolkit.log("[store] database unavailable", e);
   if (dbWarned) return;
   dbWarned = true;
   try {
-    new ztoolkit.ProgressWindow(config.addonName, { closeTime: 8000 })
-      .createLine({ text: getString("db-unavailable"), type: "fail" })
-      .show();
+    say("database", { kind: "error", text: getString("db-unavailable") });
   } catch {
     // UI is optional here
   }
-  ztoolkit.log("[store] database unavailable", e);
 }
 
 /**
@@ -87,8 +86,8 @@ export interface ItemReading {
   /** derived: key of the attachment the page map came from ("" = unknown) */
   primaryAtt: string;
   /** render caches (invalidated on every update) */
-  _heat?: string;
-  _heatKey?: string;
+  _bars?: BarPaths | null;
+  _strip?: string;
 }
 
 export function readingKey(libraryID: number, itemKey: string): ReadingKey {
@@ -196,7 +195,8 @@ function recompute(it: ItemReading) {
     it.page = primary.page;
     it.pages = primary.pages;
   }
-  it._heat = undefined;
+  it._bars = undefined;
+  it._strip = undefined;
 }
 
 class ReadingStore {
@@ -700,13 +700,3 @@ export function splitKey(key: ReadingKey): [number, string] {
 }
 
 export const readingStore = new ReadingStore();
-
-/** "12 min", "1.5 h", "3 h" — compact duration for cells */
-export function formatDuration(seconds: number): string {
-  if (!(seconds > 0)) return "";
-  if (seconds < 60) return `${Math.round(seconds)} s`;
-  const m = seconds / 60;
-  if (m < 60) return `${Math.round(m)} min`;
-  const h = m / 60;
-  return h < 10 ? `${h.toFixed(1)} h` : `${Math.round(h)} h`;
-}

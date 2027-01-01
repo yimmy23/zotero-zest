@@ -2,8 +2,8 @@
 column-reading = Reading
 column-status = Status
 column-rating = Rating
-column-tags = Tags
-column-texttags = #Tags
+column-tags = Colored Tags
+column-texttags = Tags
 column-annots = Annotations
 annots-cell-tip = { $count } annotations · { $chars } characters highlighted or commented
 
@@ -15,45 +15,49 @@ status-in-progress = In Progress
 status-read = Read
 status-not-reading = Not Reading
 status-set-tip = Click to set the read status
-status-auto-tip = Read from your reading: { $status } — click to set it yourself
-status-auto-label = { $status } (auto)
+status-auto-tip = Read from your reading: { $status }. Click to set it yourself
 status-menu-header-none = No status
-status-menu-header-auto = Now: { $status } (read from your reading)
+status-menu-header-auto = Now: { $status }, from your reading
 status-menu-header-manual = Now: { $status }
-status-menu-header-many = { $count } items
+status-menu-header-many = { $count } papers
 
-rating-tip = Click a star to rate; click the current star again to lower
+rating-tip = Click a star to rate; click the current star again to clear
 rating-title-tip = Rating: { $rating } stars, shared with the rating column and sidebar
-menu-rating-import =
-    .label = Import ratings from star tags…
-rating-import-title = Import star ratings
-rating-import-subtitle = Review pure 1–5-star tags on selected papers. Confirmation writes to Extra without changing titles, deleting tags, or overwriting existing ratings.
-rating-import-summary = { $total } selected · { $eligible } eligible · { $skipped } skipped
+notice-clear = Clear
+label-filter-active = Showing { $count } items tagged { $label }
+rating-import-title = Import star tags
+rating-import-subtitle = Turns star tags such as “★★★” on the selected papers into Zest ratings. No tag is removed and no existing rating changes.
+rating-import-summary = { $total } selected, { $eligible } to import, { $skipped } skipped
 rating-import-col-title = Paper
-rating-import-col-existing = Existing rating
+rating-import-col-existing = Rating now
 rating-import-col-tags = Star tags
-rating-import-col-outcome = Outcome
-rating-import-outcome-ready = Ready to import as { $rating } stars
-rating-import-outcome-no-tag = No pure-star tag
-rating-import-outcome-conflict = Conflicting star tags; skipped
-rating-import-outcome-existing = Existing rating field; preserved
-rating-import-outcome-nonregular = Not a regular paper; skipped
-rating-import-outcome-readonly = Read-only paper; skipped
-rating-import-outcome-deleted = Deleted; skipped
-rating-import-outcome-duplicate = Duplicate item; skipped
-rating-import-outcome-changed = Changed since preview; skipped
-rating-import-outcome-failed = Save failed
+rating-import-col-outcome = Result
+rating-import-outcome-ready = { $rating ->
+        [one] 1 star
+       *[other] { $rating } stars
+    }
+rating-import-outcome-no-tag = No star tag
+rating-import-outcome-conflict = Several different star tags
+rating-import-outcome-existing = Already rated, left as it is
+rating-import-outcome-nonregular = Not a paper
+rating-import-outcome-readonly = This library is read-only
+rating-import-outcome-deleted = Deleted
+rating-import-outcome-duplicate = Selected twice
+rating-import-outcome-changed = Changed since you opened this, not imported
+rating-import-outcome-failed = Could not be saved
 rating-import-outcome-imported = Imported
-rating-import-outcome-unavailable = Temporarily unavailable; skipped
-rating-import-empty = Select papers in your library before importing.
+rating-import-outcome-unavailable = Can’t be read right now
+rating-import-empty = Select papers in your library first.
 rating-import-range = { $start }–{ $end } of { $total } papers
 rating-import-previous = Previous
 rating-import-next = Next
-rating-import-confirm = Import { $count } papers
+rating-import-confirm = { $count ->
+        [one] Import 1 paper
+       *[other] Import { $count } papers
+    }
 rating-import-cancel = Close
 rating-import-working = Importing…
-rating-import-result = { $imported } imported · { $skipped } skipped · { $failed } failed
-rating-import-closed = Import stopped. Ratings already saved are retained.
+rating-import-result = { $imported } imported, { $skipped } skipped, { $failed } failed
 
 # ---- menus ----
 menu-root =
@@ -63,17 +67,22 @@ menu-status =
 menu-rating =
     .label = Rating
 menu-clear-reading =
-    .label = Clear reading data of selected items…
+    .label = Clear reading record…
+menu-resume =
+    .label = Continue reading
+menu-notes =
+    .label = Write reading notes…
+menu-compare =
+    .label = Compare their annotations…
+menu-works =
+    .label = Find their foundational works…
+menu-reveal =
+    .label = Show in Library
+menu-refresh =
+    .label = Update citations and journal data
+menu-refresh-selected = Update citations and journal data of the selection
 menu-settings =
-    .label = Zest Settings…
-menu-migrate =
-    .label = Import reading data from the old plugin…
-menu-export-json =
-    .label = Export reading data (JSON)…
-menu-export-csv =
-    .label = Export reading data (CSV)…
-menu-import =
-    .label = Import reading data (JSON / CSV)…
+    .label = Settings…
 status-menu-new =
     .label = New
 status-menu-to-read =
@@ -85,7 +94,7 @@ status-menu-read =
 status-menu-not-reading =
     .label = Not Reading
 status-menu-clear =
-    .label = Clear status
+    .label = Follow my reading
 rating-menu-5 =
     .label = ★★★★★
 rating-menu-4 =
@@ -100,153 +109,114 @@ rating-menu-clear =
     .label = Clear rating
 
 # ---- batch / dialogs ----
-batch-confirm-count = Apply to { $count } items?
-rank-refresh-confirm =
-    { $journals ->
-        [one] Refresh journal data for { $items } selected items (one journal)?
-       *[other] Refresh journal data for { $items } selected items ({ $journals } journals)?
-    }
-batch-cancel-hint = Click this window to stop
-batch-cancelled = Stopped: { $ok } done, { $left } left untouched
-batch-stopped = { $count } left untouched
-clear-reading-confirm = Delete the reading records (time per page, per day) of { $count } items from Zest's database? This cannot be undone. Rating and read status in Extra are kept.
 
 export-title = Export reading data
-export-nothing = No reading data to export yet
-export-done = Exported reading data of { $count } items
-import-title = Import reading data
-import-mode-question = { $count } records found. How should they be merged with existing data?
-import-mode-max = Merge (keep larger)
-import-mode-sum = Add up
-import-parse-failed = Could not read the file: { $error }
-import-nothing = No reading records found in that file
-import-result = Imported { $count } items · { $hours } h of reading · skipped { $skipped } (ambiguous matches: { $ambiguous })
-import-write-failed = Could not save the import. None of its records were applied; fix the reported problem and retry. { $error }
-
-migrate-title = Import reading data from the old plugin
-migrate-scanning = Scanning libraries for “Addon Item” / “ZoteroStyle” notes and JSON files…
-migrate-nothing = No legacy reading records found ({ $parents } legacy parents, { $notes } notes scanned).
-migrate-done = Merged { $merged } items · { $hours } h of reading
-migrate-report-line = Legacy parents: { $parents } · notes: { $notes } · parsed: { $parsed } · skipped: { $skipped } · files: { $files } · off-by-one fixed: { $offset } · unresolved keys: { $unresolved } · ambiguous keys: { $ambiguous } · merged: { $merged } ({ $hours } h)
-import-sum-unallocated = These histories have different page and date coverage, so their sum cannot be preserved exactly. No changes were made to this record. Use the larger-value (max) merge, or import matching page/date detail.
-migrate-legacy-kept = Legacy notes and files were left untouched. You can move the “Addon Item” to the trash yourself once you are happy with the result.
-
-db-unavailable = Zest could not open its reading database (zest.sqlite). Reading time is kept in memory and will be saved once the database is available; see the Error Console for details.
-
-# ---- graph ----
-graph-title = Library relations
-graph-mode-mixed = Combined
-graph-mode-mixed-tip = Keep saved links, then rank shared tags and authors. Collections only provide context.
-graph-community-tag = { $count } papers · { $support } share the tag “{ $label }”
-graph-community-author = { $count } papers · { $support } share the author { $label }
-graph-community-item = { $count } papers · Representative paper { $label }
-graph-community-open = Zoom to group · { $info }
-graph-community-status = { $items } papers · { $groups } groups · { $edges } links
-graph-community-partial = Showing a subset of papers
-graph-nearby = { $label } · { $count } direct { $count ->
-    [one] link
-   *[other] links
+export-nothing = There is no reading record to export yet
+export-done = Exported the reading record of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
     }
-graph-leave-local = Go back one level (Esc)
-graph-return-all = Back to graph
-graph-try-mixed = Try Combined
-graph-focus = Focus
-graph-overview = Overview
-graph-focus-tip = Focus on the selected paper and its connections, or the first paper if none is selected.
-graph-overview-tip = Explore groups in the current item list
-graph-compact = Simplify
-graph-expand = Expand
-graph-compact-tip = Show representatives of each group. Combined overview keeps saved links and preserves connectivity.
-graph-limited = Dense groups use sampled links
-graph-details = Connections
-graph-details-close = Hide details
-graph-saved = Saved link
-graph-shared-tags = Shared tags
-graph-shared-authors = Author matches
-graph-shared-folders = Shared collections
-graph-connections = Related papers
-graph-back = Back
-graph-more = Show more
-graph-no-neighbor = No matching connections in this scope
-graph-center = Focal paper
-graph-key = Solid · Saved    Dashed · Tags    Dotted · Authors
-graph-legend = Solid lines show saved links, dashes show shared tags, and dots show author matches. Select a link for details.
-graph-mixed-info = Saved links come first. Other papers are ranked by shared tags, then author matches. Rarer attributes count more. Collections provide context. Links do not imply citations.
-graph-appearance = Appearance
-graph-auto = Auto
-graph-light = Light
-graph-dark = Dark
-graph-mode-related = Item links
-graph-mode-related-tip = Items linked through Zotero's "Related" field
-graph-mode-author = Authors
-graph-mode-author-tip = Items sharing an author
-graph-mode-tag = Tags
-graph-mode-tag-tip = Items sharing a tag
-graph-mode-collection = Collections
-graph-mode-collection-tip = Items sharing a collection
-graph-reanalyse = Re-analyse
-graph-reanalyse-tip = Rebuild the graph from the rows currently listed
-graph-fit = Fit view
-graph-fit-tip = Show the whole graph without changing its layout
-graph-close = Close the graph
-graph-building = Building…
-graph-failed = Could not build the graph — see the Error Console
-graph-status = { $items } items · { $nodes } nodes · { $edges } links
-graph-status-truncated = { $items } items · { $nodes } nodes · { $edges } links (partial view)
-graph-status-isolated = { $count } unconnected items not shown
-graph-menu-show = Show in library
-graph-menu-open = Open
-graph-menu-center = Centre on this item
-menu-graph =
-    .label = Library relations
+export-failed = Not exported: the file could not be written. Try another place.
+import-title = Import reading data
+import-busy = Importing reading records
+import-mode-question = { $count ->
+    [one] 1 record was
+   *[other] { $count } records were
+    } found. What should happen where they overlap with yours?
+import-mode-max = Keep the larger
+import-mode-sum = Add them up
+import-parse-failed = This file can’t be read: { $error }
+import-nothing = There are no reading records in this file
+import-result = Imported { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }, { $hours } h in all{ $skipped ->
+    [0] {""}
+   *[other] ; { $skipped } without a matching paper
+    }{ $ambiguous ->
+    [0] {""}
+   *[other] {" "}({ $ambiguous } with several matches)
+    }
+import-write-failed = Nothing was imported: the database didn’t save, and your records are unchanged. { $error }
+
+migrate-title = Import reading records from Zotero Style
+migrate-scanning = Looking for Zotero Style reading records in every library
+migrate-nothing = No Zotero Style reading records found ({ $parents } data items and { $notes } notes were checked)
+migrate-done = Merged { $merged ->
+    [one] 1 paper
+   *[other] { $merged } papers
+    }, { $hours } h in all. The old data is untouched
+migrate-details = Details
+migrate-report-line = Data items { $parents }, notes { $notes }, files { $files }, read { $parsed }, skipped { $skipped }, page numbers corrected { $offset }, paper not found { $unresolved }, several matches { $ambiguous }, merged { $merged } ({ $hours } h)
+import-sum-unallocated = These histories have different page and date coverage, so their sum cannot be preserved exactly. No changes were made to this record. Use the larger-value (max) merge, or import matching page/date detail.
+migrate-legacy-kept = The old notes and files are unchanged. Once everything looks right you can move “Addon Item” to the trash yourself.
+
+db-unavailable = The reading database can’t be opened. Time is kept in memory and written as soon as it opens.
 
 # ---- nested tag tree ----
 tags-view-label = Tag view
 tags-search-clear = Clear search
-tags-remove-selection = Remove filter: { $path }
 tags-expand-all = Expand all groups
 tags-collapse-all = Collapse all groups
 tags-loading = Loading tags…
-tags-load-failed = Tags could not be loaded
+tags-load-failed = The tags could not be loaded
 tags-retry = Retry
-tags-no-results = No matching tags. Try another keyword.
+tags-no-results = No matching tags
 tags-sort-tip = Sort order — click to cycle
 tags-sort-az = Sorting: tag A→Z
 tags-sort-za = Sorting: tag Z→A
 tags-sort-freq-desc = Sorting: most used first
 tags-sort-freq-asc = Sorting: least used first
 tags-collapse-tip = Expand or collapse everything
-tags-clear-tip = Clear the tag filter
 tags-tab-tree = Nested
 tags-tab-all = All
 tags-tree-toggle =
     .label = Nested tag tree
 tags-search-placeholder = Filter tags
 tags-empty = No tags match the current rule
-tags-selected = { $count } selected
-tags-row-tip = { $path } · { $items } items · { $tags } tags in this branch
+tags-row-tip = { $path } · { $items } papers · { $tags } tags in this branch
 tags-menu-rename = Rename branch…
 tags-menu-copy = Copy tag
 tags-menu-copy-full = Copy full tag
-tags-menu-color = Colour
-tags-menu-color-clear = No colour
-tags-color-red = Red
-tags-color-orange = Orange
-tags-color-gray = Grey
-tags-color-green = Green
-tags-color-teal = Teal
-tags-color-blue = Blue
-tags-color-indigo = Indigo
-tags-color-violet = Violet
-tags-color-plum = Plum
-tags-menu-emoji = Emoji…
-tags-menu-rule-clear = Remove Zest rule
+tags-menu-color = Color
+tags-menu-color-clear = Automatic
+tags-menu-emoji = Set an emoji…
 tags-menu-delete = Delete tags…
 tags-rename-title = Rename tag branch
 tags-rename-label = New prefix for { $count } tags
-tags-rename-confirm = Rename { $count } tags?
-tags-rename-confirm-merge = Rename { $count } tags? { $merges } of them already exist under the new name and will be MERGED — this cannot be undone.
-tags-delete-confirm = Delete { $count } tags under “{ $path }” from this library? This cannot be undone.
+tags-rename-confirm-merge = { $merges ->
+    [one] 1 of the new names is already a tag. The two will be merged,
+   *[other] { $merges } of the new names are already tags. They will be merged,
+    } which can’t be undone.
+tags-rename-merge-title = Merge tags?
+tags-rename-merge-button = Merge tags
+tags-rename-busy = Renaming tags
+tags-rename-done = Renamed { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    }{ $skipped ->
+    [0] {""}
+   *[other] ; { $skipped } could not be traced back and stayed as they are
+    }
+tags-rename-failed = Renaming stopped. { $count ->
+    [one] 1 tag keeps its new name.
+   *[other] { $count } tags keep their new names.
+    }
+tags-delete-title = Delete { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    }?
+tags-delete-text = “{ $path }” and the tags under it are taken off every paper in this library. This can’t be undone.
+tags-delete-button = Delete tags
+tags-delete-busy = Deleting tags
+tags-delete-done = Deleted { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    }
+tags-delete-failed = { $count ->
+    [one] 1 tag
+   *[other] { $count } tags
+    } could not be deleted
 tags-emoji-title = Tag emoji
 tags-emoji-label = Emoji shown in front of this branch (leave empty to remove)
 menu-tagtree =
@@ -254,20 +224,23 @@ menu-tagtree =
 
 # ---- annotation cards ----
 anno-section-header =
-    .label = Annotation Finder
+    .label = Annotations
 anno-section-sidenav =
-    .tooltiptext = Zest annotation finder
-anno-page = Page { $page }
+    .tooltiptext = Zest · Annotations: filter and jump
+annots-action-copy =
+    .tooltiptext = Copy all annotations shown
+anno-page = p. { $page }
 anno-copy = Copy text
-anno-action-copy = Copy
-anno-card-tip = Use Go to annotation or double-click the page label; text can be selected and copied
-anno-no-text = { $type } annotation — double-click to see it in context
-anno-empty-no-attachment = This item has no PDF or EPUB attachment
-anno-empty-no-annotation = No annotations yet
-anno-empty-filtered = No annotation matches the tags selected in the tag tree
+anno-pick = Add to the picks for Evidence Synthesis
+anno-unpick = Remove from the picks
+anno-color-filter = Show only this color; click again to clear
+anno-rest = Show { $count } more
+anno-no-text = { $type } annotation, open it to see it
+anno-empty-no-attachment = No PDF or EPUB attached.
+anno-empty-no-annotation = No annotations yet.
 
 # ---- journal rank columns ----
-column-pubtags = Publication Tags
+column-pubtags = Journal Rank
 column-if = IF
 column-venue = Venue
 if-cell-tip = { $field } = { $value } (source: { $source })
@@ -275,9 +248,9 @@ if-marker-five-year = 5Y
 if-marker-oa = OA 2y
 if-name-five-year = Five-year Journal Impact Factor
 if-name-oa = OpenAlex two-year mean citation count
-if-standard-missing = No standard Journal Impact Factor available. This column is set to show standard JIF only.
+if-standard-missing = No standard impact factor. This column is set to use only the standard JIF.
 if-jcr-detail = JCR { $year } · { $category }: P{ $percentile } · Rank: { $rank }
-if-percentile-missing = JCR percentile not provided; quartiles cannot determine the exact percentile.
+if-percentile-missing = No JCR percentile, only the quartile.
 if-percentile-not-applicable = This metric is not the standard JIF; JCR JIF percentiles do not apply.
 rank-badge-tip = { $value } (field: { $field }; source: { $source })
 rank-category-medicine = Medicine
@@ -316,15 +289,10 @@ rank-value-xr-short = XR { $value }
 rank-value-xr-long = XinRui Journal Ranking — { $value }
 rank-value-cas-short = CAS { $value }
 rank-value-cas-long = CAS Journal Ranking (historical) — { $value }
-rank-value-cas-zone-short = CAS Z{ $zone } · { $category }
-rank-value-cas-upgraded-zone-long = CAS Journal Ranking (Upgraded) — { $category }, Zone { $zone }
-rank-value-cas-basic-zone-long = CAS Journal Ranking (Basic) — { $category }, Zone { $zone }
 rank-value-category-zone-short = Z{ $zone } · { $category }
 rank-value-category-zone-long = { $category }, Zone { $zone }
 rank-value-zone-short = Zone { $zone }
 rank-value-zone-long = Zone { $zone }
-rank-value-cas-grade-short = CAS { $grade } · { $category }
-rank-value-cas-grade-long = CAS Journal Ranking — { $category }, { $grade }
 rank-value-category-grade-short = { $grade } · { $category }
 rank-value-category-grade-long = { $category }, { $grade }
 rank-value-class = Class { $grade }
@@ -334,99 +302,76 @@ rank-value-national-tier-one = National Tier-1 Academic Journal
 rank-value-first-class-discipline = First-Class Discipline Journal
 rank-value-premier-journal = Premier Journal
 rank-value-top-journal = Top Journal
-rank-menu-refresh =
-    .label = Refresh journal data for selected items only…
 
 # ---- view groups ----
-views-menu = Zest views
-views-empty = No saved views
-views-add = Save current layout as a view…
-views-add-label = Name for this column layout
-views-update = Update a view with the current layout
-views-delete = Delete a view
-views-delete-confirm = Delete the view “{ $name }”? The columns themselves are not changed.
-views-restore = Restore the layout from before the last switch
-views-untitled = New view
-views-previous = Previous layout
-
-# ---- settings pane (rendered from JS) ----
-pref-key-save = Save
-pref-rank-clear = Clear ranking cache
-pref-dataset-import = Import dataset…
-pref-config-export = Export configuration…
-pref-config-import = Import configuration…
-pref-key-plaintext = Stored in plain text: the login manager was unavailable
-pref-key-saved = Key stored in the login manager
-pref-key-cleared = Key removed
-pref-key-clear-pending = Key disabled in Zest. The login manager could not confirm deletion; unlock it and click Save again to retry removal.
-pref-key-stored = A key is stored (in the system login manager; never shown back here). Click into the box and type to replace it, or clear it and save to remove it.
-pref-key-none = No key stored yet
-pref-key-testing = Checking…
-pref-key-valid = Key works ({ $detail })
-pref-key-invalid = The service rejected this key — wrong or expired
-pref-key-rate = The service is rate-limiting right now; the key may still be fine — try again in a minute
-pref-key-network = Could not reach the service (offline, proxy, or blocked)
-pref-datasets-empty = No local dataset imported yet
-pref-dataset-remove = Remove
-pref-dataset-empty = No usable rows in that file
-pref-dataset-import-done = Imported “{ $name }”: { $rows } journals, { $fields } fields
-pref-views-empty = No saved column views yet
-pref-view-rename = Rename
-pref-view-remove = Delete
-pref-config-export-done = Exported { $prefs } preferences, { $views } views and { $rules } tag rules
-pref-config-import-done = Imported { $prefs } preferences · { $views } views · { $rules } tag rules · { $skipped } entries skipped
-pref-rank-cleared = Journal cache cleared
+views-menu = Zest layouts
+views-empty = No layouts of your own yet
+views-add = Save these columns as a layout…
+views-add-label = Name of the layout
+views-update = Update with these columns
+views-delete = Delete a layout
+views-deleted = Deleted the layout “{ $name }”
+views-switched = Switched to the layout “{ $name }”
+views-switched-narrow = Switched to “{ $name }”; no room for { $columns }
+views-restore = Bring the earlier columns back
+views-untitled = New layout
+views-previous = Earlier columns
 
 # ---- author columns ----
 column-authors = Authors
 column-first-author = First Author
 column-last-author = Last Author
 authors-cell-tip = { $count } creators
-authors-import-done = Imported from better-authors: { $applied }; not mapped: { $skipped }
-menu-authors-import =
-    .label = Import better-authors settings
+authors-import-done = Took over { $applied } settings from Better Authors{ $skipped ->
+    [0] {""}
+   *[other] ; { $skipped } have no match here
+    }
 
 # ---- citation counts ----
 column-citations = Citations
 citations-cell-tip = { $count } citations · { $source } · { $date }
-menu-citations-update =
-    .label = Update citation counts
-menu-citations-update-stale =
-    .label = Update citation counts that are out of date
-citations-done = { $updated } updated · { $unchanged } unchanged · { $missing } without an identifier · { $notFound } not found · { $failed } failed · { $stopped } left untouched
-citations-none = None of the selected items has a DOI or PMID
 
-# ---- remark ----
-column-remark = Remark
-remark-tip = Double-click to edit this one-line remark (stored in Extra)
-remark-prompt = Your one-sentence takeaway
+# ---- finding ----
+column-remark = Finding
+remark-tip = Double-click to write the finding in one line. It is kept in the Extra field.
+remark-prompt = Its most important result in one sentence
 
 # ---- literature info panel ----
 info-section-header =
-    .label = Zest
+    .label = Assessment
 info-section-sidenav =
-    .tooltiptext = Zest — reading, ranking, citations
+    .tooltiptext = Zest · Assessment: ranking, citations, abstract
+info-action-refresh =
+    .tooltiptext = Update citations and journal data
+info-figure-if = impact factor
+info-figure-cited = citations
+info-figure-top = in its field
+info-figure-top-value = Top { $percent }%
+info-figure-top-tip = The journal ranks { $rank } in { $category } (JCR { $year })
+info-look-up-citations = Look up citations
+info-look-up-journal = Look up the impact factor
+info-look-up-both = Look up impact factor and citations
+info-no-doi = No DOI, so its journal and citations can’t be looked up.
+info-add-doi = Add DOI
 info-authors = Authors
 info-authors-all = All { $count } authors
 info-author-first = First
 info-author-corresponding = Corresponding
 info-author-last = Last
-info-author-last-tip = No explicit correspondence marker; showing the last author in this item's creator list
+info-author-last-tip = No corresponding author is marked; this is the last one
 info-affiliation-first = First author
 info-affiliation-corresponding = Corresponding author
 info-affiliation-last = Last author
 info-authorships-fetch = Complete author details
 info-affiliations-all = All { $count } affiliations
 info-rating-set = Set rating to { $rating }
-info-rating-save-failed = Could not save the rating. Please try again.
-info-remark-save-failed = Could not save the remark. Your input is retained; edit it to try saving again.
-info-title = Title
+info-rating-clear = Clear rating
+info-rating-save-failed = Rating not saved. Try again.
 info-copy-selected =
     .label = Copy selected text
 info-copy-field =
     .label = Copy this field
 info-abstract = Abstract
-info-workspace = Reading & notes
 info-collapse = Show less
 info-abstract-fetch = Fetch abstract
 info-abstract-read-all = Read full abstract
@@ -447,91 +392,86 @@ info-abstract-translation-throttled = Too many translation requests. Please try 
 info-abstract-translation-error = Translation unavailable. Please try again.
 info-affiliations = Affiliations
 info-affiliations-fetch = Fetch affiliations
-info-affiliations-fetch-tip = Send this item's DOI to OpenAlex to look up author affiliations
+info-affiliations-fetch-tip = Send this paper’s DOI to OpenAlex to look up affiliations
 info-affiliations-loading = Fetching…
 info-affiliations-unavailable = No affiliations available yet. Try again later.
-info-venue = Source
 info-citation-key = Citation key
 info-citation-key-copy = Copy citation key
 info-citation-key-copied = Citation key copied
 info-citation-key-copy-failed = Copy failed; select the text to copy it manually
-info-citations = Citations
 info-citations-none = not fetched yet
 info-citations-loading = Updating…
 info-citations-updated = Updated.
+info-journal-not-found = No data was found for this journal.
 info-citations-unchanged = Already up to date.
 info-citations-no-id = No DOI or PMID to look this up with.
 info-citations-not-found = The sources do not list this paper.
 info-citations-throttled = The source is unreachable or rate-limiting requests. Please try again later.
 info-citations-failed = Update failed. Please try again later.
-info-refresh = Refresh
-info-reading = Reading
-info-reading-value = { $time } · { $pages } of { $total } pages seen
-info-reading-none = not read yet
-info-status = Status
+info-reading-value = { $pages }/{ $total } pp. · { $time }
+info-reading-pages = { $pages } pp. · { $time }
+info-reading-none = Not read yet
 info-status-none = No status
 info-open = Open in
-info-heat-tip = Open at page { $page }
+info-heat-page = Page { $page }
+info-heat-pages = Pages { $from }–{ $to }
+info-heat-unread = not read
+info-heat-last = you stopped here
+info-heat-label = Reading time by page; click to open the page
 
 # ---- reading statistics ----
-menu-stats =
-    .label = Reading statistics…
 stats-title = Reading statistics
 stats-zero-time = 0 min
 stats-hours = { $value } h
 stats-minutes = { $value } min
 stats-seconds = { $value } s
-stats-goals = Your reading rhythm
-stats-today = Today
-stats-ring-today = Today’s reading
-stats-ring-week-time = This week’s reading
-stats-ring-week-days = Days on target
-stats-day-count = { $days } days
-stats-goal-reached = Goal reached
-stats-goal-remaining = { $value } to go
-stats-future-day = Upcoming
-stats-goal-week-note = Monday–Sunday · A day counts after { $minutes } minutes. Weekly time target = daily goal × target days.
-stats-goal-daily = Daily goal
-stats-goal-weekly = Days per week
-stats-minute-option = { $value } min
-stats-day-option = { $value } days
-stats-category-seconds = Time
-stats-category-items = Exploration
-stats-category-days = Consistency
-stats-next-milestone = Next milestone
-stats-unavailable-item = Unavailable item
-stats-subtitle = Your reading, in perspective. All records stay on this device.
-stats-refresh = Refresh
-stats-resume = Continue reading
-stats-resume-last = Last read { $date }
-stats-resume-locate = Show in Library
-stats-resume-unavailable = This item is no longer in progress or cannot be located. Refresh to update the list.
-stats-not-ready = Reading records are still loading. Refresh in a moment.
-stats-empty = Your reading journey starts here. Open a PDF or EPUB and read in the foreground with reading tracking enabled.
-stats-page-total = Pages explored
-stats-page-note = Days count any recorded reading. Pages count primary-attachment pages with at least 5 recorded seconds; they do not imply completion.
-stats-undated = { $time } is not assigned to dates. It is included in the lifetime total, but not in daily charts.
-stats-inconsistent = Some imported date totals exceed their item totals. Charts use date records; lifetime totals use item records. These measures are shown separately.
-stats-trend = Reading trend
-stats-range-label = Time range
-stats-range = { $days } days
-stats-period-total = Period total
-stats-period-days = Active days
-stats-average = Daily average
-stats-no-previous = No reading recorded in the preceding period · average includes all calendar days
-stats-comparison = { $change } vs. the preceding { $days } days · average includes all calendar days
-stats-no-period-data = No reading recorded in this period · average includes all calendar days
-stats-trend-accessible = Daily reading over { $days } days, totaling { $time }. Exact values are in the daily data table below.
-stats-data-table = View daily data
-stats-date = Date
-stats-weekdays-title = Weekly rhythm
-stats-weekdays-note = Time by weekday within the selected period
-stats-calendar = A year of reading
-stats-best-detail = All-time best day: { $day } · { $time }
+stats-back = Back to Reading
+stats-goal-daily = { $value } minutes a day
+stats-goal-weekly = { $value } days a week
+stats-of-minutes = { $value } / { $target } min
+stats-of-hours = { $value } / { $target } h
+stats-of-days = { $value } / { $target } days
+stats-of-papers = { $value } / { $target } papers
+workbench-reveal = Show in Library
+stats-not-ready = Loading reading records…
+stats-empty = Nothing recorded yet
+stats-empty-how = Open a PDF or EPUB, read for a while, and the numbers appear here.
+stats-empty-scope = Nothing recorded in this scope yet
+stats-undated = Another { $time } has no date: it counts in the total, not in the charts.
+stats-tracker-off = Reading isn’t being recorded
+stats-tracker-off-how = What you read now leaves no record.
+stats-tracker-start = Start recording
+stats-trend = Reading per day
+stats-period = Last { $range } days
+stats-period-sum = { $total } in all, { $average } a day
+stats-period-more = { $total } in all, { $average } a day, { $percent }% more than the { $range } days before
+stats-period-less = { $total } in all, { $average } a day, { $percent }% less than the { $range } days before
+stats-period-times = { $total } in all, { $average } a day, { $times } times the { $range } days before
+stats-period-none = Nothing recorded in these days
+stats-week = Weekly rhythm
+stats-week-most = Most on { $day }
+stats-year = Past year
+stats-year-days = { $count ->
+        [one] 1 day
+       *[other] { $count } days
+    } with reading, most on { $day }: { $time }
+stats-year-none = Nothing recorded in the past year
+stats-range = Time range
 stats-less = Less
 stats-more = More
-stats-achievements = Reading milestones
-stats-achievements-count = { $count } of { $total } reached
+stats-most = Most read
+stats-most-none = No papers read in these days
+stats-day = { $count ->
+        [one] 1 paper
+       *[other] { $count } papers
+    }, { $time }
+stats-see = Show last { $range } days
+stats-gone = No longer in the library
+stats-milestones = Milestones
+stats-milestones-count = { $count } of { $total } reached
+stats-rule-time = { $time } of reading in all
+stats-rule-items = { $target } papers, at least 5 minutes each
+stats-rule-days = { $target } days in a row, at least 5 minutes each
 stats-achievement-first-reading = First steps
 stats-achievement-time-1h = One hour
 stats-achievement-time-10h = Ten hours
@@ -541,206 +481,82 @@ stats-achievement-items-50 = Fifty papers
 stats-achievement-streak-3 = Three-day rhythm
 stats-achievement-streak-7 = A week of reading
 stats-achievement-streak-30 = Thirty-day rhythm
-stats-unlocked = Reached
-stats-in-progress = In progress
-stats-achievement-rule-items = Read { $target } items for at least 5 minutes each
-stats-achievement-rule-days = Read for at least 5 minutes on { $target } consecutive days
-stats-achievement-rule-time = Accumulate { $target } of reading
-stats-achievements-note = Calculated from current local records, not proof of completing a paper. Importing or clearing records may change progress.
-stats-top-note = All time · up to 12 items · ranked by recorded reading time
-stats-no-items = Your most-read items will appear here.
-stats-document = Document
-stats-total = Total time
-stats-days = Days with reading
-stats-streak = Current streak
-stats-longest = Longest streak
-stats-items = Items read
-stats-top = Most read
+stats-total = Total { $time }
+stats-papers = { $count ->
+        [one] 1 paper
+       *[other] { $count } papers
+    }
+stats-days = { $count } days
+stats-export = Export
+stats-export-json = All reading records (JSON)…
+stats-export-csv = All reading records (CSV)…
+stats-goal-today = Today { $amount }
+stats-goal-week = This week { $amount }
+stats-goal-days = On target { $amount }
+stats-goal-today-tip = { $time } today, in every scope. The goal is { $minutes } minutes a day; click to change it
+stats-goal-week-tip = { $time } since Monday, in every scope. The goal is { $days } days a week, { $minutes } minutes each; click to change it
+stats-goal-days-tip = Days this week with { $minutes } minutes or more, in every scope. Click to change the goal
+stats-streak = { $count }-day streak
+stats-streak-tip = Longest streak: { $count } days
+stats-pages = { $count ->
+        [one] 1 page
+       *[other] { $count } pages
+    }
+stats-pages-tip = Pages seen for 5 seconds or more, each counted once
 stats-nothing = nothing read
-stats-source-note = Local reading records only · Snapshot updated on open or Refresh · Export from Settings → Zest → Reading data.
 
 # ---- annotation matrix ----
-menu-matrix =
-    .label = Annotation matrix…
-sidebar-stats-header =
-    .label = Zest · Reading statistics
-sidebar-stats-sidenav =
-    .tooltiptext = Zest · Reading statistics
-sidebar-matrix-header =
-    .label = Zest · Annotation matrix
-sidebar-matrix-sidenav =
-    .tooltiptext = Zest · Annotation matrix
-sidebar-graph-header =
-    .label = Zest · Library relations
-sidebar-graph-sidenav =
-    .tooltiptext = Zest · Library relations
-sidebar-open-window =
-    .tooltiptext = Open in a separate window
-sidebar-open-graph =
-    .tooltiptext = Expand below the library
-sidebar-stats-scope = All local reading history
-sidebar-graph-view = Current library view
-sidebar-graph-item = This paper and its local related items
-sidebar-loading = Loading…
-sidebar-load-failed = Could not load this panel.
-sidebar-retry = Retry
-sidebar-graph-select = Select a node to see its details.
-sidebar-graph-open = Open paper
-matrix-scope-current = This paper
-matrix-title = Annotation matrix
-matrix-search-placeholder = Search annotations, comments, papers or tags
-matrix-all-colors = All colours
-matrix-all-tags = All tags
-matrix-count = { $shown } of { $total } annotations
-matrix-partial = Some annotations could not be loaded. Showing { $shown }.
-matrix-partial-picked = Some annotations could not be loaded. Selections kept: { $count }.
-matrix-partial-hint = Retry to load all annotations before copying or exporting in bulk.
-matrix-export-csv = Export CSV
-matrix-export-md = Export Markdown
+matrix-title = Evidence Synthesis
+synthesis-about = { $scope } · { $papers ->
+        [one] 1 paper
+       *[other] { $papers } papers
+    }, { $count ->
+        [one] 1 annotation
+       *[other] { $count } annotations
+    }
+matrix-partial = Some annotations could not be read. The { $shown } here can’t be exported yet.
+matrix-export-csv = Export CSV…
+matrix-export-md = Export Markdown…
 matrix-copy-md = Copy as Markdown
-matrix-copied-md = Copied { $count } annotations. Paste into Obsidian or another Markdown editor.
-matrix-col-item = Item
+matrix-copied-md = Copied { $count } annotations, ready to paste into Obsidian or another Markdown editor
 matrix-col-page = Page
-matrix-col-text = Annotation
 matrix-col-tags = Tags
-matrix-subtitle = From close reading to your next draft
-matrix-refresh = Refresh
 matrix-export = Export
-matrix-export-count = Export { $count }
-matrix-filtering = Filtering…
-matrix-find-item = Find a paper by title
-matrix-find-tag = Find a tag
-matrix-filters = Filters
 matrix-remove-filter = Remove filter “{ $filter }”
-matrix-more-filters = { $count } more
-matrix-removed-filters = Filters removed because they are unavailable in this scope: { $filters }
-matrix-missing-filter = { $filter } (no matches)
-matrix-scope = Scope
-matrix-scope-view = Current view
-matrix-scope-selected = Selected items
+matrix-removed-filters = Not in this scope, so no longer filtered by: { $filters }
 matrix-type = Annotation type
-matrix-color = Colour
-matrix-all-items = All papers
-matrix-all-types = All types
-matrix-search-help = Space joins terms; | matches alternatives; -word excludes; quotes match a phrase.
+matrix-search-help = Space: all words; |: any of them; -word: without it; quotes: exact phrase
 matrix-comments-only = With comments
-matrix-sort = Sort
-matrix-sort-source = Source order
-matrix-sort-title = Paper title
-matrix-reset = Reset
-matrix-preset-apply = Apply
-matrix-preset-rename = Rename…
-matrix-preset-delete = Delete…
-matrix-preset-remove = Delete
-matrix-preset-question = Delete saved filters “{ $name }”?
-matrix-preset-cancel = Cancel
-matrix-preset-duplicate = This name is already in use. Choose another name.
-matrix-preset-required = Enter a filter name.
-matrix-preset-confirm = Save
-matrix-preset-fields = Saves only tag, type, colour, comment filter and sort order.
-matrix-preset-list = Saved filters
-matrix-preset-name = Filter name
-matrix-preset-save = Save current filters…
-matrix-preset-session = For this window only
-matrix-pagination = Result pages
-matrix-pick = Select
-matrix-end-pick = End selection
-matrix-pick-row = Select
-matrix-pick-export = Export selected ({ $count })
-matrix-pick-hint = Only the { $count } selected annotations will be exported. Hidden by filters: { $hidden }.
-matrix-pick-start = Select annotations across pages. Ending selection clears your choices.
-matrix-pick-lost = Removed unavailable selections: { $count }.
-matrix-pick-link = Source link available
-matrix-pick-no-link = No source link
-matrix-position-moved = The previous annotation is no longer in these results. Showing the nearest match.
-matrix-previous = Previous
-matrix-next = Next
-matrix-range = { $start }–{ $end } of { $total }
+matrix-sort-source = As in the library list
+matrix-sort-title = By title
+matrix-pick-lost = { $count } selected annotations have been deleted
 matrix-loading = Gathering annotations…
-matrix-unavailable = Annotations temporarily unavailable
-matrix-empty-filter = No matching annotations
-matrix-empty-filter-hint = Try another query or reset your filters.
-matrix-empty = No annotations in this scope
-matrix-empty-hint = Select papers or attachments with annotations and refresh, or switch to the current view.
-matrix-empty-current-hint = No Zotero annotations are available for the current item. Add annotations, then click Refresh.
 matrix-untitled = Untitled paper
-matrix-filter-item = Filter to this paper
-matrix-filter-tag = Filter by tag: { $tag }
 matrix-page = Page { $page }
 matrix-comment = Comment
-matrix-no-text = This annotation has no text. Open the source to view it.
-matrix-expand = Show full text
-matrix-collapse = Show less
-matrix-open = Open source
+matrix-expand = More
+matrix-collapse = Less
+matrix-open = Open in the paper
 matrix-copied = Copied
 matrix-copy-failed = Could not copy. Please try again.
 matrix-open-failed = Could not open the source. Check that the attachment is available.
-matrix-load-failed = Could not load annotations. Your filters are still in place. Check that the library window is open, then retry.
-matrix-export-hint = Copy or export all { $count } matching annotations, with source links.
-matrix-exported = Exported { $count } annotations.
-matrix-cancel-export = Cancel export
+matrix-load-failed = Could not read the annotations
+matrix-exported = Exported { $count } annotations
 matrix-exporting = Preparing { $count } annotations…
-matrix-cancelled = Export cancelled.
-matrix-export-failed = Export failed. Check the save location and try again.
 matrix-type-highlight = Highlight
 matrix-type-underline = Underline
 matrix-type-note = Note
 matrix-type-text = Text
 matrix-type-image = Image
 matrix-type-ink = Ink
-matrix-color-yellow = Yellow
-matrix-color-red = Red
-matrix-color-green = Green
-matrix-color-blue = Blue
-matrix-color-purple = Purple
-matrix-color-magenta = Magenta
-matrix-color-orange = Orange
-matrix-color-gray = Grey
 
-# ---- vertical tabs ----
-menu-tabs =
-    .label = Vertical tabs
-tabs-library = Library
-tabs-documents = Open documents
-tabs-sidebar-label = Vertical tabs
-tabs-search = Filter tabs
-tabs-menu = Sessions and options
-tabs-empty = No open tabs
-tabs-untitled = Untitled
-tabs-close = Close
-tabs-close-others = Close other tabs
-tabs-close-right = Close tabs to the right
-tabs-show-in-library = Show in library
-tabs-move-to-group = Move to group
-tabs-new-group = New group…
-tabs-group-default = Group
-tabs-group-name = Group name
-tabs-ungroup = Remove from group
-tabs-group-rename = Rename group…
-tabs-group-delete = Delete group
-tabs-save-session = Save this set of tabs…
-tabs-session-name = Name for this set
-tabs-restore-session = Reopen a saved set
-tabs-session-delete = Delete
-tabs-hide-native = Hide Zotero's own tab bar
-tabs-close-sidebar = Close the sidebar
-tabs-restore-confirm = Reopen { $count } documents? Each one opens a reader tab.
-
-# Accent presets (settings pane swatches)
-pref-accent-preset-green = GitHub green
-pref-accent-preset-teal = Teal
-pref-accent-preset-violet = Violet
-pref-accent-preset-wood = Terracotta
-pref-accent-preset-grey = Graphite
-config-damaged = zest-config.json could not be read — view groups, tag rules and datasets are unavailable and Zest will not overwrite the file. Fix or remove it, then restart Zotero.
+config-damaged = zest-config.json can’t be read. Layouts and tag colors are unavailable for now, and Zest won’t overwrite the file.
 tags-tree-label = Nested tag tree
-views-recommended = Zest layout
-menu-layout =
-    .label = Apply the Zest column layout
-menu-rank-fetch =
-    .label = Automatically look up journal data online while browsing
-rank-offline-tip = No local journal data is available for this item. Download ShowJCR or import a table in Zest Settings → Local Journal Datasets, or enable online journal lookups from the toolbar menu.
-rank-empty-tip = No ranking data found for this journal yet. Right-click the cell to look it up again; the Chinese ranking systems need an easyScholar key.
+views-layout-triage = Choosing
+views-layout-reading = Reading
+views-layout-review = Looking back
+rank-offline-tip = Nothing on this journal yet. In Zest’s settings, under Data, download ShowJCR, import your own table, or turn on “Look up by itself”.
+rank-empty-tip = No rank was found for this journal. Chinese rankings need an easyScholar key. To look again, right-click and choose “Update citations and journal data”.
 
 # ---- author menu ----
 author-click-tip = Click to filter the library or search online
@@ -750,50 +566,671 @@ author-menu-scholar = Search on Google Scholar
 author-menu-pubmed = Search on PubMed
 author-menu-openalex = Open on OpenAlex
 author-menu-s2 = Search on Semantic Scholar
-author-filter-toast = Showing { $count } items by { $name } — switch collections to clear
-author-filter-active = Showing only items by { $name } · { $count } in total
+author-filter-active = Showing { $count } items by { $name }
 author-filter-loading = Looking for items by { $name }…
 author-filter-none = Could not locate { $name } in this library
 
-# ---- graph author roles ----
-graph-empty = No connections to display in this view
-graph-empty-hint = Try another relationship or include more items.
-graph-below-min = { $kind } · No matches for ≥{ $minimum } items (maximum { $highest } in this view)
-graph-lower-min = Lower to ≥{ $count } items
-graph-canvas-help = Drag nodes or the background · Ctrl/⌘ + scroll to zoom
-graph-options = Filters and actions
-graph-filter-modes = Relationship
-graph-filter-roles = Author scope
-graph-filter-shared = Shared-item threshold
-graph-roles-firstlast = First + last
-graph-roles-firstlast-tip = First and last authors by position; this does not identify corresponding authors
-graph-roles-all = All authors
-graph-roles-all-tip = Every listed author joins the graph
-graph-min-tip = Show only authors / tags / collections shared by at least { $count } items
-config-damaged-backup = The config file was unreadable — it was set aside as { $name }; this session starts from an empty config and new changes save normally
-migrate-idmatch-confirm = { $count } legacy records match items by this machine's database ID — reliable only on the same machine and profile; after a move or database rebuild they can credit reading time to unrelated items. Import them anyway? (Cancel skips them; everything else imports as usual)
-tags-rename-skipped = { $count } tags could not be mapped back from their display name and were skipped
-tags-rename-invalid = These tag names cannot be renamed safely in sequence. Choose a different branch name or matching rule.
-graph-authors-complete = Complete author identities
-graph-authors-complete-tip = Fetch missing author identities from OpenAlex for the current scope (up to 30 papers per click).
-graph-authors-loading = Fetching author identities…
-graph-authors-progress = Author identities: { $updated } updated · { $attempted } requested
-graph-authors-done = Author identity lookup finished: { $updated } updated · { $attempted } requested
-graph-authors-stopped = Author identity lookup stopped: { $updated } updated · { $attempted } requested; try again later
-
-info-citation-key-empty = No citation key
-info-citation-key-empty-hint = Add a citation key in Zotero’s item information, or manage it with Better BibTeX.
+config-damaged-backup = zest-config.json is damaged. It was saved as { $name } and Zest starts with an empty one.
+migrate-idmatch-confirm = { $count ->
+    [one] 1 old record has
+   *[other] { $count } old records have
+    } only a number from this computer to go by. If you changed computers or rebuilt the database, the time would land on other papers.
+migrate-idmatch-keep = Import them too
+migrate-idmatch-skip = Skip them
+tags-rename-skipped = { $count ->
+    [one] 1 tag was
+   *[other] { $count } tags were
+    } left alone: the name shown can’t be traced back to the tag
+tags-rename-invalid = Nothing was renamed: the new names would clash. Try another name, or change the rule of the Tags column in the settings.
 
 if-jcr-showjcr-derived = ShowJCR · Percentiles calculated from category ranks
-pref-showjcr-title = ShowJCR data
-pref-showjcr-loading = Downloading and validating ShowJCR data…
-pref-showjcr-failed = Update failed. Previous data has been retained.
-pref-showjcr-summary = { $name } · { $rows } journals
 
 info-jcr-heading = JCR { $year } · { $count ->
     [one] 1 category
    *[other] { $count } categories
     }
-info-jcr-dataset = Local dataset
 info-jcr-rank = Rank
 info-jcr-percentile = Percentile
+
+# Reading workbench
+workbench-title = Reading workbench
+workbench-loading = Loading…
+workbench-load-failed = Couldn’t load this
+workbench-retry = Retry
+workbench-reading = In progress
+workbench-reading-empty = Nothing on your desk yet
+workbench-reading-empty-how = Read a PDF for half a minute, or set a paper’s status to In Progress, and it appears here.
+workbench-reading-continue = Continue reading
+menu-workbench =
+    .label = Reading workbench
+reading-section-header =
+    .label = Reading
+reading-section-sidenav =
+    .tooltiptext = Zest · Reading: progress, status, notes
+reading-action-resume =
+    .tooltiptext = Continue reading
+reading-action-locate =
+    .tooltiptext = Locate evidence (AI): find the passages on your question
+reading-action-notes =
+    .tooltiptext = Write reading notes
+
+# ---- reading section ----
+reading-question = Question
+reading-question-hint = What do you want to learn?
+line-not-saved = { $field } not saved. Your text is kept.
+notes-title = Reading Notes
+notes-hint = Close the paper first and write from memory.
+notes-finding = Finding
+notes-finding-hint = What is its most important result?
+notes-value = Value
+notes-value-hint = How does it help your own work?
+notes-use = Use
+notes-use-background = Background
+notes-use-method = Method
+notes-use-comparison = Comparison
+notes-use-counterpoint = Counterpoint
+notes-use-unused = Not used
+notes-use-filter = Show only papers for { $use }
+notes-use-not-saved = Use not saved. Try again.
+notes-later = Later
+notes-done = Done
+citedby-title = How later papers cite it
+citedby-ask = Show the sentences
+citedby-ask-tip = Looks this paper up on Semantic Scholar by its DOI or PMID
+citedby-loading = Looking up…
+citedby-count = { $count } from { $papers } citing papers in Semantic Scholar
+citedby-count-more = { $count } from the first { $papers } citing papers in Semantic Scholar
+citedby-none = Semantic Scholar has no citing sentences for this paper.
+citedby-all = Show all
+citedby-fewer = Show fewer
+citedby-open-tip = Open this citing paper in the browser
+citedby-not-found = Semantic Scholar does not have this paper.
+citedby-throttled = Semantic Scholar is limiting requests. Try again later; a key in Settings raises the limit.
+citedby-failed = Lookup failed. Check your connection and try again.
+
+# ---- foundational works ----
+works-title = Foundational Works
+works-scope-view = Current library list
+works-find = Find them
+works-update = Look again
+works-source-tip = Sends the DOIs of these papers to OpenAlex to look up their references
+works-source-tip-refs = Takes the references Refs has already, then sends the DOIs of these papers to OpenAlex
+works-intro = Find the studies that { $count ->
+        [one] this paper cites
+       *[other] these { $count } papers cite in common
+    }
+works-intro-how = This sends their DOIs to OpenAlex.
+works-intro-how-refs = This takes the references Refs has already, then sends the DOIs to OpenAlex for the rest.
+works-none = No study is cited by two or more of these papers
+works-none-how = Try a larger collection.
+works-no-lists = No references were found for these papers
+works-coverage = References found for { $covered } · { $date }
+works-coverage-tip = OpenAlex has the references of { $openalex }, Refs of { $refs }. A paper that both have counts once.
+works-progress = Looking up references { $done } / { $total }
+works-truncated = Only the first { $max } papers were checked.
+works-held = In your library
+works-missing = Not in your library
+works-type-review = Review
+works-type-guideline = Guideline
+works-open = Open web page
+works-add = Add to library
+works-add-no-identifier = It has no DOI, PMID or arXiv ID to add it by
+works-adding = Adding to your library…
+works-add-failed = Could not add it. Open the web page and save it with the browser connector.
+works-no-identifier = None of these papers has a DOI, so there is nothing to look up.
+works-throttled = OpenAlex is limiting requests. Try again later.
+works-unreachable = Could not reach OpenAlex. Check your connection and try again.
+works-failed = The lookup did not finish. Please try again.
+
+# ---- evidence synthesis ----
+matrix-color-none = No color
+synthesis-layout = View as
+synthesis-layout-papers = Side by side
+synthesis-layout-list = In order
+synthesis-search = Search marks
+synthesis-col-paper = Paper
+synthesis-page = p. { $page }
+synthesis-color-tip = Show only this color, or all again. Right-click to name it
+synthesis-color-hint = For example “Methods” or “Results”
+synthesis-rename = Name this color
+synthesis-pick = Add to Selected
+synthesis-unpick = Remove from Selected
+synthesis-picked = Selected
+synthesis-picked-count = { $count } selected
+synthesis-picked-empty = Click an annotation to number it and keep it here. When you have what you need, make a Zotero note from it in one step.
+synthesis-clear = Clear Selected
+synthesis-cleared = Cleared { $count } from Selected
+synthesis-export-picked = Selected ({ $count })
+synthesis-export-listed = Listed ({ $count })
+synthesis-sort-year = By year, newest first
+synthesis-no-query = “{ $query }” was not found in { $count } annotations.
+synthesis-no-match = No annotations match
+synthesis-empty = No annotations in this scope yet
+synthesis-empty-how = Highlight or comment in a PDF, and they line up here by color.
+synthesis-note = Create Zotero note
+synthesis-note-tip = Makes a standalone note from the selected annotations, with citations and links back to the source
+synthesis-note-made = Note created from { $count } annotations
+synthesis-note-failed = Could not create the note. Please try again.
+synthesis-note-libraries = One note can only use annotations from the same library.
+
+# ---- AI ----
+ai-service-paste = Copy and paste
+ai-service-openai = OpenAI API
+ai-service-claude = Claude API
+ai-service-deepseek = DeepSeek API
+ai-service-ollama = Ollama
+ai-service-lmstudio = LM Studio
+ai-label = { $action } (AI)
+ai-again = { $action } again (AI)
+ai-preparing = Preparing…
+ai-busy = Waiting for the answer…
+ai-cancel = Cancel
+ai-send = Send
+ai-confirm-lead = Send to { $service }?
+ai-confirm-local = A model on this computer handles it. Nothing leaves your computer.
+ai-confirm-remote = The content goes to this service and may use your quota.
+ai-size = Content: { $what }, about { $count } characters.
+ai-preview = See everything that will be sent
+ai-paste-lead = Have it answered in an AI chat of your own
+ai-paste-copy = Copy prompt
+ai-paste-copied = Copied. Paste it into your AI chat
+ai-paste-reply = Paste the AI’s complete reply here
+ai-paste-use = Check and show
+ai-locate = Locate evidence
+ai-locate-tip = Find passages in this PDF that bear on your research question, each checked against the page
+ai-locate-found = Passages AI found possibly relevant. Every quote was checked against the PDF.
+ai-locate-none = No relevant passage could be matched to the PDF text.
+ai-open-page = Open page { $page }
+ai-open-mark = See the annotation on page { $page }
+ai-omissions = Check against annotations
+ai-omissions-tip = Reads only your own annotations of this paper to see what the notes leave out
+ai-omissions-found = Points AI sees in your annotations but not in your notes:
+ai-omissions-none = AI found no important omission.
+ai-omissions-add = Add to core finding
+ai-compare = Compare
+ai-compare-tip = Sorts what the selected annotations agree on, differ on and leave open
+ai-compare-title = Comparison
+ai-compare-copy = Copy comparison
+ai-compare-note = Save the comparison and its sources as a Zotero note
+ai-compare-close = Close comparison
+ai-compare-draft = Comparison (AI draft, not verified)
+ai-compare-found = AI draft, based on these { $count } annotations only. Points without a source were removed. Check the rest against the papers.
+ai-compare-none = No point with a source came out of these annotations.
+ai-compare-agree = Agree
+ai-compare-differ = Differ
+ai-compare-open = Open
+ai-what-pages = the research question and { $pages } pages of text
+ai-what-marks = { $count } annotations and related text
+ai-need-question = Write down the research question above first.
+ai-need-notes = Write the core finding or research value first.
+ai-need-marks = This paper has no annotations with text yet.
+ai-need-papers = Select annotations from at least two papers first.
+ai-need-key = There is no key for the { $service } yet. Add one in Settings first.
+ai-no-pdf = This item has no PDF to read.
+ai-pdf-not-ready = The PDF is not ready yet. Try again in a moment.
+ai-no-text = This PDF has no selectable text. It may be a scan.
+ai-error-prepare = Could not prepare the content. Please try again.
+ai-error-address = The address is not valid. Use this computer or your local network, or https for anything else.
+ai-error-cancelled = Canceled.
+ai-error-format = The reply was incomplete or malformed and was not used. Please try again.
+ai-error-key = The key is missing or was rejected. Check it in Settings.
+ai-error-model = This model was not found. Check its name in Settings.
+ai-error-network = Could not reach the service, or it took too long.
+ai-error-quota = The quota or balance is used up.
+ai-error-rate = Too many requests. Try again in a while.
+ai-error-refused = The model declined to answer this.
+ai-error-request = The service did not accept the request.
+ai-error-server = The service has a problem. Try again later.
+ai-error-toolong = The content is longer than this model can read. Nothing was cut or sent. Choose a model with a longer context.
+ai-error-truncated = The reply was cut off and was not used. Please try again.
+ai-open-settings = Open Settings
+
+# ---- color names ----
+hue-red = Red
+hue-orange = Orange
+hue-yellow = Yellow
+hue-green = Green
+hue-teal = Teal
+hue-blue = Blue
+hue-indigo = Indigo
+hue-violet = Purple
+hue-magenta = Magenta
+hue-plum = Rose
+hue-gray = Gray
+
+# ---- messages above the list ----
+batch-progress = { $what } { $done } / { $total }
+batch-stop = Stop
+notice-retry = Try again
+notice-undo = Undo
+notice-undone = Undone
+notice-undo-failed = Not everything could be undone. Check the Extra field of these papers.
+bulk-failed = { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    } could not be saved
+bulk-status-busy = Setting the read status
+bulk-status-done = { $count ->
+    [one] 1 paper is
+   *[other] { $count } papers are
+    } now “{ $status }”
+bulk-status-cleared = { $count ->
+    [one] 1 paper follows
+   *[other] { $count } papers follow
+    } your reading again
+bulk-rating-busy = Rating
+bulk-rating-done = Gave { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    } { $stars ->
+    [one] 1 star
+   *[other] { $stars } stars
+    }
+bulk-rating-cleared = Cleared the rating of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }
+refresh-busy = Updating citations and journal data
+refresh-nothing = These papers have no DOI and no journal to look up, so there is nothing to update.
+refresh-done = { $stopped ->
+    [true] Stopped.{" "}
+   *[other] {""}
+    }Updated { $papers ->
+    [one] 1 paper
+   *[other] { $papers } papers
+    } and { $journals ->
+    [one] 1 journal
+   *[other] { $journals } journals
+    }{ $missing ->
+    [0] {""}
+   *[other] , { $missing } without a DOI
+    }{ $notFound ->
+    [0] {""}
+   *[other] , { $notFound } not found
+    }{ $failed ->
+    [0] {""}
+   *[other] , { $failed } failed
+    }
+refresh-show-missing = Show { $count ->
+    [one] it
+   *[other] these { $count }
+    }
+refresh-silent = The source isn’t answering for now; { $count ->
+    [one] 1 item is
+   *[other] { $count } items are
+    } still to update
+clear-reading-title = Clear the reading record of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }?
+clear-reading-text = The time per page and per day is deleted and can’t be brought back. Status, rating and notes stay.
+clear-reading-button = Clear record
+clear-reading-busy = Clearing the reading record
+clear-reading-done = Cleared the reading record of { $count ->
+    [one] 1 paper
+   *[other] { $count } papers
+    }
+menu-layout = Column layout
+
+# ---- workbench: shared ----
+workbench-search = Search
+workbench-search-clear = Clear search
+workbench-filter = Filter
+workbench-filter-clear = Clear filters
+workbench-no-match = No papers match
+workbench-inspector = Selected paper
+workbench-no-selection = Select a paper to see its reading record, annotations and journal data here.
+workbench-scope = Scope
+workbench-scope-selected = Selected in library
+workbench-about = { $scope } · { $count ->
+        [one] 1 paper
+       *[other] { $count } papers
+    }
+workbench-whole-library = Look in the whole library
+workbench-col-title = Title
+workbench-col-author = Author, year
+workbench-col-heat = Page heat
+workbench-col-pages = Pages
+workbench-col-time = Time
+workbench-col-marks = Marks
+workbench-col-rating = Rating
+workbench-col-last = Last read
+workbench-locate = Guide
+workbench-note = Notes
+workbench-finish = Mark as read
+workbench-stats = Statistics
+day-today = Today
+day-yesterday = Yesterday
+
+# ---- workbench: reading ----
+reading-none-here = No papers in progress or read in this scope
+reading-finished = Recently finished
+reading-filter-marked = With annotations
+reading-filter-unkept = Without reading notes
+reading-filter-rated = Four stars or more
+reading-strip-today = Today { $time }
+reading-strip-week = This week { $time }
+reading-strip-month = Finished this month { $count }
+reading-strip-days = Last 30 days. Click for reading statistics
+reading-no-file = This paper has no file to open.
+reading-not-shown = Couldn’t show this paper in the library.
+
+# ---- workbench: foundational works ----
+works-about = { $scope } · what { $count ->
+        [one] 1 paper rests
+       *[other] { $count } papers rest
+    } on
+works-no-papers = No papers in this scope
+works-coverage-part = OpenAlex: only { $done } / { $total } checked
+works-fill = Look up { $count } more
+works-fill-tip = The references of { $count ->
+        [one] one paper are
+       *[other] { $count } papers are
+    } not counted yet. Refs looks for them in the PDFs, then in its online sources.
+works-fill-progress = Refs is looking up references { $done } / { $total }
+works-fill-all = Refs found the references of { $count ->
+        [one] this paper; it is
+       *[other] these { $count } papers; they are
+    } counted now
+works-fill-some = Refs found references for { $found } of these papers, but none for { $rest }
+works-fill-none = Refs found no references for { $count ->
+        [one] this paper
+       *[other] these { $count } papers
+    } either
+works-fill-unreachable = Refs could not reach its online sources. { $count ->
+        [one] One paper is
+       *[other] { $count } papers are
+    } still without references.
+works-fill-gone = The lookup was cut off. Refs may have been turned off or updated.
+works-col-count = Shared by
+works-col-count-tip = How many of the papers with known references cite it
+works-col-recent = Cited lately
+works-col-recent-tip = Citations this year and last, from OpenAlex
+works-col-all = All
+works-figure-top = of its year and field
+works-authors = { $author } et al.
+works-cited-by = { $count } of your papers cite it
+works-from = Sources: OpenAlex { $openalex }, Refs { $refs }
+works-from-tip = A paper that both know about counts once
+works-unknown = OpenAlex does not have it, so its citations are not known
+works-filter-review = Reviews and guidelines only
+works-filter-recent = Last ten years only
+works-copy = Copy reference
+works-copied = Copied
+works-added = Added to your library: { $title }
+
+# ---- settings ----
+set-groups = Zest settings
+set-group-failed = These settings could not be shown. Restart Zotero and try again.
+set-group-list = List
+set-group-side = Side pane
+set-group-workbench = Workbench
+set-group-colors = Colors
+set-group-data = Data
+set-group-ai = AI
+set-more = More for { $name }
+set-custom = Custom…
+set-automatic = Automatic
+set-days-unit = days
+set-minutes-unit = minutes
+set-import = Import…
+set-export = Export
+set-export-file = Export…
+set-column-title = Title
+set-title-about = Zest only adds marks
+set-title-bold = Bold titles
+set-title-bold-no = Never bold
+set-title-bold-unread = Bold if new
+set-title-bold-empty = Bold if new or no status
+set-reading-about = Time spent and page heat
+set-reading-strip = Without this column, draw page heat under the title
+set-status-about = From New to Read
+set-status-derive = Without a status
+set-status-derive-on = Work it out if not set
+set-status-derive-off = Only what I set
+set-status-write = Change the status as I read
+set-status-write-hint = Opening a new paper makes it In Progress; enough pages and time make it Read. Kept in the paper’s Extra field, which Zotero syncs.
+set-status-write-empty = Also for papers without a status
+set-status-pages = Read once I have seen
+set-status-pages-unit = % of the pages
+set-status-minutes = and spent at least
+set-rating-about = Click a star to rate
+set-rating-place = Where ratings show
+set-rating-place-column = In the Rating column
+set-rating-place-title = Before the title
+set-rating-place-both = In both places
+set-rating-mark = Given stars
+set-rating-empty = Empty stars
+set-rating-line = Name in the Extra field
+set-rating-line-hint = Used another rating plugin? Pick the name it writes.
+set-rating-import = Import star tags…
+set-tags-about = Same colors as the tag tree
+set-tags-which = Which tags show
+set-tags-hash = Tags starting with #
+set-tags-all = All tags
+set-tags-rule = Rule
+set-tags-rule-hint = # shows tags that start with #, without it. ~~/ shows tags that don’t start with /; several characters are fine. /^#(.+)/ is a regular expression and shows the part in brackets. The tag tree follows the same rule.
+set-tags-colored = Add a column for colored tags
+set-tags-colored-hint = Only tags with a color in Zotero. You can sort by it.
+set-tags-title = Hide colored tags before the title
+set-annots-about = Count and colors; the first sort is slow
+set-annots-style = How annotations are drawn
+set-annots-bar = Bars
+set-annots-stack = Color shares
+set-annots-circle = Dots
+set-ranks-about = JCR quartiles, XinRui, CAS
+set-ranks-which = Which ranks show
+set-ranks-xr = JCR first
+set-ranks-cas = CAS first
+set-ranks-jcr = JCR only
+set-ranks-fields = Fields
+set-ranks-fields-hint = Separated by commas, shown in this order. xr is XinRui, sciUp is CAS, sci is JCR. For others see easyScholar or your own table.
+set-ranks-sort = Sort by
+set-ranks-sort-hint = For example sci, -sciif. A minus sorts from high to low. Journals without a value come last.
+set-ranks-map = Rewrite
+set-ranks-map-hint = For example /^Q([1-4])$/=JCR $1. Nothing after the equals sign hides the value. Separate rules with commas.
+set-metric-about = The number and its percentile
+set-metric-which = Which impact factor
+set-metric-jif = Standard JIF only
+set-metric-any = Another value without a JIF
+set-metric-five = Five-year JIF first
+set-metric-openalex = OpenAlex two-year mean first
+set-metric-field = Field
+set-metric-field-hint = Name a column of your own table to show its numbers.
+set-venue-about = Journal, conference, book or publisher
+set-cited-about = Looked up only when you ask
+set-cited-from = Where counts come from
+set-cited-all = All three
+set-cited-none = None
+set-cited-stale = Out of date after
+set-cited-stale-hint = Older counts are dimmed and looked up again when you update.
+set-authors-about = Format and order
+set-authors-which = Which authors show
+set-authors-first-last = { $count ->
+    [1] First and last
+   *[other] First { $count } and last
+    }
+set-authors-first-few = { $count ->
+    [1] First et al.
+   *[other] First { $count }
+    }
+set-authors-all = All authors
+set-authors-advisor = Thesis advisor
+set-authors-count = How many first
+set-authors-order = Name order
+set-authors-order-auto = By script: 王小明, John Smith
+set-authors-order-given = Given name first
+set-authors-order-family = Family name first
+set-authors-given = Given names
+set-authors-given-full = In full
+set-authors-given-initials = Initials
+set-authors-given-none = Leave out
+set-authors-self = My name
+set-authors-self-hint = As it appears in the list; it is shown in bold. Separate spellings with commas.
+set-authors-mark-last = Mark the last author
+set-authors-column-first = Add a column for the first author
+set-authors-column-last = Add a column for the last author
+set-authors-separator = Between names
+set-authors-others = For “et al.”
+set-authors-omitted = For omitted names
+set-authors-import = Use my Better Authors settings
+set-remark-about = The one line from your notes
+set-tree = Tag tree
+set-tree-about = Replaces the tag panel
+set-tree-sort = Order of the tag tree
+set-tree-az = A to Z
+set-tree-za = Z to A
+set-tree-most = Most used first
+set-tree-least = Least used first
+set-tree-link = Level separator
+set-tree-link-hint = The tag “Method/Cohort” shows as “Cohort” under “Method”.
+set-tree-children = Include tags on files, notes and annotations
+set-layouts-about = Switch in Zest’s toolbar menu
+set-layouts-none = No layouts of your own yet. Right-click a column header and choose “Zest column layout” to save the columns you have now.
+set-layouts-name = Name of the layout
+set-layouts-columns = { $count ->
+        [one] 1 column
+       *[other] { $count } columns
+    }
+set-layouts-remove = Delete “{ $name }”
+set-side-reading-about = Progress, status, rating and notes
+set-side-annots-about = Annotations by color; click one to open it
+set-side-info-about = Ranks, impact factor, citations, abstract
+set-side-abstract = Show the abstract
+set-side-institutions = Look up institutions by itself
+set-side-institutions-hint = Sends the DOI to OpenAlex once a paper stays selected. Without it, you can still ask in the side pane.
+set-tracker = Reading time
+set-tracker-about = Timed by page while a PDF or EPUB is in front
+set-tracker-pause = Pause when I am away for
+set-tracker-pause-minutes = Pause after { $minutes ->
+        [one] 1 minute
+       *[other] { $minutes } minutes
+    } away
+set-tracker-pause-seconds = Pause after { $seconds } seconds away
+set-goal = Reading goal
+set-goal-about = What the statistics measure against
+set-goal-daily = Minutes a day
+set-goal-weekly = Days a week
+set-color-names = Highlight colors
+set-color-names-about = Name what each color means; used in the side pane and Evidence Synthesis
+set-color-name = Name for { $color }
+set-accent = Accent
+set-accent-about = Buttons, progress and page heat
+set-accent-blue = Blue
+set-accent-green = Green
+set-accent-teal = Teal
+set-accent-violet = Violet
+set-accent-clay = Clay
+set-accent-gray = Graphite
+set-accent-other = Another color
+set-rank-colors-about = Click a grade to change its color
+set-rank-other = Other
+set-rank-color = { $grade }: { $color }
+set-colors-reset = One palette
+set-colors-reset-about = Drop the colors you changed one by one
+set-colors-reset-button = Use the palette
+set-colors-reset-done = The palette is back
+set-tag-colors = Change a tag’s color in the tag tree: right-click it and choose “Color”.
+set-data-own = Your record and settings
+set-record = Reading record
+set-record-about = Stays on this computer, not synced
+set-export-json = JSON, to import again
+set-export-csv = CSV, for spreadsheets
+set-record-place = Where it is: { $path }
+set-record-migrate = Import from Zotero Style…
+set-config = All settings
+set-config-about = Without keys
+set-config-export-title = Export Zest settings
+set-config-import-title = Import Zest settings
+set-config-exported = Exported settings, layouts ({ $views }) and tag colors ({ $rules })
+set-config-imported = Imported { $prefs } settings. Layouts: { $views }, tag colors: { $rules }{ $skipped ->
+        [0] {""}
+       *[other] . Skipped { $skipped }
+    }
+set-config-import-failed = Not imported: this is not a Zest settings file.
+set-data-journals = Journals and citations
+set-showjcr-about = JCR { $year } impact factors and quartiles, offline once downloaded
+set-showjcr-here = Impact factors and quartiles of { $count } journals
+set-showjcr-get = Download
+set-showjcr-again = Download again
+set-showjcr-busy = Downloading ShowJCR
+set-showjcr-done = Downloaded { $count } journals
+set-showjcr-failed = ShowJCR could not be downloaded. What you had is unchanged.
+set-table = Your own table
+set-table-about = CSV or JSON, used first
+set-table-import-title = Import a journal table
+set-table-size = { $count } journals: { $fields }
+set-table-done = Imported { $name }, { $count } journals
+set-table-empty = No journals in this file. It needs a column called name or issn; every other column is one kind of data.
+set-table-failed = Not imported: { $error }
+set-table-remove = Remove
+set-table-remove-title = Remove “{ $name }”?
+set-table-remove-text = Its data no longer shows in the list. To use it again, import or download it again.
+set-table-remove-button = Remove
+set-easyscholar-about = Chinese rankings; needs a key
+set-easyscholar-hint = Free at easyscholar.cc.
+set-openalex-about = Two-year mean citedness; no key
+set-lookup = Look up by itself
+set-lookup-about = Fills in journals as you browse the list
+set-lookup-days = Keep results for
+set-lookup-clear = Clear results
+set-lookup-cleared = Cleared the journal data that was looked up
+set-semanticscholar-about = Counts and contexts, key optional
+set-semanticscholar-hint = Without a key you share a limit with everyone and may be refused. Free at semanticscholar.org/product/api.
+set-data-papers = Exporting papers
+set-strip = Papers only
+set-strip-about = No status, rating or finding in BibTeX and other files
+set-about-guide = Guide
+set-about-report = Report a problem
+set-key = Key
+set-key-save = Save
+set-key-check = Check
+set-key-has = Key saved
+set-key-has-none = No key
+set-key-stored = Kept in the login manager and never shown. Type a new one to replace it, or empty the field and save to delete it.
+set-key-saved = Saved in the login manager.
+set-key-removed = Key deleted.
+set-key-pending = Zest no longer uses this key, but the login manager has not deleted it. Unlock it and press “Save” again.
+set-key-unsaved = The login manager is not available, so the key was not saved. Unlock it and press “Save” again.
+set-key-plain = An earlier version stored this key in plain text. Zest moves it to the login manager as soon as that is available.
+set-key-none = No key saved yet.
+set-key-checking = Checking…
+set-key-works = The key works.
+set-key-refused = The service refused this key. It may be mistyped or expired.
+set-key-busy = The service is limiting requests. Check again in a minute.
+set-key-network = The service could not be reached. Check your connection.
+set-ai = AI help
+set-ai-about = Sends only when you ask, after showing you all of it. Nothing is written to your library by itself
+set-ai-service = Service
+set-ai-service-about = With your own API key. Local models and copy and paste need none
+set-ai-sends = What is sent
+set-ai-sends-about = Locate evidence: your question and the PDF’s text
+    Check against annotations: your notes and this paper’s annotations
+    Compare: the annotations you picked
+set-ai-paste-hint = Connects to nothing. Zest writes the prompt; paste it into ChatGPT, Claude, DeepSeek or another chat, then paste the answer back to have it checked.
+set-ai-openai-hint = From platform.openai.com. Billed by use, not part of a ChatGPT plan.
+set-ai-claude-hint = From platform.claude.com. Billed by use, not part of a Claude plan. The default model keeps requests for 30 days.
+set-ai-deepseek-hint = From platform.deepseek.com. Paid in advance.
+set-ai-local-hint = The model runs on this computer or your network, and nothing leaves it.
+set-ai-address = Address
+set-ai-model = Model
+set-ai-model-first = Empty: the first one
+set-ai-pick = Choose…
+set-ai-check = Test the connection
+set-ai-checking = Connecting…
+set-ai-works = Connected.
+set-ai-no-models = Connected, but this service has no models yet.
+set-ai-wrong-model = Connected, but there is no model called “{ $model }”.
+set-sample-1-title = Neoadjuvant immunotherapy in resectable lung cancer
+set-sample-1-authors = Keller, Anna; Rossi, Marco; Tanaka, Yui; Olsen, Erik
+set-sample-1-venue = Frontiers of Clinical Oncology
+set-sample-2-title = Reading time as a predictor of recall: a cohort study
+set-sample-2-authors = Novak, Petra; Hughes, Daniel
+set-sample-2-venue = Learning and Cognition
+set-sample-3-title = Methods for evidence synthesis: a review
+set-sample-3-authors = Moreau, Claire; Berg, Lars, contributor
+set-sample-3-venue = Methods Letters
+set-sample-remark = Event-free survival was longer
+set-sample-tag-topic = Lung cancer
+set-sample-tag-method = Method/Cohort
+set-sample-tag-kind = Review

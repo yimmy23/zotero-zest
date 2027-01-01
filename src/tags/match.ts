@@ -1,3 +1,5 @@
+import { useOfTag } from "./uses";
+
 /**
  * The "#Tags" match grammar (kept compatible with zotero-style's
  * `textTagsColumn.match` pref so users can paste their old rule):
@@ -8,6 +10,9 @@
  *                  not starting with "/" nor "#", as in the original)
  *   "/^#(.+)/i"    JS regex; capture groups are joined for display,
  *                  no groups → whole tag
+ *
+ * What a paper is used for ("Use/Method") is a label of Zest's own and is
+ * shown whatever the rule picks.
  */
 
 export interface TagMatcher {
@@ -70,6 +75,8 @@ export function parseTagRule(raw: string | undefined | null): TagMatcher {
         tag.startsWith(prefix) ? tag.slice(prefix.length).trim() || null : null,
     };
   }
+  const { test } = m;
+  m.test = (tag) => (useOfTag(tag) ? tag : test(tag));
   if (cache.size > 50) cache.clear();
   cache.set(rule, m);
   return m;

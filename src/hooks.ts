@@ -1,19 +1,26 @@
 import { config } from "../package.json";
-import { guard } from "./utils/guard";
-import { initLocale } from "./utils/locale";
+import {
+  collectionsViewOf,
+  hasLibraryViews,
+  hostClosed,
+  hostsOf,
+  isActiveHost,
+  itemsViewOf,
+  libraryViewCount,
+  windowOf,
+  type LibraryHost,
+  type LibraryViewElement,
+} from "./host/library";
+import { initLocale, linkMessages, unlinkMessages } from "./utils/locale";
 import { api } from "./api";
 import { startCitations, stopCitations } from "./cite";
-import {
-  registerPrefsScripts,
-  onPrefsCommand,
-} from "./modules/preferenceScript";
 import {
   registerDevEval,
   uninstallDevEval,
   installStartupConsoleProbe,
   devMark,
 } from "./modules/devEval";
-import { registerMenus, unregisterMenus, setPrefPaneID } from "./modules/menus";
+import { registerMenus, unregisterMenus } from "./modules/menus";
 import {
   installExportPatch,
   uninstallExportPatch,
@@ -25,17 +32,7 @@ import {
   syncAccent,
 } from "./ui/styles";
 import {
-  restoreGraphPane,
-  hideGraphPane,
-  showGraphPane,
-  isGraphVisible,
-  refreshGraphPanes,
-  applyGraphHeight,
-  uninstallGraphPanes,
-} from "./graph/pane";
-import {
   installToolbarMenu,
-  syncToolbarMenus,
   uninstallToolbarMenu,
   uninstallAllToolbarMenus,
 } from "./ui/toolbarMenu";
@@ -53,7 +50,11 @@ import {
 } from "./tags/nestedTree";
 import { clearItemFilters, clearWindowFilters } from "./views/itemFilter";
 import { clearAuthorFilter, clearAllAuthorFilters } from "./authors/authorMenu";
+import { clearAllLabelFilters, clearLabelFilter } from "./tags/labelFilter";
 import { clearTagCache } from "./tags/scope";
+import { iconFile } from "./ui/icons";
+import { removeAllNotices, removeNotices } from "./ui/notices";
+import { removePopups } from "./ui/popup";
 import {
   installRevealGuard,
   uninstallRevealGuard,
@@ -67,45 +68,25 @@ import {
   uninstallViewShortcuts,
   uninstallAllViewShortcuts,
 } from "./views/viewGroups";
-import {
-  installCollectionCounts,
-  uninstallCollectionCounts,
-  uninstallAllCollectionCounts,
-  syncCollectionCounts,
-  sweepBadgesIn as sweepCollectionBadgesIn,
-} from "./views/collectionCounts";
 import { repairEmptyThemeSetting } from "./reader/themes";
-import {
-  restoreSidebar,
-  showSidebar,
-  hideSidebar,
-  isSidebarOpen,
-  syncNativeBarVisibility,
-  applySidebarWidth,
-  uninstallSidebars,
-} from "./tabs/sidebar";
 import {
   registerAnnotSection,
   unregisterAnnotSection,
 } from "./panes/annotSection";
-import {
-  registerInfoSection,
-  unregisterInfoSection,
-  refreshInfoSections,
-} from "./panes/infoSection";
-import { closeStatsDialog } from "./panes/statsDialog";
-import { closeMatrix } from "./panes/annotMatrix";
+import { registerInfoSection } from "./panes/infoSection";
+import { registerReadingSection } from "./panes/readingSection";
+import { refreshInfoSections, unregisterPanes } from "./panes/paneState";
+import { forgetAIReading } from "./panes/aiReading";
+import { closeWorkbenches } from "./workbench/window";
 import { closeRatingImport, closeAllRatingImports } from "./panes/ratingImport";
-import {
-  registerSidebarSections,
-  unregisterSidebarSections,
-  closeSidebarSectionsForWindow,
-} from "./panes/sidebarSections";
-import { stopAuthorshipFetches } from "./graph/authorFetch";
+import { disposeSettings, openSettings } from "./settings/pane";
+import { setPrefPaneID } from "./settings/open";
+import { stopAuthorshipFetches } from "./authors/authorFetch";
 import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";
-import { getPref } from "./utils/prefs";
+import { getPref, setPref } from "./utils/prefs";
 import { zestDB } from "./core/db";
+import { tidySecrets } from "./core/secrets";
 import { cache } from "./core/storage";
 import { zestConfig } from "./core/config";
 import {
@@ -138,26 +119,25 @@ function stopPluginSweep() {
   pluginObserver = undefined;
 }
 
-/**
- * Preference keys that changed meaning between releases, migrated once.
- * Legacy IF heat/bar displays become percentile markers; number-only stays.
- * The older `if.progress=false` setting also keeps a bare number.
- */
+/** Settings that were dropped with the choice they stood for. */
+const RETIRED_PREFS = [
+  "heat.opacity",
+  "if.progress",
+  "if.style",
+  "rank.opacity",
+  "rank.textColor",
+  "textTags.textColor",
+];
+
+/** Preferences that changed meaning between releases, each moved over once. */
 function migratePrefs() {
   const P = config.prefsPrefix;
   try {
-    const old = `${P}.if.progress`;
-    if (Services.prefs.prefHasUserValue(old)) {
-      const on = Zotero.Prefs.get(old, true);
-      if (on === false && !Services.prefs.prefHasUserValue(`${P}.if.style`)) {
-        Zotero.Prefs.set(`${P}.if.style`, "none", true);
-      }
-      Zotero.Prefs.clear(old, true);
-    }
-    const style = Zotero.Prefs.get(`${P}.if.style`, true);
-    if (style === "heat" || style === "bar") {
-      Zotero.Prefs.set(`${P}.if.style`, "percentile", true);
-    }
+    for (const name of RETIRED_PREFS) Zotero.Prefs.clear(`${P}.${name}`, true);
+    if ((getPref("migrated") as number) >= 1) return;
+    // one switch used to stand for everything but the annotations
+    if (getPref("info.enable") === false) setPref("reading.section", false);
+    setPref("migrated", 1);
   } catch (e) {
     ztoolkit.log("[startup] pref migration failed", e);
   }
@@ -192,36 +172,20 @@ function watchPluginSweep() {
           forgetRegistrations();
           unregisterColumns();
           registerAllColumns();
-          unregisterInfoSection();
+          unregisterPanes();
           unregisterAnnotSection();
-          unregisterSidebarSections();
-          registerInfoSection();
-          registerAnnotSection();
-          registerSidebarSections();
+          registerPanes();
           unregisterMenus();
           registerMenus();
           // The first upgrade from an older release can still run its unowned
           // DOM cleanup. Restore the current copy after that outgoing sweep.
           for (const win of Zotero.getMainWindows()) {
             const w = win as unknown as Window;
-            registerStyles(w);
-            applyRootFlags(w, !!getPref("tags.hideInTitle"));
-            installToolbarMenu(w);
+            dress(w);
+            for (const host of hostsOf(w)) installToolbarMenu(host);
           }
           syncTagPanes();
-          syncNativeBarVisibility();
-          // Older releases schedule an unconditional badge sweep at 600 ms.
-          Zotero.Promise.delay(700).then(() => {
-            if (addon.data.alive) syncCollectionCounts();
-          });
-          void Zotero.PreferencePanes.register({
-            pluginID: config.addonID,
-            src: rootURI + "content/preferences.xhtml",
-            label: config.addonName,
-            image: `chrome://${config.addonRef}/content/icons/favicon.png`,
-          }).then((id) => {
-            if (typeof id === "string") setPrefPaneID(id);
-          });
+          void registerSettings();
         } catch (e) {
           ztoolkit.log("[startup] re-registration failed", e);
         }
@@ -233,11 +197,11 @@ function watchPluginSweep() {
 
 async function onStartup() {
   installStartupConsoleProbe();
-  await Promise.all([
-    Zotero.initializationPromise,
-    Zotero.unlockPromise,
-    Zotero.uiReadyPromise,
-  ]);
+  // the library can be read, then its window can be filled
+  const { initializationPromise, unlockPromise, uiReadyPromise } = Zotero;
+  await initializationPromise;
+  await unlockPromise;
+  await uiReadyPromise;
   if (!addon.data.alive) return;
   // An outgoing copy may still be committing a local dataset. Do not load a
   // stale config snapshot or start another writer until its shutdown settles.
@@ -276,6 +240,7 @@ async function onStartup() {
   };
 
   step("locale", () => initLocale());
+  step("secrets", tidySecrets);
   // config + derived-data cache: both are plain JSON files next to
   // zotero.sqlite. Steps run concurrently, so anything that READS them (the
   // columns, the tag rules) must await this promise rather than assume it
@@ -290,20 +255,14 @@ async function onStartup() {
   step("config", async () => {
     await configReady;
   });
-  step("prefsPane", async () => {
-    const id = await Zotero.PreferencePanes.register({
-      pluginID: config.addonID,
-      src: rootURI + "content/preferences.xhtml",
-      label: config.addonName,
-      image: `chrome://${config.addonRef}/content/icons/favicon.png`,
-    });
-    if (typeof id === "string") setPrefPaneID(id);
-  });
+  step("prefsPane", registerSettings);
   // storage: open DB + load the in-memory index (async; columns refresh
   // themselves when the store reports the load)
   const storeReady = (async () => {
     await zestDB.init();
     await readingStore.load();
+    // The paper selected at startup may have rendered before its record.
+    if (addon.data.alive) refreshInfoSections();
   })();
   step("db", () => storeReady);
   startupSettled = Promise.allSettled([configReady, storeReady]);
@@ -317,11 +276,7 @@ async function onStartup() {
     if (!addon.data.alive) return;
     registerAllColumns();
   });
-  step("itemPane", () => {
-    registerInfoSection();
-    registerAnnotSection();
-    registerSidebarSections();
-  });
+  step("itemPane", registerPanes);
   // `Zotero.Zest.api` — the surface Better Notes templates, Actions & Tags
   // scripts and Tools ▸ Run JavaScript call. Published after the reading store
   // has loaded, so a caller never reads a half-filled record; it disappears
@@ -359,51 +314,16 @@ async function onStartup() {
         () => readingTracker.running && readingTracker.restartTimer(),
         true,
       ),
-      Zotero.Prefs.registerObserver(
-        `${P}.collectionCounts.enable`,
-        () => syncCollectionCounts(),
-        true,
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.collectionCounts.mode`,
-        () => syncCollectionCounts(),
-        true,
-      ),
-      // the tab sidebar, the tag tree and the graph read their prefs once, at
-      // mount — without these the settings-pane checkboxes only take effect
+      // the tag tree reads its prefs once, at mount — without these the settings-pane checkboxes only take effect
       // after a restart
       Zotero.Prefs.registerObserver(`${P}.ui.accent`, () => syncAccent(), true),
-      ...["stats", "matrix", "graph"].map((kind) =>
-        Zotero.Prefs.registerObserver(
-          `${P}.sidebar.${kind}`,
-          guard("sidebar preference", () => registerSidebarSections()),
-          true,
-        ),
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.tabs.sidebar`,
-        () => {
-          const want = !!getPref("tabs.sidebar");
-          for (const win of Zotero.getMainWindows()) {
-            const w = win as unknown as Window;
-            if (want === isSidebarOpen(w)) continue;
-            if (want) showSidebar(w);
-            else hideSidebar(w, false);
-          }
-        },
-        true,
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.tabs.hideNative`,
-        () => syncNativeBarVisibility(),
-        true,
-      ),
       Zotero.Prefs.registerObserver(
         `${P}.nestedTags.show`,
         () => {
           const want = isTreeShown();
           for (const win of Zotero.getMainWindows()) {
-            setTreeShown(win as unknown as Window, want);
+            for (const host of hostsOf(win as unknown as Window))
+              setTreeShown(host, want);
           }
         },
         true,
@@ -420,6 +340,8 @@ async function onStartup() {
         `${P}.nestedTags.sort`,
         // the tree parses the same match rule as the #Tags column
         `${P}.textTags.match`,
+        // a colour set before Zest had its own palette
+        `${P}.textTags.color`,
         // the tree follows Zotero's own "Display All Tags" switch
         "extensions.zotero.tagSelector.displayAllTags",
       ].map((p) =>
@@ -440,55 +362,29 @@ async function onStartup() {
           true,
         ),
       ),
-      ...[
-        "graph.mode",
-        "graph.maxNodes",
-        "graph.authorRoles",
-        "graph.minShared",
-      ].map((p) =>
-        Zotero.Prefs.registerObserver(
-          `${P}.${p}`,
-          () => refreshGraphPanes(),
-          true,
-        ),
-      ),
-      // a height change is a resize, not a rebuild
-      Zotero.Prefs.registerObserver(
-        `${P}.graph.height`,
-        () => applyGraphHeight(),
-        true,
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.tabs.width`,
-        () => applySidebarWidth(),
-        true,
-      ),
       // the panel reads these while rendering; a change repaints the open panes
       ...[
+        "reading.section",
+        "annots.section",
         "info.enable",
         "info.abstract",
         "info.affiliations.autoFetch",
         "if.field",
+        "rank.colors",
+        "rank.defaultColor",
+        "rating.mark",
+        "rating.option",
+        "rating.color",
+        "heat.color",
+        "matrix.colorNames",
+        "ai.enable",
+        "ai.service",
       ].map((p) =>
         Zotero.Prefs.registerObserver(
           `${P}.${p}`,
           () => refreshInfoSections(),
           true,
         ),
-      ),
-      Zotero.Prefs.registerObserver(
-        `${P}.graph.visible`,
-        () => {
-          const want = !!getPref("graph.visible");
-          for (const win of Zotero.getMainWindows()) {
-            const w = win as unknown as Window;
-            if (want === isGraphVisible(w)) continue;
-            if (want) showGraphPane(w);
-            else hideGraphPane(w, false);
-          }
-          syncToolbarMenus();
-        },
-        true,
       ),
       Zotero.Prefs.registerObserver(
         `${P}.tags.hideInTitle`,
@@ -505,19 +401,23 @@ async function onStartup() {
     );
   });
 
-  await Promise.all(
-    Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
-  );
+  // windows that opened before Zest did; Zotero announces the later ones
+  const open = Zotero.getMainWindows();
+  await Promise.all(open.map((win) => onMainWindowLoad(win)));
   devMark("windows loaded");
   addon.data.initialized = true;
 }
 
-/** Resolve when the main window's item tree (and its VirtualizedTable) exists, or after ~15 s. */
+/**
+ * Resolve when an item tree (and its VirtualizedTable) exists, or after ~15 s.
+ * A Zotero 11 window without any library tab has no tree to wait for.
+ */
 async function whenItemTreeReady(): Promise<void> {
   for (let i = 0; i < 60; i++) {
     try {
-      const win = Zotero.getMainWindow() as any;
-      if (win?.ZoteroPane?.itemsView?.tree) return;
+      const win = Zotero.getMainWindow() as unknown as Window | null;
+      if (win && hasLibraryViews(win) && !libraryViewCount(win)) return;
+      if (win && hostsOf(win).some((host) => itemsViewOf(host)?.tree)) return;
     } catch {
       // window not ready
     }
@@ -526,65 +426,115 @@ async function whenItemTreeReady(): Promise<void> {
 }
 
 /**
- * Resolve once THIS window's panes exist (or after ~15 s).
+ * Resolve once THIS library view's trees exist (or after ~15 s).
  *
- * `onMainWindowLoad` fires while a second window is still building: its
- * `ZoteroPane.itemsView` / `collectionsView` are undefined for a moment, and
- * every binding that needs them used to bail out silently — so a second window
- * came up with no tag tree, no counts, no graph and no tab sidebar until the
- * user restarted Zotero.
+ * On Zotero 10 `onMainWindowLoad` fires while a second window is still
+ * building: its `ZoteroPane.itemsView` / `collectionsView` are undefined for a
+ * moment, and every binding that needs them used to bail out silently, so a
+ * second window came up with no tag tree until the user restarted Zotero.
  */
-async function whenPaneReady(win: Window): Promise<boolean> {
+async function whenViewReady(host: LibraryHost): Promise<boolean> {
   for (let i = 0; i < 60; i++) {
-    if (win.closed) return false;
+    if (hostClosed(host)) return false;
     try {
-      const pane = (win as any).ZoteroPane;
-      if (pane?.itemsView && pane?.collectionsView) return true;
+      if (itemsViewOf(host) && (collectionsViewOf(host) || !isActiveHost(host)))
+        return true;
     } catch {
       // still building
     }
     await Zotero.Promise.delay(250);
   }
-  return !win.closed;
+  return !hostClosed(host);
+}
+
+const windowSetup = new WeakMap<Window, Promise<void>>();
+
+/** The words and the looks of everything else in this window. */
+function dress(win: Window) {
+  linkMessages(win);
+  registerStyles(win);
+  applyRootFlags(win, !!getPref("tags.hideInTitle"));
+}
+
+/** After all the rest has gone. */
+function undress(win: Window) {
+  unregisterStyles(win);
+  unlinkMessages(win);
 }
 
 async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  win.MozXULElement.insertFTLIfNeeded(`${config.addonRef}-addon.ftl`);
   const w = win as unknown as Window;
-  registerStyles(w);
-  applyRootFlags(w, !!getPref("tags.hideInTitle"));
-  installTitleDecor(w);
-  installViewMenu(w);
-  installViewShortcuts(w);
-  // everything below reads ZoteroPane's trees
-  if (!(await whenPaneReady(w))) return;
+  const setup = (async () => {
+    dress(w);
+    installViewMenu(w);
+    installViewShortcuts(w);
+    installTagOptionsMenu(w);
+    installRevealGuard(w);
+  })();
+  windowSetup.set(w, setup);
+  await setup;
+  // Zotero 11 announces each library view on its own; the ones that were
+  // already open when the plugin started have to be picked up here.
+  await Promise.all(hostsOf(w).map(bindLibraryView));
+}
+
+/** Zotero 11: a library tab finished loading (or was loaded again) */
+async function onLibraryViewLoad(view: LibraryViewElement): Promise<void> {
+  // The startup pass over open windows picks up everything loaded so far.
   if (!addon.data.alive) return;
-  installTagTree(w);
-  installTagOptionsMenu(w);
-  installRevealGuard(w);
-  sweepCollectionBadgesIn(w);
-  installCollectionCounts(w);
-  restoreGraphPane(w);
-  installToolbarMenu(w);
-  restoreSidebar(w);
+  const setup = windowSetup.get(windowOf(view));
+  if (!setup) return;
+  await setup;
+  await bindLibraryView(view);
+}
+
+/** everything Zest adds to one library view; safe to repeat */
+async function bindLibraryView(host: LibraryHost): Promise<void> {
+  if (!(await whenViewReady(host))) return;
+  if (!addon.data.alive) return;
+  installTitleDecor(windowOf(host));
+  installRevealGuard(windowOf(host));
+  installTagTree(host);
+  installToolbarMenu(host);
+}
+
+/** Zest's own pane in Zotero's settings window. */
+async function registerSettings() {
+  const id = await Zotero.PreferencePanes.register({
+    label: config.addonName,
+    image: iconFile("favicon.png"),
+    src: `${rootURI}content/preferences.xhtml`,
+    pluginID: config.addonID,
+  });
+  if (typeof id === "string") setPrefPaneID(id);
+}
+
+/** Item-pane sections appear in the order they are registered. */
+function registerPanes() {
+  registerReadingSection();
+  registerAnnotSection();
+  registerInfoSection();
+}
+
+function onLibraryViewUnload(host: LibraryHost) {
+  uninstallTagTree(host);
+  uninstallToolbarMenu(host);
+  clearLabelFilter(host);
+  clearAuthorFilter(host);
+  clearWindowFilters(host);
+  removeNotices(host);
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
   closeRatingImport(win);
-  uninstallCollectionCounts(win);
   uninstallViewMenu(win);
   uninstallViewShortcuts(win);
-  uninstallTagTree(win);
   uninstallTagOptionsMenu(win);
   uninstallRevealGuard(win);
-  hideGraphPane(win, false);
-  uninstallToolbarMenu(win);
-  hideSidebar(win, false);
-  closeSidebarSectionsForWindow(win);
-  clearWindowFilters(win);
-  clearAuthorFilter(win);
+  for (const host of hostsOf(win)) onLibraryViewUnload(host);
   uninstallTitleDecor(win);
-  unregisterStyles(win);
+  removePopups(win);
+  undress(win);
 }
 
 /** lets shutdown wait for the async startup inits instead of racing them */
@@ -616,22 +566,21 @@ async function onShutdown() {
     stopPluginSweep();
     readingTracker.stop();
     unregisterAnnotSection();
-    unregisterInfoSection();
-    unregisterSidebarSections();
-    closeStatsDialog();
-    closeMatrix();
+    unregisterPanes();
+    closeWorkbenches();
+    forgetAIReading();
     closeAllRatingImports();
+    disposeSettings();
     uninstallAllTagTrees();
     uninstallAllTagOptionsMenus();
     uninstallAllViewMenus();
     uninstallAllViewShortcuts();
-    uninstallAllCollectionCounts();
     uninstallAllRevealGuards();
     clearItemFilters();
+    clearAllLabelFilters();
     clearAllAuthorFilters();
-    uninstallGraphPanes();
+    removeAllNotices();
     uninstallAllToolbarMenus();
-    uninstallSidebars();
     uninstallExportPatch();
     unregisterMenus();
     unregisterColumns();
@@ -645,7 +594,8 @@ async function onShutdown() {
     }
     prefObservers = [];
     for (const win of Zotero.getMainWindows()) {
-      unregisterStyles(win as unknown as Window);
+      removePopups(win as unknown as Window);
+      undress(win as unknown as Window);
     }
     refreshAllRows();
     try {
@@ -655,17 +605,14 @@ async function onShutdown() {
     }
     await zestDB.close();
     await cache.shutdown();
-    ztoolkit.unregisterAll();
     // Hand the name back only if we still hold it. On an upgrade the new copy
     // has already claimed `Zotero.Zest`, and deleting it here would leave the
     // RUNNING plugin without its handle: columns and the tag pane keep working
     // (the new copy installed those), but `Zotero.Zest.api` is gone and every
     // note template or script that calls it breaks until the next restart.
-    // @ts-expect-error - Plugin instance is not typed
-    if (Zotero[config.addonInstance] === addon) {
-      // @ts-expect-error - Plugin instance is not typed
-      delete Zotero[config.addonInstance];
-    }
+    const shared = Zotero as any;
+    if (shared[config.addonInstance] === addon)
+      delete shared[config.addonInstance];
   } finally {
     await finishDatasetSession(configSettled);
   }
@@ -707,24 +654,9 @@ async function onAppShutdown() {
   }
 }
 
-async function onNotify(
-  _event: string,
-  _type: string,
-  _ids: Array<string | number>,
-  _extraData: { [key: string]: any },
-) {
-  // reserved (tracker and columns register their own observers)
-}
-
-async function onPrefsEvent(type: string, data: { [key: string]: any }) {
-  switch (type) {
-    case "load":
-      registerPrefsScripts(data.window);
-      break;
-    default:
-      await onPrefsCommand(type, data);
-      return;
-  }
+/** Zotero has put preferences.xhtml into its settings window. */
+function onSettingsLoad(window: Window) {
+  openSettings(window);
 }
 
 export default {
@@ -733,6 +665,7 @@ export default {
   onAppShutdown,
   onMainWindowLoad,
   onMainWindowUnload,
-  onNotify,
-  onPrefsEvent,
+  onLibraryViewLoad,
+  onLibraryViewUnload,
+  onSettingsLoad,
 };
