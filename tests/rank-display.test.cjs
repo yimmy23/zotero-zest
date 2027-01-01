@@ -55,6 +55,8 @@ function displayHarness({
   const h = createHarness({
     globals: { Zotero: { locale, Item, Items: { get: () => item } } },
     mocks: {
+      // the interface only opens it
+      "src/workbench/window.ts": {},
       "src/utils/prefs.ts": {
         getPref: (key) => prefs[key],
         getNumPref: () => 30,

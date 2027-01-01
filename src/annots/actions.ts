@@ -1,7 +1,9 @@
+import type { FluentMessageId } from "../../typings/i10n";
+import { iconButton } from "../ui/icons";
 import { getString } from "../utils/locale";
-import { iconLabelButton } from "../ui/icons";
+import type { MarkdownLabels } from "./matrixModel";
 
-/** The card and matrix copy the same plain text, without presentation markup. */
+/** The card and the synthesis copy the same plain text, without markup. */
 export function annotationCopyText(row: {
   text: string;
   comment: string;
@@ -14,19 +16,39 @@ export function annotationCopyText(row: {
   );
 }
 
-/** Native buttons share labels and keyboard activation across both surfaces. */
-export function annotationActionButton(
+const TYPES: Record<string, FluentMessageId> = {
+  highlight: "matrix-type-highlight",
+  underline: "matrix-type-underline",
+  note: "matrix-type-note",
+  text: "matrix-type-text",
+  image: "matrix-type-image",
+  ink: "matrix-type-ink",
+};
+
+export const annotationTypeName = (type: string) =>
+  getString(TYPES[type] ?? "matrix-type-note");
+
+/** What stands for an annotation without any words of its own. */
+export const wordless = (type: string) =>
+  getString("anno-no-text", { args: { type: annotationTypeName(type) } });
+
+/** The words around the reader's own in copied and exported Markdown. */
+export const markdownLabels = (): MarkdownLabels => ({
+  comment: getString("matrix-comment"),
+  page: getString("matrix-col-page"),
+  tags: getString("matrix-col-tags"),
+  source: getString("matrix-open"),
+});
+
+/** The same two buttons on every annotation, wherever it is shown. */
+export const annotationActionButton = (
   doc: Document,
   kind: "copy" | "open",
   className: string,
-): HTMLButtonElement {
-  const button = iconLabelButton(
+): HTMLButtonElement =>
+  iconButton(
     doc,
-    kind === "copy" ? "copy" : "book",
-    getString(kind === "copy" ? "anno-action-copy" : "matrix-open"),
-    `zest-annotation-action ${className}`,
+    kind,
+    getString(kind === "copy" ? "anno-copy" : "matrix-open"),
+    `zest-btn ${className}`,
   );
-  button.type = "button";
-  button.title = getString(kind === "copy" ? "anno-copy" : "matrix-open");
-  return button;
-}

@@ -329,16 +329,23 @@ function wantsOmittedMarker(policy: SelectPolicy): boolean {
   return policy.kind === "first" && typeof policy.n === "number";
 }
 
-export function formatAuthors(
-  item: Zotero.Item,
+export const formatAuthors = (item: Zotero.Item, options: FormatOptions) =>
+  formatCreators(
+    resolveRoles(
+      item,
+      // the advisor is a contributor, not one of the authors
+      options.policy.kind === "advisor" ? { include: "all" } : options.roles,
+    ),
+    options,
+  );
+
+/** The same for creators that aren't an item's. */
+export function formatCreators(
+  all: NormalizedCreator[],
   options: FormatOptions,
 ): FormattedAuthors {
-  const all = resolveRoles(item, options.roles);
   if (options.policy.kind === "advisor") {
-    // the advisor is a contributor, so the count has to come from the full
-    // creator list, not from the primary-role list `all` holds
-    const every = resolveRoles(item, { include: "all" });
-    const advisor = every.find(
+    const advisor = all.find(
       (c) => c.role === "contributor" || c.role === "advisor",
     );
     const text = advisor ? formatName(advisor, options.rules) : "";
@@ -357,7 +364,7 @@ export function formatAuthors(
       // raw family+given, like every other preset — the display-formatted
       // text would collapse distinct advisors under initials rules
       sortKey: advisor ? foldName(`${advisor.family} ${advisor.given}`) : "",
-      total: every.length,
+      total: all.length,
     };
   }
   if (!all.length) return { parts: [], sortKey: "", total: 0 };

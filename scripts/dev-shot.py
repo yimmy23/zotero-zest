@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Screenshot the DEV Zotero main window (or a CSS-selected element) to PNG.
-Usage: scripts/dev-shot.py out.png [css-selector] [--dark|--light] [--prefs]
+Usage: scripts/dev-shot.py out.png [css-selector] [--dark|--light] [--prefs|--works|--reading|--synthesis|--stats]
 --prefs shoots the Settings window instead of the main window.
---dark/--light force the theme via ui.systemUsesDarkTheme (dev profile only) for the shot,
-then restore the pref.
+--works, --reading, --synthesis and --stats shoot that page of an open workbench,
+--bench its whole window.
+--dark/--light force the theme (dev profile only) for the shot, then put it back.
 """
 import sys, json, urllib.request, os
 port = os.environ.get("ZEST_DEV_PORT", "23124"); token = "zest-dev-5c1e9a27"
@@ -12,19 +13,32 @@ def ev(code):
         data=json.dumps({"token": token, "code": code}).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=120) as r:
         d = json.loads(r.read().decode()); return d.get("result") if d.get("ok") else "ERROR: " + str(d.get("error"))
-out = sys.argv[1]; sel = None; theme = None; prefs = False; stats = False; matrix = False
+PAGE = "dev.workbench.pageWindow(Zotero.getMainWindow(), '%s')"
+WINDOWS = {"--prefs": "[...Services.wm.getEnumerator('zotero:pref')][0]",
+           "--bench": "['works','reading','synthesis','stats'].map(id => " + PAGE.replace("'%s'", "id") + ").find(Boolean).top"}
+WINDOWS.update({"--" + page: PAGE % page for page in ("works", "reading", "synthesis", "stats")})
+out = os.path.abspath(sys.argv[1]); sel = None; theme = None; shot = "Zotero.getMainWindow()"
 for a in sys.argv[2:]:
-    if a == "--dark": theme = 1
-    elif a == "--light": theme = 0
-    elif a == "--prefs": prefs = True
-    elif a == "--stats": stats = True
-    elif a == "--matrix": matrix = True
+    if a == "--dark": theme = "true"
+    elif a == "--light": theme = "false"
+    elif a in WINDOWS: shot = WINDOWS[a]
     else: sel = a
 pre = ""
 post = ""
 if theme is not None:
-    pre = f"Services.prefs.setIntPref('ui.systemUsesDarkTheme', {theme}); await Zotero.Promise.delay(1200);"
-    post = "Services.prefs.clearUserPref('ui.systemUsesDarkTheme'); await Zotero.Promise.delay(300);"
+    # Zotero goes by three prefs together, and repaints a moment after they change
+    pre = """
+const dark = %s;
+const prefs = ['browser.theme.toolbar-theme', 'browser.theme.content-theme', 'ui.systemUsesDarkTheme'];
+const before = prefs.map(p => Services.prefs.prefHasUserValue(p) ? Services.prefs.getIntPref(p) : null);
+const theme = (values) => prefs.forEach((p, i) => values[i] === null ? Services.prefs.clearUserPref(p) : Services.prefs.setIntPref(p, values[i]));
+const isDark = () => Zotero.getMainWindow().matchMedia('(prefers-color-scheme: dark)').matches;
+theme(dark ? [0, 0, 1] : [1, 1, 0]);
+try {
+for (let i = 0; i < 20 && isDark() !== dark; i++) await Zotero.Promise.delay(250);
+await Zotero.Promise.delay(600);
+""" % theme
+    post = "} finally { theme(before); await Zotero.Promise.delay(300); }"
 code = pre + """
 const win = %s; const doc = win.document;
 let x=0,y=0,w=win.innerWidth,h=win.innerHeight;
@@ -38,5 +52,6 @@ ctx.drawWindow(win, x, y, w, h, 'rgb(255,255,255)');
 const dataURL = canvas.toDataURL('image/png');
 const bytes = Uint8Array.from(atob(dataURL.split(',')[1]), c => c.charCodeAt(0));
 await IOUtils.write(%s, bytes);
-""" % ("[...Services.wm.getEnumerator('zotero:pref')][0]" if prefs else ("[...Services.wm.getEnumerator(null)].find(w=>w.document&&w.document.querySelector('.zest-stats'))" if stats else ("[...Services.wm.getEnumerator(null)].find(w=>w.document&&w.document.querySelector('.zest-matrix'))" if matrix else "Zotero.getMainWindow()")), json.dumps(sel), json.dumps(out)) + post + "return 'saved '+w+'x'+h+' @'+scale;"
+return 'saved '+w+'x'+h+' @'+scale;
+""" % (shot, json.dumps(sel), json.dumps(out)) + post
 print(ev(code))

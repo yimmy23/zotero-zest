@@ -2,6 +2,7 @@ import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { citationOf, isStale } from "../cite";
 import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
+import { linkToCitations } from "./within";
 
 /**
  * "Citations" column — reads the count straight out of Extra, so it is exact,
@@ -29,6 +30,7 @@ export function citationsColumn(): ColumnSpec {
       if (!info) return cell;
       textSpan.textContent = String(info.count);
       if (item && isStale(item)) textSpan.classList.add("zest-stale");
+      if (info.count) linkToCitations(textSpan, doc, index);
       cell.title = getString("citations-cell-tip", {
         args: {
           count: info.count,

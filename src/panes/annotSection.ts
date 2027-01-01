@@ -1,135 +1,78 @@
-import { config } from "../../package.json";
-import { getString, getLocaleID } from "../utils/locale";
+import { activeHost } from "../host/library";
+import {
+  annotationActionButton,
+  annotationCopyText,
+  markdownLabels,
+  wordless,
+} from "../annots/actions";
+import { groupColors, type ColorGroup } from "../annots/colorNames";
+import { watchSummaries } from "../annots/density";
+import { toMarkdown } from "../annots/matrixModel";
+import { collectMatrix } from "../annots/matrixSource";
+import { onPicksChange, pickID, picksOf } from "../annots/picks";
+import {
+  compileTagBranches,
+  type TagBranchSelection,
+} from "../tags/branchFilter";
+import { tagHue } from "../tags/hue";
+import { labelsOf } from "../tags/labels";
+import { onTagSelectionChange, selectedTagBranches } from "../tags/nestedTree";
+import { hueOf, setHue } from "../ui/hues";
+import { iconButton } from "../ui/icons";
+import { badge, badgeButton } from "../ui/marks";
+import { say } from "../ui/say";
 import { guard } from "../utils/guard";
 import { openAttachmentAt } from "../utils/items";
-import { setReadableColorVariants } from "../ui/color";
-import { hexToRgb } from "../reading/heat";
-import { selectedTagBranches, onTagSelectionChange } from "../tags/nestedTree";
-import { compileTagBranches } from "../tags/branchFilter";
-import { annotationActionButton, annotationCopyText } from "../annots/actions";
+import { getString } from "../utils/locale";
+import { setTimeout } from "../utils/timers";
+import {
+  paintedNow,
+  refreshPane,
+  registerPane,
+  sections,
+  type PaneContext,
+} from "./paneState";
 
 /**
- * "Zest · Annotations" item-pane section — locator cards.
- *
- * One card per annotation of the item's attachments: attachment name, page
- * label, highlighted text, comment, and the annotation's OWN tags. Cards are
- * filtered by whatever is selected in the nested tag tree, so "show me every
- * place I tagged something #Method/Cohort" is two clicks.
- *
- * Double-click jumps into the reader AT the annotation via
- * `{ annotationID: annotation.key }` — the item KEY, not the numeric id, and
- * not the `annotationKey` the original plugin passed (Zotero ignores that one,
- * which is why its jumps only ever landed on a page, and not at all when the
- * page label was roman numerals).
- *
- * Section hooks are wrapped by Zotero in try/catch and their throws are
- * swallowed, so every hook here is defensive on its own.
+ * 标注 / Annotations: every passage the reader marked in this paper, with the
+ * way back to its page. The labels above narrow them to one colour, the tag
+ * tree to the branches selected in it, and "+" puts one aside for 证据综合.
  */
 
-let sectionID: string | false = false;
-let unsubscribeSelection: (() => void) | undefined;
-/** props.refresh per rendered body, so the tag tree can repaint the cards */
-const refreshers = new Map<Element, () => void>();
-const renders = new WeakMap<Element, object>();
-
 export function registerAnnotSection() {
-  if (sectionID) return;
-  const manager = (Zotero as any).ItemPaneManager;
-  if (!manager?.registerSection) {
-    ztoolkit.log("[annots] ItemPaneManager.registerSection unavailable");
-    return;
-  }
-  const icon = `chrome://${config.addonRef}/content/icons/annots.svg`;
-  const icon20 = `chrome://${config.addonRef}/content/icons/20/annots.svg`;
-  const result = manager.registerSection({
+  registerPane({
     paneID: "annots",
-    pluginID: config.addonID,
-    header: {
-      l10nID: getLocaleID("anno-section-header"),
-      // Zotero calls setL10nArgs(header.l10nArgs) unconditionally; omitting it
-      // writes data-l10n-args="undefined" and Fluent errors on every render
-      l10nArgs: JSON.stringify({ count: 0 }),
-      icon,
-    },
-    sidenav: {
-      l10nID: getLocaleID("anno-section-sidenav"),
-      l10nArgs: JSON.stringify({ count: 0 }),
-      icon: icon20,
-    },
-    onInit: (props: any) => {
-      // props.item is undefined here — the section is appended before the item
-      // is assigned; only remember the refresh handle
-      try {
-        if (props?.body && typeof props.refresh === "function") {
-          refreshers.set(props.body, props.refresh);
-        }
-      } catch (e) {
-        ztoolkit.log("[annots] onInit failed", e);
-      }
-    },
-    onDestroy: (props: any) => {
-      try {
-        if (props?.body) {
-          refreshers.delete(props.body);
-          renders.delete(props.body);
-        }
-      } catch {
-        // window gone
-      }
-    },
-    // Zotero skips hidden panes in its render loop, so a section that hid
-    // itself inside onRender (attachment selected, multi-select, reader tab)
-    // would never render again; visibility has to be decided here, where
-    // every item change lands — same fix as infoSection.ts
-    onItemChange: (props: any) => {
-      try {
-        if (props?.body) renders.delete(props.body);
-        const item = props?.item;
-        props?.setEnabled?.(
-          props?.tabType !== "reader" &&
-            item instanceof Zotero.Item &&
-            item.isRegularItem(),
-        );
-      } catch (e) {
-        ztoolkit.log("[annots] item change failed", e);
-      }
-    },
-    onRender: (props: any) => {
-      try {
-        renderCards(props);
-      } catch (e) {
-        ztoolkit.log("[annots] render failed", e);
-      }
-    },
+    l10n: "anno-section",
+    icon: "annots",
+    actions: [
+      {
+        id: "copy",
+        icon: "copy",
+        label: "annots-action-copy",
+        shown: (context) => marksOf(context).shown.length > 0,
+        run: copyShown,
+      },
+    ],
+    render,
   });
-  unsubscribeSelection = onTagSelectionChange(() => refreshAnnotSections());
-  sectionID = typeof result === "string" ? result : false;
-  if (!sectionID) ztoolkit.log("[annots] registerSection rejected the options");
+  unsubscribe ??= [
+    onTagSelectionChange(() => refreshPane("annots")),
+    onPicksChange(markPicks),
+    // Zotero repaints a section for its paper, not for a mark made in the file.
+    watchSummaries((ids, fresh) => {
+      if (!fresh) refreshPane("annots", ids);
+    }),
+  ];
 }
 
+let unsubscribe: Array<() => void> | undefined;
+
+/** The section itself goes with the others, in unregisterPanes. */
 export function unregisterAnnotSection() {
-  unsubscribeSelection?.();
-  unsubscribeSelection = undefined;
-  for (const body of refreshers.keys()) renders.delete(body);
-  refreshers.clear();
-  if (!sectionID) return;
-  try {
-    (Zotero as any).ItemPaneManager?.unregisterSection?.(sectionID);
-  } catch (e) {
-    ztoolkit.log("[annots] unregister failed", e);
-  }
-  sectionID = false;
-}
-
-/** repaint every open section (the tag selection changed) */
-export function refreshAnnotSections() {
-  for (const refresh of refreshers.values()) {
-    try {
-      refresh();
-    } catch {
-      // stale container
-    }
-  }
+  for (const off of unsubscribe?.splice(0) ?? []) off();
+  unsubscribe = undefined;
+  for (const state of sections.values())
+    if (state.pane === "annots") state.paint = undefined;
 }
 
 export interface CardAnnotation {
@@ -174,7 +117,7 @@ export function collectAnnotations(item: Zotero.Item): CardAnnotation[] {
           page: String((a as any).annotationPageLabel || ""),
           text: String((a as any).annotationText || ""),
           comment: String((a as any).annotationComment || ""),
-          color: String((a as any).annotationColor || ""),
+          color: String((a as any).annotationColor || "").toLowerCase(),
           type: String((a as any).annotationType || ""),
           tags: (a.getTags?.() || []).map((t: any) => t.tag),
         });
@@ -188,80 +131,128 @@ export function collectAnnotations(item: Zotero.Item): CardAnnotation[] {
   return out;
 }
 
-function renderCards(props: any) {
-  const body: HTMLElement = props.body;
-  const doc: Document = props.doc || body.ownerDocument;
-  const item: Zotero.Item | undefined = props.item;
-  body.textContent = "";
-  body.classList.add("zest-annot-cards");
+interface Marks {
+  /** narrowed by the tag tree, and by colour */
+  shown: CardAnnotation[];
+  selection: TagBranchSelection | undefined;
+  groups: ColorGroup[];
+}
 
-  // Inside a reader tab Zotero already shows its own annotation sidebar with
-  // tag and colour filters — duplicating it there would be noise, so the
-  // section only appears in the library pane.
-  if (props.tabType === "reader") {
-    props.setEnabled?.(false);
-    return;
-  }
-
-  if (!item || !(item instanceof Zotero.Item) || !item.isRegularItem()) {
-    props.setEnabled?.(false);
-    return;
-  }
-  props.setEnabled?.(true);
-
+function marksOf({ item, state, main, reader }: PaneContext): Marks {
   const all = collectAnnotations(item);
-  // the tag selection is per window; a second main window must not follow the
-  // first one's tree
-  const win = (props.doc?.defaultView || body.ownerDocument?.defaultView) as
-    Window | undefined;
-  const selection = selectedTagBranches(win);
-  const matches = compileTagBranches(selection);
-  const shown = all.filter((a) => matches(a.tags));
+  // The tree is beside the library's list only, and each window has its own.
+  const selection =
+    state?.embedded || reader
+      ? undefined
+      : selectedTagBranches(activeHost(main));
+  const matches = selection?.branches.length && compileTagBranches(selection);
+  const picked = matches ? all.filter((mark) => matches(mark.tags)) : [];
+  // When the tag is on the paper and not on its marks, all of them are of use.
+  const tagged = picked.length ? picked : all;
+  const groups = groupColors(tagged);
+  // A colour whose last mark has gone no longer narrows anything.
+  const chosen = groups.filter(({ name }) => state?.colors?.has(name));
+  const colors = new Set(chosen.flatMap((group) => group.colors));
+  return {
+    selection: picked.length ? selection : undefined,
+    groups,
+    shown: chosen.length
+      ? tagged.filter(({ color }) => colors.has(color))
+      : tagged,
+  };
+}
 
-  props.setSectionSummary?.(shown.length ? String(shown.length) : "");
-  props.setL10nArgs?.(JSON.stringify({ count: shown.length }));
+/** cards drawn at once; a button brings the rest */
+const FIRST = 60;
 
-  if (selection.branches.length) {
-    const chips = doc.createElement("div");
-    chips.className = "zest-annot-filters";
-    for (const branch of selection.branches) {
-      const chip = doc.createElement("span");
-      chip.className = "zest-annot-chip";
-      chip.textContent = branch.path;
-      chips.appendChild(chip);
-    }
-    body.appendChild(chips);
+function render(context: PaneContext): string {
+  const { doc, body, item, state } = context;
+  body.classList.add("zest-annot-cards");
+  const { shown, selection, groups } = marksOf(context);
+  const filters = doc.createElement("div");
+  filters.className = "zest-annot-filters";
+  for (const { path, color } of selection?.branches ?? []) {
+    const link = selection!.linkSymbol;
+    const leaf = path.split(link).filter(Boolean).at(-1) ?? path;
+    filters.appendChild(badge(doc, leaf, tagHue(path, link, color), path));
   }
+  if (groups.length > 1)
+    for (const group of groups) filters.appendChild(colorLabel(context, group));
+  if (filters.childNodes.length) body.appendChild(filters);
 
-  if (!all.length) {
-    body.appendChild(
-      emptyState(
-        doc,
-        item.getAttachments().length
-          ? getString("anno-empty-no-annotation")
-          : getString("anno-empty-no-attachment"),
-      ),
-    );
-    return;
-  }
   if (!shown.length) {
-    body.appendChild(emptyState(doc, getString("anno-empty-filtered")));
-    return;
+    const empty = doc.createElement("div");
+    empty.className = "zest-annot-empty";
+    empty.textContent = getString(
+      item.getAttachments().length
+        ? "anno-empty-no-annotation"
+        : "anno-empty-no-attachment",
+    );
+    body.appendChild(empty);
+    return "";
   }
-
-  const render = {};
-  renders.set(body, render);
-  const current = () =>
-    addon.data.alive && body.isConnected && renders.get(body) === render;
-  for (const card of shown) body.appendChild(renderCard(doc, card, current));
+  const current = paintedNow(context);
+  const everything =
+    shown.length <= FIRST + 10 || state?.openSections?.get("marks");
+  const cards = everything ? shown : shown.slice(0, FIRST);
+  for (const card of cards)
+    body.appendChild(renderCard(context, card, current));
+  if (cards.length < shown.length) {
+    const rest = doc.createElement("button");
+    rest.type = "button";
+    rest.className = "zest-btn zest-annot-rest";
+    rest.textContent = getString("anno-rest", {
+      args: { count: shown.length - cards.length },
+    });
+    rest.addEventListener(
+      "click",
+      guard("annot rest", () => {
+        (state!.openSections ??= new Map()).set("marks", true);
+        state!.refresh();
+      }),
+    );
+    if (state) body.appendChild(rest);
+  }
+  return String(shown.length);
 }
 
-function emptyState(doc: Document, text: string): HTMLElement {
-  const div = doc.createElement("div");
-  div.className = "zest-annot-empty";
-  div.textContent = text;
-  return div;
+/** One colour of the reader's marks: shows how many, and only them on click. */
+function colorLabel(
+  { doc, state }: PaneContext,
+  { name, hue, count }: ColorGroup,
+): HTMLElement {
+  const label = badgeButton(
+    doc,
+    `${name} ${count}`,
+    hue,
+    getString("anno-color-filter"),
+  );
+  label.setAttribute("aria-pressed", String(!!state?.colors?.has(name)));
+  label.addEventListener(
+    "click",
+    guard("annot colour", () => {
+      if (!state) return;
+      const colors = (state.colors ??= new Set());
+      if (!colors.delete(name)) colors.add(name);
+      state.refresh();
+    }),
+  );
+  return label;
 }
+
+/** What is on show, as Markdown with links back to the pages. */
+function copyShown(context: PaneContext) {
+  const shown = new Set(marksOf(context).shown.map((mark) => mark.key));
+  const rows = collectMatrix([context.item]).filter(({ key }) =>
+    shown.has(key),
+  );
+  Zotero.Utilities.Internal.copyTextToClipboard(
+    toMarkdown(rows, markdownLabels()),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* one card                                                            */
 
 /** lines a clamped card shows (see .zest-annot-clamped) */
 const CLAMP_LINES = 6;
@@ -283,53 +274,146 @@ function isLong(text: string): boolean {
   return false;
 }
 
-function renderCard(
+/**
+ * A mark as every card shows it: a bar in its colour, the passage, its page,
+ * then what was written about it and its tags.
+ */
+export function annotationCard(
   doc: Document,
   card: CardAnnotation,
-  current: () => boolean,
+  /** the button that goes to the page */
+  page: HTMLElement,
+  { lead = "", tags }: { lead?: string; tags?: HTMLElement } = {},
 ): HTMLElement {
   const el = doc.createElement("div");
   el.className = "zest-annot-card";
-  const rgb = hexToRgb(card.color);
-  if (rgb) {
-    el.style.setProperty("--zest-annot-rgb", `${rgb[0]},${rgb[1]},${rgb[2]}`);
-    setReadableColorVariants(el, rgb);
-    el.style.setProperty("--zest-annotation-color", `rgb(${rgb.join(",")})`);
+  setHue(el, hueOf(card.color));
+  // A note has no passage: what the reader wrote is what it says.
+  const main = card.text || card.comment;
+  const text = doc.createElement("div");
+  text.className = "zest-annot-text";
+  if (lead) {
+    const mark = doc.createElement("span");
+    mark.className = "zest-annot-silent";
+    mark.textContent = lead;
+    text.append(mark, " ");
   }
+  const passage = doc.createElement("span");
+  passage.className = main ? "zest-info-copyable" : "zest-annot-silent";
+  passage.textContent = main || wordless(card.type);
+  text.appendChild(passage);
+  el.appendChild(text);
+  if (card.text && card.comment) {
+    const comment = doc.createElement("div");
+    comment.className = "zest-annot-comment zest-info-copyable";
+    comment.textContent = card.comment;
+    el.appendChild(comment);
+  }
+  if (tags) el.appendChild(tags);
+  if (isLong(card.text) || isLong(card.comment)) {
+    const foot = doc.createElement("div");
+    foot.className = "zest-annot-foot";
+    foot.append(page, expander(doc, el));
+    el.appendChild(foot);
+  } else {
+    // The page follows the last word: a line of its own only when it must.
+    text.append(doc.createTextNode(" "), page);
+  }
+  return el;
+}
 
-  const head = doc.createElement("div");
-  head.className = "zest-annot-head";
-  const where = doc.createElement("span");
-  where.className = "zest-annot-where";
-  let attName: string;
-  try {
-    attName = (card.attachment.getField("title") as string) || "";
-  } catch {
-    attName = "";
-  }
-  where.textContent = card.page
+function renderCard(
+  context: PaneContext,
+  card: CardAnnotation,
+  current: () => boolean,
+): HTMLElement {
+  const { doc, item } = context;
+  const page = doc.createElement("button");
+  page.type = "button";
+  page.className = "zest-annot-page";
+  const file = titleOf(card.attachment);
+  page.textContent = card.page
     ? getString("anno-page", { args: { page: card.page } })
-    : attName;
-  where.title = attName;
-  head.appendChild(where);
+    : getString("matrix-open");
+  page.title = [getString("matrix-open"), file].filter(Boolean).join(" · ");
+  page.addEventListener(
+    "click",
+    guard("annot page", () => {
+      if (current() && page.isConnected) void openAnnotation(card);
+    }),
+  );
+  let tags: HTMLElement | undefined;
+  if (card.tags.length) {
+    tags = doc.createElement("div");
+    tags.className = "zest-annot-tags";
+    for (const { leaf, hue, tag } of labelsOf(item.libraryID, card.tags, true))
+      tags.appendChild(badge(doc, leaf, hue, tag));
+  }
+  const el = annotationCard(doc, card, page, { tags });
+  el.appendChild(cardActions(context, card, current));
+  return el;
+}
 
-  el.appendChild(head);
+function titleOf(item: Zotero.Item): string {
+  try {
+    return String(item.getField("title") || "");
+  } catch {
+    return "";
+  }
+}
+
+function expander(doc: Document, el: HTMLElement): HTMLElement {
+  el.classList.add("zest-annot-clamped");
+  const more = doc.createElement("button");
+  more.type = "button";
+  more.className = "zest-annot-expand";
+  const sync = () => {
+    const clamped = el.classList.contains("zest-annot-clamped");
+    more.textContent = getString(clamped ? "matrix-expand" : "matrix-collapse");
+    more.setAttribute("aria-expanded", String(!clamped));
+  };
+  more.addEventListener(
+    "click",
+    guard("annot expand", () => {
+      el.classList.toggle("zest-annot-clamped");
+      sync();
+    }),
+  );
+  sync();
+  return more;
+}
+
+/** On the card's corner while the pointer or the keyboard is on it. */
+function cardActions(
+  { doc, item, main }: PaneContext,
+  card: CardAnnotation,
+  current: () => boolean,
+): HTMLElement {
   const actions = doc.createElement("div");
   actions.className = "zest-annot-actions";
-  const copy = annotationActionButton(doc, "copy", "zest-annot-copy");
+  const id = pickID(item.libraryID, card.key);
+  const pick = iconButton(doc, "plus", "", "zest-btn zest-annot-pick");
+  pick.setAttribute("data-pick", id);
+  showPicked(pick, picksOf(main).has(id));
+  pick.addEventListener(
+    "click",
+    guard("annot pick", () => {
+      if (current() && pick.isConnected) picksOf(main).toggle(id);
+    }),
+  );
   const status = doc.createElement("span");
   status.className = "zest-annot-action-status";
   status.setAttribute("role", "status");
-  status.setAttribute("aria-live", "polite");
+  const copy = annotationActionButton(doc, "copy", "zest-annot-copy");
   copy.disabled = !annotationCopyText(card);
   copy.addEventListener(
     "click",
-    guard("annot copy", (ev: Event) => {
-      ev.stopPropagation();
+    guard("annot copy", () => {
       if (!current() || !copy.isConnected) return;
       try {
         Zotero.Utilities.Internal.copyTextToClipboard(annotationCopyText(card));
         status.textContent = getString("matrix-copied");
+        setTimeout(() => (status.textContent = ""), 1600);
       } catch (e) {
         status.textContent = getString("matrix-copy-failed");
         ztoolkit.log("[annots] copy failed", e);
@@ -339,80 +423,35 @@ function renderCard(
   const open = annotationActionButton(doc, "open", "zest-annot-open");
   open.addEventListener(
     "click",
-    guard("annot locate", (event: Event) => {
-      event.stopPropagation();
+    guard("annot locate", () => {
       if (current() && open.isConnected) void openAnnotation(card);
     }),
   );
-  actions.append(copy, open, status);
-
-  const text = doc.createElement("div");
-  text.className = "zest-annot-text";
-  text.textContent =
-    card.text ||
-    getString("anno-no-text", { args: { type: card.type || "note" } });
-  el.appendChild(text);
-
-  if (card.comment) {
-    const comment = doc.createElement("div");
-    comment.className = "zest-annot-comment";
-    comment.textContent = card.comment;
-    el.appendChild(comment);
-  }
-
-  if (card.tags.length) {
-    const tags = doc.createElement("div");
-    tags.className = "zest-annot-tags";
-    for (const t of card.tags) {
-      const chip = doc.createElement("span");
-      chip.className = "zest-annot-tag";
-      chip.textContent = t;
-      tags.appendChild(chip);
-    }
-    el.appendChild(tags);
-  }
-
-  if (isLong(card.text) || isLong(card.comment)) {
-    el.classList.add("zest-annot-clamped");
-    const more = doc.createElement("button");
-    more.type = "button";
-    more.className = "zest-info-text-toggle zest-annot-expand";
-    const sync = () => {
-      const clamped = el.classList.contains("zest-annot-clamped");
-      more.textContent = getString(
-        clamped ? "matrix-expand" : "matrix-collapse",
-      );
-      more.setAttribute("aria-expanded", String(!clamped));
-    };
-    more.addEventListener(
-      "click",
-      guard("annot expand", () => {
-        el.classList.toggle("zest-annot-clamped");
-        sync();
-      }),
-    );
-    sync();
-    el.appendChild(more);
-  }
-  el.appendChild(actions);
-  el.title = getString("anno-card-tip");
-  head.addEventListener(
-    "dblclick",
-    guard("annot open", (event: MouseEvent) => {
-      if (
-        (event.target as Element)?.closest?.("button") ||
-        !current() ||
-        !el.isConnected
-      )
-        return;
-      void openAnnotation(card);
-    }),
-  );
-  return el;
+  actions.append(status, pick, copy, open);
+  return actions;
 }
 
-/** open (or navigate) the reader at this annotation */
+function showPicked(button: HTMLElement, picked: boolean) {
+  button.setAttribute("aria-pressed", String(picked));
+  button.title = getString(picked ? "anno-unpick" : "anno-pick");
+  button.setAttribute("aria-label", button.title);
+}
+
+/** Another pane, or the synthesis page, picked something. */
+function markPicks() {
+  for (const [body, state] of sections) {
+    if (state.pane !== "annots" || !body.isConnected) continue;
+    const main =
+      state.embedded?.main ?? (body.ownerDocument!.defaultView as Window);
+    const picks = picksOf(main);
+    for (const button of body.querySelectorAll<HTMLElement>(".zest-annot-pick"))
+      showPicked(button, picks.has(button.getAttribute("data-pick") ?? ""));
+  }
+}
+
+/** Open (or navigate) the reader at this annotation, and say so if it can't. */
 export async function openAnnotation(card: CardAnnotation) {
+  // `annotationID` is the item KEY, not the numeric id
   const location = { annotationID: card.key };
   try {
     const readers = (Zotero.Reader as any)._readers as any[] | undefined;
@@ -433,8 +472,13 @@ export async function openAnnotation(card: CardAnnotation) {
     ztoolkit.log("[annots] navigate failed, opening instead", e);
   }
   try {
-    await openAttachmentAt(card.attachment, location);
+    if ((await openAttachmentAt(card.attachment, location)) !== false) return;
   } catch (e) {
     ztoolkit.log("[annots] open failed", e);
   }
+  say("open", {
+    kind: "error",
+    text: getString("matrix-open-failed"),
+    timeout: 8000,
+  });
 }

@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const console = require("node:console");
+const process = require("node:process");
 const { URL } = require("node:url");
 const {
   setTimeout,
@@ -14,7 +15,20 @@ const ts = require("typescript");
 const root = path.resolve(path.dirname(module.filename), "..");
 const compiled = new Map();
 
-/** Execute real source modules with isolated host/transport substitutes. */
+/** A message that hides itself after 12 seconds must not hold up the run. */
+const patient =
+  (context, name) =>
+  (fn, delay, ...args) => {
+    const timer = context[name](fn, delay, ...args);
+    if (delay > 2_000) timer?.unref?.();
+    return timer;
+  };
+
+/**
+ * Execute real source modules with isolated host/transport substitutes. A
+ * substitute that is a function gets the real module and answers with what
+ * stands in for it.
+ */
 function createHarness({ mocks = {}, globals = {} } = {}) {
   const modules = new Map();
   const context = vm.createContext({
@@ -24,15 +38,34 @@ function createHarness({ mocks = {}, globals = {} } = {}) {
     clearTimeout,
     setInterval,
     clearInterval,
-    ztoolkit: { log() {} },
+    ztoolkit: {
+      log(...args) {
+        if (process.env.ZEST_TEST_LOG) console.log("LOG", ...args);
+      },
+    },
     addon: { data: { alive: true } },
+    // Timer.sys.mjs, the only module Zest takes this way (utils/timers.ts)
+    ChromeUtils: {
+      importESModule: () => ({
+        setTimeout: patient(context, "setTimeout"),
+        clearTimeout: (id) => context.clearTimeout(id),
+        setInterval: patient(context, "setInterval"),
+        clearInterval: (id) => context.clearInterval(id),
+      }),
+    },
     ...globals,
   });
 
   function load(name) {
     const filename = path.resolve(root, name);
     const key = path.relative(root, filename).split(path.sep).join("/");
+    if (typeof mocks[key] === "function")
+      mocks[key] = mocks[key](execute(filename, key));
     if (Object.hasOwn(mocks, key)) return mocks[key];
+    return execute(filename, key);
+  }
+
+  function execute(filename, key) {
     if (modules.has(filename)) return modules.get(filename).exports;
     if (filename.endsWith(".json")) {
       return JSON.parse(fs.readFileSync(filename, "utf8"));

@@ -41,7 +41,7 @@ function fixture() {
       },
     },
   });
-  const api = h.load("src/graph/authorIdentity.ts");
+  const api = h.load("src/authors/authorIdentity.ts");
   const core = h.load("src/panes/coreAuthors.ts");
   return {
     api,
@@ -255,7 +255,7 @@ test("cached-author lookup respects the whole creator list rather than rematchin
   assert.equal(h.api.findCachedAuthor(full, "Smith", "John")?.i, "A1");
 });
 
-test("a wrong cached identity cannot merge local graph memberships with the real named author", () => {
+test("a wrong cached identity cannot merge local author memberships with the real named author", () => {
   const h = fixture();
   const wrong = h.item(
     [creator("Smith", "Alice")],
@@ -278,7 +278,7 @@ test("a wrong cached identity cannot merge local graph memberships with the real
   assert.equal(resolver.categoriesFor(right)[0].hint, "Right Institute");
 });
 
-test("graph collection reads each creator list and cache once, and sync and async resolvers agree", async () => {
+test("author collection reads each creator list and cache once, and sync and async resolvers agree", async () => {
   const h = fixture();
   const names = [
     creator("Smith", "John"),
@@ -306,7 +306,7 @@ test("graph collection reads each creator list and cache once, and sync and asyn
   assert.deepEqual(h.logs, []);
 });
 
-test("core author roles and graph identity use the same strict name matches", () => {
+test("core author roles and author identity use the same strict name matches", () => {
   const h = fixture(),
     local = [creator("Smith", "Alice"), creator("Smith", "John Robert")];
   const rows = [

@@ -2,9 +2,9 @@
  * Phase D acceptance probe — run inside the DEV Zotero instance:
  *   scripts/dev-eval.sh -f scripts/phase-d-probe.js
  *
- * Covers the author columns, citation counts, the info panel, the reading
- * statistics window, the annotation matrix and the vertical tab manager.
- * It creates and deletes its own probe items, and closes the windows it opens.
+ * Covers the author columns, citation counts, the item pane and two pages of
+ * the workbench: 阅读统计 and 证据综合. It creates and deletes its own probe
+ * items, and closes the windows it opens.
  */
 const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
@@ -129,12 +129,30 @@ const withPdf = (await Zotero.Items.getAll(1)).find(
 if (withPdf) {
   await win.ZoteroPane.selectItem(withPdf.id);
   await delay(1800);
-  const panel = doc.querySelector(".zest-info");
-  const rows = [...(panel?.querySelectorAll(".zest-info-row") || [])].length;
-  check("infoPanel.rows", rows >= 4, `${rows} rows`);
+  // the three sections, each with the part that is always in it
+  const sections = [...doc.querySelectorAll(".zest-info")].filter(
+    (body) => body.getClientRects().length,
+  );
+  const parts = [
+    ".zest-info-state .zest-info-status",
+    ".zest-info-kept .zest-info-question",
+    ".zest-info-kept .zest-info-remark",
+    ".zest-annot-card, .zest-annot-empty",
+    ".zest-info-title",
+    ".zest-info-figures, .zest-info-missing",
+    ".zest-info-links .zest-link",
+  ];
+  const missing = parts.filter(
+    (part) => !sections.some((body) => body.querySelector(part)),
+  );
+  check(
+    "infoPanel.partsAreThere",
+    sections.length === 3 && !missing.length,
+    `${sections.length} sections, missing: ${missing.join(" / ") || "nothing"}`,
+  );
   check(
     "infoPanel.icons",
-    doc.querySelectorAll(".zest-info-btn .zest-icon").length > 0,
+    doc.querySelectorAll(".zest-btn .zest-icon").length > 0,
   );
 }
 
@@ -170,232 +188,269 @@ if (withPdf) {
 }
 
 /* ---------- 5. reading statistics ---------- */
-dev.stats.openStatsDialog(win);
-await delay(2500);
-const statsWin = [...Services.wm.getEnumerator(null)].find((w) =>
-  w.document?.querySelector?.(".zest-stats"),
-);
-if (statsWin) {
-  const d = statsWin.document;
-  const cells = d.querySelectorAll(".zest-cal-cell").length;
-  const coloured = [...d.querySelectorAll(".zest-cal-cell")].filter(
-    (c) => c.style.backgroundColor,
-  ).length;
+async function workbenchPage(host, id) {
+  dev.workbench.openWorkbench(host, id);
+  for (let i = 0; i < 120; i++) {
+    const page = dev.workbench.pageWindow(host, id);
+    if (page) return page;
+    await Zotero.Promise.delay(50);
+  }
+  throw Error(`workbench page did not load: ${id}`);
+}
+/** Waits until something is so; false when it isn't after four seconds. */
+const until = async (test) => {
+  for (let i = 0; i < 80; i++) {
+    if (test()) return true;
+    await delay(50);
+  }
+  return false;
+};
+const fits = (page, ...boxes) =>
+  [page.document.documentElement, ...boxes].every(
+    (box) => box.scrollWidth <= box.clientWidth + 1,
+  );
+try {
+  // Reading of today, so that every chart has something to draw.
+  for (let page = 0; page < 4; page++)
+    dev.readingStore.addSample(latin.libraryID, latin.key, "", page, 300, 4);
+  const page = await workbenchPage(win, "stats");
+  const d = page.document;
+  const all = (selector) => [...d.querySelectorAll(selector)];
+  await until(() => all(".zest-cal-day[data-day]").length);
+  const calendar = all(".zest-cal-day[data-day]");
+  const read = calendar.filter(({ dataset }) => dataset.level !== "0");
   check(
     "stats.calendar",
-    cells > 350,
-    `${cells} cells, ${coloured} with reading`,
+    calendar.length > 350 && read.length > 0,
+    `${calendar.length} days, ${read.length} with reading`,
   );
-  check("stats.cards", d.querySelectorAll(".zest-stats-card").length === 6);
+  const goals = all(".zest-goal");
   check(
-    "stats.goalRings",
-    d.querySelectorAll(".zest-ring-progress").length === 3 &&
-      [...d.querySelectorAll(".zest-goal-metric progress")].length === 3 &&
-      [...d.querySelectorAll(".zest-goal-metric progress")].every(
-        (p) => p.max > 0 && p.value >= 0 && p.value <= p.max,
-      ),
-  );
-  check(
-    "stats.goalWeek",
-    d.querySelectorAll(".zest-goal-day").length === 7 &&
-      [...d.querySelectorAll(".zest-goal-day")].every(
-        (day) => day.getAttribute("role") === "img",
-      ),
-  );
-  check("stats.medals", d.querySelectorAll(".zest-medal img").length === 9);
-  check("stats.trend", !!d.querySelector("svg.zest-stats-trend"));
-  check(
-    "stats.weekdays",
-    d.querySelector(".zest-stats-weekdays")?.children.length === 7,
-  );
-  const achievements = [...d.querySelectorAll(".zest-achievement")];
-  check(
-    "stats.achievements",
-    achievements.length === 9 &&
-      achievements.every((card) => {
-        const progress = card.querySelector("progress");
-        return (
-          progress &&
-          progress.max > 0 &&
-          progress.value >= 0 &&
-          progress.value <= progress.max
-        );
+    "stats.goals",
+    goals.length === 3 &&
+      goals.every((goal) => {
+        const track = goal.querySelector(".zest-track");
+        const share = parseFloat(track?.style.getPropertyValue("--zest-bar"));
+        return track.clientWidth > 0 && share >= 0 && share <= 100;
       }),
   );
+  check("stats.totals", all(".zest-stats-totals > span").length === 4);
+  const bars = (part) => all(`.zest-stats-${part} .zest-plot-bar`);
+  const heightOf = (bar) =>
+    parseFloat(page.getComputedStyle(bar, "::before").height);
+  const today = () => bars("trend").at(-1);
   check(
-    "stats.rangeDefault",
-    ["7", "30", "90"].every((days) => {
-      const button = d.querySelector(`button[data-range="${days}"]`);
-      return (
-        button && button.getAttribute("aria-pressed") === String(days === "30")
-      );
-    }),
+    "stats.trendIsDrawn",
+    bars("trend").length === 30 &&
+      today().getAttribute("aria-current") === "date" &&
+      heightOf(today()) > 10,
+    `${bars("trend").length} days, today ${heightOf(today())}px high`,
   );
-  d.querySelector('button[data-range="7"]')?.click();
-  await delay(300);
+  check("stats.weekdays", bars("week").length === 7);
+  check(
+    "stats.milestones",
+    all(".zest-milestone .zest-track").length > 0 ||
+      all(".zest-milestones-done li").length > 0,
+  );
+  const range = (count) => d.querySelector(`button[data-value="${count}"]`);
+  const pressed = () =>
+    [7, 30, 90].filter(
+      (count) => range(count)?.getAttribute("aria-pressed") === "true",
+    );
+  check("stats.rangeDefault", pressed().join() === "30");
+  range(7).click();
   check(
     "stats.rangeChange",
-    d.querySelector('button[data-range="7"]')?.getAttribute("aria-pressed") ===
-      "true" &&
-      d
-        .querySelector('button[data-range="30"]')
-        ?.getAttribute("aria-pressed") === "false" &&
-      !!d.querySelector('[data-period-days="7"]'),
+    pressed().join() === "7" && bars("trend").length === 7,
   );
+  const listed = () => all(".zest-stats-most .zest-table-row");
+  today().click();
   check(
-    "stats.dailyDetails",
-    d.querySelectorAll(".zest-stats-daily-table tbody tr").length === 7,
+    "stats.dayListsItsPapers",
+    today().getAttribute("aria-pressed") === "true" &&
+      listed().some((row) => row.textContent.includes("phase-d probe")),
+    `${listed().length} papers`,
   );
-  const refresh = d.querySelector(".zest-stats-refresh");
-  refresh?.click();
+  today().click();
+  check(
+    "stats.sameDayAgainIsThePeriod",
+    today().getAttribute("aria-pressed") === "false",
+  );
+  all(".zest-goal")[0].click();
   await delay(300);
+  const menu = d.querySelector("#zest-popupset > menupopup");
+  const lines = menu ? [...menu.querySelectorAll('[type="radio"]')] : [];
   check(
-    "stats.refreshKeepsRange",
-    !!refresh &&
-      d
-        .querySelector('button[data-range="7"]')
-        ?.getAttribute("aria-pressed") === "true" &&
-      !!d.querySelector('[data-period-days="7"]') &&
-      d.querySelectorAll(".zest-stats").length === 1 &&
-      d.querySelectorAll(".zest-stats-daily-table tbody tr").length === 7,
+    "stats.goalMenuOpensInItsPage",
+    ["open", "showing"].includes(menu?.state) &&
+      lines.length === 7 &&
+      lines.filter((line) => line.getAttribute("checked") === "true").length ===
+        2,
+    `${menu?.state}, ${lines.length} lines`,
   );
-  if (statsWin.innerWidth > 700) {
-    const root = d.querySelector(".zest-stats");
+  menu?.hidePopup();
+  if (page.innerWidth > 700)
     check(
       "stats.noHorizontalOverflow",
-      root.scrollWidth <= root.clientWidth + 1 &&
-        d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1,
-      `window ${statsWin.innerWidth}px, content ${root.scrollWidth}/${root.clientWidth}px`,
+      fits(page, d.querySelector(".zest-stats")),
+      `page ${page.innerWidth}px`,
     );
-  }
-  statsWin.close();
-} else {
-  out.fail.push("stats.window");
+  d.querySelector(".zest-page-bar .zest-btn").click();
+  const tab = () =>
+    page.parent.document
+      .querySelector('.zest-wb-tab[data-page="reading"]')
+      ?.getAttribute("aria-selected");
+  check(
+    "stats.backToReading",
+    (await until(() => dev.workbench.pageWindow(win, "reading"))) &&
+      tab() === "true",
+  );
+} catch (e) {
+  check("stats.completed", false, String(e));
+} finally {
+  dev.workbench.closeWorkbenches();
+  await dev.readingStore.clearItem(latin.libraryID, latin.key);
 }
 
-/* ---------- 6. annotation matrix ---------- */
-dev.matrix.openMatrix(win);
-await delay(2500);
-const matrixWin = [...Services.wm.getEnumerator(null)].find((w) =>
-  w.document?.querySelector?.(".zest-matrix"),
-);
-if (matrixWin) {
-  const d = matrixWin.document;
-  const rows = d.querySelectorAll(".zest-matrix-row").length;
-  check("matrix.rows", rows > 0, `${rows} annotations`);
-  const search = d.querySelector(".zest-matrix-search");
-  if (search) {
-    search.value = "text 1";
-    search.dispatchEvent(new matrixWin.Event("input", { bubbles: true }));
-    await delay(400);
-    check(
-      "matrix.search",
-      d.querySelectorAll(".zest-matrix-row").length < rows,
-      `${d.querySelectorAll(".zest-matrix-row").length} after search`,
-    );
-    search.value = "";
-    search.dispatchEvent(new matrixWin.Event("input", { bubbles: true }));
-  }
-  check(
-    "matrix.flatButtons",
-    !!d.querySelector(".zest-matrix-refresh") &&
-      !!d.querySelector(".zest-matrix-export-csv") &&
-      !!d.querySelector(".zest-matrix-export-md") &&
-      matrixWin.getComputedStyle(d.querySelector(".zest-flat-btn"))
-        .boxShadow === "none",
-  );
-  await delay(250);
-  check(
-    "matrix.explicitActions",
-    !!d.querySelector(".zest-matrix-copy") &&
-      !!d.querySelector(".zest-matrix-open"),
-  );
-  const fileOpen = Zotero.FileHandlers.open;
-  const tabsBeforeNavigation = new Set(win.Zotero_Tabs._tabs.map((t) => t.id));
-  let navigation;
+/* ---------- 6. evidence synthesis ---------- */
+{
+  const layoutKey = "extensions.zotero.zest.matrix.layout";
+  const layoutBefore = Zotero.Prefs.get(layoutKey, true);
   try {
-    Zotero.FileHandlers.open = async function (attachment, options) {
-      navigation = { attachment, options };
-      return fileOpen.call(this, attachment, options);
-    };
-    d.querySelector(".zest-matrix-open")?.click();
-    await delay(2000);
+    const page = await workbenchPage(win, "synthesis");
+    const d = page.document;
+    const all = (selector) => [...d.querySelectorAll(selector)];
+    const passages = () => all(".zest-evidence .zest-passage");
+    const layout = (name) =>
+      d.querySelector(`button[data-value="${name}"]`).click();
+    await until(() => passages().length);
+    layout("papers");
+    const papers = all(".zest-evidence-paper");
+    const heads = all(".zest-evidence-color");
+    const count = passages().length;
+    const left = (node) => node.getBoundingClientRect().left;
     check(
-      "matrix.nativeNavigation",
-      !!navigation?.options?.location?.annotationID &&
-        !d.querySelector(".zest-matrix-status").textContent,
+      "synthesis.papersSideBySide",
+      papers.length > 0 &&
+        count > 0 &&
+        !!d.querySelector(".zest-evidence-papers"),
+      `${papers.length} papers, ${heads.length} colours, ${count} passages`,
     );
-  } finally {
-    Zotero.FileHandlers.open = fileOpen;
-    for (const tab of [...win.Zotero_Tabs._tabs]) {
-      if (!tabsBeforeNavigation.has(tab.id)) win.Zotero_Tabs.close(tab.id);
+    check(
+      "synthesis.passagesStandUnderTheirColour",
+      heads.length > 0 &&
+        papers.every((paper) =>
+          [...paper.querySelectorAll(".zest-evidence-cell")].every(
+            (cell, i) => Math.abs(left(cell) - left(heads[i])) <= 1,
+          ),
+        ),
+    );
+    check(
+      "synthesis.nativeNote",
+      typeof Zotero.EditorInstance?.createNoteFromAnnotations === "function",
+    );
+    {
+      const picked = () => all(".zest-picked .zest-annot-card").length;
+      passages()[0].click();
+      check(
+        "synthesis.clickPicks",
+        passages()[0].getAttribute("aria-checked") === "true" &&
+          passages()[0].querySelector(".zest-passage-number").textContent ===
+            "1" &&
+          picked() === 1,
+      );
+      // Saving the note refreshes the list; the confirmation must outlive it.
+      const library = Zotero.Libraries.userLibraryID;
+      const before = new Set(await Zotero.Items.getAllIDs(library));
+      const selected = win.ZoteroPane.getSelectedItems(true);
+      d.querySelector('[data-focus="picked-note"]')?.click();
+      let notes = [];
+      for (let i = 0; i < 40 && !notes.length; i++) {
+        await delay(100);
+        const added = (await Zotero.Items.getAllIDs(library)).filter(
+          (id) => !before.has(id),
+        );
+        notes = (await Zotero.Items.getAsync(added)).filter((item) =>
+          item.isNote(),
+        );
+      }
+      // Long enough for the list refresh, short of the message's own end.
+      await delay(1500);
+      const said = d.querySelector(".zest-notice-done .zest-notice-text");
+      check(
+        "synthesis.noteConfirmed",
+        notes.length === 1 && !!said?.textContent.trim(),
+        `${notes.length} notes, "${said?.textContent}"`,
+      );
+      for (const note of notes) await note.eraseTx();
+      await win.ZoteroPane.selectItems(selected);
+      await delay(1500);
+      d.querySelector('[data-focus="picked-clear"]')?.click();
+      check(
+        "synthesis.clearEmptiesPicked",
+        picked() === 0 &&
+          passages().every(
+            (each) => each.getAttribute("aria-checked") === "false",
+          ),
+      );
     }
-    await delay(300);
+    layout("list");
+    check(
+      "synthesis.list",
+      !!d.querySelector(".zest-evidence-list") && passages().length === count,
+      `${passages().length} annotations`,
+    );
+    const field = d.querySelector(".zest-page-search input");
+    const search = (text) => {
+      field.value = text;
+      field.dispatchEvent(new page.Event("input", { bubbles: true }));
+    };
+    search("text 1");
+    check(
+      "synthesis.search",
+      passages().length < count,
+      `${passages().length} after search`,
+    );
+    search("");
+    check("synthesis.searchCleared", passages().length === count);
+    check(
+      "synthesis.flatButtons",
+      all(".zest-page-bar .zest-btn").every(
+        (button) => page.getComputedStyle(button).boxShadow === "none",
+      ) && fits(page, d.querySelector(".zest-evidence")),
+      `page ${page.innerWidth}px`,
+    );
+    const fileOpen = Zotero.FileHandlers.open;
+    const tabsBefore = new Set(win.Zotero_Tabs._tabs.map((t) => t.id));
+    let navigation;
+    try {
+      Zotero.FileHandlers.open = async function (attachment, options) {
+        navigation = { attachment, options };
+        return fileOpen.call(this, attachment, options);
+      };
+      d.querySelector(".zest-passage .zest-annot-page").click();
+      await delay(2000);
+      check(
+        "synthesis.nativeNavigation",
+        !!navigation?.options?.location?.annotationID &&
+          !d.querySelector(".zest-notice-error"),
+      );
+    } finally {
+      Zotero.FileHandlers.open = fileOpen;
+      for (const tab of [...win.Zotero_Tabs._tabs])
+        if (!tabsBefore.has(tab.id)) win.Zotero_Tabs.close(tab.id);
+      await delay(300);
+    }
+  } catch (e) {
+    check("synthesis.completed", false, String(e));
+  } finally {
+    dev.workbench.closeWorkbenches();
+    if (layoutBefore === undefined) Zotero.Prefs.clear(layoutKey, true);
+    else Zotero.Prefs.set(layoutKey, layoutBefore, true);
   }
-  matrixWin.close();
-} else {
-  out.fail.push("matrix.window");
 }
 
-/* ---------- 7. vertical tabs ---------- */
-check("tabs.probe", dev.tabsSidebar.probeTabs(win));
-dev.tabsSidebar.showSidebar(win);
-await delay(900);
-check("tabs.sidebar", !!doc.getElementById("zest-tabbar"));
-// the library tab is deliberately not listed, so the list is empty until a
-// document tab exists — open one to exercise the rows
-check(
-  "tabs.emptyState",
-  doc.querySelectorAll(".zest-tabbar-row").length === 0 &&
-    !!doc.querySelector(".zest-tabbar-empty"),
-);
-let probeTabID;
-if (withPdf) {
-  const att = Zotero.Items.get(withPdf.getAttachments()[0]);
-  await Zotero.Reader.open(att.id, undefined, { openInBackground: true });
-  await delay(1500);
-  probeTabID = (win.Zotero_Tabs._tabs || []).find(
-    (t) => t.type !== "library",
-  )?.id;
-}
-check(
-  "tabs.rows",
-  doc.querySelectorAll(".zest-tabbar-row").length > 0,
-  `${doc.querySelectorAll(".zest-tabbar-row").length} rows`,
-);
-check(
-  "tabs.sidebarSurvivesReaderTab",
-  (() => {
-    if (!probeTabID) return false;
-    win.Zotero_Tabs.select(probeTabID);
-    const bar = doc.getElementById("zest-tabbar");
-    const r = bar?.getBoundingClientRect();
-    return !!r && r.width > 0 && r.height > 0;
-  })(),
-);
-if (probeTabID) {
-  try {
-    win.Zotero_Tabs.close(probeTabID);
-  } catch {
-    // already gone
-  }
-  await delay(400);
-}
-const group = dev.tabsModel.addGroup("probe group");
-check(
-  "tabs.groupPersists",
-  dev.tabsModel.groups().some((g) => g.id === group.id),
-);
-dev.tabsModel.removeGroup(group.id);
-dev.tabsSidebar.hideSidebar(win);
-await delay(400);
-check(
-  "tabs.teardown",
-  !doc.getElementById("zest-tabbar") &&
-    !doc.documentElement.classList.contains("zest-hide-native-tabs"),
-);
-
-/* ---------- 8. icons everywhere ---------- */
+/* ---------- 7. icons everywhere ---------- */
 check(
   "icons.present",
   doc.querySelectorAll(".zest-icon").length > 0,

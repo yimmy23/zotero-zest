@@ -1,95 +1,108 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
+const { settle, zoteroHost } = require("./zotero-fixture.cjs");
 
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+/** The branch menu over a library whose tags are `{ name: [paper ids] }`. */
 function fixture(
-  tags,
-  { failAt, cancelAt, confirmed = true, rule = "#", target = "A/B" } = {},
+  names,
+  {
+    rule = "#",
+    node = { name: "A", segment: "A", children: [] },
+    rename,
+    rules = [{ prefix: "A", color: "#2ea8e5" }],
+  } = {},
 ) {
+  const tags = new Map(Object.entries(names).map(([k, v]) => [k, new Set(v)]));
+  const host = zoteroHost({ prefs: { "textTags.match": rule } });
   const calls = [];
-  const progress = [];
-  const copied = [];
-  let window;
-  const harness = createHarness({
-    globals: {
-      Zotero: {
-        getMainWindow: () => ({}),
-        Tags: {
-          getAll: async () => [...tags.keys()].map((tag) => ({ tag })),
-          getID: (name) => tags.has(name),
-          rename: async (_library, from, to) => {
-            calls.push([from, to]);
-            if (calls.length === failAt) throw new Error("write failed");
-            tags.set(to, new Set([...(tags.get(to) ?? []), ...tags.get(from)]));
-            tags.delete(from);
-            if (calls.length === cancelAt) window.close();
-          },
-        },
-      },
-      Services: {
-        prompt: {
-          prompt: (_win, _title, _label, value) => {
-            value.value = target;
-            return true;
-          },
-          confirm: () => confirmed,
-        },
-      },
-      ztoolkit: {
-        log() {},
-        ProgressWindow: class {
-          constructor() {
-            this.win = window = { close() {} };
-          }
-          createLine() {
-            return this;
-          }
-          show() {
-            return this;
-          }
-          changeLine(line) {
-            progress.push(line);
-          }
-          startCloseTimer() {}
-        },
-      },
+  const removed = [];
+  let changed = 0;
+  Object.assign(host.Zotero.Tags, {
+    getAll: async () => [...tags.keys()].map((tag) => ({ tag })),
+    getID: (name) => [...tags.keys()].indexOf(name) + 1 || false,
+    async rename(_libraryID, from, to) {
+      calls.push([from, to]);
+      await rename?.(calls.length);
+      tags.set(to, new Set([...(tags.get(to) ?? []), ...tags.get(from)]));
+      tags.delete(from);
     },
-    mocks: {
-      "src/utils/locale.ts": { getString: (key) => key },
-      "src/utils/prefs.ts": { getPref: () => rule },
-      "src/utils/guard.ts": { guard: (_name, fn) => fn },
-      "src/tags/rules.ts": {
-        ownRule: () => ({ color: "#2ea8e5" }),
-        copyTagRules: (...args) => copied.push(args),
-      },
+    async removeFromLibrary(_libraryID, [id]) {
+      const name = [...tags.keys()][id - 1];
+      removed.push(name);
+      tags.set(name, new Set());
     },
   });
-  return { harness, calls, progress, copied };
+  const harness = createHarness(host.options);
+  const { zestConfig } = harness.load("src/core/config.ts");
+  zestConfig.update((draft) => draft.tagRules.push(...rules));
+  const menu = harness.load("src/tags/menu.ts");
+  const context = {
+    node,
+    realNames: [...tags.keys()],
+    libraryID: 1,
+    linkSymbol: "/",
+    screenX: 0,
+    screenY: 0,
+    onChanged: () => changed++,
+  };
+  return {
+    ...host,
+    harness,
+    calls,
+    removed,
+    changed: () => changed,
+    rules: () => plain(zestConfig.get().tagRules),
+    papers: (name) => [...(tags.get(name) ?? [])],
+    rename(target) {
+      host.answers.prompt = target;
+      return menu.renameBranch(host.main, context);
+    },
+    open() {
+      menu.showTagContextMenu(host.main, context);
+      return host.main.document.querySelector("popupset").lastChild;
+    },
+  };
 }
 
 test("tag branch rename moves descendants before merging their former names", async () => {
-  const tags = new Map([
-    ["#A", new Set([1])],
-    ["#A/B", new Set([2])],
-  ]);
-  const { harness, calls, copied } = fixture(tags);
-  await harness.load("src/tags/menu.ts").renameBranch(
-    {},
-    {
-      node: { name: "A" },
-      realNames: [...tags.keys()],
-      libraryID: 1,
-      linkSymbol: "/",
-      onChanged() {},
-    },
-  );
-  assert.deepEqual(calls, [
+  const f = fixture({ "#A": [1], "#A/B": [2] });
+  await f.rename("A/B");
+  assert.deepEqual(f.calls, [
     ["#A/B", "#A/B/B"],
     ["#A", "#A/B"],
   ]);
-  assert.deepEqual([...tags.get("#A/B")], [1]);
-  assert.deepEqual([...tags.get("#A/B/B")], [2]);
-  assert.deepEqual(copied, [["A", "A/B", "/"]]);
+  assert.deepEqual(f.papers("#A/B"), [1]);
+  assert.deepEqual(f.papers("#A/B/B"), [2]);
+  assert.deepEqual(f.rules()[1], { prefix: "A/B", color: "#2ea8e5" });
+  assert.deepEqual(f.notices(), ["tags-rename-done[2, 0]"]);
+  assert.equal(f.changed(), 1);
+});
+
+test("a rename into free names can be taken back; a merge is asked first and can't", async () => {
+  const free = fixture({ "#A": [1], "#A/B": [2] });
+  await free.rename("New");
+  assert.deepEqual(free.did.asked.length, 1, "nothing but the new name");
+  assert.deepEqual(free.papers("#New/B"), [2]);
+  free.press("notice-undo");
+  await settle();
+  assert.deepEqual(free.papers("#A"), [1]);
+  assert.deepEqual(free.papers("#A/B"), [2]);
+  assert.deepEqual(free.papers("#New"), []);
+  assert.deepEqual(free.notices(), ["notice-undone"]);
+
+  const merged = fixture({ "#A": [1], "#Topic": [2] });
+  merged.Zotero.Tags.getAll = async () => [{ tag: "#A" }, { tag: "#Topic" }];
+  await merged.rename("Topic");
+  assert.equal(merged.did.asked[1].text, "tags-rename-confirm-merge[1]");
+  assert.deepEqual(merged.papers("#Topic").sort(), [1, 2]);
+  assert.equal(
+    merged.main.document.querySelector(".zest-notice-action"),
+    null,
+    "Zotero can't take a merge apart",
+  );
 });
 
 test("tag rename plans contraction, external merges, native trimming and cycles", () => {
@@ -143,99 +156,111 @@ test("tag rename plans contraction, external merges, native trimming and cycles"
   );
 });
 
-for (const mode of ["failure", "cancel", "decline"]) {
+for (const mode of ["failure", "stop", "decline"]) {
   test(`tag rename ${mode} leaves dependent sources untouched`, async () => {
-    const tags = new Map([
-      ["#A", new Set([1])],
-      ["#A/B", new Set([2])],
-    ]);
-    const { harness, calls, copied } = fixture(tags, {
-      failAt: mode === "failure" ? 1 : undefined,
-      cancelAt: mode === "cancel" ? 1 : undefined,
-      confirmed: mode !== "decline",
-    });
-    await harness.load("src/tags/menu.ts").renameBranch(
-      {},
+    const f = fixture(
+      { "#A": [1], "#A/B": [2], "#Topic": [3] },
       {
-        node: { name: "A" },
-        realNames: [...tags.keys()],
-        libraryID: 1,
-        linkSymbol: "/",
-        onChanged() {},
+        async rename() {
+          if (mode === "failure") throw new Error("write failed");
+          // the line that counts has appeared by then
+          await settle(330);
+          f.press("batch-stop");
+        },
       },
     );
-    assert.deepEqual([...tags.get("#A")], [1]);
-    assert.equal(calls.length, mode === "decline" ? 0 : 1);
-    assert.deepEqual(copied, []);
-    assert.deepEqual([...tags.get(mode === "cancel" ? "#A/B/B" : "#A/B")], [2]);
+    // merging "#A/B" into a tag that exists is what has to be confirmed
+    f.answers.confirm = mode !== "decline";
+    await f.rename(mode === "decline" ? "Topic" : "A/B");
+    assert.deepEqual(f.papers("#A"), [1]);
+    assert.equal(f.calls.length, mode === "decline" ? 0 : 1);
+    assert.equal(f.rules().length, 1, "the style stays with the old name");
+    assert.deepEqual(f.papers(mode === "stop" ? "#A/B/B" : "#A/B"), [2]);
+    if (mode !== "decline")
+      assert.deepEqual(f.notices(), [
+        `tags-rename-failed[${mode === "stop" ? 1 : 0}]`,
+      ]);
   });
 }
 
 test("batch runner reports failed prerequisite and remaining work accurately", async () => {
-  const { harness } = fixture(new Map());
+  const f = fixture({});
   let writes = 0;
-  const result = await harness.load("src/ui/batch.ts").runBatch(
+  let last;
+  const result = await f.harness.load("src/ui/batch.ts").runBatch(
     "test",
     [1, 2, 3],
     async () => {
       if (++writes === 2) throw new Error("failed");
     },
-    { stopOnError: true },
+    {
+      busy: "busy",
+      stopOnError: true,
+      done: (ended) => void (last = ended),
+    },
   );
-  assert.deepEqual({ ...result }, { ok: 1, fail: 1, stopped: 1 });
+  assert.deepEqual(plain(result), { ok: 1, fail: 1, stopped: 1 });
+  assert.equal(last, result);
   assert.equal(writes, 2);
+  assert.deepEqual(f.notices(), [], "too quick for a line that counts");
 });
 
 test("a new branch name containing $ is used literally", async () => {
-  const tags = new Map([["#A!", new Set([1])]]);
-  const { harness, calls } = fixture(tags, {
-    rule: "/^#(.+)!$/",
-    target: "$&-$1",
-  });
-  await harness.load("src/tags/menu.ts").renameBranch(
-    {},
-    {
-      node: { name: "A" },
-      realNames: ["#A!"],
-      libraryID: 1,
-      linkSymbol: "/",
-      onChanged() {},
-    },
-  );
-  assert.deepEqual(calls, [["#A!", "#$&-$1!"]]);
+  const f = fixture({ "#A!": [1] }, { rule: "/^#(.+)!$/" });
+  await f.rename("$&-$1");
+  assert.deepEqual(f.calls, [["#A!", "#$&-$1!"]]);
 });
 
-test("the colour menu names Zotero's nine colours and shows each as a swatch", () => {
-  const f = fixture(new Map([["#A", new Set([1])]]));
-  const { windowFixture } = require("./dialog-fixture.cjs");
-  const win = windowFixture();
-  const doc = win.document;
-  doc.createXULElement = (tag) => {
-    const node = doc.createElement(tag);
-    node.openPopupAtScreen = () => {};
-    return node;
-  };
-  doc.documentElement ??= doc.body;
-  doc.getElementById = () => null;
-  f.harness.load("src/tags/menu.ts").showTagContextMenu(win, {
-    node: { name: "A", segment: "A", children: [] },
-    realNames: ["#A"],
-    libraryID: 1,
-    linkSymbol: "/",
-    screenX: 0,
-    screenY: 0,
-    onChanged() {},
-  });
-  const swatches = doc.querySelectorAll(".menuitem-iconic");
-  assert.equal(swatches.length, 9);
+test("the colour menu names every hue, shows it as a swatch and ticks the one in use", () => {
+  const f = fixture({ "#A": [1] });
+  const popup = f.open();
+  const [colors] = popup.querySelectorAll("menu");
+  assert.equal(colors.getAttribute("label"), "tags-menu-color");
+  const swatches = colors.querySelectorAll(".menuitem-iconic");
+  const { HUES, hueOf } = f.harness.load("src/ui/hues.ts");
+  assert.deepEqual(
+    swatches.map((item) => item.getAttribute("label")),
+    Array.from(HUES, (hue) => `hue-${hue}`),
+  );
+  for (const item of swatches)
+    assert.match(item.getAttribute("image"), /^data:image\/svg\+xml,/);
   assert.deepEqual(
     swatches
       .filter((item) => item.getAttribute("checked") === "true")
       .map((item) => item.getAttribute("label")),
-    ["tags-color-blue"],
+    ["hue-blue"],
   );
-  for (const item of swatches) {
-    assert.match(item.getAttribute("label"), /^tags-color-[a-z]+$/);
-    assert.match(item.getAttribute("image"), /^data:image\/svg\+xml,/);
-  }
+
+  popup.choose("hue-plum");
+  assert.equal(hueOf(f.rules()[0].color), "plum");
+  const again = f.open();
+  again.choose("tags-menu-color-clear");
+  assert.deepEqual(f.rules(), []);
+  assert.equal(f.changed(), 2);
+  assert.equal(
+    f
+      .open()
+      .querySelectorAll("menuitem")
+      .find((i) => i.getAttribute("label") === "tags-menu-color-clear")
+      .getAttribute("disabled"),
+    "true",
+  );
+});
+
+test("a branch is deleted only after a yes, and clearing the colour keeps its emoji", async () => {
+  const f = fixture(
+    { "#A": [1], "#A/B": [2] },
+    { rules: [{ prefix: "A", color: "#2ea8e5", emoji: "🧪" }] },
+  );
+  f.answers.confirm = false;
+  f.open().choose("tags-menu-delete");
+  await settle();
+  assert.deepEqual(f.removed, []);
+  f.answers.confirm = true;
+  f.open().choose("tags-menu-delete");
+  await settle();
+  assert.deepEqual(f.removed, ["#A", "#A/B"]);
+  assert.deepEqual(f.notices(), ["tags-delete-done[2]"]);
+  f.open().choose("tags-menu-color-clear");
+  assert.deepEqual(f.rules(), [{ prefix: "A", emoji: "🧪" }]);
 });

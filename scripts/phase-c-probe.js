@@ -8,6 +8,7 @@
  */
 const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
+const libraryHost = dev.library.activeHost(win);
 const doc = win.document;
 const check = (name, cond, note) => {
   (cond ? out.ok : out.fail).push(name);
@@ -35,10 +36,10 @@ try {
 }
 
 // ---------- 1. nested tag tree ----------
-dev.tagTreeUI.setTreeShown(win, true);
-dev.tagTreeUI.setTagPaneMode(win, "tree");
-dev.tagTreeUI.clearSelection(win);
-await dev.tagTreeUI.refreshTagTree(win);
+dev.tagTreeUI.setTreeShown(libraryHost, true);
+dev.tagTreeUI.setTagPaneMode(libraryHost, "tree");
+dev.tagTreeUI.clearSelection(libraryHost);
+await dev.tagTreeUI.refreshTagTree(libraryHost);
 await delay(600);
 const treeRoot = doc.getElementById("zest-tag-tree");
 const nativeSelector = doc.getElementById("zotero-tag-selector");
@@ -70,7 +71,7 @@ const itemTags = rowsNow.map((i) => dev.tagScope.tagsOfItem(i, true));
 const matcher = dev.tagMatch.parseTagRule(
   Zotero.Prefs.get("extensions.zotero.zest.textTags.match", true),
 );
-const delimiter = dev.tagTreeUI.linkSymbol();
+const delimiter = dev.tagRules.linkSymbol();
 let picked = null;
 for (const row of treeRows) {
   const path = row.getAttribute("data-tag") || "";
@@ -99,7 +100,7 @@ if (picked) {
 } else {
   out.notes.push("tagtree.branchFilter: no branch narrows the current view");
 }
-dev.tagTreeUI.clearSelection(win);
+dev.tagTreeUI.clearSelection(libraryHost);
 await delay(1200);
 check("tagtree.clear", win.ZoteroPane.itemsView.rowCount === before);
 
@@ -205,10 +206,10 @@ check(
 );
 
 // ---------- 5. view groups ----------
-const canViews = dev.viewGroups.canApplyViews(win);
+const canViews = dev.viewGroups.canApplyViews(libraryHost);
 check("views.probe", canViews);
 if (canViews) {
-  const snapshot = dev.viewGroups.captureView(win, "probe");
+  const snapshot = dev.viewGroups.captureView(libraryHost, "probe");
   const minimal = {
     id: "probe-min",
     name: "probe",
@@ -216,16 +217,16 @@ if (canViews) {
     sortField: "title",
     sortDirection: 1,
   };
-  const applied = await dev.viewGroups.applyView(win, minimal);
+  const applied = await dev.viewGroups.applyView(libraryHost, minimal);
   await delay(1200);
   const visible = dev.viewGroups
-    .captureView(win, "after")
+    .captureView(libraryHost, "after")
     .columns.filter((c) => !c.hidden).length;
   check("views.apply", applied && visible === 1, `${visible} visible`);
-  await dev.viewGroups.applyView(win, snapshot);
+  await dev.viewGroups.applyView(libraryHost, snapshot);
   await delay(1200);
   const restored = dev.viewGroups
-    .captureView(win, "restored")
+    .captureView(libraryHost, "restored")
     .columns.filter((c) => !c.hidden).length;
   check(
     "views.restore",
@@ -233,30 +234,6 @@ if (canViews) {
     `${restored} visible`,
   );
 }
-
-// ---------- 7. collection counts ----------
-Zotero.Prefs.set("extensions.zotero.zest.collectionCounts.enable", true, true);
-await delay(1800);
-const badges = [...doc.querySelectorAll(".zest-count")].map(
-  (b) => b.textContent,
-);
-Zotero.Prefs.set("extensions.zotero.zest.collectionCounts.enable", false, true);
-await delay(1800);
-check(
-  "collectionCounts",
-  doc.querySelectorAll(".zest-count").length === 0,
-  badges.length
-    ? `badges: ${badges.join(", ")}`
-    : "no collections in this profile",
-);
-
-// ---------- 8. graph ----------
-dev.graphPane.showGraphPane(win);
-await delay(2500);
-const nodes = doc.querySelectorAll(".zest-graph-canvas circle").length;
-check("graph.render", nodes > 0, `${nodes} nodes`);
-dev.graphPane.hideGraphPane(win);
-check("graph.teardown", !doc.getElementById("zest-graph-pane"));
 
 // ---------- 9. reader: Zest registers nothing there ----------
 const listeners = (Zotero.Reader._registeredListeners || []).filter((l) =>

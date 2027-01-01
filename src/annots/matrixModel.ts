@@ -1,37 +1,41 @@
 import type { CardAnnotation } from "../panes/annotSection";
+import type { PaperUse } from "../tags/uses";
 import { csvRow } from "../utils/csv";
 
 /** A read-only snapshot: filtering never looks up Zotero items again. */
 export interface MatrixRow extends CardAnnotation {
   itemTitle: string;
+  itemYear: string;
   itemID: number;
   itemIdentity: string;
   attachmentTitle: string;
   sourceURL: string;
   searchText: string;
+  /** the paper's own one-line finding and use, when the reader kept them */
+  remark?: string;
+  use?: PaperUse;
 }
 
+/** Within one kind any of the values will do; an empty set narrows nothing. */
 export interface Filters {
   query: string;
-  color: string;
-  tag: string;
-  item: string;
-  type: string;
+  /** as they are in the library; "" for marks without one */
+  colors: Set<string>;
+  tags: Set<string>;
+  types: Set<string>;
   commentsOnly: boolean;
-  sort: "source" | "title";
+  /** "source" is the order the papers came in */
+  sort: "source" | "title" | "year";
 }
 
-export function emptyFilters(): Filters {
-  return {
-    query: "",
-    color: "",
-    tag: "",
-    item: "",
-    type: "",
-    commentsOnly: false,
-    sort: "source",
-  };
-}
+export const emptyFilters = (): Filters => ({
+  query: "",
+  colors: new Set(),
+  tags: new Set(),
+  types: new Set(),
+  commentsOnly: false,
+  sort: "source",
+});
 
 type SearchRow = Pick<CardAnnotation, "text" | "comment" | "tags"> & {
   itemTitle: string;
@@ -115,22 +119,27 @@ export function matchesQuery(row: SearchRow, query: string): boolean {
   return matchesCompiled(searchText(row), compileQuery(query));
 }
 
-export function filterRows(rows: MatrixRow[], filters: Filters): MatrixRow[] {
-  const query = compileQuery(filters.query);
-  const color = filters.color.toLowerCase();
+export function filterRows(
+  rows: MatrixRow[],
+  { query, colors, tags, types, commentsOnly, sort }: Filters,
+): MatrixRow[] {
+  const terms = compileQuery(query);
   const result = rows.filter(
     (row) =>
-      (!color || row.color === color) &&
-      (!filters.tag || row.tags.includes(filters.tag)) &&
-      (!filters.item || row.itemIdentity === filters.item) &&
-      (!filters.type || row.type === filters.type) &&
-      (!filters.commentsOnly || !!row.comment.trim()) &&
-      matchesCompiled(searchText(row), query),
+      (!colors.size || colors.has(row.color)) &&
+      (!tags.size || row.tags.some((tag) => tags.has(tag))) &&
+      (!types.size || types.has(row.type)) &&
+      (!commentsOnly || !!row.comment.trim()) &&
+      matchesCompiled(searchText(row), terms),
   );
-  // Stable sort retains native attachment / annotation reading order on ties.
-  if (filters.sort === "title") {
-    const collator = new Intl.Collator(undefined, { numeric: true });
-    result.sort((a, b) => collator.compare(a.itemTitle, b.itemTitle));
+  // A stable sort: ties stay in the order they are read in.
+  if (sort !== "source") {
+    const { compare } = new Intl.Collator(undefined, { numeric: true });
+    result.sort((a, b) =>
+      sort === "title"
+        ? compare(a.itemTitle, b.itemTitle)
+        : compare(b.itemYear, a.itemYear),
+    );
   }
   return result;
 }

@@ -2,6 +2,7 @@
 if (!Zotero.DataDirectory.dir.endsWith("/.scaffold/dev-data"))
   throw Error("isolated development library required");
 const win = Zotero.getMainWindow(),
+  libraryHost = dev.library.activeHost(win),
   doc = win.document,
   pane = win.ZoteroPane;
 const delay = (ms) => Zotero.Promise.delay(ms);
@@ -107,7 +108,7 @@ const body = () => doc.querySelector(".zest-tagtree-body");
 const rows = () => [...doc.querySelectorAll(".zest-tagtree-row")];
 const row = (name) => rows().find((r) => r.getAttribute("data-tag") === name);
 async function settle() {
-  await dev.tagTreeUI.refreshTagTree(win);
+  await dev.tagTreeUI.refreshTagTree(libraryHost);
   for (let i = 0; i < 40; i++) {
     await delay(50);
     if (body().getAttribute("aria-busy") !== "true") return;
@@ -146,7 +147,7 @@ async function shot(name, dark) {
   report.screenshots.push(path);
 }
 try {
-  dev.tagTreeUI.clearSelection(win);
+  dev.tagTreeUI.clearSelection(libraryHost);
   pane.itemsView.getSortedItems = () => items;
   Zotero.Items.get = function (id, ...args) {
     return map.get(id) || oldGet.call(this, id, ...args);
@@ -174,8 +175,8 @@ try {
   Services.locale.requestedLocales = ["zh-CN"];
   addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
   // Re-mount only this isolated UI to apply its locale, then restore at exit.
-  dev.tagTreeUI.uninstallTagTree(win);
-  dev.tagTreeUI.installTagTree(win);
+  dev.tagTreeUI.uninstallTagTree(libraryHost);
+  dev.tagTreeUI.installTagTree(libraryHost);
   sidebar.style.width = "300px";
   sidebar.style.minWidth = "300px";
   sidebar.style.maxWidth = "300px";
@@ -199,10 +200,10 @@ try {
   check("expand all", rows().length > 30);
   row("研究主题/淋巴结评估").click();
   await settle();
+  const line = () => doc.querySelector("#zest-notices .zest-notice-filter");
   check(
-    "selected branch chip",
-    roots().querySelector(".zest-tagtree-chip span").textContent ===
-      "研究主题/淋巴结评估",
+    "selected branch is said above the list",
+    line()?.querySelector("strong")?.textContent === "研究主题 / 淋巴结评估",
   );
   await shot("rich-light", false);
   await shot("rich-dark", true);
@@ -227,11 +228,11 @@ try {
     new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
   check("escape clears search", search.value === "");
-  roots().querySelector(".zest-tagtree-chip").click();
+  line().querySelector(".zest-notice-action").click();
   await settle();
   check(
-    "chip clears only tag filter",
-    dev.tagTreeUI.selectedTagNames(win).length === 0,
+    "the line clears only the branch",
+    dev.tagTreeUI.selectedTagNames(libraryHost).length === 0,
   );
   for (const width of [200, 240, 320]) {
     sidebar.style.width =
@@ -260,11 +261,11 @@ try {
   await delay(200);
   check(
     "native preference clears selection",
-    dev.tagTreeUI.selectedTagNames(win).length === 0 &&
+    dev.tagTreeUI.selectedTagNames(libraryHost).length === 0 &&
       !doc.getElementById("zotero-tag-selector").hidden,
   );
   const hiddenCalls = allCalls;
-  await dev.tagTreeUI.refreshTagTree(win);
+  await dev.tagTreeUI.refreshTagTree(libraryHost);
   check("native tab skips scope work", allCalls === hiddenCalls);
   Zotero.Prefs.set("extensions.zotero.zest.nestedTags.tab", "tree", true);
   await settle();
@@ -279,7 +280,7 @@ try {
   search.value = "";
   search.dispatchEvent(new win.Event("input"));
   await delay(200);
-  dev.tagTreeUI.clearSelection(win);
+  dev.tagTreeUI.clearSelection(libraryHost);
   tags = Array.from(
     { length: 3000 },
     (_, i) => "#Group " + Math.floor(i / 50) + "/Tag " + i,
@@ -311,8 +312,8 @@ try {
   check("repeat collection uses tag cache", reads === firstReads);
   Services.locale.requestedLocales = ["en-US"];
   addon.data.locale.current = new Localization(["zest-addon.ftl"], true);
-  dev.tagTreeUI.uninstallTagTree(win);
-  dev.tagTreeUI.installTagTree(win);
+  dev.tagTreeUI.uninstallTagTree(libraryHost);
+  dev.tagTreeUI.installTagTree(libraryHost);
   sidebar.style.width =
     sidebar.style.minWidth =
     sidebar.style.maxWidth =
@@ -329,7 +330,7 @@ try {
   await shot("english-large-dark", true);
   return report;
 } finally {
-  dev.tagTreeUI.clearSelection(win);
+  dev.tagTreeUI.clearSelection(libraryHost);
   pane.itemsView.getSortedItems = oldView;
   Zotero.Items.get = oldGet;
   Zotero.Tags.getAll = oldAll;
@@ -349,7 +350,7 @@ try {
     if (style === null) el.removeAttribute("style");
     else el.setAttribute("style", style);
   }
-  dev.tagTreeUI.uninstallTagTree(win);
-  dev.tagTreeUI.installTagTree(win);
+  dev.tagTreeUI.uninstallTagTree(libraryHost);
+  dev.tagTreeUI.installTagTree(libraryHost);
   await delay(500);
 }

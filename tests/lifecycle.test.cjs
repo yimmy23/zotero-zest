@@ -58,6 +58,9 @@ function documentFixture() {
     setAttribute(name, value) {
       this.attributes.set(name, value);
     }
+    removeAttribute(name) {
+      this.attributes.delete(name);
+    }
     getAttribute(name) {
       return this.attributes.get(name) ?? null;
     }
@@ -157,6 +160,7 @@ function baseHarness(Zotero, prefs = {}, clock = clockFixture(), mocks = {}) {
       "src/ui/icons.ts": {
         iconButton: (doc) => doc.createElement("button"),
         icon: (doc) => doc.createElement("svg"),
+        iconFile: (path) => path,
       },
       ...mocks,
     },
@@ -180,10 +184,6 @@ test("toolbar survives outgoing teardown and repairs a legacy DOM sweep", () => 
   toolbar.id = "zotero-items-toolbar";
   win.document.documentElement.appendChild(toolbar);
   const mocks = {
-    "src/graph/pane.ts": {
-      onGraphVisibilityChange() {},
-      isGraphVisible: () => false,
-    },
     "src/panes/statsDialog.ts": {},
     "src/panes/annotMatrix.ts": {},
     "src/modules/menus.ts": {},
@@ -214,7 +214,7 @@ test("overlapping plugin copies keep the new stylesheet, accent and root flags",
   const win = documentFixture();
   const Zotero = { getMainWindows: () => [win] };
   const root = win.document.documentElement;
-  root.style.setProperty("--zest-accent", "#123456", "important");
+  root.style.setProperty("--zest-accent-picked", "#123456", "important");
   const old = baseHarness(Zotero, { "ui.accent": "#111111" }).load(
     "src/ui/styles.ts",
   );
@@ -231,12 +231,15 @@ test("overlapping plugin copies keep the new stylesheet, accent and root flags",
   old.registerStyles(win);
   old.unregisterStyles(win);
   assert.equal(win.document.getElementById("zest-styles"), node);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "#222222");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "#222222");
   assert.equal(root.classList.contains("zest-hide-title-swatches"), true);
   fresh.unregisterStyles(win);
   assert.equal(win.document.getElementById("zest-styles"), null);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "#123456");
-  assert.equal(root.style.getPropertyPriority("--zest-accent"), "important");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "#123456");
+  assert.equal(
+    root.style.getPropertyPriority("--zest-accent-picked"),
+    "important",
+  );
   assert.equal(root.classList.contains("zest-hide-title-swatches"), false);
 });
 
@@ -246,6 +249,7 @@ test("upgrading from legacy styles does not restore retired accent and root flag
   const legacy = win.document.createElement("style");
   legacy.id = "zest-styles";
   root.appendChild(legacy);
+  // until 1.7.4 the picked accent was written under the name of the drawn one
   root.style.setProperty("--zest-accent", "#111111");
   root.classList.add("zest-hide-title-swatches");
   const fresh = baseHarness({}, { "ui.accent": "#222222" }).load(
@@ -260,14 +264,14 @@ test("upgrading from legacy styles does not restore retired accent and root flag
   // The current copy's plugin-shutdown observer restores its live UI.
   fresh.registerStyles(win);
   fresh.applyRootFlags(win, true);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "#222222");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "#222222");
   assert.equal(root.classList.contains("zest-hide-title-swatches"), true);
   fresh.unregisterStyles(win);
-  assert.equal(root.style.getPropertyValue("--zest-accent"), "");
+  assert.equal(root.style.getPropertyValue("--zest-accent-picked"), "");
   assert.equal(root.classList.contains("zest-hide-title-swatches"), false);
 });
 
-test("legacy tag and tab replacements restore visible native UI after the new copy closes", () => {
+test("a legacy tag tree replacement restores visible native UI after the new copy closes", () => {
   const win = documentFixture();
   const doc = win.document;
   const root = doc.documentElement;
@@ -281,23 +285,8 @@ test("legacy tag and tab replacements restore visible native UI after the new co
   container.appendChild(oldTree);
   container.appendChild(native);
   root.appendChild(container);
-  const deck = doc.createElement("div");
-  deck.id = "tabs-deck";
-  const oldBar = doc.createElement("div");
-  oldBar.id = "zest-tabbar";
-  root.appendChild(oldBar);
-  root.appendChild(deck);
-  root.classList.add("zest-hide-native-tabs");
-  win.Zotero_Tabs = {
-    deck,
-    _tabs: [],
-    add() {},
-    close() {},
-    move() {},
-    select() {},
-  };
   const Zotero = hostFixture();
-  const prefs = { "nestedTags.show": true, "tabs.hideNative": true };
+  const prefs = { "nestedTags.show": true };
   const h = baseHarness(Zotero, prefs, clockFixture(), {
     "src/tags/scope.ts": { clearTagCache() {} },
     "src/tags/tree.ts": { LINK_SYMBOLS: ["/"] },
@@ -305,23 +294,14 @@ test("legacy tag and tab replacements restore visible native UI after the new co
     "src/tags/match.ts": {},
     "src/tags/menu.ts": {},
     "src/views/itemFilter.ts": { setItemFilter() {} },
-    "src/tabs/model.ts": { groups: () => [], pruneGroups() {} },
-    "src/utils/items.ts": {},
   });
   const tags = h.load("src/tags/nestedTree.ts");
-  const tabs = h.load("src/tabs/sidebar.ts");
   tags.installTagTree(win);
-  tabs.showSidebar(win);
   native.hidden = false;
-  root.classList.remove("zest-hide-native-tabs");
   tags.syncTagPanes();
-  tabs.syncNativeBarVisibility();
   assert.equal(native.hidden, true);
-  assert.equal(root.classList.contains("zest-hide-native-tabs"), true);
   tags.uninstallTagTree(win);
-  tabs.hideSidebar(win, false);
   assert.equal(native.hidden, false);
-  assert.equal(root.classList.contains("zest-hide-native-tabs"), false);
 });
 
 test("outgoing tag tree cannot unhide the native selector owned by the new copy", () => {
@@ -359,112 +339,6 @@ test("outgoing tag tree cannot unhide the native selector owned by the new copy"
   assert.equal(native.hidden, false);
 });
 
-test("sidebar takeover keeps native tabs hidden and leaves only one splitter", () => {
-  const win = documentFixture();
-  const doc = win.document;
-  const deck = doc.createElement("div");
-  deck.id = "tabs-deck";
-  doc.documentElement.appendChild(deck);
-  win.Zotero_Tabs = {
-    deck,
-    _tabs: [],
-    add() {},
-    close() {},
-    move() {},
-    select() {},
-  };
-  const Zotero = hostFixture();
-  const prefs = { "tabs.hideNative": true };
-  const mocks = {
-    "src/tabs/model.ts": { groups: () => [], pruneGroups() {} },
-    "src/utils/items.ts": {},
-  };
-  const old = baseHarness(Zotero, prefs, clockFixture(), mocks).load(
-    "src/tabs/sidebar.ts",
-  );
-  const fresh = baseHarness(Zotero, prefs, clockFixture(), mocks).load(
-    "src/tabs/sidebar.ts",
-  );
-  old.showSidebar(win);
-  fresh.showSidebar(win);
-  const node = doc.getElementById("zest-tabbar");
-  old.hideSidebar(win, false);
-  assert.equal(
-    doc.documentElement.classList.contains("zest-hide-native-tabs"),
-    true,
-  );
-  assert.equal(doc.getElementById("zest-tabbar"), node);
-  assert.equal(doc.querySelectorAll(".zest-tabbar-splitter").length, 1);
-  fresh.hideSidebar(win, false);
-  assert.equal(
-    doc.documentElement.classList.contains("zest-hide-native-tabs"),
-    false,
-  );
-  assert.equal(doc.querySelectorAll(".zest-tabbar-splitter").length, 0);
-});
-
-async function settle() {
-  for (let i = 0; i < 15; i++) await Promise.resolve();
-}
-
-test("retired count renderers and delayed cleanup preserve newer badges", async () => {
-  const win = documentFixture();
-  const row = win.document.createElement("div");
-  const cell = win.document.createElement("div");
-  cell.className = "cell primary";
-  row.appendChild(cell);
-  win.document.documentElement.appendChild(row);
-  const tree = {
-    renderItem: () => row,
-    getRow: () => ({ isCollection: () => true, ref: { id: 1 } }),
-  };
-  win.ZoteroPane = { collectionsView: tree };
-  const Zotero = {
-    ...hostFixture(),
-    Libraries: { getAll: () => [{ libraryID: 1 }] },
-    Collections: {
-      getByLibrary: () => [{ id: 1, getChildItems: () => [1, 2] }],
-    },
-  };
-  const clock = clockFixture();
-  const prefs = { "collectionCounts.enable": true };
-  const old = baseHarness(Zotero, prefs, clock).load(
-    "src/views/collectionCounts.ts",
-  );
-  const fresh = baseHarness(Zotero, prefs, clock).load(
-    "src/views/collectionCounts.ts",
-  );
-  old.installCollectionCounts(win);
-  clock.run(1500);
-  await settle();
-  tree.renderItem(0);
-  const oldRenderer = tree.renderItem;
-  fresh.installCollectionCounts(win);
-  clock.run(1500);
-  await settle();
-  tree.renderItem(0);
-  const badge = cell.querySelector(".zest-count");
-  assert.equal(badge.textContent, "2");
-  // A callback queued before takeover may run while both copies are alive.
-  oldRenderer(0);
-  old.uninstallCollectionCounts(win);
-  clock.run(600);
-  assert.equal(cell.querySelector(".zest-count"), badge);
-  // A rapid toggle in the SAME copy must also invalidate its old sweep.
-  fresh.uninstallCollectionCounts(win);
-  fresh.installCollectionCounts(win);
-  clock.run(1500);
-  await settle();
-  tree.renderItem(0);
-  const newBadge = cell.querySelector(".zest-count");
-  clock.run(600);
-  assert.equal(cell.querySelector(".zest-count"), newBadge);
-  const retired = tree.renderItem;
-  fresh.uninstallCollectionCounts(win);
-  retired(0);
-  assert.equal(cell.querySelector(".zest-count"), null);
-});
-
 test("outgoing copy removes only its own tag and column menu nodes", () => {
   for (const type of ["tags", "views"]) {
     const win = documentFixture();
@@ -486,7 +360,7 @@ test("outgoing copy removes only its own tag and column menu nodes", () => {
       "src/columns/registry.ts": {},
     };
     const path =
-      type === "tags" ? "src/tags/nestedTree.ts" : "src/views/viewGroups.ts";
+      type === "tags" ? "src/tags/optionsMenu.ts" : "src/views/viewMenu.ts";
     const install =
       type === "tags" ? "installTagOptionsMenu" : "installViewMenu";
     const uninstall =
@@ -597,7 +471,7 @@ test("Show in Library clears author state and watchers only in the target window
     Libraries: { userLibraryID: 1 },
   };
   const h = baseHarness(Zotero, {}, clockFixture(), {
-    "src/graph/authorIdentity.ts": {
+    "src/authors/authorIdentity.ts": {
       buildAuthorResolverAsync: async () => ({
         memberItemIDs: () => new Set([1]),
       }),

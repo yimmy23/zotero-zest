@@ -1,24 +1,14 @@
-import { getPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
-import { readingStore, formatDuration, pagesSeen } from "../reading/store";
-import { cachedHeat } from "../reading/heat";
+import { durationText } from "../reading/duration";
+import { readingStore, pagesSeen } from "../reading/store";
+import { pageBars } from "../ui/marks";
 import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
 import { isTrackedItem } from "../utils/items";
-import { HEAT_COLOR_DEFAULT, HEAT_OPACITY_DEFAULT } from "../ui/palette";
 
 /**
- * "Reading" column: total time read (sortable) over a per-page heat strip.
- * dataProvider is O(1) against the in-memory store; renderCell paints a
- * cached CSS gradient.
+ * "Reading" column: where in the paper the time went, one bar per stretch of
+ * pages. The time itself is what the column sorts by and what its tooltip says.
  */
-
-export function heatColor(): string {
-  return (getPref("heat.color") as string) || HEAT_COLOR_DEFAULT;
-}
-export function heatOpacity(): number {
-  const v = Number(getPref("heat.opacity"));
-  return Number.isFinite(v) && v >= 0 && v <= 1 ? v : HEAT_OPACITY_DEFAULT;
-}
 
 export function readingColumn(): ColumnSpec {
   return {
@@ -32,30 +22,23 @@ export function readingColumn(): ColumnSpec {
       return rec ? numKey(rec.total) : "";
     },
     renderCell: (index, data, column, _first, doc) => {
-      const seconds = data ? Number(data) : 0;
       const { cell, textSpan } = makeCell(doc, column, "reading");
-      if (seconds > 0) {
-        textSpan.textContent = formatDuration(seconds);
-        const item = rowItem(doc, index);
-        const rec = item && readingStore.getForItem(item);
-        if (rec) {
-          const bg = cachedHeat(rec, heatColor(), heatOpacity());
-          if (bg) {
-            const strip = doc.createElement("span");
-            strip.className = "zest-heat";
-            strip.style.backgroundImage = bg;
-            cell.insertBefore(strip, textSpan);
-          }
-          const pages = rec.pages ? ` / ${rec.pages}` : "";
-          cell.title = getString("reading-cell-tip", {
-            args: {
-              time: formatDuration(rec.total),
-              read: pagesSeen(rec, 1),
-              pages,
-            },
-          });
-        }
-      }
+      if (!(Number(data) > 0)) return cell;
+      const item = rowItem(doc, index);
+      const rec = item && readingStore.getForItem(item);
+      const time = durationText(Number(data));
+      const bars = rec && pageBars(doc, rec);
+      textSpan.textContent = time;
+      if (!bars) return cell; // time without pages: a snapshot, an old import
+      cell.insertBefore(bars, textSpan);
+      textSpan.classList.add("zest-visually-hidden");
+      cell.title = getString("reading-cell-tip", {
+        args: {
+          time,
+          read: pagesSeen(rec, 1),
+          pages: rec.pages ? ` / ${rec.pages}` : "",
+        },
+      });
       return cell;
     },
   };

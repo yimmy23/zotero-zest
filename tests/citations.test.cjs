@@ -66,7 +66,7 @@ function fixture({ source = "Crossref", extra = "User note", save } = {}) {
         },
       },
       "src/core/secrets.ts": { getSecret: async () => "" },
-      "src/graph/authorIdentity.ts": {
+      "src/authors/authorIdentity.ts": {
         compactAuthorships: () => null,
       },
     },

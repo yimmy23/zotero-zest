@@ -89,7 +89,7 @@ try {
   pref("rating.mark", "★");
   pref("rating.color", "");
   pref("rating.extraKey", "rate");
-  pref("titleDecor.hideNativeTags", false);
+  pref("tags.hideInTitle", false);
   const samples = [
     [
       "1 Import five stars",

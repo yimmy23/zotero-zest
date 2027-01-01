@@ -477,3 +477,40 @@ test("memory cache has bounded LRU capacity and expires", async () => {
   await h.api.translateAbstract(`${SOURCE}0`);
   assert.equal(h.calls.length, 35);
 });
+
+test("the direction follows the text and the reader's language", () => {
+  const h = harness();
+  const english =
+    "The effect of the treatment was measured in patients with asthma and the results were clear.";
+  const direction = (text, hint) => {
+    const { from, to } = h.api.translationDirection(text, hint);
+    return `${from}>${to}`;
+  };
+  h.Zotero.locale = "zh-CN";
+  assert.equal(direction(english), "en-US>zh-CN");
+  assert.equal(direction("本研究评估了该药物的疗效与安全性。"), "zh-CN>en-US");
+  assert.equal(direction("本研究では薬の効果を評価しました。"), "ja-JP>zh-CN");
+  assert.equal(direction("Nous avons mesuré cet effet.", "fr"), "fr-FR>zh-CN");
+  assert.equal(direction(english, "fr"), "en-US>zh-CN", "the text wins");
+  h.Zotero.locale = "de-DE";
+  assert.equal(direction(english), "en-US>de-DE");
+  h.Zotero.locale = "en-US";
+  assert.equal(direction(english), "en-US>zh-CN");
+  assert.equal(direction("本研究评估了该药物的疗效。"), "zh-CN>en-US");
+});
+
+test("the target chosen in Translate for Zotero wins over the interface language", async () => {
+  const asked = [];
+  const h = harness({
+    translate: (_text, options) => {
+      asked.push([options.langfrom, options.langto]);
+      return { status: "success", result: "ok" };
+    },
+  });
+  h.Zotero.locale = "zh-CN";
+  h.Zotero.Prefs = {
+    get: (name) => (/targetLanguage$/.test(name) ? "ja-JP" : undefined),
+  };
+  await h.api.translateAbstract("A short English line.");
+  assert.deepEqual(asked, [["en-US", "ja-JP"]]);
+});

@@ -9,7 +9,7 @@ import {
   OA_AUTHORS_NS,
   authorshipsKey,
   compactAuthorships,
-} from "../graph/authorIdentity";
+} from "../authors/authorIdentity";
 import { getSecret } from "../core/secrets";
 
 /**
@@ -112,7 +112,7 @@ export async function fetchOpenAlexCitations(
     },
     onFailure,
   );
-  // free ride for the author graph: same request, remember who wrote it
+  // free ride for author identities: same request, remember who wrote it
   const rows = compactAuthorships(res?.authorships, doi);
   if (
     rows &&

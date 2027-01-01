@@ -18,14 +18,18 @@ const check = (name, condition, note) => {
   if (note !== undefined) out.notes.push(`${name}: ${JSON.stringify(note)}`);
 };
 const win = Zotero.getMainWindow();
+const libraryHost = dev.library.activeHost(win);
 const zp = win.ZoteroPane;
 const cv = zp.collectionsView;
 const initialRows = zp.getCollectionTreeRows();
 // Do not discard pre-existing filters or multi-selection that we cannot restore.
-if (initialRows.length !== 1 || dev.itemFilter.activeItemFilters(win).length) {
+if (
+  initialRows.length !== 1 ||
+  dev.itemFilter.activeItemFilters(libraryHost).length
+) {
   check("precondition.singleCollectionWithoutZestFilters", false, {
     rows: initialRows.map((row) => row.id),
-    filters: dev.itemFilter.activeItemFilters(win),
+    filters: dev.itemFilter.activeItemFilters(libraryHost),
   });
   return JSON.stringify(out, null, 2);
 }
@@ -40,7 +44,10 @@ const initialSearch = {
   box: searchBox?.value,
 };
 const initialSelected = zp.getSelectedItems(true);
-const initialLayout = dev.viewGroups.captureView(win, "Before Phase B probe");
+const initialLayout = dev.viewGroups.captureView(
+  libraryHost,
+  "Before Phase B probe",
+);
 const initialColumnPrefs = JSON.parse(
   JSON.stringify(zp.itemsView._getColumnPrefs() || {}),
 );
@@ -68,8 +75,8 @@ const ids = (items) => items.map((item) => item.id);
 const equalIDs = (left, right) =>
   JSON.stringify(ids(left)) === JSON.stringify(ids(right));
 const removeFilters = () => {
-  dev.itemFilter.setItemFilter(win, filterTag, null);
-  dev.itemFilter.setItemFilter(win, filterAuthor, null);
+  dev.itemFilter.setItemFilter(libraryHost, filterTag, null);
+  dev.itemFilter.setItemFilter(libraryHost, filterAuthor, null);
 };
 const selectRow = async (id) => {
   if (!(await cv.selectByID(id))) throw new Error(`Could not select ${id}`);
@@ -81,7 +88,7 @@ const selectRow = async (id) => {
 const search = async (row, text) => {
   row.setSearch(text, "everything");
   if (searchBox) searchBox.value = text;
-  await dev.itemFilter.refreshItemView(win);
+  await dev.itemFilter.refreshItemView(libraryHost);
   return row.getItems();
 };
 const makeParent = async (title, given, tag) => {
@@ -152,7 +159,7 @@ try {
       seenOwners.add(item.id);
       return item.getTags().some((tag) => tag.tag === keepTag);
     });
-  dev.itemFilter.setItemFilter(win, filterTag, tagPredicate);
+  dev.itemFilter.setItemFilter(libraryHost, filterTag, tagPredicate);
   const filtered = await row.getItems();
   check(
     "search.missingOwnersAreEvaluated",
@@ -169,7 +176,7 @@ try {
       filtered[0] === attachments[0],
     ids(filtered),
   );
-  await dev.itemFilter.refreshItemView(win);
+  await dev.itemFilter.refreshItemView(libraryHost);
   const visible = zp.itemsView.getSortedItems();
   check(
     "search.nativeTreeReinstatesOnlyKeptOwner",
@@ -177,7 +184,7 @@ try {
       !visible.some((item) => item.id === parentB.id),
     ids(visible),
   );
-  dev.itemFilter.setItemFilter(win, filterAuthor, (items) =>
+  dev.itemFilter.setItemFilter(libraryHost, filterAuthor, (items) =>
     items.filter((item) =>
       item.getCreators().some((creator) => creator.firstName === "Bob"),
     ),
@@ -204,7 +211,7 @@ try {
     noteResults.length === 1 && noteResults[0] === note,
     ids(noteResults),
   );
-  dev.itemFilter.setItemFilter(win, filterTag, () => []);
+  dev.itemFilter.setItemFilter(libraryHost, filterTag, () => []);
   check(
     "search.noteChildCannotBypassOwnerFilter",
     (await row.getItems()).length === 0,
@@ -223,12 +230,12 @@ try {
       !trashed.includes(parentA),
     ids(trashed),
   );
-  dev.itemFilter.setItemFilter(win, filterTag, tagPredicate);
+  dev.itemFilter.setItemFilter(libraryHost, filterTag, tagPredicate);
   check(
     "trash.keptOwnerDoesNotEnterNativeResult",
     equalIDs(await row.getItems(), trashed),
   );
-  dev.itemFilter.setItemFilter(win, filterAuthor, () => []);
+  dev.itemFilter.setItemFilter(libraryHost, filterAuthor, () => []);
   check(
     "trash.rejectedAbsentOwnerRemovesChild",
     (await row.getItems()).length === 0,
@@ -239,7 +246,7 @@ try {
     equalIDs(await row.getItems(), trashed),
   );
   await search(row, `${token}nomatch`);
-  dev.itemFilter.setItemFilter(win, filterTag, tagPredicate);
+  dev.itemFilter.setItemFilter(libraryHost, filterTag, tagPredicate);
   check(
     "trash.filterNeverAddsRowsToEmptyNativeQuery",
     (await row.getItems()).length === 0,
@@ -250,9 +257,9 @@ try {
   // are removed on cleanup; any other saved views remain in their own order.
   row = await selectRow(`C${collection.id}`);
   await search(row, "");
-  if (!initialLayout || !dev.viewGroups.canApplyViews(win))
+  if (!initialLayout || !dev.viewGroups.canApplyViews(libraryHost))
     throw new Error("Native column view APIs unavailable");
-  const layout = dev.viewGroups.captureView(win, "Phase B baseline");
+  const layout = dev.viewGroups.captureView(libraryHost, "Phase B baseline");
   if (!layout.columns.some((column) => column.dataKey === "dateAdded"))
     throw new Error("Native dateAdded column unavailable");
   const views = [1, 2, 3].map((number) => {
@@ -269,16 +276,16 @@ try {
   dev.zestConfig.update((draft) => {
     draft.viewGroups.unshift(...views);
   });
-  await dev.viewGroups.applyView(win, views[1]);
-  await dev.viewGroups.cycleView(win, 1);
-  let current = dev.viewGroups.captureView(win, "C");
+  await dev.viewGroups.applyView(libraryHost, views[1]);
+  await dev.viewShortcuts.cycleView(libraryHost, 1);
+  let current = dev.viewGroups.captureView(libraryHost, "C");
   check(
     "views.sameColumnsCycleForwardUsesSavedIdentity",
     current.sortField === "title" && current.sortDirection === -1,
     current,
   );
-  await dev.viewGroups.cycleView(win, -1);
-  current = dev.viewGroups.captureView(win, "B");
+  await dev.viewShortcuts.cycleView(libraryHost, -1);
+  current = dev.viewGroups.captureView(libraryHost, "B");
   check(
     "views.sameColumnsCycleBackward",
     current.sortField === "dateAdded" && current.sortDirection === -1,
@@ -295,8 +302,8 @@ try {
   iv._storeColumnPrefs(manual);
   await iv._resetColumns();
   await iv.sort();
-  await dev.viewGroups.cycleView(win, 1);
-  current = dev.viewGroups.captureView(win, "A");
+  await dev.viewShortcuts.cycleView(libraryHost, 1);
+  current = dev.viewGroups.captureView(libraryHost, "A");
   check(
     "views.manualNativeResizeInvalidatesIdentity",
     current.sortField === "title" && current.sortDirection === 1,
@@ -333,7 +340,7 @@ try {
     row.setTags(initialSearch.tags);
     row.setAdvancedSearch?.(initialSearch.advanced);
     if (searchBox) searchBox.value = initialSearch.box;
-    await dev.itemFilter.refreshItemView(win);
+    await dev.itemFilter.refreshItemView(libraryHost);
   });
   for (const item of ownItems.reverse()) {
     await cleanup(`item.${item.id}`, async () => {
@@ -367,7 +374,7 @@ try {
   check(
     "cleanup.noProbeFiltersRemain",
     !dev.itemFilter
-      .activeItemFilters(win)
+      .activeItemFilters(libraryHost)
       .some((name) => name === filterTag || name === filterAuthor),
   );
   check(

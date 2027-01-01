@@ -1,6 +1,7 @@
 import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 import { parseTagRule } from "../tags/match";
+import { hueClass, hueOf } from "../ui/hues";
 import { makeCell, rowItem, type ColumnSpec } from "./registry";
 
 /** tags the #Tags column shows are not repeated here (original: skip "#…") */
@@ -10,10 +11,9 @@ function claimedByTextTags(tag: string): boolean {
 }
 
 /**
- * "Tags" column — the coloured / emoji tags Zotero would show in front of
- * the title, in their own column. Reuses Zotero's own swatch markup
- * (`span.tag-swatch.colored[data-color]` → theme-aware palette via
- * zotero.css; `span.tag-swatch.emoji`) so it looks exactly native.
+ * "Coloured tags" column: the coloured and emoji tags Zotero puts in front of
+ * the title, in a column of their own, as dots in Zest's shade of the colour
+ * they have in Zotero.
  */
 
 export function tagsColumn(): ColumnSpec {
@@ -42,18 +42,13 @@ export function tagsColumn(): ColumnSpec {
       const names: string[] = [];
       for (const t of list) {
         const swatch = doc.createElement("span");
-        swatch.className = "tag-swatch";
         const emoji = (Zotero.Tags as any).extractEmojiForItemsList?.(t.tag);
+        const hue = hueOf(t.color);
         if (emoji) {
+          swatch.className = "zest-tag-emoji";
           swatch.textContent = emoji;
-          swatch.classList.add("emoji");
-        } else if (t.color) {
-          swatch.classList.add("colored");
-          swatch.dataset.color = t.color.toLowerCase();
-          swatch.style.color = t.color;
-        } else {
-          continue;
-        }
+        } else if (hue) swatch.className = `zest-dot ${hueClass(hue)}`;
+        else continue;
         swatch.title = t.tag;
         names.push(t.tag);
         cell.insertBefore(swatch, textSpan);

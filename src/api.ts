@@ -1,11 +1,6 @@
 import { config } from "../package.json";
 import { version } from "../package.json";
-import {
-  readingStore,
-  pagesSeen,
-  formatDuration,
-  type ItemReading,
-} from "./reading/store";
+import { readingStore, pagesSeen, type ItemReading } from "./reading/store";
 import { effectiveStatus } from "./reading/status";
 import { getRating } from "./columns/rating";
 import { citationOf } from "./cite/index";
@@ -20,7 +15,10 @@ import { rankFieldsForDisplay } from "./rank/display";
 import { numberOf, valueOf } from "./rank/types";
 import { getSummary, computeSummary } from "./annots/density";
 import { textTagsOf } from "./columns/textTags";
+import type { PaneID } from "./panes/paneState";
+import { showPaper } from "./panes/showPaper";
 import { getPref } from "./utils/prefs";
+import { openWorkbench } from "./workbench/window";
 
 /**
  * `Zotero.Zest.api` — the read-only surface other tools call.
@@ -98,6 +96,16 @@ const HOLLOW: Record<string, string> = {
   "■": "□",
 };
 
+/** Fixed units, whatever the interface language: templates may parse them. */
+function plainDuration(seconds: number): string {
+  if (!(seconds > 0)) return "";
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = minutes / 60;
+  return `${hours < 10 ? hours.toFixed(1) : Math.round(hours)} h`;
+}
+
 /* ------------------------------------------------------------------ */
 /* the surface                                                         */
 /* ------------------------------------------------------------------ */
@@ -112,9 +120,9 @@ export const api = {
   readingSeconds: (item: ItemLike): number =>
     safe(() => Math.round(reading(item)?.total ?? 0), 0),
 
-  /** the same figure the Reading column shows: "45 min", "1.5 h" */
+  /** the same time in words: "45 min", "1.5 h" */
   readingTime: (item: ItemLike): string =>
-    safe(() => formatDuration(reading(item)?.total ?? 0), ""),
+    safe(() => plainDuration(reading(item)?.total ?? 0), ""),
 
   /** pages that got more than `minSeconds` of attention */
   pagesRead: (item: ItemLike, minSeconds = 5): number =>
@@ -331,6 +339,47 @@ export const api = {
       const it = resolve(item);
       return it ? textTagsOf(it).map((t) => ({ ...t })) : [];
     }, []),
+
+  /* ---- on screen ---- */
+
+  /**
+   * Select a paper in the library and turn the item pane to one of Zest's
+   * sections: "reading", "annotations" or "info". Only for somebody who
+   * clicked on something that leads there. False when it isn't possible.
+   */
+  show: async (place: {
+    itemID: number;
+    section?: string;
+  }): Promise<boolean> => {
+    try {
+      const item = resolve(place?.itemID);
+      const pane = PANES[place?.section ?? "reading"];
+      return !!item && !!pane && (await showPaper(item, pane));
+    } catch (e) {
+      ztoolkit.log("[api] call failed", e);
+      return false;
+    }
+  },
+
+  /** Open the workbench on a page, with a paper chosen in it. */
+  openWorkbench: (place: { page?: string; itemID?: number } = {}): boolean =>
+    safe(
+      () =>
+        openWorkbench(
+          undefined,
+          place.page,
+          undefined,
+          undefined,
+          resolve(place.itemID) ?? undefined,
+        ),
+      false,
+    ),
+};
+
+const PANES: Record<string, PaneID | undefined> = {
+  reading: "reading",
+  annotations: "annots",
+  info: "info",
 };
 
 /** cached when the watcher has already been here, computed on demand otherwise */

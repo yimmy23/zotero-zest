@@ -1,101 +1,35 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
+const { settle, zoteroHost } = require("./zotero-fixture.cjs");
 
-function domFixture() {
-  let doc;
-  class Element {
-    constructor(tag) {
-      this.tagName = tag;
-      this.ownerDocument = doc;
-      this.children = [];
-      this.parentElement = null;
-      this.className = "";
-      this.textContent = "";
-      this.dataset = {};
-      this.listeners = new Map();
-      const properties = new Map();
-      this.style = {
-        setProperty: (name, value, priority = "") =>
-          properties.set(name, { value, priority }),
-        getPropertyValue: (name) => properties.get(name)?.value || "",
-        getPropertyPriority: (name) => properties.get(name)?.priority || "",
-        removeProperty: (name) => properties.delete(name),
-      };
-      const classes = () =>
-        new Set(this.className.split(/\s+/).filter(Boolean));
-      this.classList = {
-        contains: (name) => classes().has(name),
-        add: (...names) => {
-          this.className = [...new Set([...classes(), ...names])].join(" ");
-        },
-        remove: (...names) => {
-          this.className = [...classes()]
-            .filter((x) => !names.includes(x))
-            .join(" ");
-        },
-        toggle: (name, force) => {
-          if (force ?? !classes().has(name)) this.classList.add(name);
-          else this.classList.remove(name);
-        },
-      };
-    }
-    appendChild(child) {
-      child.remove();
-      child.parentElement = this;
-      this.children.push(child);
-      return child;
-    }
-    insertBefore(child, before) {
-      if (!before) return this.appendChild(child);
-      child.remove();
-      child.parentElement = this;
-      const at = this.children.indexOf(before);
-      this.children.splice(at < 0 ? this.children.length : at, 0, child);
-      return child;
-    }
-    remove() {
-      if (!this.parentElement) return;
-      const at = this.parentElement.children.indexOf(this);
-      if (at >= 0) this.parentElement.children.splice(at, 1);
-      this.parentElement = null;
-    }
-    setAttribute(name, value) {
-      this[name] = String(value);
-    }
-    addEventListener(type, fn) {
-      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-      this.listeners.get(type).add(fn);
-    }
-    querySelectorAll(selector) {
-      const wanted = selector
-        .split(".")
-        .filter(Boolean)
-        .map((x) => x.trim());
-      const matches = (node) =>
-        wanted.every((name) => node.classList.contains(name));
-      const result = [];
-      const walk = (node) => {
-        for (const child of node.children) {
-          if (matches(child)) result.push(child);
-          walk(child);
-        }
-      };
-      walk(this);
-      return result;
-    }
-    querySelector(selector) {
-      return this.querySelectorAll(selector)[0] || null;
-    }
-  }
-  doc = {
-    createElement: (tag) => new Element(tag),
-    documentElement: new Element("window"),
+/** The list of a small library, with one row and one column drawn at a time. */
+function list({ papers = [{}], prefs } = {}) {
+  const host = zoteroHost({ papers, prefs });
+  const { main, library } = host;
+  const view = main.ZoteroPane.itemsView;
+  view.getRow = (index) => ({ ref: library[index] });
+  const h = createHarness(host.options);
+  const spec = h.load("src/columns/rating.ts").ratingColumn();
+  return {
+    ...host,
+    h,
+    view,
+    spec,
+    draw(index = 0) {
+      const cell = spec.renderCell(
+        index,
+        spec.dataProvider(library[index]),
+        {},
+        false,
+        main.document,
+      );
+      main.document.body.append(cell);
+      return cell;
+    },
   };
-  const win = { document: doc, setTimeout() {}, clearTimeout() {} };
-  doc.defaultView = win;
-  return { win, Element };
 }
+const given = (cell) => cell.querySelectorAll(".zest-star.on").length;
 
 test("legacy star parser accepts only complete one-to-five star tags", () => {
   const { parseStarRatingTag } = createHarness().load("src/rating/starTags.ts");
@@ -106,206 +40,158 @@ test("legacy star parser accepts only complete one-to-five star tags", () => {
   assert.equal(parseStarRatingTag("⭐⭐⭐⭐⭐⭐"), undefined);
 });
 
-test("rating column click writes Extra and the next render uses its new value", async () => {
-  const { win } = domFixture();
-  class Item {
-    isRegularItem() {
-      return true;
-    }
-    isEditable() {
-      return true;
-    }
+test("only a whole number from one to five is a rating", () => {
+  const f = list();
+  const { getRating, ratingDisplayMode } = f.h.load("src/columns/rating.ts");
+  for (const [text, stars] of [
+    ["3", 3],
+    [" 5 ", 5],
+    ["3.5", 0],
+    ["3 notes", 0],
+    ["0", 0],
+    ["6", 0],
+    ["-1", 0],
+    ["not-a-rating", 0],
+  ]) {
+    f.library[0].fields.extra = `rate: ${text}`;
+    assert.equal(getRating(f.library[0]), stars, text);
   }
-  const item = new Item();
-  let extra = "3";
-  const writes = [];
-  const h = createHarness({
-    globals: { Zotero: { Item } },
-    mocks: {
-      "src/utils/prefs.ts": {
-        getPref: (name) => ({ "rating.mark": "★", "rating.option": "☆" })[name],
-      },
-      "src/utils/locale.ts": { getString: (key) => key },
-      "src/utils/extra.ts": {
-        getExtraLine: () => ({ value: extra }),
-        setExtraLine: async (_item, _keys, value) => {
-          writes.push(value);
-          extra = value || "";
-        },
-      },
-      "src/columns/registry.ts": {
-        makeCell: (doc, _column, key) => {
-          const cell = doc.createElement("span");
-          cell.className = `cell zest-${key}`;
-          const textSpan = doc.createElement("span");
-          textSpan.className = "cell-text";
-          cell.appendChild(textSpan);
-          return { cell, textSpan };
-        },
-        rowItem: () => item,
-        isPlainClick: (event) => event.button === 0,
-      },
-    },
-  });
-  const { ratingColumn, ratingDisplayMode, getRating } = h.load(
-    "src/columns/rating.ts",
-  );
-  assert.equal(
-    ratingDisplayMode(),
-    "column",
-    "undefined display keeps legacy column mode",
-  );
-  for (const malformed of ["3.5", "3 notes", "0", "6", "-1", "not-a-rating"]) {
-    extra = malformed;
-    assert.equal(getRating(item), 0, malformed);
-  }
-  extra = "3";
-  const spec = ratingColumn();
-  const first = spec.renderCell(0, "3", {}, false, win.document);
-  const fourth = first.querySelectorAll(".zest-star")[3];
-  fourth.listeners
-    .get("click")
-    .values()
-    .next()
-    .value({
-      button: 0,
-      stopPropagation() {},
-    });
-  await Promise.resolve();
-  assert.deepEqual(writes, ["4"]);
-  const rerendered = spec.renderCell(
-    0,
-    spec.dataProvider(item),
-    {},
-    false,
-    win.document,
-  );
-  assert.equal(rerendered.querySelectorAll(".zest-star.on").length, 4);
+  f.setPref("rating.display", "something older");
+  assert.equal(ratingDisplayMode(), "column");
 });
 
-test("title mode draws display-only Extra stars, removes only a matching raw legacy tag, and cleans recycled cells", () => {
-  const { win } = domFixture();
-  class Item {
-    isRegularItem() {
-      return true;
-    }
-  }
-  const item = new Item();
-  item.getItemsListTags = () => [{ tag: "⭐⭐⭐" }, { tag: "⭐精读" }];
-  let display = "title";
-  let enabled = true;
-  let writes = 0;
-  const reusable = win.document.createElement("span");
-  reusable.className = "cell primary";
-  for (let i = 0; i < 2; i++) {
-    const swatch = win.document.createElement("span");
+test("a click on a star gives it, a click on the last one takes the rating away", async () => {
+  const f = list({ papers: [{ extra: "mine\nRating: 3\n" }] });
+  const [paper] = f.library;
+  let cell = f.draw();
+  assert.equal(given(cell), 3);
+  cell.querySelectorAll(".zest-star")[3].click();
+  await settle();
+  assert.equal(paper.fields.extra, "mine\nRating: 4\n");
+  cell = f.draw();
+  assert.equal(given(cell), 4);
+  cell.querySelectorAll(".zest-star")[3].click();
+  await settle();
+  assert.equal(paper.fields.extra, "mine\n");
+  assert.equal(given(f.draw()), 0);
+});
+
+test("a click that selects rows, and a paper that can't be changed, keep their stars", async () => {
+  const f = list({ papers: [{ extra: "rate: 2" }, { readOnly: true }] });
+  const stars = f.draw().querySelectorAll(".zest-star");
+  const heard = [];
+  for (const type of ["mousedown", "mouseup", "click"])
+    f.main.document.body.addEventListener(type, () => heard.push(type));
+  for (const how of [
+    { shiftKey: true },
+    { ctrlKey: true },
+    { metaKey: true },
+    { altKey: true },
+    { button: 2 },
+  ])
+    for (const type of ["mousedown", "mouseup", "click"])
+      stars[4].dispatch(type, how);
+  assert.equal(heard.length, 15, "Zotero sees every one of them");
+  stars[4].dispatch("mousedown");
+  assert.equal(heard.length, 15, "a plain press on a star is not a selection");
+  f.draw(1).querySelectorAll(".zest-star")[0].click();
+  await settle();
+  assert.deepEqual(f.did.saved, []);
+});
+
+/** A Title cell as Zotero draws it: the swatches of its tags, then its text. */
+function titleList(options) {
+  const f = list(options);
+  const { document } = f.main;
+  const cell = document.createElement("span");
+  cell.className = "cell primary";
+  const swatches = [0, 1].map(() => {
+    const swatch = document.createElement("span");
     swatch.className = "tag-swatch emoji";
-    reusable.appendChild(swatch);
-  }
-  const text = win.document.createElement("span");
+    cell.append(swatch);
+    return swatch;
+  });
+  const text = document.createElement("span");
   text.className = "cell-text";
-  reusable.appendChild(text);
+  cell.append(text);
   class View {
     getRow() {
-      return { ref: item };
+      return { ref: f.library[0] };
     }
     _renderCell(_index, _data, _column) {
-      void _index;
-      void _data;
-      void _column;
-      return reusable;
+      void [_index, _data, _column];
+      return cell;
     }
   }
-  const view = new View();
-  win.ZoteroPane = { itemsView: view };
-  const h = createHarness({
-    globals: {
-      Zotero: {
-        Item,
-        Utilities: { Internal: { containsEmoji: (tag) => tag.includes("⭐") } },
-      },
+  const native = View.prototype._renderCell;
+  f.main.ZoteroPane.itemsView = new View();
+  f.Zotero.Utilities.Internal.containsEmoji = (tag) => tag.includes("⭐");
+  const decor = f.h.load("src/columns/titleDecor.ts");
+  decor.installTitleDecor(f.main);
+  return {
+    ...f,
+    ...decor,
+    cell,
+    swatches,
+    native,
+    View,
+    tags(...names) {
+      f.library[0].getItemsListTags = () => names;
     },
-    mocks: {
-      "src/utils/prefs.ts": {
-        getPref: (name) =>
-          ({
-            "rating.display": display,
-            "column.rating.enable": true,
-            "rating.mark": "★",
-            "rating.color": "#f0a",
-            "titleDecor.heat": false,
-            "titleDecor.unreadBold": false,
-          })[name],
-      },
-      "src/columns/rating.ts": {
-        getRating: () => 3,
-        ratingListDisplayEnabled: () => enabled,
-        ratingTitleDisplayEnabled: () =>
-          enabled && (display === "title" || display === "both"),
-        setRating: () => {
-          writes++;
-        },
-      },
-      "src/utils/locale.ts": {
-        getString: (key, options) => `${key}:${options?.args?.rating ?? ""}`,
-      },
-      "src/reading/store.ts": { readingStore: { getForItem: () => null } },
-      "src/reading/heat.ts": { cachedHeat: () => "" },
-      "src/reading/status.ts": { effectiveStatus: () => ({ source: "none" }) },
-      "src/utils/items.ts": { isTrackedItem: () => false },
-      "src/columns/reading.ts": { heatColor: () => "", heatOpacity: () => 0 },
-      "src/utils/timers.ts": { setTimeout: () => 1, clearTimeout() {} },
-    },
+    render: () =>
+      f.main.ZoteroPane.itemsView._renderCell(0, "", { primary: true }),
+  };
+}
+const HIDDEN = "zest-title-rating-duplicate";
+
+test("stars in the title show what Extra says and hide only the tag that says the same", () => {
+  const f = titleList({
+    papers: [{ extra: "rate: 3" }],
+    prefs: { "rating.display": "title" },
   });
-  const title = h.load("src/columns/titleDecor.ts");
-  title.installTitleDecor(win);
-  view._renderCell(0, "", { primary: true });
-  const stars = reusable.querySelector(".zest-title-rating");
+  const { cell, swatches } = f;
+  const hidden = () => swatches.map((one) => one.classList.contains(HIDDEN));
+  f.tags({ tag: "⭐⭐⭐" }, { tag: "⭐精读" });
+  f.render();
+  const stars = cell.querySelector(".zest-title-rating");
   assert.equal(stars.children.length, 3);
-  assert.equal(stars.title, "rating-title-tip:3");
-  const swatches = reusable.querySelectorAll(".tag-swatch.emoji");
-  assert.equal(
-    swatches[0].classList.contains("zest-title-rating-duplicate"),
-    true,
+  assert.equal(stars.title, "rating-title-tip[3]");
+  assert.equal(stars.nextSibling.className, "cell-text");
+  assert.deepEqual(hidden(), [true, false]);
+  assert.deepEqual(f.did.saved, [], "they are drawn, never written");
+
+  // Zotero draws a swatch for this tag too, so the two lists don't pair up
+  f.tags({ tag: "A\uFE0F", color: "#f00" }, { tag: "⭐⭐⭐" });
+  f.render();
+  assert.deepEqual(hidden(), [false, false]);
+
+  f.tags({ tag: "⭐⭐⭐" }, { tag: "⭐精读" });
+  f.setPref("rating.display", "column");
+  f.render();
+  assert.equal(cell.querySelector(".zest-title-rating"), null);
+  assert.deepEqual(hidden(), [true, false]);
+  f.setPref("column.rating.enable", false);
+  f.render();
+  assert.deepEqual(hidden(), [false, false]);
+});
+
+test("switched off, the title cell is Zotero's again", () => {
+  const f = titleList({
+    papers: [{ extra: "rate: 3" }],
+    prefs: { "rating.display": "both" },
+  });
+  f.tags({ tag: "⭐⭐⭐" }, { tag: "⭐精读" });
+  const before = f.cell.childNodes.slice();
+  f.render();
+  assert.notDeepEqual(f.cell.childNodes, before);
+  f.uninstallTitleDecor(f.main);
+  assert.deepEqual(f.cell.childNodes, before);
+  assert.equal(f.cell.className, "cell primary");
+  assert.deepEqual(
+    f.swatches.map((one) => one.className),
+    ["tag-swatch emoji", "tag-swatch emoji"],
   );
-  assert.equal(
-    swatches[1].classList.contains("zest-title-rating-duplicate"),
-    false,
-  );
-  assert.equal(writes, 0, "title stars never write Extra");
-  item.getItemsListTags = () => [
-    { tag: "A\uFE0F", color: "#f00" },
-    { tag: "⭐⭐⭐" },
-  ];
-  view._renderCell(0, "", { primary: true });
-  assert.equal(
-    swatches[0].classList.contains("zest-title-rating-duplicate"),
-    false,
-    "mismatched native VS16 swatches preserve semantic tags",
-  );
-  item.getItemsListTags = () => [{ tag: "⭐⭐⭐" }, { tag: "⭐精读" }];
-  display = "column";
-  view._renderCell(0, "", { primary: true });
-  assert.equal(reusable.querySelector(".zest-title-rating"), null);
-  assert.equal(
-    swatches[0].classList.contains("zest-title-rating-duplicate"),
-    true,
-  );
-  enabled = false;
-  view._renderCell(0, "", { primary: true });
-  assert.equal(
-    swatches[0].classList.contains("zest-title-rating-duplicate"),
-    false,
-  );
-  enabled = true;
-  display = "both";
-  view._renderCell(0, "", { primary: true });
-  title.uninstallTitleDecor(win);
-  assert.equal(reusable.querySelector(".zest-title-rating"), null);
-  assert.equal(
-    swatches[0].classList.contains("zest-title-rating-duplicate"),
-    false,
-  );
+  assert.equal(f.View.prototype._renderCell, f.native);
 });
 
 test("rating display mode registers only the column surface and never writes saved column layouts", () => {
@@ -371,7 +257,7 @@ test("rating display mode registers only the column surface and never writes sav
       },
       "src/rank/index.ts": { startRankService() {}, stopRankService() {} },
       "src/rank/sources/localDataset.ts": { loadDatasets: async () => {} },
-      "src/panes/infoSection.ts": { refreshInfoSections() {} },
+      "src/panes/paneState.ts": { refreshInfoSections() {} },
       "src/annots/density.ts": {
         startAnnotationWatch() {},
         stopAnnotationWatch() {},
@@ -391,6 +277,7 @@ test("rating display mode registers only the column surface and never writes sav
         redrawAll() {},
         isRegistered: (key) => registered.has(key),
       },
+      "src/links/within.ts": { startWithin() {}, stopWithin() {} },
       "src/columns/titleDecor.ts": {
         installTitleDecor() {},
         uninstallTitleDecor() {},

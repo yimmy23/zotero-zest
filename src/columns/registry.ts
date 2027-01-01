@@ -1,3 +1,4 @@
+import { allHosts, drawingItemsView, itemsViewOf } from "../host/library";
 import { config } from "../../package.json";
 import { setTimeout, clearTimeout } from "../utils/timers";
 
@@ -228,9 +229,9 @@ export function refreshItems(ids: number[], options?: { resort?: boolean }) {
     const resort = pendingResort;
     pendingIDs.clear();
     pendingResort = false;
-    for (const win of Zotero.getMainWindows()) {
+    for (const host of allHosts()) {
       try {
-        const view = (win as any).ZoteroPane?.itemsView;
+        const view = itemsViewOf(host);
         if (!view?.tree) continue;
         view.invalidateRowCache(batch);
         // a column filled in the background (ranks, annotation counts) was
@@ -277,9 +278,9 @@ export function refreshAllRows(resortColumn?: string) {
       if (key) sortKeys.add(key);
     }
     pendingSortColumns.clear();
-    for (const win of Zotero.getMainWindows()) {
+    for (const host of allHosts()) {
       try {
-        const view = (win as any).ZoteroPane?.itemsView;
+        const view = itemsViewOf(host);
         if (!view) continue;
         view.invalidateRowCache(true);
         view.tree?.invalidate?.();
@@ -305,9 +306,9 @@ export function refreshAllRows(resortColumn?: string) {
 export function redrawAll() {
   clearTimeout(repaintTimer);
   repaintTimer = setTimeout(() => {
-    for (const win of Zotero.getMainWindows()) {
+    for (const host of allHosts()) {
       try {
-        (win as any).ZoteroPane?.itemsView?.tree?.invalidate?.();
+        itemsViewOf(host)?.tree?.invalidate?.();
       } catch (e) {
         ztoolkit.log("[columns] redraw failed", e);
       }
@@ -318,14 +319,31 @@ export function redrawAll() {
 /* ------------------------------------------------------------------ */
 /* cell helpers                                                        */
 
-/** The Zotero.Item behind row `index` of the main tree of `doc`'s window. */
+/** The Zotero.Item behind row `index` of the tree being drawn. */
 export function rowItem(doc: Document, index: number): Zotero.Item | null {
   try {
-    const view = (doc.defaultView as any)?.ZoteroPane?.itemsView;
+    const view = drawingItemsView(doc.defaultView);
     const ref = view?.getRow?.(index)?.ref;
     return ref instanceof Zotero.Item ? ref : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Is this column of ours on screen? A renderer asks so that it doesn't repeat
+ * what the column beside it already says.
+ */
+export function columnShown(view: any, key: string): boolean {
+  const dataKey = registered.get(key);
+  if (!dataKey) return false;
+  try {
+    const columns = view?.tree?._columns?.getAsArray?.() ?? view?._columns;
+    return !!columns?.some?.(
+      (column: any) => column.dataKey === dataKey && !column.hidden,
+    );
+  } catch {
+    return false;
   }
 }
 

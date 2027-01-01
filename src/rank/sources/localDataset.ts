@@ -267,6 +267,12 @@ function index(id: string, rows: DatasetRow[]) {
     }
   }
   loaded.set(id, { id, byName, byISSN });
+  // The reader's own tables answer before the one Zest downloads.
+  const managed = loaded.get(SHOWJCR_DATASET_ID);
+  if (managed && id !== SHOWJCR_DATASET_ID) {
+    loaded.delete(SHOWJCR_DATASET_ID);
+    loaded.set(SHOWJCR_DATASET_ID, managed);
+  }
 }
 
 /** synchronous lookup — datasets live in memory */

@@ -1,19 +1,16 @@
 import { getString } from "../utils/locale";
-import {
-  STATUS_SLUG,
-  effectiveStatus,
-  statusLabel,
-  statusRank,
-} from "../reading/status";
+import { statusDot } from "../ui/marks";
+import { effectiveStatus, statusLabel, statusRank } from "../reading/status";
+import { readingStore } from "../reading/store";
 import { openStatusMenu } from "../reading/statusMenu";
 import { makeCell, rowItem, isPlainClick, type ColumnSpec } from "./registry";
 
 /**
  * "Status" column — the effective read status (see reading/status.ts).
  *
- * Cell = dot + label. A status the user set is a filled dot; one read from
- * the data (the automatic layer) is a ring in the same colour, with the label
- * in the secondary text colour, so the two are told apart at a glance.
+ * Cell = dot + label. The dot says the status by its shape as well as its
+ * colour (see ui/marks.ts); the label of a status read from the data, rather
+ * than set by the reader, is in the secondary text colour.
  *
  * Clicking the DOT opens the status picker (reading/statusMenu.ts) for this
  * row — or for the whole selection when the row is part of it. The label is
@@ -50,10 +47,14 @@ export function statusColumn(): ColumnSpec {
       const status = m ? m[3] : "";
       const auto = !!m && m[2] === "1";
       const { cell, textSpan } = makeCell(doc, column, "status");
-      const dot = doc.createElement("span");
-      dot.className = `zest-status-dot zest-status-${
-        STATUS_SLUG[status] || (status ? "custom" : "none")
-      }${auto ? " zest-status-auto" : ""}`;
+      const item = rowItem(doc, index);
+      // a note or a file has no status, and no dot to give it one
+      if (item && !item.isRegularItem()) return cell;
+      const dot = statusDot(
+        doc,
+        status,
+        (item && readingStore.getForItem(item)) || undefined,
+      );
       dot.title =
         status && auto
           ? getString("status-auto-tip", {
@@ -72,13 +73,11 @@ export function statusColumn(): ColumnSpec {
         const item = rowItem(doc, index);
         const win = doc.defaultView as Window | null;
         if (!item || !win) return;
-        openStatusMenu({
+        openStatusMenu(
           win,
-          items: targetsFor(win, item),
-          anchor: dot,
-          screenX: mouse.screenX,
-          screenY: mouse.screenY,
-        });
+          targetsFor(win, item),
+          dot.isConnected ? { anchor: dot } : mouse,
+        );
       });
       cell.insertBefore(dot, textSpan);
       textSpan.textContent = statusLabel(status);

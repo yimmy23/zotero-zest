@@ -1,6 +1,6 @@
 import { MAX_EMOJI_LENGTH, zestConfig, type TagRule } from "../core/config";
 import { getPref } from "../utils/prefs";
-import { BADGE_COLOR_DEFAULT } from "../ui/palette";
+import { LINK_SYMBOLS } from "./tree";
 
 /**
  * Local tag rules: colour + emoji for a tag PREFIX.
@@ -10,19 +10,15 @@ import { BADGE_COLOR_DEFAULT } from "../ui/palette";
  * and want a whole branch ("Method/…") to share a colour, so Zest keeps its
  * own prefix rules in zest-config.json and *layers* them under Zotero's:
  *
- *   Zotero tag colour  >  longest matching Zest prefix rule  >  default colour
+ *   Zotero tag colour  >  longest matching Zest prefix rule  >  automatic
  *
- * Nothing here writes to Zotero. Promoting a rule to a real Zotero colour (so
- * it also shows in the item tree's own swatches) is an explicit user action in
- * the tag tree's context menu.
+ * tags/hue.ts puts the three together. Nothing here writes to Zotero.
  */
 
-export interface ResolvedTagStyle {
-  color: string;
-  textColor?: string;
-  emoji?: string;
-  /** true when the colour came from Zotero's own tag colours */
-  native: boolean;
+/** the character that nests tags: "/" in "Method/Cohort" */
+export function linkSymbol(): string {
+  const raw = String(getPref("nestedTags.linkSymbol") || "/");
+  return (LINK_SYMBOLS as readonly string[]).includes(raw) ? raw : "/";
 }
 
 let rulesCache: TagRule[] | null = null;
@@ -73,25 +69,6 @@ export function ruleFor(
     color: colored?.color,
     textColor: (colored ?? rules.find((r) => r.textColor))?.textColor,
     emoji: rules.find((r) => r.emoji)?.emoji,
-  };
-}
-
-export function resolveTagStyle(
-  tag: string,
-  nativeColors: Map<string, { color: string; position: number }>,
-  link: string,
-): ResolvedTagStyle {
-  const native = nativeColors.get(tag)?.color;
-  const rule = ruleFor(tag, link);
-  return {
-    color:
-      native ||
-      rule?.color ||
-      (getPref("textTags.color") as string) ||
-      BADGE_COLOR_DEFAULT,
-    textColor: rule?.textColor,
-    emoji: rule?.emoji,
-    native: !!native,
   };
 }
 

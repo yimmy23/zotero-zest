@@ -127,21 +127,10 @@ test("JCR defaults closed with a year/count summary and compact labelled metric 
   );
 });
 
-test("an exact IF without valid JCR gets an inline explanation without a graph", () => {
-  const { nodes, render } = setup();
-  const panel = render(record({ jcr: undefined }));
-  assert.equal(panel.tag, "div");
-  assert.equal(
-    panel.children[0].textContent,
-    "if-cell-tip: sciif | 5.8 | info-jcr-dataset",
-  );
-  assert.equal(panel.children[1].textContent, "if-percentile-missing");
-  assert.equal(nodes.length, 3);
-});
-
-test("no usable IF does not add a JCR placeholder to books or rank-only records", () => {
+test("nothing at all is drawn without JCR categories for the figure shown", () => {
   const { nodes, render } = setup();
   assert.equal(render(undefined), undefined);
+  assert.equal(render(record({ jcr: undefined })), undefined);
   assert.equal(render(record({ values: [] })), undefined);
   assert.equal(
     render(
@@ -160,29 +149,17 @@ test("no usable IF does not add a JCR placeholder to books or rank-only records"
   assert.equal(nodes.length, 0);
 });
 
-test("JCR metadata from another IF value or provider is never displayed", () => {
+test("JCR metadata from another IF value, provider or metric is never displayed", () => {
   const { render } = setup();
   for (const value of [
     { field: "sciif", value: "6.1", source: "dataset" },
     { field: "sciif", value: "5.8", source: "easyscholar" },
-  ]) {
-    assert.equal(
-      render(record({ values: [value] })).children[1].textContent,
-      "if-percentile-missing",
-    );
-  }
-});
-
-test("a non-JIF preferred metric cannot borrow the standard JIF percentile", () => {
-  const { render } = setup();
+  ])
+    assert.equal(render(record({ values: [value] })), undefined);
   const rec = record();
   rec.values.push({ field: "oa2yr", value: "9.1", source: "openalex" });
-  const panel = render(rec, "oa2yr");
-  assert.equal(
-    panel.children[0].textContent,
-    "if-cell-tip: oa2yr | 9.1 | OpenAlex",
-  );
-  assert.equal(panel.children[1].textContent, "if-percentile-not-applicable");
+  assert.equal(render(rec, "oa2yr"), undefined);
+  assert.ok(render(rec, "sciif"), "the standard factor still has them");
 });
 
 test("direct percentiles keep their year, unknown rank and valid zero percentile", () => {

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
+const { shippedWords, words } = require("./zotero-fixture.cjs");
 
 function view(id, overrides = {}) {
   return {
@@ -17,12 +18,17 @@ function view(id, overrides = {}) {
   };
 }
 
-function fixture(saved, registeredDataKey, prefs = { get: () => true }) {
+function fixture(
+  saved,
+  registeredDataKey,
+  prefs = { get: () => true },
+  locale = words,
+) {
   let nextID = 0;
-  const api = createHarness({
+  const harness = createHarness({
     globals: { Zotero: { Prefs: prefs } },
     mocks: {
-      "src/utils/locale.ts": { getString: (key) => key },
+      "src/utils/locale.ts": locale,
       "src/columns/registry.ts": { registeredDataKey },
       "src/utils/guard.ts": { guard: (_name, fn) => fn },
       "src/core/config.ts": {
@@ -30,7 +36,12 @@ function fixture(saved, registeredDataKey, prefs = { get: () => true }) {
         zestConfig: { get: () => ({ viewGroups: saved }) },
       },
     },
-  }).load("src/views/viewGroups.ts");
+  });
+  const api = {
+    ...harness.load("src/views/layouts.ts"),
+    ...harness.load("src/views/viewGroups.ts"),
+    ...harness.load("src/views/viewShortcuts.ts"),
+  };
   function window(initial) {
     let columns, sortField, sortDirection, prefs;
     const win = {
@@ -184,32 +195,131 @@ test("post-apply identity survives host-normalized widths and unavailable saved 
   assert.deepEqual(win.sorts.at(-1), ["year", -1]);
 });
 
-test("recommended widths never cut a short value and keep the title readable", () => {
-  const { recommendedWidths, RECOMMENDED_LAYOUT } = fixture([]).api;
-  const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
-  // text room measured in Zotero 11 plus 16px of cell padding
-  const needed = { year: 48, citations: 48, if: 44, status: 58 };
-  for (let available = 443; available <= 2600; available += 7) {
-    const widths = recommendedWidths(RECOMMENDED_LAYOUT.columns, available);
-    assert.ok(widths.title >= 180, `title at ${available}: ${widths.title}`);
-    assert.ok(sum(widths) <= available, `fits in ${available}`);
-    assert.equal(widths.hasAttachment, undefined, "icon column is fixed");
-    for (const key of ["year", "authors", "status", "dateAdded"])
-      assert.ok(widths[key], `${key} is always there`);
-    for (const [key, width] of Object.entries(needed))
-      if (key in widths)
-        assert.ok(widths[key] >= width, `${key} at ${available}`);
+// measured in Zotero 11 on a Mac: a sign of a header, and the longest status
+const LISTS = {
+  "zh-CN": {
+    sign: 12.8,
+    status: 58,
+    headers: { year: "年", publicationTitle: "出版物", dateAdded: "添加日期" },
+    // what a window of 1280 px has room for
+    ordinary: {
+      triage: [
+        "year",
+        "authors",
+        "pubtags",
+        "citations",
+        "status",
+        "dateAdded",
+      ],
+      reading: ["reading", "status", "rating", "authors", "year"],
+      review: ["remark", "rating", "status", "authors", "year"],
+    },
+  },
+  "en-US": {
+    sign: 6.5,
+    status: 104,
+    headers: {
+      year: "Year",
+      publicationTitle: "Publication",
+      dateAdded: "Date Added",
+    },
+    ordinary: {
+      triage: ["year", "authors", "pubtags", "status", "dateAdded"],
+      reading: ["reading", "status", "rating", "authors", "year"],
+      review: ["remark", "rating", "status", "authors", "year"],
+    },
+  },
+};
+const ownStrings = {
+  authors: "column-authors",
+  reading: "column-reading",
+  status: "column-status",
+  rating: "column-rating",
+  remark: "column-remark",
+  pubtags: "column-pubtags",
+  if: "column-if",
+  citations: "column-citations",
+};
+for (const [locale, { sign, status, headers, ordinary }] of Object.entries(
+  LISTS,
+))
+  test(`a column of a layout can be read, header included, or isn't there, ${locale}`, () => {
+    const language = shippedWords(locale);
+    const { recommendedWidths, LAYOUTS } = fixture(
+      [],
+      undefined,
+      undefined,
+      language,
+    ).api;
+    const sum = (w) => Object.values(w).reduce((a, b) => a + b, 0);
+    const values = { year: 45, citations: 48, if: 44, rating: 76, status };
+    const header = (key) =>
+      headers[key] ??
+      (ownStrings[key] ? language.getString(ownStrings[key]) : "");
+    for (const [id, { columns, sortField }] of Object.entries(LAYOUTS)) {
+      const at = (available, more) =>
+        recommendedWidths(columns, available, {
+          sorted: sortField,
+          header: (key) => header(key),
+          ...more,
+        });
+      for (let available = 443; available <= 2600; available += 7) {
+        const widths = at(available);
+        const where = `${id} at ${available}`;
+        assert.ok(widths.title >= (available < 723 ? 180 : 246), where);
+        assert.ok(sum(widths) <= available, `${where} fits`);
+        assert.equal(widths.hasAttachment, undefined, "icon column is fixed");
+        for (const key of ["year", "authors", "status"])
+          assert.ok(widths[key], `${where}: ${key} is always there`);
+        for (const [key, width] of Object.entries(widths)) {
+          if (key === "title") continue;
+          // the authors alone may be cut, in a list too narrow even for them
+          if (key === "authors" && available < 500) continue;
+          const arrow = key === sortField ? 18 : 0;
+          const least = header(key).length * sign + 16 + arrow;
+          assert.ok(width >= least, `${where}: header of ${key}, ${width}`);
+          assert.ok(width >= (values[key] ?? 0), `${where}: ${key}, ${width}`);
+        }
+      }
+      assert.deepEqual(
+        Object.keys(at(723)).filter((key) => key !== "title"),
+        ordinary[id],
+        `${id} in an ordinary window`,
+      );
+      assert.equal(
+        Object.keys(at(944)).length,
+        columns.length - 1,
+        `${id} is complete in a 1500px window`,
+      );
+      // spare room goes to the title once the rest is comfortable
+      assert.ok(at(2600).title > at(1700).title + 800);
+      // larger text asks for wider columns, and so for fewer of them
+      const large = at(944, { scale: 1.5 });
+      assert.ok(large.status >= status * 1.5);
+      assert.ok(large.title >= 246);
+      if (id !== "reading")
+        assert.ok(Object.keys(large).length < columns.length - 1, id);
+    }
+  });
+
+test("a layout sorts by its own column, or by date added while that is off", async () => {
+  for (const [key, expected] of [
+    [(name) => `zest-${name}`, ["zest-reading", -1]],
+    [() => undefined, ["dateAdded", -1]],
+  ]) {
+    const f = fixture([], key);
+    const win = f.window(
+      view("before", {
+        columns: ["title", "zest-reading", "dateAdded", "year"].map(
+          (dataKey, ordinal) => ({ dataKey, ordinal }),
+        ),
+      }),
+    );
+    // columns that never go live only delay the apply
+    f.api.LAYOUTS.reading.columns.length = 2;
+    assert.equal(await f.api.applyLayout(win, "reading"), true);
+    assert.deepEqual(win.sorts.at(-1), expected);
   }
-  const count = (available) =>
-    Object.keys(recommendedWidths(RECOMMENDED_LAYOUT.columns, available))
-      .length;
-  assert.equal(count(944), 12, "everything in a 1500px window");
-  assert.equal(count(722), 10, "two text columns wait at 1280px");
-  // spare room goes to the title once the rest is comfortable
-  assert.ok(
-    recommendedWidths(RECOMMENDED_LAYOUT.columns, 2600).title >
-      recommendedWidths(RECOMMENDED_LAYOUT.columns, 1700).title + 800,
-  );
 });
 
 test("the first recommended layout can be undone to before its columns existed", async () => {
@@ -243,7 +353,7 @@ test("the first recommended layout can be undone to before its columns existed",
     });
   const win = f.window(before);
   win.document = { getElementById: () => ({ clientWidth: 1000 }) };
-  assert.equal(await f.api.applyRecommendedLayout(win), true);
+  assert.equal(await f.api.applyLayout(win, "review"), true);
   assert.ok(enabled.has("remark"));
   await f.api.restorePreviousLayout(win);
   const after = f.api.captureView(win, "").columns;
@@ -273,11 +383,11 @@ test("applying a sized layout over unsized native columns is undone completely",
 
 test("the recommended layout writes a width for every resizable column", async () => {
   const f = fixture([], (key) => `zest-${key}`);
-  const { RECOMMENDED_LAYOUT } = f.api;
+  const { LAYOUTS } = f.api;
   const native = ["title", "year", "publicationTitle", "dateAdded"];
   const win = f.window(
     view("before", {
-      columns: RECOMMENDED_LAYOUT.columns.map((key, ordinal) => ({
+      columns: LAYOUTS.triage.columns.map((key, ordinal) => ({
         dataKey:
           native.includes(key) || key === "hasAttachment" ? key : `zest-${key}`,
         ordinal,
@@ -289,7 +399,7 @@ test("the recommended layout writes a width for every resizable column", async (
     getElementById: (id) =>
       id === "zotero-items-tree" ? { clientWidth: 918 } : null,
   };
-  assert.equal(await f.api.applyRecommendedLayout(win), true);
+  assert.equal(await f.api.applyLayout(win, "triage"), true);
   const prefs = win.ZoteroPane.itemsView._getColumnPrefs();
   assert.ok(prefs.title.width >= 180);
   assert.ok(prefs["zest-authors"].width > 0);

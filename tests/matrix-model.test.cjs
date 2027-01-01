@@ -75,17 +75,24 @@ test("combined filters are exact, use cached search text and do not mutate input
   const filters = {
     ...model.emptyFilters(),
     query: "cached topic",
-    color: "#FFD400",
-    tag: "Method/Cohort",
-    item: "1/STUDY001",
-    type: "highlight",
+    colors: new Set(["#ffd400", "#ff6666"]),
+    tags: new Set(["Method/Cohort"]),
+    types: new Set(["highlight"]),
     commentsOnly: true,
   };
   assert.deepEqual(plain(model.filterRows(rows, filters)), plain([first]));
-  assert.equal(model.filterRows(rows, { ...filters, tag: "Method" }).length, 0);
+  const count = (more) =>
+    model.filterRows(rows, { ...filters, ...more }).length;
+  assert.equal(count({ tags: new Set(["Method"]) }), 0, "no part of a tag");
+  assert.equal(count({ colors: new Set(["#ff6666"]) }), 0);
+  assert.equal(count({ types: new Set(["note"]) }), 0);
   assert.equal(
-    model.filterRows(rows, { ...filters, item: "2/STUDY001" }).length,
-    0,
+    model.filterRows(rows, {
+      ...model.emptyFilters(),
+      types: new Set(["highlight", "image"]),
+    }).length,
+    2,
+    "one kind can hold several values",
   );
   assert.equal(model.filterRows(rows, { ...filters, query: "lung" }).length, 0);
   assert.equal(JSON.stringify(rows), snapshot);

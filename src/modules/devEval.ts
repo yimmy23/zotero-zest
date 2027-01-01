@@ -25,10 +25,8 @@ import * as tagTree from "../tags/tree";
 import * as tagRules from "../tags/rules";
 import * as rankMap from "../rank/map";
 import * as rankNormalize from "../rank/normalize";
-import * as graphPane from "../graph/pane";
-import * as graphBuild from "../graph/build";
-import * as authorIdentity from "../graph/authorIdentity";
-import * as graphView from "../graph/view";
+import * as authorIdentity from "../authors/authorIdentity";
+import * as library from "../host/library";
 import * as tagTreeUI from "../tags/nestedTree";
 import * as tagScope from "../tags/scope";
 import * as itemFilter from "../views/itemFilter";
@@ -50,23 +48,31 @@ import * as abstractSource from "../panes/abstractSource";
 import * as abstractText from "../panes/abstractText";
 import * as abstractTranslation from "../panes/abstractTranslation";
 import * as coreAuthors from "../panes/coreAuthors";
-import * as stats from "../panes/statsDialog";
 import * as readingStats from "../reading/statistics";
 import * as rating from "../columns/rating";
 import * as starTags from "../rating/starTags";
 import * as ratingImport from "../rating/tagImport";
 import * as ratingImportUI from "../panes/ratingImport";
-import * as matrix from "../panes/annotMatrix";
-import * as sidebarSections from "../panes/sidebarSections";
-import * as tabsSidebar from "../tabs/sidebar";
+import * as picks from "../annots/picks";
+import * as matrixSource from "../annots/matrixSource";
+import * as matrixModel from "../annots/matrixModel";
+import * as aiClient from "../ai/client";
+import * as aiService from "../ai/service";
+import * as aiTasks from "../ai/tasks";
+import * as aiCard from "../ai/card";
+import * as pageText from "../reading/pageText";
+import * as workbench from "../workbench/window";
+import * as paneState from "../panes/paneState";
+import * as resume from "../reading/resume";
 import * as reveal from "../views/reveal";
 import * as csv from "../utils/csv";
 import * as density from "../annots/density";
-import * as counts from "../views/collectionCounts";
-import * as tabsModel from "../tabs/model";
 import * as remark from "../columns/remark";
 import * as viewGroups from "../views/viewGroups";
-import * as collectionCounts from "../views/collectionCounts";
+import * as layouts from "../views/layouts";
+import * as viewMenu from "../views/viewMenu";
+import * as viewShortcuts from "../views/viewShortcuts";
+import * as tagOptions from "../tags/optionsMenu";
 import * as readerThemes from "../reader/themes";
 import * as columns from "../columns";
 import * as registry from "../columns/registry";
@@ -80,14 +86,19 @@ import * as pubTags from "../columns/pubTags";
 import * as impactFactor from "../rank/impactFactor";
 import * as journalMetrics from "../panes/journalMetrics";
 import * as authorMenu from "../authors/authorMenu";
+import * as bulk from "./bulk";
 import * as menus from "./menus";
 import * as tagMatch from "../tags/match";
 import * as tagBranches from "../tags/branchFilter";
 import * as rankTypes from "../rank/types";
 import * as annotationActions from "../annots/actions";
-import * as uiColor from "../ui/color";
+import * as hues from "../ui/hues";
 import * as dialogTheme from "../ui/dialogTheme";
 import * as citationKey from "../utils/citationKey";
+import * as settings from "../settings/open";
+import * as notices from "../ui/notices";
+import * as labelFilter from "../tags/labelFilter";
+import * as popup from "../ui/popup";
 
 const TOKEN = "zest-dev-5c1e9a27";
 
@@ -151,11 +162,6 @@ export function uninstallDevEval() {
   }
 }
 
-export function devMark(name: string) {
-  if (__env__ !== "development") return;
-  startupConsole.push(`${new Date().toISOString()} MARK ${name}`);
-}
-
 /** the handler THIS copy registered — an upgrade's new copy installs its own */
 let ownHandler: unknown = null;
 
@@ -194,6 +200,11 @@ export function registerDevEval() {
             tagRename,
             toolbarMenu,
             exportPatch,
+            aiClient,
+            aiService,
+            aiTasks,
+            aiCard,
+            pageText,
             columns,
             registry,
             migrate,
@@ -211,8 +222,13 @@ export function registerDevEval() {
             tagBranches,
             rankTypes,
             citationKey,
+            settings,
+            notices,
+            labelFilter,
+            popup,
             annotationActions,
-            uiColor,
+            hues,
+            bulk,
             dialogTheme,
             startupConsole,
             cache,
@@ -223,11 +239,10 @@ export function registerDevEval() {
             tagRules,
             rankMap,
             rankNormalize,
-            graphPane,
-            graphBuild,
             authorIdentity,
-            graphView,
+            library,
             tagTreeUI,
+            tagOptions,
             tagScope,
             itemFilter,
             annotSection,
@@ -248,23 +263,25 @@ export function registerDevEval() {
             abstractText,
             abstractTranslation,
             coreAuthors,
-            stats,
             readingStats,
             rating,
             starTags,
             ratingImport,
             ratingImportUI,
-            matrix,
-            sidebarSections,
-            tabsSidebar,
+            picks,
+            matrixSource,
+            matrixModel,
+            workbench,
+            paneState,
+            resume,
             reveal,
             csv,
             density,
-            counts,
-            tabsModel,
             remark,
             viewGroups,
-            collectionCounts,
+            layouts,
+            viewMenu,
+            viewShortcuts,
             readerThemes,
           });
           if (typeof result !== "string") {

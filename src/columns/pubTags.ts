@@ -1,30 +1,36 @@
+import { drawingItemsView } from "../host/library";
 import { getPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
-import { hexToRgb } from "../reading/heat";
-import { setSemanticBadge } from "../ui/color";
+import { badge, badgeRow } from "../ui/marks";
+import { hueRGB } from "../ui/hues";
 import {
   requestJournalRecord,
   getJournalRecord,
   displayValuesForUI,
   journalKeyOf,
 } from "../rank";
-import {
-  colorForRank,
-  displayFields,
-  sortFields,
-  sortKeyFor,
-  defaultRankColor,
-} from "../rank/rank";
+import { displayFields, rankHue, sortFields, sortKeyFor } from "../rank/rank";
 import { valueOf } from "../rank/types";
 import { resolveImpactFactor } from "../rank/impactFactor";
-import { rankFieldsForDisplay, rankValueDisplay } from "../rank/display";
+import {
+  metricName,
+  metricText,
+  rankFieldsForDisplay,
+  rankValueDisplay,
+} from "../rank/display";
 import { venueOf } from "../rank/normalize";
-import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
+import {
+  columnShown,
+  makeCell,
+  numKey,
+  rowItem,
+  type ColumnSpec,
+} from "./registry";
 
 /**
  * Three journal columns, two of them backed by the same cached record:
- *   pubtags  rank badges ("1区", "Q1", "A") coloured by grade
- *   if       impact factor, above a verified JCR percentile marker
+ *   pubtags  rank labels ("1区", "Q1", "A") coloured by grade
+ *   if       impact factor; its JCR percentile is in the tooltip and the pane
  *   venue    ONE venue column across item types — publication title for
  *            articles, proceedings / conference for papers, book title for
  *            chapters, publisher / university for books and theses. Zotero's
@@ -64,34 +70,31 @@ function shownValues(rec: ReturnType<typeof getJournalRecord>) {
   return fallback.slice(0, 2);
 }
 
+/** For other plugins: they draw the label, so they get its colour as numbers. */
 export function journalBadges(rec: ReturnType<typeof getJournalRecord>) {
-  return rec ? describeBadges(shownValues(rec)) : [];
+  return rec
+    ? shownValues(rec).map((value) => {
+        const { hue, ...label } = describeRank(value);
+        return { ...label, rgb: hueRGB(hue), alpha: 0.2, textPref: "auto" };
+      })
+    : [];
 }
 
-function describeBadges(shown: ReturnType<typeof shownValues>) {
-  const alpha = badgeOpacity();
-  const textPref = String(getPref("rank.textColor") || "auto");
-  return shown.map((v) => {
-    const display = rankValueDisplay(v, v.sourceField, v.customized);
-    const title = getString("rank-badge-tip", {
-      args: { field: v.field, value: display.description, source: v.source },
-    });
-    const rgb = hexToRgb(v.rank ? colorForRank(v.rank) : defaultRankColor());
-    return {
-      text: display.text,
-      title,
-      rgb,
-      alpha,
-      textPref,
-      field: v.sourceField,
-      customized: v.customized,
-    };
-  });
-}
-
-function badgeOpacity(): number {
-  const v = Number(getPref("rank.opacity"));
-  return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.15;
+export function describeRank(value: ReturnType<typeof shownValues>[number]) {
+  const { text, description } = rankValueDisplay(
+    value,
+    value.sourceField,
+    value.customized,
+  );
+  return {
+    text,
+    title: getString("rank-badge-tip", {
+      args: { field: value.field, value: description, source: value.source },
+    }),
+    hue: rankHue(value.rank),
+    field: value.sourceField,
+    customized: value.customized,
+  };
 }
 
 /**
@@ -121,8 +124,33 @@ function emptyJournalCell(
         ? getString("rank-empty-tip")
         : getString("rank-offline-tip");
   cell.setAttribute("aria-label", description);
-  if (!cell.classList.contains("zest-if")) cell.title = description;
+  cell.title = description;
   return cell;
+}
+
+/** A journal's ranks as labels; undefined when nothing is known about it. */
+export function rankBadges(
+  doc: Document,
+  rec: ReturnType<typeof getJournalRecord>,
+  /** the impact factor has a column of its own beside this one */
+  apart: boolean,
+): HTMLElement | undefined {
+  const shown = shownValues(rec);
+  if (!shown.length) return undefined;
+  return badgeRow(
+    doc,
+    shown
+      .filter(
+        (value) =>
+          !apart ||
+          value.customized ||
+          value.sourceField.toLowerCase() !== "sciif",
+      )
+      .map((value) => {
+        const { text, hue, title } = describeRank(value);
+        return badge(doc, text, hue, title);
+      }),
+  );
 }
 
 export function publicationTagsColumn(): ColumnSpec {
@@ -158,29 +186,13 @@ export function publicationTagsColumn(): ColumnSpec {
       const { cell, textSpan } = makeCell(doc, column, "pubtags");
       const item = rowItem(doc, index);
       if (!data) return emptyJournalCell(cell, item);
-      const rec = item ? getJournalRecord(item) : undefined;
-      const shown = shownValues(rec);
-      if (!shown.length) return emptyJournalCell(cell, item);
-      const wrap = doc.createElement("span");
-      wrap.className = "zest-badges";
-      for (const { text, title, rgb, alpha, textPref } of describeBadges(
-        shown,
-      )) {
-        const badge = doc.createElement("span");
-        badge.className = "zest-badge zest-rank-badge";
-        badge.textContent = text;
-        badge.title = title;
-        if (rgb) {
-          if (textPref === "auto") {
-            setSemanticBadge(badge, rgb, alpha);
-          } else {
-            badge.style.backgroundColor = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
-            badge.style.color = textPref;
-          }
-        }
-        wrap.appendChild(badge);
-      }
-      cell.insertBefore(wrap, textSpan);
+      const labels = rankBadges(
+        doc,
+        item ? getJournalRecord(item) : undefined,
+        columnShown(drawingItemsView(doc.defaultView), "if"),
+      );
+      if (!labels) return emptyJournalCell(cell, item);
+      cell.insertBefore(labels, textSpan);
       return cell;
     },
   };
@@ -204,30 +216,6 @@ function columnMetric(record: ReturnType<typeof getJournalRecord>) {
   );
 }
 
-function metricLabel(field: string) {
-  switch (field.toLowerCase()) {
-    case "sciif":
-      return;
-    case "sciif5":
-      return {
-        short: getString("if-marker-five-year"),
-        name: getString("if-name-five-year"),
-      };
-    case "oa2yr":
-      return {
-        short: getString("if-marker-oa"),
-        name: getString("if-name-oa"),
-      };
-    default: {
-      // Keep a custom field recognisable even when its full name is long.
-      const letters = Array.from(field);
-      return {
-        short: letters.length > 4 ? letters.slice(0, 3).join("") + "…" : field,
-      };
-    }
-  }
-}
-
 export function impactFactorColumn(): ColumnSpec {
   return {
     key: "if",
@@ -244,99 +232,72 @@ export function impactFactorColumn(): ColumnSpec {
     renderCell: (index, data, column, _first, doc) => {
       const { cell, textSpan } = makeCell(doc, column, "if");
       const item = rowItem(doc, index);
-      if (!data) return emptyJournalCell(cell, item);
-      const rec = item ? getJournalRecord(item) : undefined;
-      const metric = columnMetric(rec);
-      if (!metric) return emptyJournalCell(cell, item);
-      const n = metric.value;
-      // The number remains legible even with legacy if.info=false. Graphs
-      // convey the verified within-category percentile, never IF magnitude.
-      textSpan.textContent = n >= 100 ? n.toFixed(0) : n.toFixed(1);
-      const tooltip = [
-        getString("if-cell-tip", {
-          args: {
-            field: metric.field,
-            value: metric.raw,
-            source: metric.source,
-          },
-        }),
-      ];
-      const label = metricLabel(metric.field);
-      if (label) {
-        const kind = doc.createElement("span");
-        kind.className = "zest-if-kind";
-        kind.textContent = label.short;
-        kind.setAttribute("aria-hidden", "true");
-        cell.classList.add("zest-if-alternative");
-        cell.appendChild(kind);
-        // The accessible description also includes the complete source field.
-        if (label.name) tooltip.unshift(label.name);
-      }
-      const jcr = metric.jcr;
-      if (jcr) {
-        if (jcr.provider === "showjcr" && jcr.percentileMethod === "rank")
-          tooltip.push(getString("if-jcr-showjcr-derived"));
-        for (const category of jcr.categories) {
-          tooltip.push(
-            getString("if-jcr-detail", {
-              args: {
-                year: String(jcr.year),
-                category: category.quartile
-                  ? `${category.name} · ${category.quartile}`
-                  : category.name,
-                percentile: Number(category.percentile.toFixed(1)),
-                rank: category.rank || "—",
-              },
-            }),
-          );
-        }
-        // Historic heat/bar preferences migrate at read time. The number-only
-        // option stays explicit; no preference or journal data is rewritten.
-        if (getPref("if.style") !== "none") {
-          cell.classList.add("zest-if-with-percentile");
-          const graph = doc.createElement("span");
-          graph.className = "zest-if-percentile";
-          graph.setAttribute("aria-hidden", "true");
-          const percentiles = jcr.categories.map((entry) => entry.percentile);
-          const lower = Math.min(...percentiles);
-          const upper = Math.max(...percentiles);
-          const multiple = jcr.categories.length > 1;
-          if (multiple) {
-            graph.classList.add("zest-if-multiple");
-            const range = doc.createElement("span");
-            range.className = "zest-if-range";
-            range.style.left = `${lower}%`;
-            range.style.width = `${upper - lower}%`;
-            graph.appendChild(range);
-          }
-          for (const percentile of lower === upper ? [lower] : [lower, upper]) {
-            const point = doc.createElement("span");
-            point.className = "zest-if-point";
-            point.style.left = `${percentile}%`;
-            // Multiple categories have no single rank; keep their whole range
-            // neutral instead of promoting the most flattering percentile.
-            if (!multiple && percentile >= 90) {
-              point.classList.add("zest-if-top");
-            }
-            graph.appendChild(point);
-          }
-          cell.appendChild(graph);
-        }
-      } else {
-        tooltip.push(
-          getString(
-            metric.field.toLowerCase() === "sciif"
-              ? "if-percentile-missing"
-              : "if-percentile-not-applicable",
-          ),
-        );
-      }
-      // Details are visible in the Zest side pane; keep the full description
-      // for assistive technology without creating a hover popup.
-      cell.setAttribute("aria-label", tooltip.join("\n"));
-      return cell;
+      const rec = data && item ? getJournalRecord(item) : undefined;
+      return paintMetric(cell, textSpan, rec)
+        ? cell
+        : emptyJournalCell(cell, item);
     },
   };
+}
+
+/** The number, and what kind it is if it isn't the standard one. */
+export function paintMetric(
+  cell: HTMLElement,
+  textSpan: HTMLElement,
+  rec: ReturnType<typeof getJournalRecord>,
+): boolean {
+  const metric = columnMetric(rec);
+  if (!metric) return false;
+  textSpan.textContent = metricText(metric.value);
+  const summary = getString("if-cell-tip", {
+    args: {
+      field: metric.field,
+      value: metric.raw,
+      source: metric.source,
+    },
+  });
+  const details = [summary];
+  const label = metricName(metric.field);
+  if (label) {
+    const kind = cell.ownerDocument!.createElement("span");
+    kind.className = "zest-if-kind";
+    kind.textContent = label.short;
+    kind.setAttribute("aria-hidden", "true");
+    cell.insertBefore(kind, textSpan);
+    // The accessible description also includes the complete source field.
+    if (label.name) details.unshift(label.name);
+  }
+  const jcr = metric.jcr;
+  let best = "";
+  if (jcr) {
+    if (jcr.provider === "showjcr" && jcr.percentileMethod === "rank")
+      details.push(getString("if-jcr-showjcr-derived"));
+    for (const category of jcr.categories) {
+      const line = getString("if-jcr-detail", {
+        args: {
+          year: String(jcr.year),
+          category: category.quartile
+            ? `${category.name} · ${category.quartile}`
+            : category.name,
+          percentile: Number(category.percentile.toFixed(1)),
+          rank: category.rank || "—",
+        },
+      });
+      best ||= line;
+      details.push(line);
+    }
+  } else {
+    details.push(
+      getString(
+        metric.field.toLowerCase() === "sciif"
+          ? "if-percentile-missing"
+          : "if-percentile-not-applicable",
+      ),
+    );
+  }
+  cell.title = [summary, best].filter(Boolean).join("\n");
+  cell.setAttribute("aria-label", details.join("\n"));
+  return true;
 }
 
 export function venueColumn(): ColumnSpec {

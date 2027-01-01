@@ -26,7 +26,7 @@ const outgoing = Zotero.Zest;
 check("global.presentBeforeShutdown", !!outgoing?.api);
 const win = Zotero.getMainWindow();
 const doc = win.document;
-const prefNames = ["nestedTags.show", "tabs.sidebar", "tabs.hideNative"];
+const prefNames = ["nestedTags.show"];
 const prefs = prefNames.map((name) => [
   name,
   Zotero.Prefs.get(`extensions.zotero.zest.${name}`, true),
@@ -34,10 +34,7 @@ const prefs = prefNames.map((name) => [
 for (const name of prefNames)
   Zotero.Prefs.set(`extensions.zotero.zest.${name}`, true, true);
 await Zotero.Promise.delay(600);
-check(
-  "teardown.replacementsMounted",
-  !!doc.getElementById("zest-tag-tree") && !!doc.getElementById("zest-tabbar"),
-);
+check("teardown.replacementsMounted", !!doc.getElementById("zest-tag-tree"));
 
 // the incoming copy claims the name while the old copy is still alive
 const incoming = { __incomingCopy: true, api: { marker: 1 } };
@@ -54,14 +51,13 @@ check("global.apiStillReachableAfterUpgrade", Zotero.Zest?.api?.marker === 1);
 await Zotero.Promise.delay(800);
 check("teardown.stylesRemoved", !doc.getElementById("zest-styles"));
 check(
+  "teardown.messagesUnlinked",
+  !doc.querySelector('link[href="zest-addon.ftl"]'),
+);
+check(
   "teardown.nativeTagsRestored",
   !doc.getElementById("zotero-tag-selector")?.hidden,
 );
-check(
-  "teardown.nativeTabsRestored",
-  !doc.documentElement.classList.contains("zest-hide-native-tabs"),
-);
-check("teardown.noDelayedBadges", !doc.querySelector(".zest-count"));
 for (const [name, value] of prefs) {
   const key = `extensions.zotero.zest.${name}`;
   if (value === undefined) Zotero.Prefs.clear(key, true);

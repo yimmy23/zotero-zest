@@ -111,13 +111,15 @@ test("moving an attachment invalidates the old and new parent summaries", () => 
 test("page count changes rescale the histogram; time-only ticks do no work", () => {
   const s = setup();
   s.populate();
-  assert.equal(s.density.getSummary(1).histogram[36], 1);
+  const drawn = () => [...s.density.getSummary(1).histogram];
+  // nothing known but the page of the mark: ten pages, and it is on the last
+  assert.deepEqual(drawn(), [0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
   s.records.set("1/PARENT01", { pages: 400, total: 5 });
   s.reading();
   assert.deepEqual(s.refreshed, [1]);
   s.populate();
   const cached = s.density.getSummary(1);
-  assert.equal(cached.histogram[0], 1);
+  assert.deepEqual(drawn(), [1, ...new Array(13).fill(0)]);
   for (let i = 0; i < 100; i++) s.reading();
   assert.equal(s.density.getSummary(1), cached);
   assert.equal(s.refreshed.length, 0);
