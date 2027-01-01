@@ -532,15 +532,22 @@ if (evidence) {
     `${rows.length} rows`,
   );
   let pdfText;
-  const attachment = (
-    await Zotero.Items.getAll(Zotero.Libraries.userLibraryID, false)
-  ).find(
-    (item) =>
+  // Papers made by the checks above can have a PDF in name only.
+  let attachment;
+  for (const item of await Zotero.Items.getAll(
+    Zotero.Libraries.userLibraryID,
+    false,
+  ))
+    if (
       item.parentItemID &&
       item.attachmentContentType === "application/pdf" &&
-      item.isFileAttachment(),
-  );
-  if (attachment && (await attachment.fileExists()))
+      item.isFileAttachment() &&
+      (await item.fileExists())
+    ) {
+      attachment = item;
+      break;
+    }
+  if (attachment)
     pdfText = await Zotero.PDFWorker.getFullText(attachment.id, null);
   check(
     "ai.nativePageText",

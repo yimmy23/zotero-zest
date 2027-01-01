@@ -187,24 +187,26 @@ async function onShutdown() {
 }
 
 let quitting: Promise<void> | undefined;
-/** Zotero and Gecko both say it; once is enough. */
-const onAppShutdown = () => (quitting ??= quit());
 
-/** APP_SHUTDOWN: only persist — Zotero closes its DB right after us. */
-async function quit() {
-  // APP_SHUTDOWN skips the full UI teardown, but it must still stop every
-  // delayed recovery callback before closing persistence. Otherwise our own
-  // Zotero.Plugins shutdown sweep schedules registrations against a closed DB
-  // while Zotero is already waiting for its shutdown barrier.
-  addon.data.alive = false;
-  void stopDatasetOperations();
-  try {
-    stopPluginSweep();
-    await zest.quit(Zotero.Promise.delay(PATIENCE));
-  } finally {
-    await finishDatasetSession(configSettled());
-  }
-}
+/**
+ * APP_SHUTDOWN: only persist — Zotero closes its DB right after us. Zotero
+ * and Gecko both say it; once is enough.
+ */
+const onAppShutdown = () =>
+  (quitting ??= (async () => {
+    // APP_SHUTDOWN skips the full UI teardown, but it must still stop every
+    // delayed recovery callback before closing persistence. Otherwise our own
+    // Zotero.Plugins shutdown sweep schedules registrations against a closed
+    // DB while Zotero is already waiting for its shutdown barrier.
+    addon.data.alive = false;
+    void stopDatasetOperations();
+    try {
+      stopPluginSweep();
+      await zest.quit(Zotero.Promise.delay(PATIENCE));
+    } finally {
+      await finishDatasetSession(configSettled());
+    }
+  })());
 
 /** Zotero has put preferences.xhtml into its settings window. */
 function onSettingsLoad(window: Window) {
