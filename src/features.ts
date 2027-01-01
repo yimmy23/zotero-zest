@@ -477,6 +477,7 @@ export const features: readonly Feature[] = [
   },
   winter({
     wish: () => getString("snow-wish"),
+    hint: () => getString("snow-hint"),
     menu: (win, { screenX, screenY }, off) =>
       openPopup(win, [{ label: getString("snow-off"), run: off }], {
         screenX,

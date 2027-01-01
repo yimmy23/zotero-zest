@@ -1158,6 +1158,7 @@ set-sample-tag-method = 方法/队列
 set-sample-tag-kind = 综述
 
 snow-wish = 新年快乐
+snow-hint = 请拍拍我
 snow-off = 收起冬日小惊喜
 set-snow = 冬日小惊喜
-set-snow-about = 每年冬天出现一阵子。和 Refs 共用这个开关
+set-snow-about = 自己来过一次后就关闭；打开后，每年冬天都会出现一阵子。和 Refs 共用这个开关

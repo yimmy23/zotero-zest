@@ -561,6 +561,9 @@ export function importBundle(raw: any, replace: boolean): ImportReport {
       report.skipped++;
       continue;
     }
+    // A file holds untouched defaults too, and this one is only on until it
+    // has been seen: restoring it would say that somebody had asked for it.
+    if (name === "snow" && value === true) continue;
     try {
       switch (defaults.getPrefType(name)) {
         case Services.prefs.PREF_STRING:

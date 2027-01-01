@@ -447,6 +447,17 @@ test("what comes in winter goes with the plugin too", async () => {
   assert.equal(z.main.document.getElementById("kit-winter"), null);
   assert.deepEqual(z.look(), before);
   assert.deepEqual(z.did.logged, []);
+
+  // it has come by itself; from now on it has to be asked for
+  const again = z.load("again");
+  await again.start();
+  await z.time.pass(3000);
+  assert.equal(z.main.document.getElementById("kit-winter"), null);
+  z.Zotero.Prefs.set("extensions.zotero.zest.snow", true, true);
+  await z.time.pass(100);
+  assert.ok(z.main.document.getElementById("kit-winter"));
+  await again.stop();
+  assert.deepEqual(z.look(), before);
 });
 
 test("switched off before it has finished starting, it installs nothing more", async () => {
