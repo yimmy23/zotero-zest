@@ -186,6 +186,23 @@ async function onShutdown() {
   }
 }
 
+/** longest wait for Zotero's own files; most often a fifth of a second does */
+const ZOTERO_FILES = 1_000;
+
+/**
+ * Soon after it starts, Zotero updates its translators and styles. Ended
+ * halfway, it finds its database closed and opens an error dialog while it
+ * closes, which can crash it on Linux. Zotero waits for its plugins before it
+ * closes the database, so Zest gives that update a moment to finish.
+ */
+const zoteroFilesUpdated = () =>
+  Promise.race([
+    Promise.resolve((Zotero as any).Schema?.schemaUpdatePromise).catch(
+      () => undefined,
+    ),
+    Zotero.Promise.delay(ZOTERO_FILES),
+  ]);
+
 let quitting: Promise<void> | undefined;
 
 /**
@@ -206,6 +223,8 @@ const onAppShutdown = () =>
     } finally {
       await finishDatasetSession(configSettled());
     }
+    // all of Zest's own is saved by now
+    await zoteroFilesUpdated();
   })());
 
 /** Zotero has put preferences.xhtml into its settings window. */

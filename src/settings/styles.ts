@@ -100,6 +100,8 @@ export const settingsCSS = () => `
     /* Lists of what the reader made: layouts, tables of journals, colours */
     .zest-set-entry { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; }
     .zest-set-entry > .zest-field { flex: 0 1 220px; }
+    .zest-set-entry-name { flex: 0 1 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .zest-set-subtitle { margin-block: 6px 2px; font-weight: 600; }
     .zest-set-entry > .zest-set-hint { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .zest-set-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; }
     .zest-set-colors > .zest-set-entry > .zest-field { flex: 1 1 0; }

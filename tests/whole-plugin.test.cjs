@@ -447,6 +447,17 @@ test("what comes in winter goes with the plugin too", async () => {
   assert.equal(z.main.document.getElementById("kit-winter"), null);
   assert.deepEqual(z.look(), before);
   assert.deepEqual(z.did.logged, []);
+
+  // it has come by itself; from now on it has to be asked for
+  const again = z.load("again");
+  await again.start();
+  await z.time.pass(3000);
+  assert.equal(z.main.document.getElementById("kit-winter"), null);
+  z.Zotero.Prefs.set("extensions.zotero.zest.snow", true, true);
+  await z.time.pass(100);
+  assert.ok(z.main.document.getElementById("kit-winter"));
+  await again.stop();
+  assert.deepEqual(z.look(), before);
 });
 
 test("switched off before it has finished starting, it installs nothing more", async () => {
@@ -486,6 +497,38 @@ test("Zotero ends before it has told its plugins: the database is closed, once",
       count("database opened"),
       `after ${passed} ms`,
     );
+  }
+});
+
+test("closing waits a moment for Zotero's own files, after Zest has saved", async () => {
+  // [Zotero's update is over after, when Zest lets it close]
+  for (const [update, expected] of [
+    [0, 0],
+    [200, 200],
+    [Infinity, 1000],
+    ["fails", 0],
+  ]) {
+    const z = zotero();
+    const zest = z.load("zest");
+    await zest.start();
+    const { setTimeout } = z.time;
+    z.Zotero.Schema = {
+      schemaUpdatePromise:
+        update === "fails"
+          ? Promise.reject(new Error("no translators"))
+          : new Promise((resolve) => {
+              if (update < Infinity) setTimeout(resolve, update);
+            }),
+    };
+    const began = z.time.Date.now();
+    let closed, saved;
+    void zest.hooks.onAppShutdown().then(() => (closed = z.time.Date.now()));
+    for (let i = 0; i < 40 && closed === undefined; i++) {
+      await z.time.pass(50);
+      saved ??= z.order.some(([, what]) => what === "database closed");
+      if (i === 0) assert.ok(saved, "Zest saves first");
+    }
+    assert.ok(Math.abs(closed - began - expected) <= 50, `${update}`);
   }
 });
 

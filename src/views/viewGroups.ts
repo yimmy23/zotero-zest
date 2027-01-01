@@ -1,95 +1,95 @@
-import { hostElement, itemsViewOf, type LibraryHost } from "../host/library";
 import { config } from "../../package.json";
-import { getString, listed } from "../utils/locale";
+import {
+  BUILT_IN_LAYOUTS,
+  ConfigStore,
+  newId,
+  zestConfig,
+  type CollectionLayout,
+  type ViewGroup,
+} from "../core/config";
+import { allHosts, itemsViewOf, type LibraryHost } from "../host/library";
 import { say } from "../ui/say";
 import { undoAction } from "../ui/undo";
+import { getString, listed } from "../utils/locale";
 import {
-  zestConfig,
-  newId,
-  type ViewGroup,
-  type ViewGroupColumn,
-} from "../core/config";
+  canSetColumns,
+  copyColumns,
+  headerOf,
+  layoutFor,
+  listWidth,
+  liveColumns,
+  origin,
+  prefsFor,
+  redrawColumns,
+  restoreColumns,
+  restoreOrigin,
+  savedLayout,
+  showColumns,
+  storeColumns,
+  type ColumnPrefs,
+} from "./columnPrefs";
+import { keepColumns, ownSet, setOf, useColumnSets } from "./columnSets";
 import {
+  builtIn,
   dataKeyOf,
   LAYOUTS,
   layoutName,
   layoutViewID,
-  NATIVE_COLUMNS,
-  recommendedRanges,
-  recommendedWidths,
   type LayoutID,
 } from "./layouts";
+import { placeName, type Place } from "./places";
 
 /**
- * View groups — named column layouts ("Screening", "Writing", "Grant") that
- * remember which columns are shown, their order, their widths and the sort.
+ * Column layouts: which columns are shown, their order, their widths and the
+ * sort, under a name. Zest comes with three, and the reader can change those
+ * and add others. A library or a collection can be given one (columnSets.ts).
  *
- * Zotero has no API for this. Column state lives in `treePrefs.json` in the
- * profile and is written through four private ItemTree methods that still
- * exist in 9.0.6 and 10.0. Everything below is feature-detected, and when the
- * probe fails the views can still be managed — only "apply" is unavailable.
- *
- * Three Zotero 10 details this code depends on:
- *   - `_getColumnPrefs()` returns `{}` on a profile where the user never
- *     resized or sorted, so every entry must be created before it is written;
- *   - `_storeColumnPrefs()` no longer updates the live column model, so an
- *     explicit `_resetColumns()` is required afterwards;
- *   - `_resetColumns()` no longer re-sorts, so `sort()` must be called too.
- *
- * We only ever write when the user explicitly applies a view: this is Zotero's
- * own state, not ours.
+ * The columns are only ever changed when the reader asks for it: they are
+ * Zotero's own state, not ours.
  */
 
-interface ColumnLike {
-  dataKey: string;
-  /** ours is the text itself, Zotero's own the name of one */
-  label?: string;
-  width?: number;
-  hidden?: boolean;
-  ordinal?: number;
-  fixedWidth?: boolean;
-  sortDirection?: number;
+export interface Layout {
+  id: string;
+  name: string;
+  /** one of Zest's three */
+  builtIn?: LayoutID;
+  /** as the reader saved it; none for one of Zest's that is as it came */
+  saved?: ViewGroup;
 }
 
-function itemsView(host: LibraryHost): any {
-  return itemsViewOf(host);
-}
+/** The reader's own. */
+export const views = (): ViewGroup[] =>
+  zestConfig
+    .get()
+    .viewGroups.filter((view) => !BUILT_IN_LAYOUTS.includes(view.id));
 
-/** feature probe — all four private hooks plus the live column model */
-export function canApplyViews(host: LibraryHost): boolean {
-  const iv = itemsView(host);
-  return !!(
-    iv &&
-    typeof iv._getColumnPrefs === "function" &&
-    typeof iv._storeColumnPrefs === "function" &&
-    typeof iv._resetColumns === "function" &&
-    liveColumns(host).length
-  );
-}
+/** Zest's three, then the reader's own. */
+export const layouts = (): Layout[] => [
+  ...(Object.keys(LAYOUTS) as LayoutID[]).map((id) => ({
+    id: layoutViewID(id),
+    name: layoutName(id),
+    builtIn: id,
+    saved: savedLayout(layoutViewID(id)),
+  })),
+  ...views().map((saved) => ({ id: saved.id, name: saved.name, saved })),
+];
 
-function liveColumns(host: LibraryHost): ColumnLike[] {
-  const iv = itemsView(host);
-  try {
-    const cols = iv?.tree?._columns;
-    const arr =
-      typeof cols?.getAsArray === "function" ? cols.getAsArray() : iv?._columns;
-    return Array.isArray(arr) ? (arr as ColumnLike[]) : [];
-  } catch (e) {
-    ztoolkit.log("[views] cannot read columns", e);
-    return [];
-  }
-}
+const nameOf = (id: string): string =>
+  layouts().find((one) => one.id === id)?.name ?? "";
+
+export const canApplyViews = (host: LibraryHost): boolean =>
+  canSetColumns(itemsViewOf(host));
 
 /** snapshot of what the item tree looks like right now */
 export function captureView(host: LibraryHost, name: string): ViewGroup | null {
-  const cols = liveColumns(host);
+  const tree = itemsViewOf(host);
+  const cols = liveColumns(tree);
   if (!cols.length) return null;
-  const iv = itemsView(host);
   let sortField: string | undefined;
   let sortDirection: number | undefined;
   try {
-    sortField = iv?.getSortField?.();
-    const dir = iv?.getSortDirection?.();
+    sortField = tree?.getSortField?.();
+    const dir = tree?.getSortDirection?.();
     if (dir === 1 || dir === -1) sortDirection = dir;
   } catch {
     // sorting unavailable (feeds)
@@ -110,81 +110,9 @@ export function captureView(host: LibraryHost, name: string): ViewGroup | null {
   };
 }
 
-export function addView(host: LibraryHost, name: string): ViewGroup | null {
-  const view = captureView(host, name);
-  if (!view) return null;
-  zestConfig.update((draft) => {
-    draft.viewGroups.push(view);
-  });
-  return view;
-}
+/* ---------- what the list has now ---------- */
 
-export function updateView(host: LibraryHost, id: string): boolean {
-  const fresh = captureView(host, "");
-  if (!fresh) return false;
-  let ok = false;
-  zestConfig.update((draft) => {
-    const target = draft.viewGroups.find((v) => v.id === id);
-    if (!target) return;
-    target.columns = fresh.columns;
-    target.sortField = fresh.sortField;
-    target.sortDirection = fresh.sortDirection;
-    ok = true;
-  });
-  return ok;
-}
-
-export function removeView(id: string) {
-  zestConfig.update((draft) => {
-    draft.viewGroups = draft.viewGroups.filter((v) => v.id !== id);
-  });
-}
-
-/** Gone at once, and back in its place with one click. */
-export function dropView(view: ViewGroup) {
-  const at = views().findIndex(({ id }) => id === view.id);
-  removeView(view.id);
-  say(NOTICE, {
-    kind: "done",
-    text: getString("views-deleted", { args: { name: view.name } }),
-    timeout: 12_000,
-    action: undoAction(NOTICE, {
-      undo: async () =>
-        zestConfig.update((draft) => {
-          if (!draft.viewGroups.some(({ id }) => id === view.id))
-            draft.viewGroups.splice(at, 0, view);
-        }),
-    }),
-  });
-}
-
-export function renameView(id: string, name: string) {
-  zestConfig.update((draft) => {
-    const v = draft.viewGroups.find((g) => g.id === id);
-    if (v) v.name = name.trim().slice(0, 80) || v.name;
-  });
-}
-
-export function moveView(id: string, delta: number) {
-  zestConfig.update((draft) => {
-    const i = draft.viewGroups.findIndex((v) => v.id === id);
-    const j = i + delta;
-    if (i < 0 || j < 0 || j >= draft.viewGroups.length) return;
-    const [item] = draft.viewGroups.splice(i, 1);
-    draft.viewGroups.splice(j, 0, item);
-  });
-}
-
-/** the line that says which layout it is now */
-const NOTICE = "views";
-
-/** the layout the user had before the last apply, so it can be restored */
-const previous = new WeakMap<LibraryHost, ViewGroup>();
-/** Actual host state after apply may differ from saved widths (fixed/flex
- * columns, unavailable plugins). Retain identity only while that state holds. */
-const applied = new WeakMap<LibraryHost, { id: string; signature: string }>();
-
-function layoutSignature(view: ViewGroup): string {
+function signature(view: ViewGroup): string {
   const columns = view.columns.map((col, index) => ({
     dataKey: col.dataKey,
     hidden: !!col.hidden,
@@ -201,66 +129,98 @@ function layoutSignature(view: ViewGroup): string {
   ]);
 }
 
-export function hasPreviousLayout(host: LibraryHost): boolean {
-  return previous.has(host);
+/** The layout the list has now, ours or a saved one, while nobody changed it. */
+export function currentView(host: LibraryHost): string | undefined {
+  const from = origin(itemsViewOf(host));
+  if (from && !from.changed && !from.outdated) return from.layout;
+  // the same columns, but set by hand
+  const now = captureView(host, "");
+  const same = now && signature(now);
+  return zestConfig.get().viewGroups.find((view) => signature(view) === same)
+    ?.id;
 }
+
+/** The layout that was applied last, when its columns were changed since. */
+export function changedLayout(host: LibraryHost): Layout | undefined {
+  const from = origin(itemsViewOf(host));
+  if (!from?.changed || currentView(host)) return undefined;
+  return layouts().find(({ id }) => id === from.layout);
+}
+
+/* ---------- changing the columns ---------- */
+
+/** the line that says which layout it is now */
+const NOTICE = "views";
+
+interface Before {
+  /** the columns of one collection are no way back for another one */
+  set: string;
+  prefs: ColumnPrefs;
+  /** the layout that the collection had */
+  given?: string;
+}
+/** the columns before the last change, so they can be brought back */
+const previous = new WeakMap<LibraryHost, Before>();
+
+const before = (host: LibraryHost): Before => {
+  const tree = itemsViewOf(host);
+  const prefs = copyColumns(tree);
+  return { set: setOf(tree), prefs, given: ownSet(host)?.layout };
+};
+
+export const hasPreviousLayout = (host: LibraryHost): boolean =>
+  previous.has(host) && previous.get(host)?.set === setOf(itemsViewOf(host));
 
 export async function applyView(
   host: LibraryHost,
   view: ViewGroup,
   /** what to return to, when the caller already changed the columns itself */
-  before?: ViewGroup | null,
+  old?: Before,
 ): Promise<boolean> {
-  const iv = itemsView(host);
-  if (!canApplyViews(host)) {
+  const tree = itemsViewOf(host);
+  if (!canSetColumns(tree)) {
     ztoolkit.log("[views] apply unavailable on this Zotero build");
     return false;
   }
   // remember where we came from (one level of undo)
-  const snapshot = before ?? captureView(host, getString("views-previous"));
-  if (snapshot) previous.set(host, snapshot);
-  applied.delete(host);
-
+  previous.set(host, old ?? before(host));
   try {
-    const wanted = new Map(view.columns.map((c) => [c.dataKey, c]));
-    const prefs = iv._getColumnPrefs() || {};
-    const cols = liveColumns(host);
-    for (const col of cols) {
-      // Zotero 10 hands back {} on a fresh profile — create the entry first
-      const entry = (prefs[col.dataKey] ??= { dataKey: col.dataKey });
-      const target = wanted.get(col.dataKey);
-      entry.hidden = !target || !!target.hidden;
-      if (target) {
-        if (typeof target.ordinal === "number") entry.ordinal = target.ordinal;
-        if (!col.fixedWidth) {
-          if (target.width) entry.width = target.width;
-          // An unsized column was sharing the leftover space. Keeping a width
-          // from another layout would make "restore" leave that one behind.
-          else delete entry.width;
-        }
-      }
-      if (view.sortField && col.dataKey === view.sortField) {
-        entry.sortDirection = view.sortDirection ?? 1;
-      } else {
-        delete entry.sortDirection;
-      }
-    }
-    iv._storeColumnPrefs(prefs);
-    if (typeof iv._writeColumnPrefsToFile === "function") {
-      await iv._writeColumnPrefsToFile(true);
-    }
-    // Zotero 10: storing does not touch the live model any more
-    await iv._resetColumns?.();
-    if (typeof iv.sort === "function") await iv.sort();
-    iv.tree?.invalidate?.();
-    const current = captureView(host, "");
-    if (current)
-      applied.set(host, { id: view.id, signature: layoutSignature(current) });
+    storeColumns(tree, prefsFor(tree, view), view);
+    keepFor(host, view.id);
+    await showColumns(tree);
     return true;
   } catch (e) {
     ztoolkit.log("[views] apply failed", e);
     return false;
   }
+}
+
+export async function restorePreviousLayout(
+  host: LibraryHost,
+): Promise<boolean> {
+  const tree = itemsViewOf(host);
+  const old = previous.get(host);
+  if (!old || !hasPreviousLayout(host) || !canSetColumns(tree)) return false;
+  previous.set(host, before(host));
+  try {
+    restoreColumns(tree, old.prefs);
+    if (old.given) keepFor(host, old.given);
+    await showColumns(tree);
+    return true;
+  } catch (e) {
+    ztoolkit.log("[views] restoring failed", e);
+    return false;
+  }
+}
+
+/**
+ * In a collection with a layout of its own, that is the one it has now. Said
+ * as soon as the columns are stored, or they would be changed back.
+ */
+function keepFor(host: LibraryHost, layout: string) {
+  const own = ownSet(host);
+  if (own && own.layout !== layout && (builtIn(layout) || savedLayout(layout)))
+    give(own.place, layout);
 }
 
 /**
@@ -279,7 +239,7 @@ async function waitForColumns(
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const live = new Set(liveColumns(host).map((c) => c.dataKey));
+    const live = new Set(liveColumns(itemsViewOf(host)).map((c) => c.dataKey));
     if (dataKeys.every((k) => live.has(k))) return true;
     if (Date.now() >= deadline) {
       ztoolkit.log("[views] columns did not go live in time", dataKeys);
@@ -289,73 +249,23 @@ async function waitForColumns(
   }
 }
 
-/** Zotero's text can be made larger, and then the columns have to be wider. */
-function textScale(list: Element): number {
-  try {
-    const { fontSize } = list.ownerDocument!.defaultView!.getComputedStyle(
-      list,
-    ) as any;
-    return Math.min(2, Math.max(1, parseFloat(fontSize) / 13)) || 1;
-  } catch {
-    return 1;
-  }
-}
-
-/** What is written above a column; empty where that can't be told. */
-function headerOf(host: LibraryHost, key: string): string {
-  const dataKey = dataKeyOf(key);
-  const label = liveColumns(host).find((one) => one.dataKey === dataKey)?.label;
-  if (!label || !NATIVE_COLUMNS.has(key)) return label ?? "";
-  try {
-    const text = Zotero.getString(label as any);
-    return text === label && /^[\w-]+\.[\w.-]+$/.test(text) ? "" : text;
-  } catch {
-    return "";
-  }
-}
-
-/** Columns of a layout that the list had no room for, by their headers. */
-function leftOut(host: LibraryHost, id: LayoutID): string[] {
-  const hidden = new Set(
-    liveColumns(host)
-      .filter((column) => column.hidden)
-      .map((column) => column.dataKey),
-  );
-  return LAYOUTS[id].columns
-    .filter((key) => hidden.has(dataKeyOf(key) ?? ""))
-    .map((key) => headerOf(host, key))
-    .filter(Boolean);
-}
+const SEEDED = `${config.prefsPrefix}.layout.seeded`;
 
 /**
- * Apply one of Zest's own layouts. It goes through applyView, so the previous
- * layout is one undo away (column header menu ▸ Zest views).
+ * Most Zest columns ship off, so an untouched profile has nothing to lay out
+ * and the action quietly produced a five-column layout — the "where is the
+ * journal-tag column?" report. The FIRST use of a layout turns on the columns
+ * they need; after that the user's switches are theirs.
+ *
+ * This used to ask `prefHasUserValue` instead, which cannot work here: Gecko
+ * drops the user value when a pref is set back to its default, so unticking
+ * a default-off column in Settings leaves no trace and the next apply would
+ * have switched it straight back on.
  */
-export async function applyLayout(
-  host: LibraryHost,
-  id: LayoutID,
-): Promise<boolean> {
-  const layout = LAYOUTS[id];
-  const wanted = layout.columns;
-  // Most Zest columns ship off, so an untouched profile has nothing to lay out
-  // and the action quietly produced a five-column layout — the "where is the
-  // journal-tag column?" report. The FIRST apply turns on the columns it needs;
-  // after that the user's switches are theirs.
-  //
-  // This used to ask `prefHasUserValue` instead, which cannot work here: Gecko
-  // drops the user value when a pref is set back to its default, so unticking
-  // a default-off column in Settings leaves no trace and the next apply would
-  // have switched it straight back on.
-  // The undo snapshot has to predate that, or "restore" brings back a layout
-  // with the new columns already in it and the native ones squeezed by them.
-  const before = captureView(host, getString("views-previous"));
-  // measured before the new columns are there: for a moment they are too many
-  // and push the list wider than it is
-  const list = hostElement(host, "zotero-items-tree");
-  const available = Number(list?.clientWidth);
-  const seededPref = `${config.prefsPrefix}.layout.seeded`;
-  if (!Zotero.Prefs.get(seededPref, true)) {
-    const all = Object.values(LAYOUTS).flatMap((l) => l.columns);
+async function needColumns(host: LibraryHost, id?: LayoutID) {
+  const all = Object.values(LAYOUTS).flatMap((l) => l.columns);
+  const first = !Zotero.Prefs.get(SEEDED, true);
+  if (first) {
     for (const key of new Set(all)) {
       if (dataKeyOf(key)) continue;
       Zotero.Prefs.set(
@@ -364,59 +274,64 @@ export async function applyLayout(
         true,
       );
     }
-    Zotero.Prefs.set(seededPref, true, true);
+    Zotero.Prefs.set(SEEDED, true, true);
   }
   // registration itself is synchronous; going LIVE in the tree is not
-  await waitForColumns(host, wanted.map(dataKeyOf).filter(Boolean) as string[]);
-  // a column the user turned off in Settings is simply not in the layout
-  const enabled = wanted.filter(dataKeyOf);
-  // an unmeasurable list (collapsed pane) keeps whatever widths there are
-  const widths =
-    available > 0
-      ? recommendedWidths(enabled, available, {
-          sorted: layout.sortField,
-          scale: textScale(list!),
-          header: (key) => headerOf(host, key),
-        })
-      : undefined;
-  const sized = recommendedRanges();
-  const present = enabled.filter(
-    (key) => !widths || key in widths || !(key in sized),
-  );
-  const current = new Map(liveColumns(host).map((c) => [c.dataKey, c.width]));
-  const columns: ViewGroupColumn[] = present.map((key, ordinal) => {
-    const dataKey = dataKeyOf(key)!;
-    const width = widths
-      ? widths[key]
-      : Math.round(Number(current.get(dataKey)) || 0) || undefined;
-    return { dataKey, ordinal, ...(width ? { width } : {}) };
-  });
-  // a column that is switched off cannot be sorted by
-  const sortField = dataKeyOf(layout.sortField);
-  const sort = sortField
-    ? { sortField, sortDirection: layout.sortDirection }
-    : { sortField: "dateAdded", sortDirection: -1 };
-  return applyView(
+  await waitForColumns(
     host,
-    {
-      id: layoutViewID(id),
-      name: layoutName(id),
-      columns,
-      ...sort,
-    },
-    before,
+    (id ? LAYOUTS[id].columns : all).map(dataKeyOf).filter(Boolean) as string[],
   );
+  return first;
+}
+
+/** Apply one of Zest's three, as it came or as the reader changed it. */
+export async function applyLayout(
+  host: LibraryHost,
+  id: LayoutID,
+): Promise<boolean> {
+  const tree = itemsViewOf(host);
+  if (!canSetColumns(tree)) return false;
+  // The way back has to predate new columns, or "restore" brings back a
+  // layout with them already in it and the native ones squeezed by them.
+  const old = before(host);
+  // measured before the new columns are there: for a moment they are too many
+  // and push the list wider than it is
+  const available = listWidth(tree);
+  await needColumns(host, id);
+  const view = layoutFor(tree, layoutViewID(id), undefined, available);
+  return !!view && applyView(host, view, old);
+}
+
+/** Zest's or the reader's own. */
+export async function chooseLayout(
+  host: LibraryHost,
+  id: string,
+): Promise<boolean> {
+  const own = builtIn(id);
+  if (own) return applyLayout(host, own);
+  const view = savedLayout(id);
+  return !!view && applyView(host, view);
+}
+
+/** Columns of a layout that the list had no room for, by their headers. */
+function leftOut(host: LibraryHost, id: string): string[] {
+  const own = builtIn(id);
+  if (!own || savedLayout(id)) return [];
+  const columns = liveColumns(itemsViewOf(host));
+  const hidden = new Set(
+    columns.filter((column) => column.hidden).map((column) => column.dataKey),
+  );
+  return LAYOUTS[own].columns
+    .filter((key) => hidden.has(dataKeyOf(key) ?? ""))
+    .map((key) => headerOf(columns, key))
+    .filter(Boolean);
 }
 
 /** From a menu: change the columns, and offer the way back. */
-export async function switchView(
-  name: string,
-  change: () => Promise<boolean>,
-  host: LibraryHost,
-  missing: () => string[] = () => [],
-) {
-  if (!(await change())) return;
-  const columns = missing();
+export async function switchTo(host: LibraryHost, id: string) {
+  if (!(await chooseLayout(host, id))) return;
+  const name = nameOf(id);
+  const columns = leftOut(host, id);
   say(NOTICE, {
     kind: "done",
     text: columns.length
@@ -428,42 +343,228 @@ export async function switchView(
     action: {
       label: getString("views-restore"),
       icon: "undo",
-      run: () => void restorePreviousLayout(host),
+      run: async () => {
+        if (await restorePreviousLayout(host)) return;
+        say(NOTICE, {
+          kind: "info",
+          text: getString("views-restore-elsewhere"),
+          timeout: 6000,
+        });
+      },
     },
   });
 }
 
 export const switchLayout = (host: LibraryHost, id: LayoutID) =>
-  switchView(
-    layoutName(id),
-    () => applyLayout(host, id),
-    host,
-    () => leftOut(host, id),
+  switchTo(host, layoutViewID(id));
+
+/* ---------- changing the layouts ---------- */
+
+/** Say what was done, and take exactly that back on request. */
+function done(text: string, undo: () => void) {
+  say(NOTICE, {
+    kind: "done",
+    text,
+    timeout: 12_000,
+    action: undoAction(NOTICE, { undo: async () => undo() }),
+  });
+}
+
+function put(view: ViewGroup) {
+  zestConfig.update(({ viewGroups }) => {
+    const at = viewGroups.findIndex(({ id }) => id === view.id);
+    if (at < 0) viewGroups.push(view);
+    else viewGroups[at] = view;
+  });
+}
+
+/** From now on the columns on screen count as this layout. */
+function adopt(host: LibraryHost, view: ViewGroup) {
+  const tree = itemsViewOf(host);
+  storeColumns(tree, copyColumns(tree), view);
+  keepFor(host, view.id);
+}
+
+/** Save the columns on screen in a layout there is, one of Zest's as well. */
+export function saveInto(host: LibraryHost, id: string): boolean {
+  const layout = layouts().find((one) => one.id === id);
+  const now = captureView(host, layout?.name ?? "");
+  if (!layout || !now || !canApplyViews(host)) return false;
+  const tree = itemsViewOf(host);
+  const old = before(host);
+  put({ ...now, id });
+  adopt(host, savedLayout(id)!);
+  done(getString("views-saved", { args: { name: layout.name } }), () => {
+    // the columns stay, and are a change of the layout again
+    if (setOf(tree) === old.set && canSetColumns(tree)) {
+      restoreOrigin(tree, old.prefs);
+      if (old.given) keepFor(host, old.given);
+    } else keepColumns(old.set, old.prefs);
+    if (layout.saved) put(layout.saved);
+    else forget(id);
+  });
+  return true;
+}
+
+/** "New layout", or "New layout 2": a name that is taken means that layout. */
+export function freeName(): string {
+  const taken = new Set(layouts().map((one) => one.name));
+  const untitled = getString("views-untitled");
+  let name = untitled;
+  for (let i = 2; taken.has(name); i++) name = `${untitled} ${i}`;
+  return name;
+}
+
+/**
+ * Save the columns on screen under a name. One that is taken is the name of
+ * the layout that is meant.
+ */
+export function addView(host: LibraryHost, name: string): ViewGroup | null {
+  const view = captureView(host, name.trim() || freeName());
+  if (!view || !canApplyViews(host)) return null;
+  const same = layouts().find((one) => one.name === view.name);
+  if (same)
+    return saveInto(host, same.id) ? (savedLayout(same.id) ?? null) : null;
+  const most = ConfigStore.LIMITS.viewGroups;
+  if (views().length >= most) {
+    say(NOTICE, {
+      kind: "error",
+      text: getString("views-full", { args: { count: most } }),
+    });
+    return null;
+  }
+  put(view);
+  adopt(host, savedLayout(view.id)!);
+  say(NOTICE, {
+    kind: "done",
+    text: getString("views-added", { args: { name: view.name } }),
+    timeout: 8000,
+  });
+  return view;
+}
+
+const forget = (id: string) =>
+  zestConfig.update((draft) => {
+    draft.viewGroups = draft.viewGroups.filter((view) => view.id !== id);
+  });
+
+/**
+ * Delete a layout, or give one of Zest's the columns back that it came with.
+ * Gone at once, and back in its place with one click, also where it was used.
+ */
+export function dropView(id: string) {
+  const name = nameOf(id);
+  const { viewGroups, collectionLayouts } = zestConfig.get();
+  const at = viewGroups.findIndex((view) => view.id === id);
+  if (at < 0) return;
+  const view = viewGroups[at];
+  const used = collectionLayouts.filter(({ layout }) => layout === id);
+  forget(id);
+  done(
+    getString(builtIn(id) ? "views-reset" : "views-deleted", {
+      args: { name },
+    }),
+    () =>
+      zestConfig.update((draft) => {
+        if (draft.viewGroups.some((one) => one.id === id)) return;
+        draft.viewGroups.splice(at, 0, view);
+        for (const one of used)
+          if (!draft.collectionLayouts.some(({ place }) => place === one.place))
+            draft.collectionLayouts.push(one);
+      }),
   );
+}
 
-export async function restorePreviousLayout(
+export function renameView(id: string, name: string) {
+  // a name stands for one layout, see `addView`
+  if (layouts().some((one) => one.id !== id && one.name === name.trim()))
+    return;
+  zestConfig.update((draft) => {
+    const v = draft.viewGroups.find((g) => g.id === id);
+    if (v) v.name = name.trim().slice(0, 80) || v.name;
+  });
+}
+
+/* ---------- a layout for one collection ---------- */
+
+const given = (place: Place): string | undefined =>
+  zestConfig.get().collectionLayouts.find((one) => one.place === place)?.layout;
+
+function give(place: Place, layout: string | undefined) {
+  zestConfig.update((draft) => {
+    const all: CollectionLayout[] = draft.collectionLayouts;
+    const at = all.findIndex((one) => one.place === place);
+    if (at >= 0) all.splice(at, 1, ...(layout ? [{ place, layout }] : []));
+    else if (layout) all.push({ place, layout });
+  });
+}
+
+/** Give a collection a layout, or none. */
+export async function assignLayout(
   host: LibraryHost,
-): Promise<boolean> {
-  const layout = previous.get(host);
-  if (!layout) return false;
-  const ok = await applyView(host, layout);
-  // applyView overwrote `previous` with the layout we just left
-  return ok;
+  place: Place,
+  name: string,
+  layout: string | undefined,
+) {
+  const old = given(place);
+  if (!old && !layout) return;
+  // what it has already is changed like any columns
+  if (old && layout && ownSet(host)?.place === place)
+    return switchTo(host, layout);
+  if (!old && layout) {
+    const most = ConfigStore.LIMITS.collectionLayouts;
+    if (zestConfig.get().collectionLayouts.length >= most) {
+      say(NOTICE, {
+        kind: "error",
+        text: getString("views-places-full", { args: { count: most } }),
+      });
+      return;
+    }
+    // new columns are for this collection, not for all the others, in any window
+    const lists = allHosts()
+      .map(itemsViewOf)
+      .filter(canSetColumns)
+      .map((tree) => ({ tree, set: setOf(tree), columns: copyColumns(tree) }));
+    if (await needColumns(host))
+      for (const { tree, set, columns } of lists)
+        if (setOf(tree) === set) {
+          restoreColumns(tree, columns);
+          await redrawColumns(tree);
+        }
+  }
+  give(place, layout);
+  await useColumnSets(host);
+  // it had this layout before, and was changed by hand then
+  if (layout && ownSet(host)?.place === place && changedLayout(host))
+    await chooseLayout(host, layout);
+  const columns =
+    layout && ownSet(host)?.place === place ? leftOut(host, layout) : [];
+  done(
+    layout
+      ? getString(columns.length ? "views-given-narrow" : "views-given", {
+          args: {
+            place: name,
+            name: nameOf(layout),
+            ...(columns.length && { columns: listed(columns) }),
+          },
+        })
+      : getString("views-ungiven", { args: { place: name } }),
+    () => give(place, old),
+  );
 }
 
-export function views(): ViewGroup[] {
-  return [...zestConfig.get().viewGroups];
-}
+/** Every collection with a layout of its own; no name: it isn't here. */
+export const assignments = () =>
+  zestConfig.get().collectionLayouts.map(({ place, layout }) => ({
+    place,
+    name: placeName(place),
+    layout: nameOf(layout),
+  }));
 
-/** The layout the list has now, ours or a saved one, while nobody changed it. */
-export function currentView(host: LibraryHost): string | undefined {
-  const current = captureView(host, "");
-  if (!current) return undefined;
-  const signature = layoutSignature(current);
-  const last = applied.get(host);
-  if (last?.signature === signature) return last.id;
-  // Sorting, resizing, hiding or reordering by hand invalidates the remembered
-  // identity. A complete saved layout can still be recognized after reload.
-  applied.delete(host);
-  return views().find((view) => layoutSignature(view) === signature)?.id;
+export function unassign(place: Place, name: string) {
+  const old = given(place);
+  give(place, undefined);
+  done(getString("views-ungiven", { args: { place: name } }), () =>
+    give(place, old),
+  );
 }

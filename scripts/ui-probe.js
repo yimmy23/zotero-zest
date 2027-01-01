@@ -103,7 +103,7 @@ try {
     for (let i = 0; i < view.rowCount; i++)
       if (view.getRow(i).ref?.id === item.id) {
         view.ensureRowIsVisible(i);
-        return doc.querySelector(`#item-tree-main-default-row-${i}`);
+        return doc.querySelector(`#${view.id}-row-${i}`);
       }
     return null;
   };
@@ -250,14 +250,18 @@ try {
   if (toolbar) {
     await show(toolbar, button);
     const lines = entries(toolbar);
+    const pictured = lines.filter((node) =>
+      /^data:/.test(node.getAttribute("image") ?? ""),
+    );
+    // the one line that opens: the layouts
+    const layouts = await unfold(lines.find((n) => n.localName === "menu"));
+    const choices = entries(layouts ?? toolbar).filter(
+      (node) => node.getAttribute("type") === "radio",
+    );
     check(
       "menus.toolbarIsComplete",
-      wellFormed(toolbar) &&
-        lines.filter((node) => node.getAttribute("type") === "radio").length ===
-          3 &&
-        lines.filter((node) => /^data:/.test(node.getAttribute("image") ?? ""))
-          .length === 5,
-      kinds(toolbar).join(" | "),
+      wellFormed(toolbar) && pictured.length === 6 && choices.length >= 3,
+      `${kinds(toolbar).join(" | ")} > ${choices.length} layouts`,
     );
     toolbar.hidePopup();
   } else check("menus.toolbarIsComplete", false, "no Zest button");

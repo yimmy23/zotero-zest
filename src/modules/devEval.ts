@@ -71,6 +71,7 @@ import * as density from "../annots/density";
 import * as remark from "../columns/remark";
 import * as viewGroups from "../views/viewGroups";
 import * as layouts from "../views/layouts";
+import * as places from "../views/places";
 import * as viewMenu from "../views/viewMenu";
 import * as viewShortcuts from "../views/viewShortcuts";
 import * as tagOptions from "../tags/optionsMenu";
@@ -282,6 +283,7 @@ export function registerDevEval() {
             remark,
             viewGroups,
             layouts,
+            places,
             viewMenu,
             viewShortcuts,
             readerThemes,

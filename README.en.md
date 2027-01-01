@@ -28,7 +28,7 @@ layout. Menus and appearance may differ in the current version.
 | Reading Notes      | Keep the core finding, its value to you and its use; they sync with Zotero                                                                                                                          |
 | Evidence Synthesis | One row per paper, one column per annotation colour; turn picks into a Zotero note with citations, or export Markdown or CSV                                                                        |
 | Assessment         | Journal rankings, impact factor, citations, affiliations, abstracts and translation, from XinRui, CAS and JCR tables downloaded with one press and no key, your own table, easyScholar and OpenAlex |
-| Columns            | Three layouts for choosing, reading and looking back, layouts of your own, and an optional nested tag tree                                                                                          |
+| Columns            | Three layouts for choosing, reading and looking back, layouts of your own, a layout per collection, and an optional nested tag tree                                                                 |
 | AI assistance      | Optional, off by default. Locate evidence, check notes, compare papers; with your own OpenAI, Claude or DeepSeek API key, or a local model                                                          |
 
 Features can be enabled as needed. AI, nested tags and automatic

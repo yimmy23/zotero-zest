@@ -213,6 +213,17 @@ test("a click puts a passage in the reader's list, a second one takes it out", a
   await t.click(t.passage("Curves"));
   assert.equal(t.picks.ids.length, 2);
   assert.deepEqual(t.picked().length, 2, "both stand in the right-hand column");
+  const cards = t.all(".zest-picked-list .zest-annot-card");
+  assert.deepEqual(
+    cards.map((card) => card.firstChild.textContent),
+    ["1", "2"],
+    "under the numbers they have in the table",
+  );
+  for (const card of cards)
+    assert.ok(
+      card.querySelector(".zest-annot-foot .zest-annot-page"),
+      "where it is from has a line of its own",
+    );
   assert.equal(
     t.find(".zest-picked h2").textContent,
     "synthesis-picked-count[2]",

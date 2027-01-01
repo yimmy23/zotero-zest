@@ -73,6 +73,19 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             native.validate(rows[:-1], "11.0", "xpi")
 
+    def test_early_quits_are_counted_and_cannot_be_left_out(self):
+        n = native.EARLY
+        early = {"starts": n, "ended_early": n, "crashes": 2, "dialogs": 3, "other": []}
+        native.validate_early(early)
+        for key, value in [
+            ("starts", 0),
+            ("ended_early", n - 1),
+            ("crashes", None),
+            ("other", ["timeout"]),
+        ]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                native.validate_early(dict(early, **{key: value}))
+
     def test_public_package_and_feed_must_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

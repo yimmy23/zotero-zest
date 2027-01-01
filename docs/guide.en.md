@@ -31,13 +31,13 @@ paper you select in one of them is selected in the others.
 
 The **citrus slice** above the item list opens Zest's menu:
 
-| Entry                                               | What it does                                       |
-| --------------------------------------------------- | -------------------------------------------------- |
-| In progress, Foundational Works, Evidence Synthesis | Opens that page of the reading workbench           |
-| Choosing, Reading, Looking back                     | Switches to another set of columns                 |
-| Nested tag tree                                     | Shows tags by level in place of Zotero's tag panel |
-| Update citations and journal data of the selection  | Asks the sources you turned on, once               |
-| Settings…                                           | Opens Zest's settings                              |
+| Entry                                               | What it does                                                                 |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| In progress, Foundational Works, Evidence Synthesis | Opens that page of the reading workbench                                     |
+| Column layout                                       | Switches the columns, saves them as a new layout, gives a collection its own |
+| Nested tag tree                                     | Shows tags by level in place of Zotero's tag panel                           |
+| Update citations and journal data of the selection  | Asks the sources you turned on, once                                         |
+| Settings…                                           | Opens Zest's settings                                                        |
 
 ### Three column layouts
 
@@ -50,6 +50,8 @@ Using a layout for the first time turns on the Zest columns it needs. Afterwards
 line above the list offers **Bring the earlier columns back**. In a narrow window
 the less important columns are left out so that titles stay readable. Widen the
 window and pick the layout again to get them.
+
+You can change these three and save others, see [Layouts of your own](#own-layouts).
 
 ### The right-click menu
 
@@ -365,9 +367,18 @@ select and copy its text, or right-click to copy a whole field.
   itself, turn it on at **Settings → Side pane → Assessment**.
 - **Abstract**: if it is missing or incomplete, **Fetch abstract** looks it up in Europe
   PMC, PubMed or Crossref by DOI or PMID. It is only shown, never written to the item.
-- **Translate** shows a translation, and **Original** goes back. Zest uses Translate for
-  Zotero and its target language, or Microsoft Translator when that plugin is not
-  installed.
+- **Translate** shows a translation, and **Original** goes back. With the Translate
+  for Zotero plugin installed, Zest uses the translation service and target language you
+  chose there; without it, Microsoft Translator. Hover over **Translate** to see which of
+  the two is used.
+  - **If it feels slow**: the abstract is sent whole and shown once all of it is
+    translated, so the speed depends mainly on the service. You can choose another one in
+    the settings of Translate for Zotero. After 30 seconds without a result, Zest stops
+    waiting and asks you to try again.
+  - **How long a translation is kept**: in memory only, never written to the item.
+    Translating the same abstract again within an hour usually shows the earlier result,
+    even after you change the service, so compare speeds with a different abstract. After
+    Zotero restarts, it has to be translated again.
 - **Links** open the paper on PubMed, Google Scholar and other sites.
 - **How later papers cite it**: **Show the sentences** asks Semantic Scholar, by DOI or
   PMID, for the sentences in which others cite this paper.
@@ -562,12 +573,28 @@ On the keyboard, <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> opens a leve
 <kbd>Enter</kbd> or <kbd>Space</kbd> selects it. From the search box, <kbd>↓</kbd> goes to the list and
 <kbd>Esc</kbd> clears the search.
 
+<a id="own-layouts"></a>
+
 ### Layouts of your own
 
+Zest's toolbar menu has **Column layout**. Right-clicking a column header gives the same menu as **Zest layouts**.
+
 1. Arrange the columns, their order and widths, and the sorting.
-2. Right-click a column header, choose **Zest layouts → Save these columns as a layout…** and name it.
-3. Switch, update or delete it in the same menu. You can also rename and delete layouts at
-   **Settings → List**.
+2. Choose **Save these columns as a new layout…** and name it. A name that is taken saves into that layout.
+3. Switch to it in the same menu.
+
+**To change a layout**, switch to it, adjust the columns and choose **Save the changes in “…”**. That works
+for the three that come with Zest as well. **Manage layouts…** opens **Settings → List → Column layout**, where
+you rename and delete layouts or reset one of the three.
+
+**To give a collection its own layout**, select it and pick one under **Layout for “…” only**. From then on the
+collection and those below it open with these columns, and the columns of all others stay as they are. With a
+library or group selected, it applies to the whole library. A subcollection can still have another one.
+
+- Switching the layout inside such a collection changes the layout it has.
+- Widths, order and sorting that you change there stay there. Once saved in the layout, they also reach the
+  other collections that use it and were not changed by hand.
+- **None of its own** brings the common columns back.
 
 <kbd>Alt</kbd> + <kbd>,</kbd> and <kbd>Alt</kbd> + <kbd>.</kbd> step through your own layouts.
 

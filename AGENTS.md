@@ -18,7 +18,7 @@ src/
                                adds to a window and how it ends, in the opposite order
   kit/                         shared with Refs and identical there: the feature list, palette, accent,
                                keys, request limits, names of works,
-                               a small winter surprise. The master is here: after a change
+                               a small winter surprise, keeping the item pane still. The master is here: after a change
                                run `npm run kit:lock`, then `npm run kit:sync` in zotero-refs
   api.ts                       `Zotero.Zest.api` — read-only surface for Better Notes templates,
                                Actions & Tags scripts and Run JavaScript. Never throws, never
@@ -54,7 +54,10 @@ src/
                                selection, refresh and keys; optionsMenu), scope pass, rules, tag context menu, the labels of a
                                paper and their hues (labels, hue), "only papers with this label"
                                (labelFilter, with the line above the list in filterNotice)
-  views/                       getItems filter pipeline, column layouts (layouts, viewMenu, viewShortcuts),
+  views/                       getItems filter pipeline, column layouts (layouts, viewGroups, viewMenu,
+                               viewShortcuts; columnPrefs keeps them in Zotero's own column preferences),
+                               a layout for one collection (places, columnSets: a set of columns of its
+                               own beside Zotero's common one, chosen in the item tree's setId),
                                libraryViews (what one library view gets), reveal guard
   reader/                      the readerCustomThemes repair only — Zest adds nothing to the reader
                                (maintainer's call, 2026-08-23)
@@ -170,6 +173,9 @@ These are not style preferences. Breaking one is a bug even if everything still 
   `ui/hues.ts`, each with values for both themes. Do not hardcode a colour anywhere else, and in one
   column let a colour mean one thing. A colour saved in the library is drawn as the nearest hue and
   never rewritten.
+- A passage shows its colour as a dot before its first line, and once it is in 已选 as its number in a
+  disc, the same in every list. No coloured bar along the edge of a card or a row: the maintainer
+  turned that look down (2027-01-01).
 - Settings are built from `settings/form.ts`: a line per subject with the choice that matters most,
   the rest behind its arrow. Every control follows its preference, whoever changes it.
 - Strings live in `addon/locale/*/addon.ftl`. XUL elements need Fluent **attribute** form

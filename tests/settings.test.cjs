@@ -631,10 +631,10 @@ test("Better Authors' choices are offered to those who had it", async () => {
 test("own column layouts can be renamed and removed", async () => {
   const s = settings();
   const { zestConfig } = s.harness.load("src/core/config.ts");
-  assert.match(
-    s.row("menu-layout").querySelector(".zest-set-details").textContent,
-    /^set-layouts-none$/,
-  );
+  const text = () =>
+    s.row("menu-layout").querySelector(".zest-set-details").textContent;
+  assert.match(text(), /^views-layout-triageset-layouts-original/);
+  assert.match(text(), /set-layouts-places-none$/);
   zestConfig.update((draft) => {
     draft.viewGroups = ["Screening", "Writing"].map((name, i) => ({
       id: `vg${i}`,
@@ -675,6 +675,39 @@ test("own column layouts can be renamed and removed", async () => {
     fields().map((node) => node.value),
     ["First look"],
   );
+});
+
+test("the settings reset a changed layout and take one away from a collection", async () => {
+  const s = settings();
+  const { zestConfig } = s.harness.load("src/core/config.ts");
+  const text = () =>
+    s.row("menu-layout").querySelector(".zest-set-details").textContent;
+  zestConfig.update((draft) => {
+    draft.viewGroups = [
+      {
+        id: "zest-reading",
+        name: "Reading",
+        columns: [{ dataKey: "title", ordinal: 0 }],
+      },
+    ];
+    draft.collectionLayouts = [
+      { place: "group-77/ABCD2345", layout: "zest-reading" },
+    ];
+  });
+  assert.match(
+    text(),
+    /views-layout-readingset-layouts-changed\[set-layouts-columns\[1\]\]/,
+  );
+  // its group isn't on this computer, but it can still be taken out
+  assert.match(text(), /set-layouts-place-missingviews-layout-reading$/);
+  s.control("set-layouts-reset[views-layout-reading]").click();
+  await s.pass();
+  assert.equal(zestConfig.get().viewGroups.length, 0);
+  assert.equal(zestConfig.get().collectionLayouts.length, 1);
+  s.control("set-layouts-place-remove[set-layouts-place-missing]").click();
+  await s.pass();
+  assert.equal(zestConfig.get().collectionLayouts.length, 0);
+  assert.match(text(), /set-layouts-places-none$/);
 });
 
 test("star tags are only looked at, for the papers that are selected", async () => {

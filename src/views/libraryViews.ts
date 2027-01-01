@@ -13,6 +13,7 @@ import { clearLabelFilter } from "../tags/labelFilter";
 import { installTagTree, uninstallTagTree } from "../tags/nestedTree";
 import { removeNotices } from "../ui/notices";
 import { installToolbarMenu, uninstallToolbarMenu } from "../ui/toolbarMenu";
+import { useColumnSets } from "./columnSets";
 import { clearWindowFilters } from "./itemFilter";
 import { installRevealGuard } from "./reveal";
 
@@ -48,6 +49,7 @@ export async function bindLibraryView(host: LibraryHost): Promise<void> {
   installRevealGuard(windowOf(host));
   installTagTree(host);
   installToolbarMenu(host);
+  await useColumnSets(host);
 }
 
 export function releaseLibraryView(host: LibraryHost) {
