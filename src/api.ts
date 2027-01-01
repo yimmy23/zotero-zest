@@ -18,7 +18,6 @@ import { textTagsOf } from "./columns/textTags";
 import type { PaneID } from "./panes/paneState";
 import { showPaper } from "./panes/showPaper";
 import { getPref } from "./utils/prefs";
-import type { PageID } from "./workbench/page";
 import { openWorkbench } from "./workbench/window";
 
 /**
@@ -368,7 +367,7 @@ export const api = {
       () =>
         openWorkbench(
           undefined,
-          place.page as PageID | undefined,
+          place.page,
           undefined,
           undefined,
           resolve(place.itemID) ?? undefined,

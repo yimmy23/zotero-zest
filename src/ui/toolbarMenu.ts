@@ -20,6 +20,7 @@ import {
   switchLayout,
   type LayoutID,
 } from "../views/viewGroups";
+import { refsPages } from "../links/refs";
 import { openWorkbench } from "../workbench/window";
 import { iconFile, menuIcon } from "./icons";
 import { fillPopup, type MenuLines } from "./popup";
@@ -54,6 +55,11 @@ function lines(host: LibraryHost): MenuLines {
       label: getString(label),
       image: menuIcon(icon),
       run: () => openWorkbench(win, page, host),
+    })),
+    ...refsPages().map(({ id, title, icon }) => ({
+      label: title,
+      image: icon,
+      run: () => openWorkbench(win, id, host),
     })),
     "separator",
     { label: getString("menu-layout"), disabled: true },

@@ -36,8 +36,9 @@ const list = (refs, more) => ({
  * `saved`: item ID → list; `online`: what it finds when it is told to look;
  * `wait`: called for each paper it looks for. With `citing`, item ID → papers
  * that cite it, it is version 2, which counts and can be turned to a paper.
+ * `pages`: what it has for the workbench.
  */
-function refsPlugin({ saved = {}, online = {}, wait, citing } = {}) {
+function refsPlugin({ saved = {}, online = {}, wait, citing, pages } = {}) {
   const listeners = new Set();
   const shown = [];
   const counted = [];
@@ -87,6 +88,7 @@ function refsPlugin({ saved = {}, online = {}, wait, citing } = {}) {
       },
       onChange: () => () => {},
       ...(citing && second),
+      ...(pages && { pages: () => pages }),
     },
   };
 }

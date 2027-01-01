@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { windowFixture } = require("./dialog-fixture.cjs");
+const { refsPlugin } = require("./refs-fixture.cjs");
 const { workbench } = require("./workbench-fixture.cjs");
 
 const PAGES = {
@@ -363,4 +364,99 @@ test("its text is as large and as tight as Zotero's, also after a change", async
   t.Zotero.Prefs.set("fontSize", "1.1");
   await t.pass(10);
   assert.deepEqual(now(), Array(2).fill(["13px", "comfortable"]));
+});
+
+const TRAIL = {
+  id: "trail",
+  title: "引文脉络",
+  icon: "chrome://refs/content/icons/trail.svg",
+  url: "chrome://refs/content/trail.xhtml",
+};
+/** the workbench with a page of Refs in it, and what is said to that page */
+async function withGuest(page = "trail") {
+  const app = setup({
+    papers: [{ title: "One" }, { title: "Two" }],
+  });
+  app.Zotero.Refs = refsPlugin({ citing: {}, pages: [TRAIL] });
+  assert.equal(
+    app.openWorkbench(app.main, page, undefined, undefined, app.library[0]),
+    true,
+  );
+  const told = [];
+  const frame = () =>
+    app.bench().document.querySelector("#zest-wb-page-trail iframe")
+      ?.contentWindow;
+  if (frame()) frame().postMessage = (data) => told.push(JSON.parse(data));
+  await app.pass(500);
+  const say = (message, source = frame()) =>
+    app.bench().dispatch("message", { source, data: JSON.stringify(message) });
+  return { ...app, told, frame, say };
+}
+
+test("a page of Refs is shown in the workbench and is told which paper", async () => {
+  const app = await withGuest();
+  const [one, two] = app.library;
+  const scopes = () => app.bench().document.querySelector(".zest-wb-scopes");
+  assert.deepEqual(app.front(), ["trail"]);
+  assert.equal(app.frame().location.href, TRAIL.url);
+  assert.equal(app.tab("trail").textContent, "引文脉络");
+  assert.equal(scopes().hidden, true);
+  assert.deepEqual(app.told, [{ type: "paper", itemID: one.id }]);
+  // It wasn't listening yet.
+  app.say({ type: "ready" });
+  assert.equal(app.told.length, 2);
+  // What was chosen in it is the paper of every page, and isn't told back.
+  app.say({ type: "paper", itemID: two.id });
+  app.tabTo("works");
+  await app.pass(500);
+  assert.equal(scopes().hidden, false);
+  assert.equal(app.mounted[0].context.paper.current().id, two.id);
+  app.tabTo("trail");
+  assert.equal(app.told.length, 2);
+  app.tabTo("works");
+  app.mounted[0].context.paper.choose(one);
+  assert.equal(app.told.length, 2, "a page that is hidden is left alone");
+  app.tabTo("trail");
+  assert.deepEqual(app.told.at(-1), { type: "paper", itemID: one.id });
+  // Others can't speak for it.
+  app.say({ type: "bye" }, {});
+  assert.deepEqual(app.front(), ["trail"]);
+});
+
+test("the page goes with Refs and comes back with it", async () => {
+  const app = await withGuest();
+  app.say({ type: "bye" });
+  assert.deepEqual(app.front(), ["reading"]);
+  assert.equal(app.tab("trail"), null);
+  app.bench().dispatch("activate");
+  assert.ok(app.tab("trail"), "another Refs is there");
+  delete app.Zotero.Refs;
+  app.bench().dispatch("activate");
+  assert.equal(app.tab("trail"), null);
+  assert.equal(app.openWorkbench(app.main, "trail"), false);
+  // Refs asks for its page over the interface for other plugins.
+  const { api } = app.harness.load("src/api.ts");
+  const { id } = app.library[1];
+  assert.equal(api.openWorkbench({ page: "trail", itemID: id }), false);
+  assert.equal(api.openWorkbench({ page: "works", itemID: id }), true);
+  await app.pass(500);
+  assert.equal(app.mounted.at(-1).context.paper.current().id, id);
+  assert.equal(await api.show({ itemID: 404, section: "reading" }), false);
+  assert.equal(await api.show({ itemID: id, section: "nowhere" }), false);
+});
+
+test("only documents of Refs itself are let in", async () => {
+  const app = setup();
+  app.Zotero.Refs = refsPlugin({
+    citing: {},
+    pages: [
+      { ...TRAIL, url: "https://example.org/" },
+      { ...TRAIL, id: "works" },
+      { ...TRAIL, id: "a b" },
+      null,
+    ],
+  });
+  app.openWorkbench(app.main, "reading");
+  await app.pass(500);
+  assert.equal(app.bench().document.querySelectorAll(".zest-wb-tab").length, 3);
 });

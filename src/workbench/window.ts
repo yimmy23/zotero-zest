@@ -14,6 +14,8 @@ import { setNoticePage } from "../ui/say";
 import { getString } from "../utils/locale";
 import { followMetrics } from "./metrics";
 import type { PageID, WorkbenchContext, WorkbenchPage } from "./page";
+import { mountGuest } from "./guestPage";
+import { refsPages } from "../links/refs";
 import { mountReadingPage } from "./readingPage";
 import {
   libraryIDOf,
@@ -45,41 +47,81 @@ const SETTLE = 150;
 /** roots that only Zest windows have, older versions' windows included */
 const MARKERS = [".zest-workbench", ".zest-matrix", ".zest-stats-standalone"];
 
-const PAGES: ReadonlyArray<{
-  id: PageID;
-  title: FluentMessageId;
+interface PageSpec {
+  id: string;
+  title(): string;
   /** a page without this is reached from its parent, not from the sidebar */
-  icon?: IconName;
+  icon?(doc: Document): Node;
   parent?: PageID;
-  mount(win: Window, context: WorkbenchContext): WorkbenchPage;
-}> = [
-  { id: "works", title: "works-title", icon: "works", mount: mountWorksPage },
-  {
-    id: "reading",
-    title: "workbench-reading",
-    icon: "book",
-    mount: mountReadingPage,
-  },
-  {
-    id: "synthesis",
-    title: "matrix-title",
-    icon: "grid",
-    mount: mountSynthesis,
-  },
-  {
-    id: "stats",
-    title: "stats-title",
-    parent: "reading",
-    mount: mountStats,
-  },
-];
-const isPage = (id: string) => PAGES.some((page) => page.id === id);
+  url: string;
+  mount(
+    win: Window,
+    context: WorkbenchContext,
+    gone: () => void,
+  ): WorkbenchPage;
+}
+
+const PAGES: readonly PageSpec[] = (
+  [
+    { id: "works", title: "works-title", icon: "works", mount: mountWorksPage },
+    {
+      id: "reading",
+      title: "workbench-reading",
+      icon: "book",
+      mount: mountReadingPage,
+    },
+    {
+      id: "synthesis",
+      title: "matrix-title",
+      icon: "grid",
+      mount: mountSynthesis,
+    },
+    {
+      id: "stats",
+      title: "stats-title",
+      parent: "reading",
+      mount: mountStats,
+    },
+  ] as ReadonlyArray<{
+    id: PageID;
+    title: FluentMessageId;
+    icon?: IconName;
+    parent?: PageID;
+    mount: PageSpec["mount"];
+  }>
+).map(({ title, icon: name, ...page }) => ({
+  ...page,
+  url: HOST_URL,
+  title: () => getString(title),
+  icon: name && ((doc) => icon(doc, name, 15)),
+}));
+
+/** Pages of Refs, as long as Refs is there. */
+const guests = (): PageSpec[] =>
+  refsPages()
+    .filter(({ id }) => !PAGES.some((page) => page.id === id))
+    .map(({ id, title, icon: image, url }) => ({
+      id,
+      url,
+      title: () => title,
+      icon(doc) {
+        const node = doc.createElement("img");
+        node.className = "zest-icon zest-wb-guest";
+        node.alt = "";
+        node.src = image;
+        return node;
+      },
+      mount: mountGuest,
+    }));
+
+const isPage = (id: string) =>
+  [...PAGES, ...guests()].some((page) => page.id === id);
 /** the tab that stands for a page */
-const tabOf = (id: PageID) =>
+const tabOf = (id: string): string =>
   PAGES.find((page) => page.id === id)?.parent ?? id;
 
 interface Slot {
-  id: PageID;
+  spec: PageSpec;
   tab?: HTMLButtonElement;
   panel: HTMLElement;
   message: HTMLElement;
@@ -95,7 +137,7 @@ interface Workbench {
   win: Window;
   host: Window;
   library?: LibraryHost;
-  current: PageID;
+  current: string;
   scope: WorkScope;
   source: ScopeSource;
   /** the paper chosen last, here or in the library before this was opened */
@@ -106,7 +148,10 @@ interface Workbench {
   followed?: { view: unknown; stop(): void };
   /** the page still has to take the keyboard */
   fresh: boolean;
-  slots: Map<PageID, Slot>;
+  slots: Map<string, Slot>;
+  /** where tabs and pages go */
+  tabs?: HTMLElement;
+  panels?: HTMLElement;
   disposed: boolean;
   teardown: Array<() => void>;
 }
@@ -116,7 +161,7 @@ const open = new Map<Window, Workbench>();
 /** Show a page of this main window's workbench, opening the window if needed. */
 export function openWorkbench(
   parent?: Window | null,
-  page?: PageID,
+  page?: string,
   library?: LibraryHost,
   /** which papers to look at; otherwise what suits the page */
   kind?: WorkScope["kind"],
@@ -135,6 +180,7 @@ export function openWorkbench(
     existing.current = page ?? existing.current;
     existing.paper = paper ?? chosenIn(existing.library) ?? existing.paper;
     if (existing.slots.size) {
+      receive(existing);
       if (moved || kind)
         setScope(
           existing,
@@ -193,7 +239,7 @@ export function openWorkbench(
 
 /** What is in progress is asked of the whole library, the rest of a list. */
 const startScope = (
-  page: PageID,
+  page: string,
   library?: LibraryHost,
   kind: WorkScope["kind"] = tabOf(page) === "reading" ? "library" : "view",
 ): WorkScope => ({ kind, libraryID: libraryIDOf(library) });
@@ -224,7 +270,7 @@ function setScope(bench: Workbench, scope: WorkScope) {
 }
 
 /** The document window of a loaded page; for the acceptance probes. */
-export function pageWindow(host: Window, id: PageID): Window | undefined {
+export function pageWindow(host: Window, id: string): Window | undefined {
   const slot = open.get(host)?.slots.get(id);
   return slot?.page ? (slot.frame?.contentWindow ?? undefined) : undefined;
 }
@@ -302,46 +348,11 @@ function build(bench: Workbench) {
   list.setAttribute("role", "tablist");
   list.setAttribute("aria-orientation", "vertical");
   list.setAttribute("aria-label", getString("workbench-title"));
-  const tabs: HTMLButtonElement[] = [];
   const pages = doc.createElement("div");
   pages.className = "zest-wb-pages";
-  for (const { id, title, icon: name } of PAGES) {
-    const panel = doc.createElement("section");
-    panel.id = `zest-wb-page-${id}`;
-    panel.className = "zest-wb-page";
-    panel.setAttribute("role", "tabpanel");
-    let tab: HTMLButtonElement | undefined;
-    if (name) {
-      tab = doc.createElement("button");
-      tab.type = "button";
-      tab.id = `zest-wb-tab-${id}`;
-      tab.dataset.page = id;
-      tab.className = "zest-wb-nav zest-wb-tab";
-      const label = doc.createElement("span");
-      label.textContent = label.dataset.name = getString(title);
-      tab.append(icon(doc, name, 15), label);
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", panel.id);
-      tab.addEventListener(
-        "click",
-        guard("workbench tab", () => select(bench, id)),
-      );
-      tab.addEventListener("keydown", (event: Event) => {
-        const to = rove(event as KeyboardEvent, tabs, "y");
-        const next = PAGES.find((page) => page.id === to?.dataset.page);
-        if (next) select(bench, next.id);
-      });
-      tabs.push(tab);
-      panel.setAttribute("aria-labelledby", tab.id);
-      list.append(tab);
-    } else panel.setAttribute("aria-label", getString(title));
-    const message = doc.createElement("div");
-    message.className = "zest-wb-message";
-    message.setAttribute("role", "status");
-    panel.append(message);
-    pages.append(panel);
-    bench.slots.set(id, { id, tab, panel, message });
-  }
+  bench.tabs = list;
+  bench.panels = pages;
+  for (const spec of [...PAGES, ...guests()]) admit(bench, spec);
   bench.scopes = createScopeList(
     doc,
     () => bench.scope,
@@ -360,6 +371,7 @@ function build(bench: Workbench) {
     bench.fresh = false;
   };
   const returned = guard("workbench returned", () => {
+    receive(bench);
     follow(bench);
     bench.slots.get(bench.current)?.page?.returned?.();
   });
@@ -373,7 +385,67 @@ function build(bench: Workbench) {
   select(bench, bench.current);
 }
 
-function select(bench: Workbench, id: PageID) {
+/** Give a page its tab and its place. */
+function admit(bench: Workbench, spec: PageSpec) {
+  const { id } = spec;
+  const doc = bench.win.document;
+  const panel = doc.createElement("section");
+  panel.id = `zest-wb-page-${id}`;
+  panel.className = "zest-wb-page";
+  panel.setAttribute("role", "tabpanel");
+  let tab: HTMLButtonElement | undefined;
+  if (spec.icon) {
+    tab = doc.createElement("button");
+    tab.type = "button";
+    tab.id = `zest-wb-tab-${id}`;
+    tab.dataset.page = id;
+    tab.className = "zest-wb-nav zest-wb-tab";
+    const label = doc.createElement("span");
+    label.textContent = label.dataset.name = spec.title();
+    tab.append(spec.icon(doc), label);
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", panel.id);
+    tab.addEventListener(
+      "click",
+      guard("workbench tab", () => select(bench, id)),
+    );
+    tab.addEventListener("keydown", (event: Event) => {
+      const tabs = [...bench.slots.values()].flatMap(({ tab }) => tab ?? []);
+      const next = rove(event as KeyboardEvent, tabs, "y")?.dataset.page;
+      if (next) select(bench, next);
+    });
+    panel.setAttribute("aria-labelledby", tab.id);
+    bench.tabs!.append(tab);
+  } else panel.setAttribute("aria-label", spec.title());
+  const message = doc.createElement("div");
+  message.className = "zest-wb-message";
+  message.setAttribute("role", "status");
+  panel.append(message);
+  bench.panels!.append(panel);
+  bench.slots.set(id, { spec, tab, panel, message });
+}
+
+/** Refs can come, go or be replaced while the workbench is open. */
+function receive(bench: Workbench) {
+  const now = guests();
+  for (const slot of [...bench.slots.values()])
+    if (slot.spec.mount === mountGuest)
+      if (!now.some(({ id }) => id === slot.spec.id)) dismiss(bench, slot);
+  for (const spec of now) if (!bench.slots.has(spec.id)) admit(bench, spec);
+}
+
+/** The plugin behind this page has stopped. */
+function dismiss(bench: Workbench, slot: Slot) {
+  const { id } = slot.spec;
+  if (bench.disposed || bench.slots.get(id) !== slot) return;
+  clearSlot(slot);
+  slot.tab?.remove();
+  slot.panel.remove();
+  bench.slots.delete(id);
+  if (bench.current === id) select(bench, "reading");
+}
+
+function select(bench: Workbench, id: string) {
   if (bench.disposed) return;
   bench.current = id;
   sync(bench);
@@ -423,12 +495,16 @@ function sync(bench: Workbench) {
   const hidden = bench.win.document.hidden;
   const slots = [...bench.slots.values()];
   const mark = bench.slots.get(tabOf(bench.current))?.tab;
+  // A page of Refs is about one paper, whichever list that is in.
+  if (bench.scopes)
+    bench.scopes.node.hidden =
+      bench.slots.get(bench.current)?.spec.mount === mountGuest;
   tabStop(
     slots.flatMap(({ tab }) => tab ?? []),
     mark,
   );
   for (const slot of slots) {
-    const selected = slot.id === bench.current;
+    const selected = slot.spec.id === bench.current;
     slot.tab?.setAttribute("aria-selected", String(slot.tab === mark));
     slot.panel.setAttribute("aria-hidden", String(!selected));
     slot.panel.inert = !selected;
@@ -441,12 +517,12 @@ function sync(bench: Workbench) {
 
 function loadPage(bench: Workbench, slot: Slot) {
   const { win } = bench;
-  const spec = PAGES.find((page) => page.id === slot.id)!;
+  const { spec } = slot;
   slot.message.hidden = false;
   slot.message.textContent = getString("workbench-loading");
   const frame = win.document.createElement("iframe");
   frame.className = "zest-wb-frame";
-  frame.title = getString(spec.title);
+  frame.title = spec.title();
   slot.frame = frame;
   const deadline = Date.now() + LOAD_TIMEOUT;
   const ready = guard("workbench page load", () => {
@@ -454,14 +530,14 @@ function loadPage(bench: Workbench, slot: Slot) {
     const inner = frame.contentWindow;
     if (
       !inner ||
-      inner.location.href !== HOST_URL ||
+      inner.location.href !== spec.url ||
       inner.document.readyState !== "complete" ||
       !inner.document.body
     )
       return;
     slot.stop?.();
     try {
-      slot.page = spec.mount(inner, {
+      const context: WorkbenchContext = {
         host: bench.host,
         library: () => libraryOf(bench),
         scope: bench.source,
@@ -483,7 +559,8 @@ function loadPage(bench: Workbench, slot: Slot) {
           takeFocus(bench, bench.slots.get(page)!, true);
         },
         close: () => closeBench(bench),
-      });
+      };
+      slot.page = spec.mount(inner, context, () => dismiss(bench, slot));
     } catch (e) {
       fail(bench, slot, e);
       return;
@@ -513,7 +590,7 @@ function loadPage(bench: Workbench, slot: Slot) {
     slot.stop = undefined;
     frame.removeEventListener("load", ready, true);
   };
-  frame.src = HOST_URL;
+  frame.src = spec.url;
   slot.panel.append(frame);
   slot.timer = win.setTimeout(poll, READY_INTERVAL);
 }
@@ -523,7 +600,7 @@ function loadPage(bench: Workbench, slot: Slot) {
  * reader has gone somewhere else by then.
  */
 function takeFocus(bench: Workbench, slot: Slot, anyway = false) {
-  if (slot.id !== bench.current || !(anyway || bench.fresh)) return;
+  if (slot.spec.id !== bench.current || !(anyway || bench.fresh)) return;
   const doc = slot.frame?.contentDocument;
   const idle = () => !doc?.activeElement || doc.activeElement === doc.body;
   if (anyway || idle()) slot.page?.focus?.();
@@ -531,7 +608,7 @@ function takeFocus(bench: Workbench, slot: Slot, anyway = false) {
 }
 
 function fail(bench: Workbench, slot: Slot, error: unknown) {
-  ztoolkit.log(`[workbench] ${slot.id} page failed`, error);
+  ztoolkit.log(`[workbench] ${slot.spec.id} page failed`, error);
   clearSlot(slot);
   slot.failed = true;
   slot.message.hidden = false;

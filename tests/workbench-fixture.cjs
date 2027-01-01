@@ -28,6 +28,13 @@ function workbench({
       if (tag === "iframe") {
         const inner = windowFixture({ time, readyState: frames });
         inner.frameElement = node;
+        inner.parent = win;
+        Object.defineProperty(node, "src", {
+          get: () => inner.location.href,
+          set(url) {
+            inner.location.href = url;
+          },
+        });
         node.contentWindow = inner;
         node.contentDocument = inner.document;
       }

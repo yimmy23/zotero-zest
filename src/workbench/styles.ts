@@ -13,6 +13,7 @@ export function workbenchCSS(): string {
     .zest-wb-nav { appearance: none; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 26px; margin: 0; padding: 0 7px; border: 0; border-radius: 5px; background-color: transparent; color: var(--fill-primary); font: inherit; text-align: start; cursor: default; }
     .zest-wb-nav > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .zest-wb-nav > .zest-icon { color: var(--fill-secondary); }
+    .zest-wb-guest { width: 15px; height: 15px; -moz-context-properties: stroke; stroke: currentColor; }
     .zest-wb-nav > .zest-dot { margin-inline: 3.5px; }
     .zest-wb-nav:hover { background-color: var(--fill-quinary); }
     .zest-wb-nav:focus-visible { outline-offset: -2px; }

@@ -48,6 +48,7 @@ interface RefsInterface {
   citedWithin?(itemIDs: number[]): Promise<unknown>;
   coverage?(libraryID: number): Promise<unknown>;
   show?(place: RefsPlace): Promise<unknown>;
+  pages?(): unknown;
   onChange?(listener: (itemIDs: number[]) => void): unknown;
 }
 
@@ -109,6 +110,32 @@ export async function coverage(
 /** Turn Refs to a paper: only for somebody who clicked on it. */
 export const showInRefs = async (place: RefsPlace) =>
   (await attempt("show", (api) => api.show?.(place))) === true;
+
+/** A page of Refs that the workbench can show in a frame. */
+export interface RefsPage {
+  id: string;
+  title: string;
+  /** an SVG that takes its colour from `context-stroke` */
+  icon: string;
+  url: string;
+}
+
+export function refsPages(): RefsPage[] {
+  try {
+    return listOf(refs()?.pages?.()).flatMap((page) => {
+      const [id, title] = [text(page?.id, 40), text(page?.title, 80)];
+      const [icon, url] = [text(page?.icon, 200), text(page?.url, 200)];
+      // only documents that come with Refs are let in
+      return /^[a-z]+$/.test(id) && title && [icon, url].every(isOwnFile)
+        ? [{ id, title, icon, url }]
+        : [];
+    });
+  } catch (e) {
+    ztoolkit.log("[links] Refs has no pages", e);
+    return [];
+  }
+}
+const isOwnFile = (url: string) => url.startsWith("chrome://refs/content/");
 
 /** Hear of papers whose list is another one now. Returns what ends it. */
 export function onRefsChange(listener: () => void): () => void {
