@@ -349,6 +349,10 @@ export async function applyLayout(
   // The undo snapshot has to predate that, or "restore" brings back a layout
   // with the new columns already in it and the native ones squeezed by them.
   const before = captureView(host, getString("views-previous"));
+  // measured before the new columns are there: for a moment they are too many
+  // and push the list wider than it is
+  const list = hostElement(host, "zotero-items-tree");
+  const available = Number(list?.clientWidth);
   const seededPref = `${config.prefsPrefix}.layout.seeded`;
   if (!Zotero.Prefs.get(seededPref, true)) {
     const all = Object.values(LAYOUTS).flatMap((l) => l.columns);
@@ -366,8 +370,6 @@ export async function applyLayout(
   await waitForColumns(host, wanted.map(dataKeyOf).filter(Boolean) as string[]);
   // a column the user turned off in Settings is simply not in the layout
   const enabled = wanted.filter(dataKeyOf);
-  const list = hostElement(host, "zotero-items-tree");
-  const available = Number(list?.clientWidth);
   // an unmeasurable list (collapsed pane) keeps whatever widths there are
   const widths =
     available > 0
