@@ -34,6 +34,7 @@ import * as annotSection from "../panes/annotSection";
 import * as rank from "../rank";
 import * as rankRank from "../rank/rank";
 import * as rankDisplay from "../rank/display";
+import * as journalTables from "../rank/sources/journalTables";
 import * as showjcrDownload from "../rank/sources/showjcrDownload";
 import * as dataset from "../rank/sources/localDataset";
 import * as secrets from "../core/secrets";
@@ -250,6 +251,7 @@ export function registerDevEval() {
             rankRank,
             rankDisplay,
             dataset,
+            journalTables,
             showjcrDownload,
             secrets,
             easyscholarSrc,

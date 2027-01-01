@@ -172,11 +172,12 @@ export function listRows(form: Form): HTMLElement[] {
       pref: "column.pubtags.enable",
       name: getString("column-pubtags"),
       about: getString("set-ranks-about"),
-      main: select<"xr" | "cas" | "jcr">({
+      main: select<"xr" | "both" | "cas" | "jcr">({
         label: getString("set-ranks-which"),
         prefs: ["rank.fields"],
         options: () => [
           ["xr", getString("set-ranks-xr")],
+          ["both", getString("set-ranks-both")],
           ["cas", getString("set-ranks-cas")],
           ["jcr", getString("set-ranks-jcr")],
         ],
@@ -374,8 +375,9 @@ export function listRows(form: Form): HTMLElement[] {
 }
 
 const RANK_CHOICES = [
-  // as it ships: the display picks the newest of the two Chinese divisions
+  // as it ships: CAS is shown only when it is asked for
   ["xr", "xr, sci, sciif"],
+  ["both", "xr, xrWarn, sciUp, sci, sciif"],
   ["cas", "sciUp, sci"],
   ["jcr", "sci"],
 ] as const;

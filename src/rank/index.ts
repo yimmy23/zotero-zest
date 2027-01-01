@@ -2,23 +2,25 @@ import { http } from "../core/http";
 import { cache } from "../core/storage";
 import { getPref } from "../utils/prefs";
 import { clearTimeout, setTimeout } from "../utils/timers";
-import { matchingJCRMetadata } from "./impactFactor";
 import {
   JOURNAL_LOOKUP_VERSION,
   journalLookupName,
   normalizeJournal,
 } from "./normalize";
+import { askedFor, openSources, type OnlineSource } from "./open";
 import { validatedRank } from "./rank";
 import {
   cachedRecord,
+  incomparable,
   journalKeyOf,
+  journalView,
   needsLookupUpgrade,
   NS,
   requestCacheKey,
-  withLocalDataset,
+  verifiedISSNsOf,
 } from "./records";
 import { easyScholarBlocked, fetchEasyScholar } from "./sources/easyscholar";
-import { datasetsLoaded, lookupDatasetRecord } from "./sources/localDataset";
+import { datasetsLoaded } from "./sources/localDataset";
 import {
   fetchOpenAlexByDOI,
   fetchOpenAlexByISSN,
@@ -44,15 +46,15 @@ export {
  *
  * Identity chain: the item's ISSN → its DOI (free OpenAlex singleton) →
  * the normalised journal name.
- * Metric chain: local dataset (offline, user-owned) → easyScholar (needs a
- * key, only source for the Chinese systems) → OpenAlex (keyless, citation
- * average labelled as such).
+ * Metric chain, for each field by itself: the reader's own tables → ShowJCR's
+ * tables, once downloaded → easyScholar (needs a key) → OpenAlex (keyless,
+ * citation average labelled as such). The network is asked only for what is
+ * shown and still open (open.ts); a journal the tables have costs nothing.
  *
- * Everything is cached in zest-cache.json under the ISSN (or exact normalised
- * name when an ISSN is absent), so a
- * library with 400 papers in 60 journals does 60 lookups, not 400 — and none
- * at all on the next launch. Column dataProviders read the local dataset
- * index and memory cache; only remote cache misses depend on auto-fetch.
+ * What the network says is cached in zest-cache.json under the ISSN (or exact
+ * normalised name when an ISSN is absent), so a library with 400 papers in 60
+ * journals does 60 lookups at most, and none at all on the next launch. What
+ * the tables say is never in there: they can come, go and change.
  */
 
 /** how long a "looked, found nothing" answer suppresses another lookup */
@@ -88,7 +90,7 @@ export function stopRankService() {
 }
 
 /**
- * Return current local values over the cache. A remote miss queues a
+ * Return current local values over the cache. What is still open queues a
  * background lookup only when auto-fetch is enabled and back-off permits it.
  */
 export function requestJournalRecord(
@@ -97,36 +99,43 @@ export function requestJournalRecord(
   const identity = journalKeyOf(item);
   const cached = cachedRecord(identity);
   const hit = cached?.data;
-  const visible = withLocalDataset(identity, hit);
-  if (!getPref("rank.autoFetch")) return visible;
-  if (!identity.key) return visible;
-  const cacheKey = requestCacheKey(identity);
+  const { record: visible, local } = journalView(identity, hit);
+  if (!getPref("rank.autoFetch") || !identity.key || stopped) return visible;
   const age = cached?.age;
-  if (hit) {
-    // a record built while one source was throttled or offline is shown as
-    // it is, and re-asked once the back-off is over — not after 30 days
-    if (
-      needsLookupUpgrade(hit) ||
+  // a record built while one source was throttled or offline is shown as
+  // it is, and re-asked once the back-off is over — not after 30 days
+  const again =
+    !!hit &&
+    (needsLookupUpgrade(hit) ||
       (age !== undefined &&
-        ((hit.partial && age > FAILURE_TTL) ||
-          (!hit.values.length && age > MISS_TTL)))
-    ) {
-      const failedAt = failures.get(cacheKey);
-      if (failedAt === undefined || Date.now() - failedAt >= FAILURE_TTL) {
-        refreshPartial.add(cacheKey);
-        enqueue(cacheKey, item.id);
-      }
-    }
+        ((!!hit.partial && age > FAILURE_TTL) ||
+          (!visible?.values.length && age > MISS_TTL))));
+  if (!openSources(visible, local, again ? [] : askedFor(hit)).size)
     return visible;
-  }
+  const cacheKey = requestCacheKey(identity);
   const failedAt = failures.get(cacheKey);
-  if (failedAt !== undefined && Date.now() - failedAt < FAILURE_TTL) {
-    return visible; // local values survive a previous network failure
-  }
-  if (stopped) return visible;
+  // local values survive a previous network failure
+  if (failedAt !== undefined && Date.now() - failedAt < FAILURE_TTL)
+    return visible;
+  if (again) refreshPartial.add(cacheKey);
   enqueue(cacheKey, item.id);
   return visible;
 }
+
+/** Whether updating this paper's journal would ask anybody anything. */
+export function journalIsOpen(item: Zotero.Item): boolean {
+  const identity = journalKeyOf(item);
+  if (!identity.key) return false;
+  const { record, local } = journalView(identity, cachedRecord(identity)?.data);
+  return openSources(onlyLocal(record), local).size > 0;
+}
+
+/** An update asks again for what only the network has said so far. */
+const onlyLocal = (record: JournalRecord | undefined) =>
+  record && {
+    ...record,
+    values: record.values.filter(({ source }) => source === "dataset"),
+  };
 
 /** journals whose cached record is partial and due for another try */
 const refreshPartial = new Set<string>();
@@ -211,7 +220,6 @@ export async function lookupJournal(
     issn,
     issns,
     catalogISSNs,
-    doi,
   } = identity;
   if (!cacheKey) return null;
   const requestKey = requestCacheKey(identity);
@@ -219,176 +227,166 @@ export async function lookupJournal(
   // must wait before overlaying their current values.
   await datasetsLoaded();
   if (!valid()) return null;
-  let upgrade = false;
-  if (!force) {
-    const hit = cachedRecord(identity);
-    if (hit) {
-      upgrade = needsLookupUpgrade(hit.data);
-      if (!upgrade) return withLocalDataset(identity, hit.data) || hit.data;
-    }
-  }
+  const before = cachedRecord(identity)?.data;
+  const again = force || (!!before && needsLookupUpgrade(before));
+  const asked: OnlineSource[] = again ? [] : askedFor(before);
 
-  const values: RankValue[] = [];
-  const misses: JournalRecord["misses"] = [];
+  /** what the sources have said; replaced source by source */
+  const said: Record<OnlineSource, RankValue[]> = {
+    easyscholar: [],
+    openalex: [],
+  };
+  for (const value of before?.values ?? [])
+    if (value.source !== "dataset") said[value.source].push(value);
+  const misses = new Set(before?.misses ?? []);
+  const confirmed = verifiedISSNsOf(before);
+  const verifiedISSNs = new Set([...catalogISSNs, ...confirmed]);
+  let resolvedISSN = issn || (confirmed.length && before?.issn) || "";
   // "the source said no" vs "we could not reach the source" — only the first
   // may be cached for the full TTL, otherwise one offline launch would hide
   // every journal badge for a month
-  let unreachable = false;
-  const seen = new Set<string>();
-  const push = (list: RankValue[]) => {
-    for (const v of list) {
-      const k = v.field.toLowerCase();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      values.push({ ...v, rank: validatedRank(v.field, v.value, v.rank) });
-    }
-  };
+  let titleKey = before?.titleKey;
+  let unreachable = !again && !!before?.partial;
 
-  // 1. the user's own dataset always wins
-  const requiredISSNs = issns.join(", ");
-  let local = lookupDatasetRecord(
-    nameKey,
-    requiredISSNs,
-    catalogISSNs,
-    !!catalogISSNs.length,
-  );
-  let es: Awaited<ReturnType<typeof fetchEasyScholar>> | undefined;
-
-  // 2. easyScholar (needs a key; the only source for the Chinese systems)
-  if (getPref("rank.useEasyScholar") && queryName) {
-    if (rankSourceThrottled()) {
-      // we did not even ask: the record must not be cached for 30 days as
-      // "this journal has no Chinese ranking"
-      misses.push("easyscholar");
-      unreachable = true;
-    } else {
-      es = await fetchEasyScholar(queryName, valid);
-      if (!valid()) return null;
-    }
-  }
-
-  // 3. OpenAlex singleton lookups, then exact-name autocomplete if necessary.
-  let resolvedISSN = issn;
-  const verifiedISSNs = new Set(catalogISSNs);
-  let oa: OpenAlexJournal | null = null;
-  if (getPref("rank.useOpenAlex")) {
-    const matches = (result: OpenAlexJournal) =>
-      issns.length
-        ? issns.every((id) => result.issns.includes(id))
-        : normalizeJournal(result.name) === nameKey &&
-          (!catalogISSNs.length ||
-            catalogISSNs.some((id) => result.issns.includes(id)));
-    const networkWanted = () => valid() && !rankSourceThrottled();
-    const options = {
-      noCache: force || upgrade,
-      shouldContinue: networkWanted,
-    };
-    for (const id of new Set([...issns, ...catalogISSNs])) {
-      if (!networkWanted()) break;
-      const candidate = await fetchOpenAlexByISSN(id, options);
-      if (!valid()) return null;
-      if (candidate && matches(candidate)) {
-        oa = candidate;
-        break;
-      }
-    }
-    if (!valid()) return null;
-    if (!oa && doi && networkWanted()) {
-      const byDoi = await fetchOpenAlexByDOI(doi, options);
-      if (!valid()) return null;
-      if (byDoi) {
-        // Without an ISSN the DOI must corroborate the title. A mistyped DOI
-        // must not move title-based rankings into an unrelated ISSN cache.
-        if (matches(byDoi)) {
-          oa = byDoi;
-          resolvedISSN = issn || byDoi.issn || "";
-        }
-      }
-    }
-    if (!oa && queryName && networkWanted()) {
-      // last resort, still free: exact-name autocomplete → ISSN → singleton
-      const byName = await fetchOpenAlexByName(queryName, options);
-      if (!valid()) return null;
-      if (byName) {
-        if (matches(byName)) {
-          oa = byName;
-          resolvedISSN = issn || byName.issn || "";
-        }
-      }
-    }
-    if (oa) {
-      resolvedISSN = issn || oa.issn || "";
-      for (const id of oa.issns) verifiedISSNs.add(id);
-      const canonicalName = catalogISSNs.length
-        ? queryName
-        : journalLookupName(oa.name);
-      // Resolve print/electronic dataset rows with IDs verified on the source.
-      local = lookupDatasetRecord(
-        normalizeJournal(canonicalName) || nameKey,
-        requiredISSNs,
-        oa.issns,
-        !!catalogISSNs.length,
-      );
-      const differentTitle =
-        canonicalName && normalizeJournal(canonicalName) !== nameKey;
-      if (differentTitle && es) es = { ...es, values: [] };
-      // One bounded retry after an identifier-verified canonical name resolves
-      // an abbreviation/punctuation miss. Never retry on fuzzy suggestions.
-      if (
-        getPref("rank.useEasyScholar") &&
-        canonicalName &&
-        canonicalName !== queryName &&
-        !es?.values.length &&
-        !es?.error
-      ) {
-        if (networkWanted()) {
-          es = await fetchEasyScholar(canonicalName, valid);
-          if (!valid()) return null;
-        } else {
-          if (!misses.includes("easyscholar")) misses.push("easyscholar");
-          unreachable = true;
-        }
-      }
-    }
-    if (!oa?.values.length) {
-      misses.push("openalex");
-      // a keyless OpenAlex miss can equally mean "offline"; only treat it as a
-      // real miss when something else already answered
-      if ((!local.values.length && !es?.values.length) || rankSourceThrottled())
-        unreachable = true;
-    }
-  }
-
-  if (es && !es.values.length) {
-    if (!misses.includes("easyscholar")) misses.push("easyscholar");
-    if (es.error === "network" || es.error === "rate") unreachable = true;
-  }
-  push(local.values);
-  if (es) push(es.values);
-  if (oa) push(oa.values);
-
-  const rec: JournalRecord = {
+  const soFar = (): JournalRecord => ({
     lookupVersion: JOURNAL_LOOKUP_VERSION,
     requestedISSNs: issns,
     key: cacheKey,
     name,
     issn: resolvedISSN || undefined,
     issns: verifiedISSNs.size ? [...verifiedISSNs] : undefined,
-    values,
-    jcr: matchingJCRMetadata(local.jcr, values),
+    values: [...said.easyscholar, ...said.openalex].map((value) => ({
+      ...value,
+      rank: validatedRank(value.field, value.value, value.rank),
+    })),
+    titleKey,
     updated: Date.now(),
-    misses: misses.length ? misses : undefined,
+    misses: misses.size ? [...misses] : undefined,
     // something answered while another source (easyScholar throttled, offline)
     // could not be asked: cache what we have, flagged, so it is re-asked after
     // the back-off instead of standing for 30 days as "no Chinese ranking"
-    partial: values.length && unreachable ? true : undefined,
+    partial: unreachable ? true : undefined,
+  });
+  const view = () => journalView(identity, soFar());
+  const open = () => {
+    const { record, local } = view();
+    return openSources(again ? answeredNow(record!) : record, local, asked);
   };
-  if (!valid()) return null;
-  if (!values.length && unreachable) {
+  /** an update takes nothing that was said before for an answer */
+  const answeredNow = (record: JournalRecord) => ({
+    ...record,
+    values: record.values.filter(
+      ({ source }) =>
+        source === "dataset" || asked.includes(source as OnlineSource),
+    ),
+  });
+  const settle = (source: OnlineSource, values: RankValue[]) => {
+    said[source] = values;
+    misses.delete(source);
+    if (!values.length) misses.add(source);
+  };
+  /** not asked, or no answer: what it said before still stands */
+  const fail = (source: OnlineSource) => {
+    misses.add(source);
+    unreachable = true;
+  };
+
+  /** the names easyScholar may know the journal by */
+  let names = [queryName];
+  let ownTitle = false;
+  /**
+   * The tables have the journal by its ISSN, under another title: the paper
+   * abbreviates it, or has the ISSN of another journal. Either way the
+   * paper's title is not the one to ask with.
+   */
+  const otherTitle = () => {
+    const { known } = view().local;
+    return known?.some(
+      ({ name, key }) => key === nameKey || incomparable(name, queryName),
+    )
+      ? undefined
+      : known?.[0].name;
+  };
+
+  const askOpenAlex = async () => {
+    asked.push("openalex");
+    const oa = openAlexPaused()
+      ? null
+      : await findInOpenAlex(identity, again, valid);
+    if (!valid()) return;
+    if (oa) {
+      resolvedISSN = issn || oa.issn || "";
+      for (const id of oa.issns) verifiedISSNs.add(id);
+      const canonicalName = catalogISSNs.length
+        ? queryName
+        : journalLookupName(oa.name);
+      // OpenAlex has many Chinese journals under their pinyin or English
+      // title. easyScholar knows them by the one on the paper.
+      ownTitle = !!canonicalName && incomparable(canonicalName, queryName);
+      // An identifier-verified canonical name resolves an abbreviation or
+      // punctuation miss. Never ask for fuzzy suggestions.
+      if (canonicalName && !ownTitle) {
+        const key = normalizeJournal(canonicalName);
+        titleKey = key && key !== nameKey ? key : undefined;
+        names = titleKey
+          ? [canonicalName]
+          : [...new Set([canonicalName, queryName])];
+      }
+    }
+    if (oa?.values.length) settle("openalex", oa.values);
+    else if (openAlexPaused()) fail("openalex");
+    // a keyless OpenAlex miss can equally mean "offline"; only treat it as a
+    // real miss when something else already answered
+    else {
+      settle("openalex", []);
+      inDoubt = true;
+    }
+  };
+  let inDoubt = false;
+
+  if (!open().size) return view().record!;
+
+  // The tables don't have it: an identifier OpenAlex confirms may still find it
+  // there, and its title is the one to ask easyScholar with.
+  const tableTitle = otherTitle();
+  if (tableTitle) names = [tableTitle];
+  if (
+    (!view().local.known || (tableTitle && open().has("easyscholar"))) &&
+    getPref("rank.useOpenAlex") &&
+    !asked.includes("openalex")
+  ) {
+    await askOpenAlex();
+    if (!valid()) return null;
+  }
+  if (open().has("easyscholar")) {
+    asked.push("easyscholar");
+    for (const title of names.filter(Boolean)) {
+      if (easyScholarPaused()) {
+        // we did not even ask: the record must not be cached for 30 days as
+        // "this journal has no Chinese ranking"
+        fail("easyscholar");
+        break;
+      }
+      const es = await fetchEasyScholar(title, valid);
+      if (!valid()) return null;
+      if (es.error === "network" || es.error === "rate") fail("easyscholar");
+      else settle("easyscholar", es.values);
+      if (es.values.length || es.error) break;
+    }
+  }
+  if (open().has("openalex")) {
+    await askOpenAlex();
+    if (!valid()) return null;
+  }
+  const { record } = view();
+  if (inDoubt && !record!.values.length) unreachable = true;
+
+  const rec = soFar();
+  if (!rec.values.length && unreachable) {
     // remember the failure in memory only: nothing is written to the cache, so
     // the next launch (or the next ten minutes) tries again
     failures.set(requestKey, Date.now());
-    return rec;
+    return view().record!;
   }
   if (rec.partial) failures.set(requestKey, Date.now());
   else failures.delete(requestKey);
@@ -396,15 +394,56 @@ export async function lookupJournal(
   // the result attached to this exact input. This also caches dual-ISSN misses
   // once without publishing their unverified IDs as journal aliases.
   const storageKey =
-    issns.length && !issns.every((id) => verifiedISSNs.has(id))
-      ? requestCacheKey(identity)
+    ownTitle || (issns.length && !issns.every((id) => verifiedISSNs.has(id)))
+      ? requestKey
       : cacheKey;
   cache.set(NS, storageKey, rec);
+  if (ownTitle) return view().record!;
   if (issns.length && storageKey !== requestKey) cache.remove(NS, requestKey);
   for (const id of verifiedISSNs) {
     if (cacheKey !== `issn:${id}`) cache.set(NS, `issn:${id}`, rec);
   }
-  return rec;
+  return view().record!;
+}
+
+/** Singleton lookups, then exact-name autocomplete if necessary. */
+async function findInOpenAlex(
+  {
+    nameKey,
+    queryName,
+    issns,
+    catalogISSNs,
+    doi,
+  }: ReturnType<typeof journalKeyOf>,
+  noCache: boolean,
+  valid: () => boolean,
+): Promise<OpenAlexJournal | null> {
+  const matches = (result: OpenAlexJournal | null) =>
+    !!result &&
+    (issns.length
+      ? issns.every((id) => result.issns.includes(id))
+      : normalizeJournal(result.name) === nameKey &&
+        (!catalogISSNs.length ||
+          catalogISSNs.some((id) => result.issns.includes(id))));
+  const wanted = () => valid() && !openAlexPaused();
+  const options = { noCache, shouldContinue: wanted };
+  for (const id of new Set([...issns, ...catalogISSNs])) {
+    if (!wanted()) return null;
+    const candidate = await fetchOpenAlexByISSN(id, options);
+    if (matches(candidate)) return candidate;
+  }
+  if (doi && wanted()) {
+    // Without an ISSN the DOI must corroborate the title. A mistyped DOI
+    // must not move title-based rankings into an unrelated ISSN cache.
+    const byDoi = await fetchOpenAlexByDOI(doi, options);
+    if (matches(byDoi)) return byDoi;
+  }
+  if (queryName && wanted()) {
+    // last resort, still free: exact-name autocomplete → ISSN → singleton
+    const byName = await fetchOpenAlexByName(queryName, options);
+    if (matches(byName)) return byName;
+  }
+  return null;
 }
 
 /** force a refresh for one item (cell context menu) */
@@ -414,15 +453,19 @@ export async function refreshJournal(item: Zotero.Item) {
   return rec;
 }
 
+const easyScholarPaused = () =>
+  easyScholarBlocked() ||
+  http.recentlyUnreachable("https://www.easyscholar.cc/");
+
+const openAlexPaused = () =>
+  http.recentlyUnreachable("https://api.openalex.org/") ||
+  http.throttledFor("https://api.openalex.org/") > 0;
+
 /** Manual network batches stop on refusals from enabled rank sources only. */
 export function rankSourceThrottled(): boolean {
   return (
-    (!!getPref("rank.useEasyScholar") &&
-      (easyScholarBlocked() ||
-        http.recentlyUnreachable("https://www.easyscholar.cc/"))) ||
-    (!!getPref("rank.useOpenAlex") &&
-      (http.recentlyUnreachable("https://api.openalex.org/") ||
-        http.throttledFor("https://api.openalex.org/") > 0))
+    (!!getPref("rank.useEasyScholar") && easyScholarPaused()) ||
+    (!!getPref("rank.useOpenAlex") && openAlexPaused())
   );
 }
 

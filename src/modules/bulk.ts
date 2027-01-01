@@ -4,9 +4,11 @@ import { RATING_KEYS, setRating } from "../columns/rating";
 import { activeHost, itemsViewOf } from "../host/library";
 import {
   journalRequestKeyOf,
+  journalIsOpen,
   rankSourceThrottled,
   refreshJournal,
 } from "../rank";
+import { datasetsLoaded } from "../rank/sources/localDataset";
 import {
   setReadStatus,
   STATUS_DATE_KEYS,
@@ -138,12 +140,24 @@ export async function refreshDataFor(
 ): Promise<RefreshTally | undefined> {
   const papers = items.filter((item) => item.isRegularItem());
   const missing = editable(papers).filter((item) => !hasIdentifier(item));
+  // the tables on this computer have come with the file as a whole; a journal
+  // they have all of is up to date
+  await datasetsLoaded();
+  const journals = onePerJournal(papers);
+  const openJournals = journals.filter(journalIsOpen);
   const tasks = [
     ...citableItems(papers, false).map((item) => ({ item, cite: true })),
-    ...onePerJournal(papers).map((item) => ({ item, cite: false })),
+    ...openJournals.map((item) => ({ item, cite: false })),
   ];
+  const upToDate = journals.length - openJournals.length;
   if (!tasks.length) {
-    if (papers.length)
+    if (upToDate)
+      say("refresh", {
+        kind: "done",
+        text: getString("refresh-up-to-date"),
+        timeout: 8000,
+      });
+    else if (papers.length)
       say("refresh", {
         kind: "info",
         text: getString("refresh-nothing"),
@@ -151,7 +165,7 @@ export async function refreshDataFor(
       });
     return undefined;
   }
-  const tally = { papers: 0, journals: 0, notFound: 0, failed: 0 };
+  const tally = { papers: 0, journals: upToDate, notFound: 0, failed: 0 };
   const left = new Set<Zotero.Item>();
   const silent = { cite: false, rank: false };
   const result = await runBatch(

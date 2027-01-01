@@ -1,4 +1,5 @@
 import {
+  parseFigure,
   parseRankNumber,
   valueOf,
   type JCRCategory,
@@ -12,7 +13,10 @@ export interface ResolvedImpactFactor {
   value: number;
   field: string;
   raw: string;
+  /** the value is only known to be less than what `raw` says */
+  below?: true;
   source: RankSource;
+  provider?: RankValue["provider"];
   jcr?: Pick<
     JCRMetadata,
     "year" | "categories" | "provider" | "percentileMethod"
@@ -166,8 +170,9 @@ export function resolveImpactFactor(
   for (const field of fields) {
     const entry = valueOf(record, field);
     if (!entry) continue;
-    const value = parseRankNumber(entry.value);
-    if (value === undefined) continue;
+    const figure = parseFigure(entry.value);
+    if (!figure) continue;
+    const { value } = figure;
     const jcr =
       entry.field.toLowerCase() === "sciif" &&
       entry.source === record.jcr?.source &&
@@ -185,7 +190,9 @@ export function resolveImpactFactor(
       value,
       field: entry.field,
       raw: entry.value,
+      ...(figure.below ? { below: figure.below } : {}),
       source: entry.source,
+      ...(entry.provider ? { provider: entry.provider } : {}),
       ...(jcr ? { jcr } : {}),
     };
   }

@@ -1,7 +1,7 @@
 /** Public-API journal matching checks; never save or modify library items. */
 if (
-  !String(PathUtils.profileDir).endsWith("/source/.scaffold/dev-profile") ||
-  !String(Zotero.DataDirectory.dir).endsWith("/source/.scaffold/dev-data")
+  !String(PathUtils.profileDir).endsWith("/.scaffold/dev-profile") ||
+  !String(Zotero.DataDirectory.dir).endsWith("/.scaffold/dev-data")
 )
   throw new Error("Isolated profile required");
 const out = { ok: [], fail: [], notes: [] };

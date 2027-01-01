@@ -13,10 +13,13 @@ import { displayFields, rankHue, sortFields, sortKeyFor } from "../rank/rank";
 import { valueOf } from "../rank/types";
 import { resolveImpactFactor } from "../rank/impactFactor";
 import {
+  figureText,
+  isWarning,
   metricName,
-  metricText,
   rankFieldsForDisplay,
+  rankTip,
   rankValueDisplay,
+  sourceName,
 } from "../rank/display";
 import { venueOf } from "../rank/normalize";
 import {
@@ -44,7 +47,7 @@ import {
 
 /**
  * Fallback chain for the badges:
- *   1. the fields the user configured (default XinRui/CAS -> JCR -> IF;
+ *   1. the fields the user configured (default XinRui -> JCR -> IF;
  *      English keeps JCR first)
  *   2. the common Chinese indexes — a domestic journal has none of the JCR
  *      fields, so the column would otherwise be empty for exactly the
@@ -74,24 +77,21 @@ function shownValues(rec: ReturnType<typeof getJournalRecord>) {
 export function journalBadges(rec: ReturnType<typeof getJournalRecord>) {
   return rec
     ? shownValues(rec).map((value) => {
-        const { hue, ...label } = describeRank(value);
+        const { hue, ...label } = describeRank(value, rec);
         return { ...label, rgb: hueRGB(hue), alpha: 0.2, textPref: "auto" };
       })
     : [];
 }
 
-export function describeRank(value: ReturnType<typeof shownValues>[number]) {
-  const { text, description } = rankValueDisplay(
-    value,
-    value.sourceField,
-    value.customized,
-  );
+export function describeRank(
+  value: ReturnType<typeof shownValues>[number],
+  rec: ReturnType<typeof getJournalRecord>,
+) {
+  const { text } = rankValueDisplay(value, value.sourceField, value.customized);
   return {
     text,
-    title: getString("rank-badge-tip", {
-      args: { field: value.field, value: description, source: value.source },
-    }),
-    hue: rankHue(value.rank),
+    title: rankTip(value, rec),
+    hue: isWarning(value.sourceField) ? "orange" : rankHue(value.rank),
     field: value.sourceField,
     customized: value.customized,
   };
@@ -147,7 +147,7 @@ export function rankBadges(
           value.sourceField.toLowerCase() !== "sciif",
       )
       .map((value) => {
-        const { text, hue, title } = describeRank(value);
+        const { text, hue, title } = describeRank(value, rec);
         return badge(doc, text, hue, title);
       }),
   );
@@ -180,7 +180,10 @@ export function publicationTagsColumn(): ColumnSpec {
           })
           .join(".");
       }
-      return shown.map((v) => sortKeyFor(v.sourceField, v.value)).join(".");
+      return shown
+        .filter((v) => !isWarning(v.sourceField))
+        .map((v) => sortKeyFor(v.sourceField, v.value))
+        .join(".");
     },
     renderCell: (index, data, column, _first, doc) => {
       const { cell, textSpan } = makeCell(doc, column, "pubtags");
@@ -248,12 +251,12 @@ export function paintMetric(
 ): boolean {
   const metric = columnMetric(rec);
   if (!metric) return false;
-  textSpan.textContent = metricText(metric.value);
+  textSpan.textContent = figureText(metric);
   const summary = getString("if-cell-tip", {
     args: {
       field: metric.field,
       value: metric.raw,
-      source: metric.source,
+      source: sourceName(metric),
     },
   });
   const details = [summary];

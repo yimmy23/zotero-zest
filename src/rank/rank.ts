@@ -1,6 +1,6 @@
 import { getPref } from "../utils/prefs";
 import { hueOf, type Hue } from "../ui/hues";
-import { parseRankNumber } from "./types";
+import { parseFigure, parseRankNumber } from "./types";
 
 /**
  * Turning a rank VALUE ("1区", "Q2", "58.7") into a 1–5 grade and a hue.
@@ -56,7 +56,7 @@ export function inferRank(field: string, value: string): number | undefined {
 
   const thresholds = THRESHOLDS[field.toLowerCase()];
   if (thresholds) {
-    const n = parseRankNumber(v);
+    const n = parseFigure(v)?.value;
     if (n === undefined) return undefined;
     for (let i = 0; i < thresholds.length; i++) {
       if (n >= thresholds[i]) return i + 1;
@@ -65,7 +65,9 @@ export function inferRank(field: string, value: string): number | undefined {
   }
 
   let m: RegExpMatchArray | null;
-  if ((m = v.match(/^Q\s*([1-4])$/i))) return Number(m[1]);
+  // a journal in several categories counts as in its best one
+  if (/^Q\s*[1-4](?:\s*\/\s*Q\s*[1-4])*$/i.test(v))
+    return Math.min(...[...v.matchAll(/[1-4]/g)].map(Number));
   if ((m = v.match(/([1-5])\s*区/))) return Number(m[1]);
   if ((m = v.match(/^T\s*([1-5])$/i))) return Number(m[1]);
   if ((m = v.match(/^([1-5])\s*类$/))) return Number(m[1]);
@@ -126,7 +128,7 @@ export function validatedRank(
  */
 export function sortKeyFor(field: string, value: string): string {
   const rank = inferRank(field, value);
-  const n = parseRankNumber(value);
+  const n = parseFigure(value)?.value;
   const rankPart = String(rank ?? 9);
   const numPart =
     n !== undefined

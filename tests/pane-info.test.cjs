@@ -10,8 +10,7 @@ const NEJM = {
 const JCR = {
   year: 2024,
   impactFactor: 96.2,
-  source: "dataset",
-  provider: "showjcr",
+  source: "easyscholar",
   percentileMethod: "rank",
   categories: [
     { name: "MEDICINE", rank: "2/200", quartile: "Q1", percentile: 1 },
@@ -43,7 +42,7 @@ function setup({ papers = [{}], mocks, show, ...options } = {}) {
       values: Object.entries(values).map(([field, value]) => ({
         field,
         value,
-        source: "dataset",
+        source: "easyscholar",
       })),
       ...more,
     });
@@ -112,7 +111,7 @@ test("a title without a translation stands alone", () => {
 
 test("ranks come before the journal's name; the impact factor is a figure, not a label too", () => {
   const s = setup({ papers: [NEJM] });
-  s.journal({ sciif: "96.2", sciUp: "医学1区", sci: "Q1" });
+  s.journal({ sciif: "96.2", xr: "医学1区", sciUp: "医学2区", sci: "Q1" });
   const [ranks, name] = s.pane.find(".zest-info-venue").children;
   assert.equal(ranks.className, "zest-info-ranks");
   assert.equal(ranks.children.length, 2);
@@ -121,7 +120,7 @@ test("ranks come before the journal's name; the impact factor is a figure, not a
   assert.doesNotMatch(ranks.textContent, /96/);
   for (const label of ranks.children) {
     assert.ok(label.classList.contains("zest-badge"));
-    assert.match(label.title, /^rank-badge-tip/);
+    assert.match(label.title, /rank-(badge-tip|tip-source)/);
   }
   assert.equal(name.className.split(" ")[0], "zest-info-venue-name");
   assert.equal(s.pane.text(".zest-info-if b"), "96.2");
@@ -200,8 +199,16 @@ test("what nobody has looked up yet can be asked for where it would stand", asyn
       }),
     },
   });
-  const link = () => s.pane.find(".zest-info-figures .zest-link");
-  assert.equal(link().textContent, "info-look-up-both");
+  const links = () => [
+    ...s.pane.body.querySelectorAll(".zest-info-figures .zest-link"),
+  ];
+  const link = () =>
+    links().find(({ textContent }) => /look-up/.test(textContent)) ?? null;
+  // the tables come first: one press for every journal
+  assert.deepEqual(
+    links().map(({ textContent }) => textContent),
+    ["info-get-tables", "info-look-up-both"],
+  );
   assert.equal(link().title, "rank-offline-tip");
   link().click();
   await s.pass();

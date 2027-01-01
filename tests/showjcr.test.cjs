@@ -64,14 +64,14 @@ test("ShowJCR imports explicit metric year, verified aliases and every source ca
   assert.deepEqual(input, before);
 });
 
-test("multiple quartiles remain in source category order without selecting the best", () => {
+test("all quartiles stay, the best first; the categories keep their order", () => {
   const raw = [...row];
   raw[5] = "Q3";
   raw[6] = "70/100";
   raw[8] = "Q1";
   raw[9] = "10/100";
   const parsed = parse([header, raw]).rows[0];
-  assert.equal(parsed.fields.sci, "Q3 / Q1");
+  assert.equal(parsed.fields.sci, "Q1 / Q3");
   assert.deepEqual(
     copy(parsed.jcr.categories).map(({ percentile }) => percentile),
     [30.5, 90.5],

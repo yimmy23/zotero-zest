@@ -52,17 +52,19 @@ const item = (publicationTitle, ISSN = "") => ({
   getField: (field) => ({ publicationTitle, ISSN })[field] || "",
 });
 const metric = (value) => [{ field: "sci", value, source: "dataset" }];
+/** the same, as a source on the network says it */
+const heard = (value) => [{ field: "sci", value, source: "easyscholar" }];
 
 test("rank cache keeps validated JCR provenance but cannot infer it from quartiles or lookup time", () => {
   const jcr = {
     year: 2024,
     impactFactor: 8.1,
-    source: "dataset",
+    source: "easyscholar",
     categories: [{ name: "Oncology", percentile: 0 }],
   };
   for (const metadata of [
     jcr,
-    { ...jcr, source: "easyscholar" },
+    { ...jcr, source: "dataset" },
     { ...jcr, impactFactor: 9 },
     { ...jcr, year: undefined },
     { ...jcr, categories: [] },
@@ -73,7 +75,7 @@ test("rank cache keeps validated JCR provenance but cannot infer it from quartil
       name: "Example",
       issn: "1234-5678",
       values: [
-        { field: "sciif", value: "8.1", source: "dataset" },
+        { field: "sciif", value: "8.1", source: "easyscholar" },
         { field: "sci", value: "Q1", source: "easyscholar" },
       ],
       updated: Date.now(),
@@ -87,7 +89,7 @@ test("rank cache keeps validated JCR provenance but cannot infer it from quartil
   }
 });
 
-test("lookups persist JCR together with the local JIF and preserve it on cache reads", async () => {
+test("a lookup answers with the JCR data of the local JIF and keeps none of it", async () => {
   const h = rankHarness();
   const jcr = {
     year: 2024,
@@ -104,9 +106,10 @@ test("lookups persist JCR together with the local JIF and preserve it on cache r
   assert.equal(rec.jcr.year, 2024);
   assert.equal(rec.jcr.impactFactor, 0);
   assert.equal(h.rank.getJournalRecord(paper).jcr.categories[0].percentile, 0);
+  assert.equal(h.entries.size, 0, "a table can change; the cache never knows");
 });
 
-test("legacy source defaults cannot establish JCR provenance", () => {
+test("what 2.0.0 put into the cache from a table is not taken for an answer", () => {
   const key = "issn:1234-5678";
   const h = rankHarness({
     records: {
@@ -115,7 +118,11 @@ test("legacy source defaults cannot establish JCR provenance", () => {
         name: "Example",
         issn: "1234-5678",
         updated: Date.now(),
-        values: [{ field: "sciif", value: "8.1", source: "invalid" }],
+        values: [
+          { field: "sciif", value: "8.1", source: "dataset" },
+          { field: "sci", value: "Q1", source: "invalid" },
+          { field: "pku", value: "核心", source: "easyscholar" },
+        ],
         jcr: {
           year: 2024,
           impactFactor: 8.1,
@@ -126,7 +133,10 @@ test("legacy source defaults cannot establish JCR provenance", () => {
     },
   });
   const rec = h.rank.getJournalRecord(item("Example", "1234-5678"));
-  assert.equal(rec.values[0].source, "dataset");
+  assert.deepEqual(
+    Array.from(rec.values, ({ field }) => field),
+    ["pku"],
+  );
   assert.equal(rec.jcr, undefined);
 });
 
@@ -140,8 +150,8 @@ test("rank cache repairs stale numeric grades without losing explicit custom gra
         issn: "1234-5678",
         updated: Date.now(),
         values: [
-          { field: "sciif", value: "N/A", rank: 5, source: "dataset" },
-          { field: "sciif5", value: "-12", rank: 1, source: "dataset" },
+          { field: "sciif", value: "N/A", rank: 5, source: "easyscholar" },
+          { field: "sciif5", value: "-12", rank: 1, source: "easyscholar" },
           { field: "oa2yr", value: "0", rank: 1, source: "openalex" },
           { field: "custom", value: "Premium", rank: 2, source: "easyscholar" },
         ],
@@ -217,7 +227,7 @@ test("a legacy name cache cannot override a conflicting item ISSN", () => {
         key: "medicine",
         name: "Medicine",
         issn: "0025-7974",
-        values: metric("Q1"),
+        values: heard("Q1"),
         updated: Date.now(),
       },
     },
@@ -267,8 +277,9 @@ test("render queues still populate local ranks when unrelated or disabled remote
     h.rank.startRankService(() => {});
     h.rank.requestJournalRecord(a);
     h.rank.requestJournalRecord(b);
-    assert.equal(jobs.length, 1);
-    jobs[0]();
+    // without OpenAlex there is nobody to ask for what the table leaves open
+    assert.equal(jobs.length, openAlex ? 1 : 0);
+    jobs[0]?.();
     await new Promise(setImmediate);
     assert.equal(h.rank.getJournalRecord(a).values[0].value, "Q2");
     assert.equal(h.rank.getJournalRecord(b).values[0].value, "Q2");
@@ -440,7 +451,7 @@ test("JCEH source queries preserve input titles and reject contradictory identif
 
 test("version-1 JCEH name-cache misses retry once while successful entries stay readable", async () => {
   const key = "name:journal of clinical and experimental hematopathology jceh";
-  for (const values of [metric("Q4"), []]) {
+  for (const values of [heard("Q4"), []]) {
     const original = {
       key,
       name: jcehTitle,
@@ -463,7 +474,7 @@ test("version-1 JCEH name-cache misses retry once while successful entries stay 
     await h.rank.lookupJournal(item(jcehTitle));
     assert.equal(h.calls.length, values.length ? 0 : 1);
     if (!values.length) {
-      assert.equal(h.rank.getJournalRecord(item(jcehTitle)).lookupVersion, 2);
+      assert.equal(h.rank.getJournalRecord(item(jcehTitle)).lookupVersion, 3);
       await h.rank.lookupJournal(item(jcehTitle));
       assert.equal(h.calls.length, 1);
     }
@@ -634,7 +645,7 @@ test("CII requests use the publisher title and preserve raw XR/CAS values and or
 
 test("old CII name-cache hits remain readable while old misses refresh once under new rules", async () => {
   const key = "name:cancer immunology immunotherapy cii";
-  for (const values of [metric("Q1"), []]) {
+  for (const values of [heard("Q1"), []]) {
     const original = { key, name: ciiTitle, values, updated: 123 };
     const h = rankHarness({
       records: { [key]: original },
@@ -804,7 +815,8 @@ test("verified source titles retry an empty easyScholar lookup and resolve print
     values: [{ field: "oa2yr", value: "3.25", source: "openalex" }],
   });
   const result = await h.rank.lookupJournal(item("V. J.", "8765-4321"));
-  assert.deepEqual(h.calls, ["V. J.", "Verified Journal"]);
+  // the verified title is asked for at once, not after the other came to nothing
+  assert.deepEqual(h.calls, ["Verified Journal"]);
   assert.deepEqual(
     Array.from(result.values, (v) => [v.field, v.value]),
     [
@@ -881,7 +893,7 @@ test("upgraded misses bypass old HTTP negative caches and full source records al
   assert.deepEqual(Array.from(result.issns), ["1234-5678", "8765-4321"]);
 });
 
-test("dual-ISSN local hits and misses reuse the exact input cache with OpenAlex disabled", async () => {
+test("with both sources off, local hits and misses of a dual ISSN ask nobody and keep nothing", async () => {
   for (const hit of [false, true]) {
     const h = rankHarness({
       prefs: { "rank.autoFetch": true },
@@ -897,8 +909,8 @@ test("dual-ISSN local hits and misses reuse the exact input cache with OpenAlex 
       id: 1,
     });
     await h.rank.lookupJournal(paper);
-    assert.equal(h.rank.getJournalRecord(paper).values.length, hit ? 1 : 0);
-    assert.equal(h.rank.requestJournalRecord(paper).values.length, hit ? 1 : 0);
+    for (const read of ["getJournalRecord", "requestJournalRecord"])
+      assert.equal(h.rank[read](paper)?.values.length, hit ? 1 : undefined);
     await h.rank.lookupJournal(paper);
     const reordered = item("Dual Journal", "8765-4321, 1234-5678");
     assert.equal(
@@ -908,7 +920,7 @@ test("dual-ISSN local hits and misses reuse the exact input cache with OpenAlex 
     await h.rank.lookupJournal(reordered);
     assert.equal(h.calls.length, 0);
     assert.equal(jobs.length, 0);
-    assert.equal(h.entries.has("issn:8765-4321"), false);
+    assert.equal(h.entries.size, 0);
     h.rank.stopRankService();
   }
 });
@@ -990,7 +1002,7 @@ test("legacy input ISSNs alone never authorize cross-title cache reuse", () => {
     name: "Original Journal",
     issn: "1234-5678",
     issns: ["1234-5678", "8765-4321"],
-    values: metric("Q1"),
+    values: heard("Q1"),
     updated: Date.now(),
   };
   const h = rankHarness({ records: { [key]: original } });

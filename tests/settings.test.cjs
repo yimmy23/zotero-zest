@@ -148,11 +148,14 @@ test("Zotero's search leaves the lines with the word, and unfolds those that hav
   s.search("期刊和被引");
   const [above, ...lines] = found(s).data;
   assert.equal(above, "期刊和被引数据");
-  assert.ok(lines.includes("OpenAlex") && lines.includes("ShowJCR"));
+  assert.ok(lines.includes("OpenAlex") && lines.includes("期刊分区表"));
   assert.ok(!lines.includes("阅读记录"));
   // a line keeps what stands above it
   s.search("ShowJCR");
-  assert.deepEqual(found(s).data.slice(0, 2), ["期刊和被引数据", "ShowJCR"]);
+  assert.deepEqual(found(s).data.slice(0, 2), [
+    "期刊和被引数据",
+    "期刊分区表*",
+  ]);
   assert.deepEqual(s.did.logged, []);
 });
 

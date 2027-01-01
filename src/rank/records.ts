@@ -12,17 +12,24 @@ import {
   rankableVenueOf,
 } from "./normalize";
 import { validatedRank } from "./rank";
-import { lookupDatasetRecord } from "./sources/localDataset";
+import { lookupDatasetRecord, type LocalAnswer } from "./sources/localDataset";
 import type { JournalRecord, RankValue } from "./types";
 
 /**
  * Which journal a paper is in, and what is known about it on this computer:
- * the user's own dataset over the cache. Nothing here asks the network.
+ * the tables that are here, over what the sources on the network have said.
+ * Only the latter is in the cache. Nothing here asks the network.
  */
 
 export const NS = "rank";
 /** v1 separated verified aliases from requested IDs; newer lookup rules retain that evidence. */
 const VERIFIED_ISSN_CACHE_VERSION = 1;
+
+/** The identifiers a source has confirmed for a record. */
+export const verifiedISSNsOf = (record?: JournalRecord): string[] =>
+  (record?.lookupVersion || 0) >= VERIFIED_ISSN_CACHE_VERSION
+    ? record?.issns || []
+    : [];
 
 function ttlMs(): number {
   return Math.max(1, getNumPref("rank.ttlDays", 30)) * 24 * 3600 * 1000;
@@ -39,6 +46,8 @@ function sanitizeRecord(raw: unknown): JournalRecord | null {
       if (!v || typeof v.field !== "string" || typeof v.value !== "string")
         continue;
       if (v.field.length > 60 || v.value.length > 120) continue;
+      // 2.0.0 kept what the tables said as well; they are asked every time
+      if (!["easyscholar", "openalex"].includes(v.source)) continue;
       if (
         v.field.toLowerCase() === "sciif" &&
         !values.some((entry) => entry.field.toLowerCase() === "sciif")
@@ -48,9 +57,7 @@ function sanitizeRecord(raw: unknown): JournalRecord | null {
         field: v.field,
         value: v.value,
         rank: validatedRank(v.field, v.value, v.rank),
-        source: ["dataset", "easyscholar", "openalex"].includes(v.source)
-          ? v.source
-          : "dataset",
+        source: v.source,
       });
     }
   }
@@ -72,13 +79,15 @@ function sanitizeRecord(raw: unknown): JournalRecord | null {
         ] as string[])
       : undefined,
     values,
-    // Legacy metrics may default an unknown source to dataset, but that does
-    // not establish the provenance needed to attach JCR category percentiles.
     jcr:
       jcr?.source === jifSource ? matchingJCRMetadata(jcr, values) : undefined,
     updated: Number(r.updated) || 0,
     misses: Array.isArray(r.misses) ? r.misses.slice(0, 4) : undefined,
     partial: r.partial === true ? true : undefined,
+    titleKey:
+      typeof r.titleKey === "string" && r.titleKey.length < 300
+        ? r.titleKey
+        : undefined,
     lookupVersion: Number.isInteger(r.lookupVersion) ? r.lookupVersion : 0,
     requestedISSNs: Array.isArray(r.requestedISSNs)
       ? ([
@@ -154,6 +163,10 @@ function journalIdentity(name: string, issns: string[], doi: string) {
   };
 }
 
+/** One title in Chinese characters and one without can't be compared. */
+export const incomparable = (a: string, b: string): boolean =>
+  /\p{Script=Han}/u.test(a) !== /\p{Script=Han}/u.test(b);
+
 export function requestCacheKey(identity: ReturnType<typeof journalKeyOf>) {
   const queryNameKey = normalizeJournal(identity.queryName) || identity.nameKey;
   return `query:${queryNameKey}:${[...identity.issns].sort().join(",")}`;
@@ -226,6 +239,14 @@ export function cachedRecord(identity: ReturnType<typeof journalKeyOf>) {
   ]);
   for (const candidate of keys) {
     const hit = cache.get<JournalRecord>(NS, candidate, accepts, ttlMs());
+    // easyScholar was asked with another title there; a Chinese journal it
+    // has under its Chinese one only would seem to have no ranks
+    if (
+      hit &&
+      /\p{Script=Han}/u.test(identity.name) &&
+      incomparable(hit.data.name, identity.name)
+    )
+      continue;
     if (hit)
       return !queryHit || hit.data.updated >= queryHit.data.updated
         ? hit
@@ -236,8 +257,15 @@ export function cachedRecord(identity: ReturnType<typeof journalKeyOf>) {
 
 /** Keep trustworthy old values visible while retrying old negative answers. */
 export function needsLookupUpgrade(record: JournalRecord): boolean {
+  const version = record.lookupVersion || 0;
+  // 2 lost what easyScholar said about a Chinese title; its other answers stand
+  if (version === 2)
+    return (
+      /\p{Script=Han}/u.test(record.name) &&
+      !!record.misses?.includes("easyscholar")
+    );
   return (
-    (record.lookupVersion || 0) < JOURNAL_LOOKUP_VERSION &&
+    version < 2 &&
     (!record.values.length ||
       !!record.partial ||
       !!record.misses?.length ||
@@ -246,61 +274,80 @@ export function needsLookupUpgrade(record: JournalRecord): boolean {
   );
 }
 
+/** What the tables on this computer say about a journal. */
+function localAnswer(
+  identity: ReturnType<typeof journalKeyOf>,
+  aliases: string[],
+  titleKey?: string,
+): LocalAnswer {
+  const ask = (nameKey: string) =>
+    lookupDatasetRecord(
+      nameKey,
+      identity.issns.join(", "),
+      aliases,
+      !!identity.catalogISSNs.length,
+      titleKey,
+    );
+  const answer = ask(identity.nameKey);
+  // a table may have the journal under its full title only, and no ISSN
+  return titleKey && !answer.values.length && !answer.known
+    ? ask(titleKey)
+    : answer;
+}
+
 /**
  * Local data is immediately available even when automatic network requests are
  * off. Both column callbacks use this view, so sorting, text and percentile
  * provenance agree without writing a cache entry during rendering.
  */
-export function withLocalDataset(
+export function journalView(
   identity: ReturnType<typeof journalKeyOf>,
   cached?: JournalRecord,
-): JournalRecord | undefined {
-  if (!identity.key) return cached;
+): { record?: JournalRecord; local: LocalAnswer } {
+  if (!identity.key) return { record: cached, local: { values: [] } };
   // Only catalogue/source evidence joins identifiers. An item's two ISSNs,
   // or the requestedISSNs echoed by an old lookup, do not establish aliases.
   const verifiedAliases = [
-    ...new Set([
-      ...identity.catalogISSNs,
-      ...((cached?.lookupVersion || 0) >= VERIFIED_ISSN_CACHE_VERSION
-        ? cached?.issns || []
-        : []),
-    ]),
+    ...new Set([...identity.catalogISSNs, ...verifiedISSNsOf(cached)]),
   ];
-  const local = lookupDatasetRecord(
-    identity.nameKey,
-    identity.issns.join(", "),
-    verifiedAliases,
-    !!identity.catalogISSNs.length,
-  );
-  if (!local.values.length) return cached;
+  const local = localAnswer(identity, verifiedAliases, cached?.titleKey);
+  if (!local.values.length && !local.known) return { record: cached, local };
   const values: RankValue[] = [];
   const seen = new Set<string>();
-  for (const value of [...local.values, ...(cached?.values || [])]) {
+  const add = (value: RankValue) => {
     const key = value.field.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
     values.push({
       ...value,
       rank: validatedRank(value.field, value.value, value.rank),
     });
-  }
+  };
+  local.values.forEach(add);
+  // A zone of this year and a Top mark of another don't belong together: what
+  // a table here has spoken for isn't filled in from elsewhere.
+  for (const value of cached?.values ?? [])
+    if (!local.answered?.has(value.field.toLowerCase())) add(value);
   // Replacing a JIF also replaces its metadata, even when the new number is
   // identical. A different local file cannot borrow old/remote percentiles.
   const localJIF = local.values.some(
     (value) => value.field.toLowerCase() === "sciif",
   );
   return {
-    ...(cached || {
-      key: identity.key,
-      name: identity.name,
-      issn: identity.issn || undefined,
-      issns: verifiedAliases.length ? verifiedAliases : undefined,
-      requestedISSNs: identity.issns,
-      lookupVersion: JOURNAL_LOOKUP_VERSION,
-      updated: 0,
-    }),
-    values,
-    jcr: matchingJCRMetadata(localJIF ? local.jcr : cached?.jcr, values),
+    local,
+    record: {
+      ...(cached || {
+        key: identity.key,
+        name: identity.name,
+        issn: identity.issn || undefined,
+        issns: verifiedAliases.length ? verifiedAliases : undefined,
+        requestedISSNs: identity.issns,
+        lookupVersion: JOURNAL_LOOKUP_VERSION,
+        updated: 0,
+      }),
+      values,
+      jcr: matchingJCRMetadata(localJIF ? local.jcr : cached?.jcr, values),
+    },
   };
 }
 
@@ -308,11 +355,11 @@ export function withLocalDataset(
 export function journalForCitation(name: string, issn: string) {
   const identity = journalIdentity(name.trim(), allISSNs(issn), "");
   if (!identity.key) return undefined;
-  return withLocalDataset(identity, cachedRecord(identity)?.data);
+  return journalView(identity, cachedRecord(identity)?.data).record;
 }
 
 /** Synchronous local index/cache read — safe in dataProvider/renderCell. */
 export function getJournalRecord(item: Zotero.Item): JournalRecord | undefined {
   const identity = journalKeyOf(item);
-  return withLocalDataset(identity, cachedRecord(identity)?.data);
+  return journalView(identity, cachedRecord(identity)?.data).record;
 }

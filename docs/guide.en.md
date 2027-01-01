@@ -186,41 +186,48 @@ Choose **Statistics** on the In progress page to see:
 All sources are under **Settings → Data → Journals and citations**. The first one that
 has an answer is used:
 
-| Source         | What it needs      | What it gives                                                             |
-| -------------- | ------------------ | ------------------------------------------------------------------------- |
-| Your own table | A CSV or JSON file | Any column of your table, before every other source                       |
-| ShowJCR        | One **Download**   | JCR impact factors, quartiles and category ranks, offline once downloaded |
-| easyScholar    | A free key         | Chinese rankings such as XinRui and CAS                                   |
-| OpenAlex       | Nothing            | Two-year mean citedness, which is **not** the Journal Impact Factor       |
+| Source         | What it needs      | What it gives                                                       |
+| -------------- | ------------------ | ------------------------------------------------------------------- |
+| Your own table | A CSV or JSON file | Any column of your table, before every other source                 |
+| Journal tables | One **Download**   | XinRui, CAS and JCR, offline once downloaded                        |
+| easyScholar    | A free key         | What the tables lack, such as the PKU core list and CSSCI           |
+| OpenAlex       | Nothing            | Two-year mean citedness, which is **not** the Journal Impact Factor |
 
-Downloading ShowJCR is the quickest start. Add an easyScholar key if you need Chinese
-rankings.
+One **Download** is enough, and needs no key. Add an easyScholar key for the other
+Chinese lists.
 
 ### When Zest goes online
 
 Only when you ask: right-click and choose **Zest → Update citations and journal data**,
-or press the refresh button of the **Assessment** section. With **Settings → Data →
+or press the refresh button of the **Assessment** section. A journal in the downloaded
+tables is read from there and no one else is asked; only what they lack is looked up
+online. With **Settings → Data →
 Look up by itself** turned on, Zest fills in missing journals as you browse the list.
 Results are kept for 30 days. When a source limits requests, Zest waits; pressing
 refresh again does not get around it.
 
 ### The Journal Rank column
 
-In English, the JCR quartile comes first, then the XinRui zone, or the older CAS zone
-where there is none. The color is the grade: rose for the first, then violet, blue and
-teal, and gray for anything else. Point at a label to see its field and source.
+In English, the JCR quartile comes first, then the XinRui zone. CAS zones are not shown
+by default, and do not stand in where XinRui has none. The color is the grade: rose for the first, then violet, blue and
+teal, and gray for anything else. Point at a label to see the year, whether it is a Top
+journal, its subjects and the source. Where the quartile differs between subjects, all
+are shown with the best first, such as `Q1 / Q3`; color and sorting go by the best.
 
-**Settings → List → Journal Rank** also offers CAS first, JCR only, or your own choice:
+An orange **Under Review** is a mark XinRui gave the journal when the ranking was
+published. It may have changed since, so check XinRui’s site before you submit.
+
+**Settings → List → Journal Rank** also offers **XinRui and CAS**, **CAS first**,
+**JCR only**, or your own choice:
 
 - **Fields**: separated by commas, shown in that order. `xr` is XinRui, `sciUp` is CAS,
-  `sci` is JCR, and a column of your own table works as well. For both Chinese systems,
-  write `xr, sciUp, sci`.
+  `sci` is JCR, and a column of your own table works as well.
 - **Sort by**: for example `sci, -sciif`. A minus sorts from high to low.
 - **Rewrite**: for example `/^Q([1-4])$/=JCR $1`. Nothing after the equals sign hides
   the value.
 
-XinRui and CAS are separate systems. One standing in for the other does not make them
-equal.
+XinRui and CAS are separate systems, and their zones are not interchangeable. CAS 2025 is
+the last edition; turn it on if you are assessed by it.
 
 ### The IF column
 
@@ -232,16 +239,31 @@ Where category ranks are known, the **Assessment** section shows the journal's p
 its field, for example “Top 5%”. Open **JCR 2025 · 2 categories** below it for the rank
 and percentile in each category. A quartile alone is never turned into a percentile.
 
-### ShowJCR
+<a id="showjcr"></a>
 
-Press **Download** at **Settings → Data → ShowJCR**. The data comes from the third-party
-[ShowJCR repository](https://github.com/hitfyd/ShowJCR) and applies at once. If the
-download fails, what you had stays.
+### Journal tables
 
-The button fetches one checked version: JCR 2025, commit `c8da202c`. Zest does not look
-for updates in the background. For a newer year, wait for a plugin update, or download
-the original CSV yourself and import it as **Your own table**. Its columns need no
-changes.
+Press **Download** at **Settings → Data → Journal tables** to get all three, about 6 MB.
+Each can be used as soon as it has arrived:
+
+| Table  | Year | Journals | What it has                        | Published by                                       |
+| ------ | ---- | -------- | ---------------------------------- | -------------------------------------------------- |
+| XinRui | 2026 | 22,299   | Zones, subjects, Top, Under Review | XinRui Scholar                                     |
+| CAS    | 2025 | 21,772   | Zones, subjects, Top               | National Science Library; this is its last edition |
+| JCR    | 2025 | 22,643   | Impact factor, quartiles and ranks | Clarivate                                          |
+
+The third-party repository [ShowJCR](https://github.com/hitfyd/ShowJCR) puts them
+together. The data belongs to its publishers and is for personal study and research only;
+please follow [XinRui’s terms](https://www.xr-scholar.com/terms). Zest neither includes
+the data nor passes it on: it is saved on your computer when you press the button.
+
+If one table fails, the others work, and **Get the rest** fetches only what is missing.
+If GitHub can’t be reached, **Open in browser** lets you download the CSV files and import
+them as **Your own table**; the columns need no changes. The button beside it removes the
+tables. What was looked up online before stays.
+
+The button fetches one checked version, commit `c8da202c`. Zest does not look for updates
+in the background. When a plugin update knows a newer year, the button says **Update**.
 
 Percentiles are `100 × (N − r + 0.5) / N`, with the category rank `r` and the number of
 journals `N` from the table. Ties are kept as they are. If one category has no valid
@@ -308,8 +330,8 @@ plugins stay as they are. Numbers older than 90 days are dimmed.
 
 ### When journal data is missing
 
-Check that the column and the source are on, that the easyScholar key works, and that
-the paper has the right journal name and ISSN. Case, spaces and punctuation do not
+Check that the column is on, that the journal tables are downloaded, that the easyScholar
+key works, and that the paper has the right journal name and ISSN. Case, spaces and punctuation do not
 matter. A correct ISSN is the most reliable. An abbreviated name may not match, so enter
 the full name or an ISSN and update again. Zest does not guess abbreviations and never
 changes your items. The few built-in aliases are listed in
@@ -611,8 +633,8 @@ Look for a line above the list that begins with “Showing”, and press **Clear
 
 **There is OpenAlex data, but no rank or impact factor.**
 
-OpenAlex has its own metric only. Download ShowJCR for JCR data, or add an easyScholar key for Chinese
-rankings.
+OpenAlex has its own metric only. Download the [journal tables](#showjcr) at **Settings → Data**; no key is
+needed.
 
 **Reading time doesn't grow, or is missing on another computer.**
 

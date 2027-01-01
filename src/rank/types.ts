@@ -10,6 +10,11 @@ export interface RankValue {
   /** 1 (best) … 5, or undefined when the value has no meaningful order */
   rank?: number;
   source: RankSource;
+  /** one of ShowJCR's tables, and the year it is of */
+  provider?: "showjcr";
+  year?: number;
+  /** JCR only: the quartile in each category, "ONCOLOGY Q1" */
+  subjects?: string[];
 }
 
 export interface JCRCategory {
@@ -46,6 +51,8 @@ export interface JournalRecord {
   /** Verified print/electronic ISSN aliases for the same source. */
   issns?: string[];
   values: RankValue[];
+  /** The title a source has confirmed, normalised, where the paper's differs. */
+  titleKey?: string;
   /** Explicit, validated category data tied to the standard sciif value. */
   jcr?: JCRMetadata;
   /** epoch ms of the lookup */
@@ -86,6 +93,19 @@ export function parseRankNumber(value: unknown): number | undefined {
     return undefined;
   const number = Number(text.replace(/,/g, ""));
   return Number.isFinite(number) ? number : undefined;
+}
+
+/** A number, or "<0.1", which JCR gives and which comes just below 0.1. */
+export function parseFigure(
+  value: unknown,
+): { value: number; below?: true } | undefined {
+  const exact = parseRankNumber(value);
+  if (exact !== undefined) return { value: exact };
+  const bound =
+    typeof value === "string" && /^\s*[<＜]/.test(value)
+      ? parseRankNumber(value.replace(/^\s*[<＜]\s*/, ""))
+      : undefined;
+  return bound ? { value: bound - 0.001, below: true } : undefined;
 }
 
 /** first numeric value among the given fields (impact-factor column) */

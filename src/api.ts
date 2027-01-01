@@ -262,7 +262,7 @@ export const api = {
 
   /**
    * Configured journal ranks after Map rewrites. Shipped default field lists
-   * use the same XinRui/CAS fallback and locale order as the columns; custom
+   * use the same XinRui zone and locale order as the columns, never CAS; custom
    * lists retain their exact order. Values remain raw, without UI translation
    * or source prefixes: [{ field: "xr", value: "医学1区", source: "easyscholar" }].
    * Falls back to the full record only when no configured field matches;
@@ -275,10 +275,15 @@ export const api = {
       const it = resolve(item);
       const rec = it ? getJournalRecord(it) : undefined;
       if (!rec) return [];
-      const fields = rankFieldsForDisplay(displayFields(), rec);
+      const listed = displayFields();
+      const fields = rankFieldsForDisplay(listed, rec);
+      const shipped = fields !== listed;
       const list = fields.some((field) => valueOf(rec, field))
         ? displayValues(rec, fields)
-        : rec.values;
+        : rec.values.filter(
+            // no zone stands in for the one that isn't there
+            ({ field }) => !shipped || !/^(?:xr|sciup|scibase)/i.test(field),
+          );
       return list.map((v) => ({
         field: v.field,
         value: v.value,

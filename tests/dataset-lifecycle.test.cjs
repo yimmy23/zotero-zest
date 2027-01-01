@@ -23,6 +23,7 @@ function environment() {
   let failRead = false;
   const host = {
     DataDirectory: { dir: "/memory" },
+    Promise: { delay: async () => {} },
     File: {
       async getContentsAsync(path) {
         if (path === configPath && pendingRead) {

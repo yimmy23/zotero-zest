@@ -1,19 +1,27 @@
 import { bugs, homepage, version } from "../../package.json";
-import { refreshAllRows } from "../columns";
 import { exportBundle, importBundle, zestConfig } from "../core/config";
 import { zestDB } from "../core/db";
 import { http } from "../core/http";
-import { refreshInfoSections } from "../panes/paneState";
+import {
+  amount,
+  downloadTables,
+  journalsChanged,
+  tableName,
+  tablesHere,
+} from "../modules/journalTables";
 import { clearRankCache } from "../rank";
 import { fetchEasyScholar } from "../rank/sources/easyscholar";
+import { tableInfo } from "../rank/sources/journalTables";
 import {
+  onTablesChange,
   parseDataset,
   removeDataset,
   saveDataset,
   saveShowJCRDataset,
-  SHOWJCR_DATASET_ID,
+  showJCRTableOf,
 } from "../rank/sources/localDataset";
-import { downloadShowJCR, SHOWJCR_YEAR } from "../rank/sources/showjcrDownload";
+import { SHOWJCR_TABLES } from "../rank/sources/showjcr";
+import { SHOWJCR_SOURCES, tablesToGet } from "../rank/sources/showjcrDownload";
 import {
   exportReadingDataUI,
   importReadingDataUI,
@@ -25,7 +33,7 @@ import type { Notice } from "../ui/notices";
 import { openPopup } from "../ui/popup";
 import { noticeLine } from "../ui/say";
 import { guard } from "../utils/guard";
-import { getString } from "../utils/locale";
+import { getString, listed } from "../utils/locale";
 import type { Form } from "./form";
 import { keyField, type KeyAnswer, type KeyOptions } from "./keys";
 
@@ -85,7 +93,7 @@ export function dataRows(form: Form): HTMLElement[] {
     }),
 
     caption(getString("set-data-journals")),
-    showJCR(form, tell),
+    journalTables(form, tell),
     ownTables(form, tell),
     keyed(form, "easyscholar", {
       pref: "rank.useEasyScholar",
@@ -111,7 +119,8 @@ export function dataRows(form: Form): HTMLElement[] {
         }),
         buttons(
           button(getString("set-lookup-clear"), "clear journal data", () => {
-            ranksChanged();
+            clearRankCache();
+            journalsChanged();
             tell({
               kind: "done",
               text: getString("set-lookup-cleared"),
@@ -159,12 +168,6 @@ export function dataRows(form: Form): HTMLElement[] {
 }
 
 type Tell = (notice: Notice) => void;
-
-function ranksChanged() {
-  clearRankCache();
-  refreshAllRows();
-  refreshInfoSections();
-}
 
 async function pickFile(
   mode: "open" | "save",
@@ -234,12 +237,9 @@ async function importSettings(tell: Tell) {
 
 /* ---------- journals on this computer ---------- */
 
-/** a number with separators, the way this language writes it */
-const amount = (value: number) => value.toLocaleString(Zotero.locale);
-
 const datasets = () => zestConfig.get().datasets;
 
-function remove({ win }: Form, id: string, name: string) {
+function remove({ win }: Form, ids: string[], name: string) {
   if (
     !confirmAction(
       win,
@@ -249,7 +249,7 @@ function remove({ win }: Form, id: string, name: string) {
     )
   )
     return undefined;
-  return removeDataset(id).then(ranksChanged);
+  return Promise.all(ids.map(removeDataset)).then(journalsChanged);
 }
 
 const trash = ({ doc }: Form, tooltip: string, run: () => unknown) => {
@@ -258,57 +258,81 @@ const trash = ({ doc }: Form, tooltip: string, run: () => unknown) => {
   return node;
 };
 
-function showJCR(form: Form, tell: Tell) {
-  const { win, el, row, button, buttons, ending } = form;
+/** One press brings what is missing or of an older year, and nothing else. */
+function journalTables(form: Form, tell: Tell) {
+  const { win, doc, el, row, button, buttons, ending } = form;
   const about = el("span");
-  const get = button(getString("set-showjcr-get"), "download ShowJCR", () =>
-    downloadShowJCRUI(win),
+  const get = button(getString("set-tables-get"), "download tables", () =>
+    downloadTables(win),
   );
   const drop = trash(form, getString("set-table-remove"), () =>
-    remove(form, SHOWJCR_DATASET_ID, "ShowJCR")?.catch((e) =>
-      tell({ kind: "error", text: String(e) }),
-    ),
+    remove(
+      form,
+      datasets().flatMap(({ id }) => (showJCRTableOf(id) ? id : [])),
+      getString("set-tables"),
+    )?.catch((e) => tell({ kind: "error", text: String(e) })),
   );
   const draw = () => {
-    const table = datasets().find(({ id }) => id === SHOWJCR_DATASET_ID);
-    about.textContent = table
-      ? getString("set-showjcr-here", { args: { count: amount(table.rows) } })
-      : getString("set-showjcr-about", {
-          args: { year: String(SHOWJCR_YEAR) },
-        });
-    get.textContent = getString(
-      table ? "set-showjcr-again" : "set-showjcr-get",
+    const wanted = tablesToGet();
+    const missing = wanted.filter((table) => !tableInfo(table));
+    const none = missing.length === SHOWJCR_TABLES.length;
+    const years = Object.fromEntries(
+      SHOWJCR_TABLES.map((table) => [
+        table,
+        String(SHOWJCR_SOURCES[table].year),
+      ]),
     );
-    drop.hidden = !table;
+    about.textContent = none
+      ? getString("set-tables-about", { args: years })
+      : missing.length
+        ? getString("set-tables-partly", {
+            args: {
+              tables: tablesHere(),
+              missing: listed(
+                SHOWJCR_TABLES.filter((t) => missing.includes(t)).map(
+                  tableName,
+                ),
+              ),
+            },
+          })
+        : getString("set-tables-here", { args: { tables: tablesHere() } });
+    get.textContent = getString(
+      none
+        ? "set-tables-get"
+        : missing.length
+          ? "set-tables-complete"
+          : "set-tables-update",
+    );
+    get.hidden = !wanted.length;
+    drop.hidden = !datasets().some(({ id }) => showJCRTableOf(id));
   };
   draw();
+  ending(onTablesChange(draw));
   ending(zestConfig.onChange(draw));
-  return row({ name: "ShowJCR", about, main: buttons(get, drop) });
-}
 
-async function downloadShowJCRUI(win: Window) {
-  const line = noticeLine("showjcr", win);
-  line.show({ kind: "busy", text: getString("set-showjcr-busy") });
-  try {
-    const { rows } = await downloadShowJCR();
-    ranksChanged();
-    line.show({
-      kind: "done",
-      text: getString("set-showjcr-done", { args: { count: amount(rows) } }),
-      timeout: 8000,
-    });
-  } catch (e) {
-    ztoolkit.log("[settings] ShowJCR failed", e);
-    line.show({
-      kind: "error",
-      text: getString("set-showjcr-failed"),
-      action: {
-        label: getString("notice-retry"),
-        icon: "refresh",
-        run: () => void downloadShowJCRUI(win),
-      },
-    });
-  }
+  const source = el("p", "zest-set-hint");
+  const publisher = getString("set-tables-publisher");
+  const [before, after] = getString("set-tables-source", {
+    args: { publisher },
+  }).split(publisher);
+  const terms = doc.createElement("button");
+  terms.type = "button";
+  terms.className = "zest-link";
+  terms.textContent = publisher;
+  terms.addEventListener(
+    "click",
+    guard("open terms", () =>
+      Zotero.launchURL("https://www.xr-scholar.com/terms"),
+    ),
+  );
+  source.append(before, terms, after ?? "");
+  return row({
+    name: getString("set-tables"),
+    about,
+    main: buttons(get, drop),
+    details: [source],
+    open: true,
+  });
 }
 
 function ownTables(form: Form, tell: Tell) {
@@ -317,7 +341,7 @@ function ownTables(form: Form, tell: Tell) {
   const draw = () => {
     list.textContent = "";
     for (const { id, name, rows, fields } of datasets()) {
-      if (id === SHOWJCR_DATASET_ID) continue;
+      if (showJCRTableOf(id)) continue;
       const line = el("div", "zest-set-entry");
       line.append(
         el("span", "", name),
@@ -327,7 +351,7 @@ function ownTables(form: Form, tell: Tell) {
           }),
         ),
         trash(form, getString("set-table-remove"), () =>
-          remove(form, id, name)?.catch((e) =>
+          remove(form, [id], name)?.catch((e) =>
             tell({ kind: "error", text: String(e) }),
           ),
         ),
@@ -364,14 +388,13 @@ async function importTable(tell: Tell) {
       tell({ kind: "error", text: getString("set-table-empty") });
       return;
     }
-    const meta =
-      kind === "csv" && parsed.name.startsWith("ShowJCR ")
-        ? await saveShowJCRDataset(parsed)
-        : await saveDataset(
-            PathUtils.filename(path).replace(/\.[^.]+$/, ""),
-            parsed,
-          );
-    ranksChanged();
+    const meta = parsed.table
+      ? await saveShowJCRDataset(parsed)
+      : await saveDataset(
+          PathUtils.filename(path).replace(/\.[^.]+$/, ""),
+          parsed,
+        );
+    journalsChanged();
     tell({
       kind: "done",
       text: getString("set-table-done", {

@@ -1,4 +1,6 @@
-import { getString } from "../utils/locale";
+import { getString, listed } from "../utils/locale";
+import type { ResolvedImpactFactor } from "./impactFactor";
+import type { UIJournalRankValue } from "./shown";
 import { valueOf, type JournalRecord, type RankValue } from "./types";
 
 /**
@@ -65,6 +67,18 @@ const CATEGORY_IDS = {
     "rank-category-social-sciences-short",
   ],
   管理学: ["rank-category-management", "rank-category-management-short"],
+  社会学: ["rank-category-sociology", "rank-category-sociology-short"],
+  文学: ["rank-category-literature", "rank-category-literature-short"],
+  教育学: ["rank-category-education", "rank-category-education-short"],
+  经济学: ["rank-category-economics", "rank-category-economics-short"],
+  哲学: ["rank-category-philosophy", "rank-category-philosophy-short"],
+  历史学: ["rank-category-history", "rank-category-history-short"],
+  计算机科学: [
+    "rank-category-computer-science",
+    "rank-category-computer-science-short",
+  ],
+  心理学: ["rank-category-psychology", "rank-category-psychology-short"],
+  艺术学: ["rank-category-art", "rank-category-art-short"],
 } as const;
 
 const EXACT_VALUE_IDS = {
@@ -139,7 +153,7 @@ const OFFICIAL_EASYSCHOLAR_FIELDS = new Set([
   "zju",
 ]);
 
-function original(value: string): RankValueDisplay {
+function verbatim(value: string): RankValueDisplay {
   return { text: value, description: value };
 }
 
@@ -147,17 +161,11 @@ function chineseUI(): boolean {
   return /^zh(?:-|$)/i.test(String((Zotero as any).locale || ""));
 }
 
-const SHIPPED_RANK_FIELD_ORDERS = new Set([
-  // 1.0.9 and earlier: CAS -> IF -> JCR
-  "sciup,sciif,sci",
-  // Previous default: CAS -> JCR -> IF
-  "sciup,sci,sciif",
-  // Current default: XinRui (CAS fallback) -> JCR -> IF
-  "xr,sci,sciif",
-]);
+/** XinRui -> JCR -> IF; the lists that older versions shipped go at a start. */
+const SHIPPED_RANK_FIELDS = "xr,sci,sciif";
 
 /**
- * Missing/unknown values must not suppress a usable CAS fallback. Preserve
+ * Whether XinRui gives a zone at all. Preserve
  * unfamiliar subject names and ranking labels rather than trying to guess
  * their meaning; only explicit missing sentinels and malformed values fail.
  */
@@ -183,20 +191,30 @@ function usableXinRui(rec: JournalRecord | undefined): boolean {
 
 /**
  * Resolve the one primary partition slot in shipped defaults without writing
- * preferences or modifying the record. Chinese puts XinRui (or CAS) first;
- * English keeps JCR first. All other field lists are user-authored and win,
- * including lists that explicitly request both ranking systems. Resolve
- * before Map so a user-hidden field stays hidden instead of reviving CAS.
+ * preferences or modifying the record. Chinese puts XinRui first; English
+ * keeps JCR first. CAS has ended and doesn't stand in for XinRui: it shows only
+ * where the reader's own list asks for it, and every such list wins.
+ * XinRui has no separate list of warnings: a journal under review has its mark
+ * beside the zone, or nobody would see it.
  */
 export function rankFieldsForDisplay(
   fields: string[],
   rec?: JournalRecord,
 ): string[] {
   const normalized = fields.map((field) => field.toLowerCase()).join(",");
-  if (!SHIPPED_RANK_FIELD_ORDERS.has(normalized)) return fields;
-  const primary = usableXinRui(rec) ? "xr" : "sciUp";
-  return chineseUI() ? [primary, "sci", "sciif"] : ["sci", primary, "sciif"];
+  if (normalized !== SHIPPED_RANK_FIELDS) return fields;
+  const zone = [
+    // without a value it is still wanted; one that says nothing isn't shown
+    ...(!valueOf(rec, "xr") || usableXinRui(rec) ? ["xr"] : []),
+    ...(valueOf(rec, WARNING) ? [WARNING] : []),
+  ];
+  return chineseUI() ? [...zone, "sci", "sciif"] : ["sci", ...zone, "sciif"];
 }
+
+const WARNING = "xrWarn";
+
+export const isWarning = (field: string) =>
+  field.toLowerCase() === WARNING.toLowerCase();
 
 interface CategoryDisplay {
   short: string;
@@ -218,7 +236,7 @@ function rankingSystem(field: string): "xr" | "cas" | null {
   return null;
 }
 
-function isKnownLocalizedField(field: string): boolean {
+export function isEasyScholarField(field: string): boolean {
   return OFFICIAL_EASYSCHOLAR_FIELDS.has(field.toLowerCase());
 }
 
@@ -267,12 +285,18 @@ export function rankValueDisplay(
   customized = false,
 ): RankValueDisplay {
   const raw = String(value.value ?? "");
-  if (!raw || customized || !isKnownLocalizedField(sourceField)) {
-    return original(raw);
+  if (
+    !raw ||
+    customized ||
+    !isEasyScholarField(sourceField) ||
+    // "Under Review" is what XinRui itself writes, in any language
+    isWarning(sourceField)
+  ) {
+    return verbatim(raw);
   }
   // Source wording stays intact in Chinese; locale templates choose whether
   // the compact badge includes a ranking-system prefix.
-  const display = chineseUI() ? original(raw) : localizedValueDisplay(raw);
+  const display = chineseUI() ? verbatim(raw) : localizedValueDisplay(raw);
   const system = rankingSystem(sourceField);
   if (!system) return display;
   return {
@@ -289,6 +313,14 @@ export function rankValueDisplay(
 
 /** Translate recognized labels only; unknown subject names remain verbatim. */
 function localizedValueDisplay(raw: string): RankValueDisplay {
+  // two journals are in two fields at once
+  if (raw.includes(" / ")) {
+    const parts = raw.split(" / ").map(localizedValueDisplay);
+    return {
+      text: parts.map(({ text }) => text).join(" / "),
+      description: parts.map(({ description }) => description).join(" / "),
+    };
+  }
   const cleaned = raw.trim().replace(/[。．]+$/, "");
   const exact = EXACT_VALUE_IDS[cleaned as keyof typeof EXACT_VALUE_IDS];
   if (exact) {
@@ -339,7 +371,7 @@ function localizedValueDisplay(raw: string): RankValueDisplay {
     }
   }
 
-  return original(raw);
+  return verbatim(raw);
 }
 
 /** What to call a metric that is not the standard impact factor. */
@@ -368,6 +400,102 @@ export function metricName(
     }
   }
 }
+
+/** Where a value is from, in words. */
+export function sourceName({
+  source,
+  provider,
+}: Pick<RankValue, "source" | "provider">): string {
+  if (provider === "showjcr") return "ShowJCR";
+  if (source === "easyscholar") return "easyScholar";
+  if (source === "openalex") return "OpenAlex";
+  return getString("rank-source-own");
+}
+
+/**
+ * What a label stands for, in full: the ranking and its year, whether it is a
+ * Top journal, each subject, and the source. Top and subjects are only told
+ * with a zone of the same source.
+ */
+export function rankTip(
+  value: UIJournalRankValue,
+  rec: JournalRecord | undefined,
+): string {
+  const { description } = rankValueDisplay(
+    value,
+    value.sourceField,
+    value.customized,
+  );
+  const source = sourceName(value);
+  const plain = () =>
+    getString("rank-badge-tip", {
+      args: { field: value.field, value: description, source },
+    });
+  const original = valueOf(rec, value.sourceField);
+  if (!original) return plain();
+  const field = value.sourceField.toLowerCase();
+  const year = original.year ? String(original.year) : "";
+  const beside = (name: string) => {
+    const other = valueOf(rec, name);
+    return other?.source === original.source &&
+      other.provider === original.provider
+      ? other.value
+      : "";
+  };
+  const lines: string[] = [];
+  const subjects = (list: string[]) => {
+    if (list.length)
+      lines.push(
+        getString("rank-tip-subjects", { args: { subjects: listed(list) } }),
+      );
+  };
+  const inWords = (text: string) =>
+    (chineseUI() ? verbatim(text) : localizedValueDisplay(text)).description;
+  if (isWarning(field)) {
+    lines.push(
+      getString(year ? "rank-tip-warning" : "rank-tip-warning-undated", {
+        args: { value: value.value, year },
+      }),
+    );
+  } else if (field === "xr" || field === "sciup") {
+    lines.push(
+      getString("rank-tip-zone", {
+        args: {
+          ranking: [
+            getString(field === "xr" ? "set-tables-xr" : "set-tables-cas"),
+            year,
+          ]
+            .filter(Boolean)
+            .join(" "),
+          zone: inWords(original.value),
+          top: String(!!beside(field === "xr" ? "xrTop" : "sciUpTop")),
+        },
+      }),
+    );
+    subjects(
+      beside(field === "xr" ? "xrSmall" : "sciUpSmall")
+        .split(" / ")
+        .filter(Boolean)
+        .map(inWords),
+    );
+    if (field === "sciup" && year === "2025")
+      lines.push(getString("rank-tip-cas-last"));
+  } else if (field === "sci" && original.subjects?.length) {
+    lines.push(
+      getString("rank-tip-jcr", { args: { year, quartile: original.value } }),
+    );
+    subjects(original.subjects);
+  } else return plain();
+  lines.push(getString("rank-tip-source", { args: { source } }));
+  // in the reader's own words first, when they have some
+  if (value.customized) lines.unshift(value.value);
+  return lines.join("\n");
+}
+
+/** An impact factor as it is shown: a number, or "<0.1" as JCR has it. */
+export const figureText = (
+  metric: Pick<ResolvedImpactFactor, "value" | "raw" | "below">,
+): string => (metric.below ? metric.raw.trim() : metricText(metric.value));
 
 /** An impact factor as Zest writes it everywhere: 20.1, 158. */
 export function metricText(value: number): string {

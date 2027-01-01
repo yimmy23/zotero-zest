@@ -16,6 +16,12 @@ import { icon, type IconName } from "./icons";
  * to try. It stands above the list it is about, never in a box of its own.
  */
 
+export interface NoticeAction {
+  label: string;
+  icon?: IconName;
+  run: () => void;
+}
+
 export interface Notice {
   kind: "filter" | "busy" | "done" | "info" | "error";
   text: string;
@@ -23,7 +29,9 @@ export interface Notice {
   strong?: string;
   /** 0 to 1: how much of a task is done */
   progress?: number;
-  action?: { label: string; icon?: IconName; run: () => void };
+  action?: NoticeAction;
+  /** a second way out, after the first */
+  other?: NoticeAction;
   /** goes away by itself after this many ms */
   timeout?: number;
 }
@@ -75,18 +83,21 @@ function draw(doc: Document, notice: Notice): HTMLElement {
     line.appendChild(track);
   }
 
-  if (notice.action) {
+  for (const action of actionsOf(notice)) {
     const button = doc.createElement("button");
     button.type = "button";
     button.className = "zest-btn zest-notice-action";
-    if (notice.action.icon) button.appendChild(icon(doc, notice.action.icon));
+    if (action.icon) button.appendChild(icon(doc, action.icon));
     const label = doc.createElement("span");
-    label.textContent = notice.action.label;
+    label.textContent = action.label;
     button.appendChild(label);
     line.appendChild(button);
   }
   return line;
 }
+
+const actionsOf = ({ action, other }: Notice) =>
+  [action, other].filter((entry) => entry !== undefined);
 
 /** A stack of notices inside one element. Each has a name and is replaced by it. */
 export class NoticeStack {
@@ -114,22 +125,27 @@ export class NoticeStack {
   show(name: string, notice: Notice) {
     const doc = this.node.ownerDocument!;
     const line = draw(doc, notice);
-    const button = line.querySelector<HTMLButtonElement>(".zest-notice-action");
-    button?.addEventListener(
-      "click",
-      guard("notice action", () => {
-        const focused = doc.activeElement === button;
-        notice.action!.run();
-        // the line may be gone now; don't leave a keyboard user on the window
-        if (focused && !line.isConnected) this.refocus();
-      }),
+    const buttons = line.querySelectorAll<HTMLButtonElement>(
+      ".zest-notice-action",
     );
+    actionsOf(notice).forEach((action, at) => {
+      const button = buttons[at];
+      button.addEventListener(
+        "click",
+        guard("notice action", () => {
+          const focused = doc.activeElement === button;
+          action.run();
+          // the line may be gone now; don't leave a keyboard user on the window
+          if (focused && !line.isConnected) this.refocus();
+        }),
+      );
+    });
     const before = this.lines.get(name);
     clearTimeout(before?.timer);
     const hadFocus = !!before?.node.contains(doc.activeElement);
     if (before) before.node.replaceWith(line);
     else this.node.appendChild(line);
-    if (hadFocus) button?.focus();
+    if (hadFocus) buttons[0]?.focus();
     this.lines.set(name, {
       node: line,
       timer: notice.timeout
@@ -221,5 +237,6 @@ export const NOTICE_CSS = `
     .zest-notice-track { flex: 0 1 100px; min-width: 40px; height: 3px; border-radius: 2px; background-color: var(--fill-quarternary); overflow: hidden; }
     .zest-notice-fill { display: block; height: 100%; background-color: var(--zest-accent); }
     .zest-notice-action { min-height: 22px; margin-inline-start: auto; }
+    .zest-notice-action + .zest-notice-action { margin-inline-start: 0; }
     .zest-notice-error > .zest-notice-action { color: inherit; }
 `;
