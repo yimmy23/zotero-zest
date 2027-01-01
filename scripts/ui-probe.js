@@ -103,7 +103,7 @@ try {
     for (let i = 0; i < view.rowCount; i++)
       if (view.getRow(i).ref?.id === item.id) {
         view.ensureRowIsVisible(i);
-        return doc.querySelector(`#item-tree-main-default-row-${i}`);
+        return doc.querySelector(`#${view.id}-row-${i}`);
       }
     return null;
   };

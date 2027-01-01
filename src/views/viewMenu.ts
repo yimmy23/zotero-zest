@@ -1,28 +1,38 @@
 import { config } from "../../package.json";
-import { hasBaseID, hostOfNode, type LibraryHost } from "../host/library";
+import { zestConfig } from "../core/config";
+import {
+  hasBaseID,
+  hostOfNode,
+  selectedRowsOf,
+  windowOf,
+  type LibraryHost,
+} from "../host/library";
+import { openZestPreferences } from "../settings/open";
+import { fillPopup, type MenuLines } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
-import { LAYOUTS, layoutName, layoutViewID, type LayoutID } from "./layouts";
+import { hasColumnSets } from "./columnSets";
+import { assignedTo, placeName, placeOf } from "./places";
 import {
   addView,
-  applyView,
+  assignLayout,
+  canApplyViews,
+  changedLayout,
   currentView,
-  dropView,
   hasPreviousLayout,
+  layouts,
   restorePreviousLayout,
-  switchLayout,
-  switchView,
-  updateView,
-  views,
+  saveInto,
+  switchTo,
 } from "./viewGroups";
 
-/** The layouts in the menus of the column picker. */
+/** The layouts in the menus: of the column picker, and of Zest's button. */
 
 const listeners = new Map<Window, (ev: Event) => void>();
 const menuNodes = new Map<Window, Set<Element>>();
 
 /**
- * Add a "Zest views" submenu to both column pickers (header right-click and
+ * Add a "Zest layouts" submenu to both column pickers (header right-click and
  * View ▸ Columns) by listening for `popupshowing` — Zotero fills those popups
  * before opening them and throws them away afterwards, so appending needs no
  * patch and leaves nothing behind.
@@ -47,7 +57,12 @@ export function installViewMenu(win: Window) {
     for (const node of nodes) if (!node.isConnected) nodes.delete(node);
     const host = hostOfNode(win, target);
     if (!host) return;
-    const menu = buildMenu(win, host);
+    const menu = win.document.createXULElement("menu");
+    menu.id = `${config.addonRef}-views-menu`;
+    menu.setAttribute("label", getString("views-menu"));
+    const popup = win.document.createXULElement("menupopup");
+    fillPopup(popup, layoutLines(host));
+    menu.appendChild(popup);
     target.appendChild(menu);
     nodes.add(menu);
   });
@@ -67,111 +82,92 @@ export function uninstallViewMenu(win: Window) {
   listeners.delete(win);
 }
 
-function buildMenu(win: Window, host: LibraryHost): Element {
-  const doc = win.document;
-  const menu = doc.createXULElement("menu");
-  menu.id = `${config.addonRef}-views-menu`;
-  menu.setAttribute("label", getString("views-menu"));
-  const popup = doc.createXULElement("menupopup");
-  menu.appendChild(popup);
-
+/** Everything about layouts, for the two menus that offer them. */
+export function layoutLines(host: LibraryHost): MenuLines {
+  const win = windowOf(host);
   const current = currentView(host);
-  for (const id of Object.keys(LAYOUTS) as LayoutID[]) {
-    const mi = doc.createXULElement("menuitem");
-    mi.setAttribute("label", layoutName(id));
-    mi.setAttribute("type", "radio");
-    if (current === layoutViewID(id)) mi.setAttribute("checked", "true");
-    mi.addEventListener(
-      "command",
-      guard("apply layout", () => void switchLayout(host, id)),
-    );
-    popup.appendChild(mi);
-  }
-  popup.appendChild(doc.createXULElement("menuseparator"));
+  const changed = changedLayout(host);
+  const disabled = !canApplyViews(host);
+  return [
+    ...layouts().map(({ id, name }) => ({
+      label: name,
+      type: "radio" as const,
+      checked: current === id,
+      disabled,
+      run: () => switchTo(host, id),
+    })),
+    "separator",
+    ...(changed
+      ? [
+          {
+            label: getString("views-save", { args: { name: changed.name } }),
+            run: () => saveInto(host, changed.id),
+          },
+        ]
+      : []),
+    {
+      label: getString("views-add"),
+      disabled,
+      run: () => askForName(win, host),
+    },
+    ...(hasPreviousLayout(host)
+      ? [
+          {
+            label: getString("views-restore"),
+            run: () => restorePreviousLayout(host),
+          },
+        ]
+      : []),
+    "separator",
+    ...collectionLine(host),
+    {
+      label: getString("views-manage"),
+      run: () => openZestPreferences("list"),
+    },
+  ];
+}
 
-  const list = views();
-  for (const view of list) {
-    const mi = doc.createXULElement("menuitem");
-    mi.setAttribute("label", view.name);
-    mi.setAttribute("type", "radio");
-    if (current === view.id) mi.setAttribute("checked", "true");
-    mi.addEventListener(
-      "command",
-      guard(
-        "apply view",
-        () => void switchView(view.name, () => applyView(host, view), host),
-      ),
-    );
-    popup.appendChild(mi);
-  }
-  if (!list.length) {
-    const empty = doc.createXULElement("menuitem");
-    empty.setAttribute("label", getString("views-empty"));
-    empty.setAttribute("disabled", "true");
-    popup.appendChild(empty);
-  }
-  popup.appendChild(doc.createXULElement("menuseparator"));
-
-  const add = doc.createXULElement("menuitem");
-  add.setAttribute("label", getString("views-add"));
-  add.addEventListener(
-    "command",
-    guard("add view", () => {
-      const out = { value: getString("views-untitled") };
-      const ok = Services.prompt.prompt(
-        win as any,
-        getString("views-add"),
-        getString("views-add-label"),
-        out,
-        null as any,
-        { value: false },
-      );
-      if (ok) addView(host, out.value);
-    }),
+export function askForName(win: Window, host: LibraryHost) {
+  const out = { value: getString("views-untitled") };
+  const ok = Services.prompt.prompt(
+    win as any,
+    getString("views-add"),
+    getString("views-add-label"),
+    out,
+    null as any,
+    { value: false },
   );
-  popup.appendChild(add);
+  if (ok) addView(host, out.value);
+}
 
-  if (list.length) {
-    const update = doc.createXULElement("menu");
-    update.setAttribute("label", getString("views-update"));
-    const updatePopup = doc.createXULElement("menupopup");
-    update.appendChild(updatePopup);
-    for (const view of list) {
-      const mi = doc.createXULElement("menuitem");
-      mi.setAttribute("label", view.name);
-      mi.addEventListener(
-        "command",
-        guard("update view", () => updateView(host, view.id)),
-      );
-      updatePopup.appendChild(mi);
-    }
-    popup.appendChild(update);
-
-    const del = doc.createXULElement("menu");
-    del.setAttribute("label", getString("views-delete"));
-    const delPopup = doc.createXULElement("menupopup");
-    del.appendChild(delPopup);
-    for (const view of list) {
-      const mi = doc.createXULElement("menuitem");
-      mi.setAttribute("label", view.name);
-      mi.addEventListener(
-        "command",
-        guard("delete view", () => dropView(view)),
-      );
-      delPopup.appendChild(mi);
-    }
-    popup.appendChild(del);
-  }
-
-  if (hasPreviousLayout(host)) {
-    popup.appendChild(doc.createXULElement("menuseparator"));
-    const undo = doc.createXULElement("menuitem");
-    undo.setAttribute("label", getString("views-restore"));
-    undo.addEventListener(
-      "command",
-      guard("restore layout", () => void restorePreviousLayout(host)),
-    );
-    popup.appendChild(undo);
-  }
-  return menu;
+/** The layout of the collection or library that is selected. */
+function collectionLine(host: LibraryHost): MenuLines {
+  const rows = selectedRowsOf(host);
+  const place = rows.length === 1 ? placeOf(rows[0]) : undefined;
+  if (!place || !hasColumnSets(host)) return [];
+  const name = String(rows[0].getName?.() ?? rows[0].ref.name);
+  const all = zestConfig.get().collectionLayouts;
+  const own = all.find((one) => one.place === place)?.layout;
+  const above = assignedTo(rows, all, place);
+  const aboveName = above && placeName(above.place);
+  const line = (label: string, layout?: string) => ({
+    label,
+    type: "radio" as const,
+    checked: own === layout,
+    run: () => assignLayout(host, place, name, layout),
+  });
+  return [
+    {
+      label: getString("views-place", { args: { place: name } }),
+      menu: [
+        line(
+          aboveName
+            ? getString("views-place-above", { args: { place: aboveName } })
+            : getString("views-place-none"),
+        ),
+        "separator",
+        ...layouts().map((one) => line(one.name, one.id)),
+      ],
+    },
+  ];
 }

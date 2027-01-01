@@ -31,13 +31,13 @@ paper you select in one of them is selected in the others.
 
 The **citrus slice** above the item list opens Zest's menu:
 
-| Entry                                               | What it does                                       |
-| --------------------------------------------------- | -------------------------------------------------- |
-| In progress, Foundational Works, Evidence Synthesis | Opens that page of the reading workbench           |
-| Choosing, Reading, Looking back                     | Switches to another set of columns                 |
-| Nested tag tree                                     | Shows tags by level in place of Zotero's tag panel |
-| Update citations and journal data of the selection  | Asks the sources you turned on, once               |
-| Settings…                                           | Opens Zest's settings                              |
+| Entry                                               | What it does                                                                 |
+| --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| In progress, Foundational Works, Evidence Synthesis | Opens that page of the reading workbench                                     |
+| Column layout                                       | Switches the columns, saves them as a new layout, gives a collection its own |
+| Nested tag tree                                     | Shows tags by level in place of Zotero's tag panel                           |
+| Update citations and journal data of the selection  | Asks the sources you turned on, once                                         |
+| Settings…                                           | Opens Zest's settings                                                        |
 
 ### Three column layouts
 
@@ -50,6 +50,8 @@ Using a layout for the first time turns on the Zest columns it needs. Afterwards
 line above the list offers **Bring the earlier columns back**. In a narrow window
 the less important columns are left out so that titles stay readable. Widen the
 window and pick the layout again to get them.
+
+You can change these three and save others, see [Layouts of your own](#own-layouts).
 
 ### The right-click menu
 
@@ -562,12 +564,28 @@ On the keyboard, <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>→</kbd> opens a leve
 <kbd>Enter</kbd> or <kbd>Space</kbd> selects it. From the search box, <kbd>↓</kbd> goes to the list and
 <kbd>Esc</kbd> clears the search.
 
+<a id="own-layouts"></a>
+
 ### Layouts of your own
 
+Zest's toolbar menu has **Column layout**. Right-clicking a column header gives the same menu as **Zest layouts**.
+
 1. Arrange the columns, their order and widths, and the sorting.
-2. Right-click a column header, choose **Zest layouts → Save these columns as a layout…** and name it.
-3. Switch, update or delete it in the same menu. You can also rename and delete layouts at
-   **Settings → List**.
+2. Choose **Save these columns as a new layout…** and name it. A name that is taken saves into that layout.
+3. Switch to it in the same menu.
+
+**To change a layout**, switch to it, adjust the columns and choose **Save the changes in “…”**. That works
+for the three that come with Zest as well. **Manage layouts…** opens **Settings → List → Column layout**, where
+you rename and delete layouts or reset one of the three.
+
+**To give a collection its own layout**, select it and pick one under **Layout for “…” only**. From then on the
+collection and those below it open with these columns, and the columns of all others stay as they are. With a
+library or group selected, it applies to the whole library. A subcollection can still have another one.
+
+- Switching the layout inside such a collection changes the layout it has.
+- Widths, order and sorting that you change there stay there. Once saved in the layout, they also reach the
+  other collections that use it and were not changed by hand.
+- **None of its own** brings the common columns back.
 
 <kbd>Alt</kbd> + <kbd>,</kbd> and <kbd>Alt</kbd> + <kbd>.</kbd> step through your own layouts.
 

@@ -1220,7 +1220,7 @@ for (let i = 0; i < itemsView.rowCount; i++) {
   }
 }
 const starText = () =>
-  doc.querySelector(`#item-tree-main-default-row-${ratedRow} .zest-stars`)
+  doc.querySelector(`#${itemsView.id}-row-${ratedRow} .zest-stars`)
     ?.textContent ?? "NOCELL";
 const starsBefore = starText();
 setPref("rating.mark", "✦");
@@ -1292,6 +1292,39 @@ check(
     await dev.viewGroups.restorePreviousLayout(libraryHost);
   }
   await delay(500);
+}
+
+/* ---------- 6d3. a place with a layout of its own leaves the common columns alone --------- */
+{
+  const tree = win.ZoteroPane.itemsView;
+  const set = () => tree.prefsId ?? tree.id;
+  const before = { ...dev.zestConfig.get() };
+  const given = JSON.parse(JSON.stringify(before.collectionLayouts));
+  const place = dev.places.placeOf(tree.collectionTreeRows[0]);
+  const common = JSON.stringify(tree._getColumnPrefs());
+  const give = (all) =>
+    dev.zestConfig.update((draft) => {
+      draft.collectionLayouts = all;
+    });
+  try {
+    give(place ? [{ place, layout: "zest-reading" }] : []);
+    await delay(1200);
+    check(
+      "layout.placeHasItsOwnColumns",
+      /^item-tree-main-zest-.+-default$/.test(set()) &&
+        dev.viewGroups.currentView(libraryHost) === "zest-reading",
+      `${place}: ${set()}`,
+    );
+  } finally {
+    give(given);
+    await delay(1200);
+  }
+  check(
+    "layout.commonColumnsUntouched",
+    set() === "item-tree-main-default" &&
+      JSON.stringify(tree._getColumnPrefs()) === common,
+    set(),
+  );
 }
 
 /* ---------- 6e. the public API is safe for a template to interpolate ------- */

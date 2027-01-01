@@ -65,7 +65,7 @@ function rowOf(item) {
   const index = pane.itemsView
     .getSortedItems()
     .findIndex((i) => i.id === item.id);
-  return doc.querySelector(`#item-tree-main-default-row-${index}`);
+  return doc.querySelector(`#${pane.itemsView.id}-row-${index}`);
 }
 function state(item) {
   const row = rowOf(item);

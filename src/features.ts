@@ -70,6 +70,7 @@ import {
 import { uninstallAllToolbarMenus } from "./ui/toolbarMenu";
 import { getString, linkMessages, unlinkMessages } from "./utils/locale";
 import { getPref, setPref } from "./utils/prefs";
+import { forgetColumnSets, startColumnSets } from "./views/columnSets";
 import { clearItemFilters } from "./views/itemFilter";
 import { releaseLibraryView } from "./views/libraryViews";
 import {
@@ -497,5 +498,11 @@ export const features: readonly Feature[] = [
       together(unregisterColumns, () => {
         refreshAllRows();
       }),
+  },
+  {
+    // after the columns, which the layouts need, and gone before them
+    id: "collection layouts",
+    start: startColumnSets,
+    window: inWindow(() => undefined, forgetColumnSets),
   },
 ];

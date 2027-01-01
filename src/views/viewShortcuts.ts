@@ -1,7 +1,7 @@
 import { activeHost, type LibraryHost } from "../host/library";
 import type { ViewGroup } from "../core/config";
 import { guard } from "../utils/guard";
-import { applyView, currentView, views } from "./viewGroups";
+import { chooseLayout, currentView, views } from "./viewGroups";
 
 /** Alt+, and Alt+. go through the saved layouts. */
 
@@ -55,7 +55,7 @@ export async function cycleView(host: LibraryHost, delta: number) {
         ? list.length - 1
         : 0
       : (index + delta + list.length) % list.length;
-  await applyView(host, list[nextIndex]);
+  await chooseLayout(host, list[nextIndex].id);
 }
 
 const currentIndex = (list: ViewGroup[], host: LibraryHost): number => {

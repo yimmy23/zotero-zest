@@ -78,6 +78,9 @@ export function layoutName(id: LayoutID): string {
 
 /** what one of our own layouts is remembered as once it is applied */
 export const layoutViewID = (id: LayoutID) => `zest-${id}`;
+/** and back again; nothing for a layout of the reader's */
+export const builtIn = (id: string): LayoutID | undefined =>
+  (Object.keys(LAYOUTS) as LayoutID[]).find((one) => layoutViewID(one) === id);
 
 /** Zotero's own columns; the others are ours and are found in the registry. */
 export const NATIVE_COLUMNS = new Set([

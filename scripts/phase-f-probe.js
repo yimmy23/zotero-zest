@@ -101,9 +101,7 @@ if (rowIdx < 0) {
   view.ensureRowIsVisible(rowIdx);
   await delay(200);
   const cellOf = () =>
-    doc.querySelector(
-      `#item-tree-main-default-row-${rowOf(read)} .cell.zest-status`,
-    );
+    doc.querySelector(`#${view.id}-row-${rowOf(read)} .cell.zest-status`);
   const picture = (node) => {
     const css = node && win.getComputedStyle(node);
     return css

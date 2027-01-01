@@ -31,10 +31,13 @@ function fixture(
       "src/utils/locale.ts": locale,
       "src/columns/registry.ts": { registeredDataKey },
       "src/utils/guard.ts": { guard: (_name, fn) => fn },
-      "src/core/config.ts": {
+      "src/core/config.ts": (real) => ({
+        ...real,
         newId: () => `capture-${++nextID}`,
-        zestConfig: { get: () => ({ viewGroups: saved }) },
-      },
+        zestConfig: {
+          get: () => ({ viewGroups: saved, collectionLayouts: [] }),
+        },
+      }),
     },
   });
   const api = {
@@ -55,8 +58,17 @@ function fixture(
       mutate(fn) {
         fn(columns);
       },
+      /** What the reader changes, Zotero stores. */
+      byHand(fn) {
+        fn(columns);
+        for (const { dataKey, hidden, ordinal, width } of columns)
+          prefs[dataKey] = { ...prefs[dataKey], hidden, ordinal, width };
+      },
       ZoteroPane: {
         itemsView: {
+          get domEl() {
+            return win.document?.getElementById("zotero-items-tree");
+          },
           tree: { _columns: { getAsArray: () => columns }, invalidate() {} },
           _getColumnPrefs: () => prefs,
           _storeColumnPrefs: (next) => {
@@ -145,7 +157,7 @@ for (const change of ["sort", "width", "order", "hidden"]) {
     await f.api.applyView(win, b);
     if (change === "sort") win.reset(view("manual", { sortDirection: -1 }));
     else
-      win.mutate((columns) => {
+      win.byHand((columns) => {
         if (change === "width") columns[0].width = 333;
         if (change === "order") columns[0].ordinal = 5;
         if (change === "hidden") columns[0].hidden = true;
@@ -376,9 +388,10 @@ test("applying a sized layout over unsized native columns is undone completely",
   });
   const win = f.window(original);
   await f.api.applyView(win, view("sized"));
-  const prefs = win.ZoteroPane.itemsView._getColumnPrefs();
-  assert.equal(prefs.title.width, 240);
+  const stored = () => win.ZoteroPane.itemsView._getColumnPrefs();
+  assert.equal(stored().title.width, 240);
   await f.api.restorePreviousLayout(win);
+  const prefs = stored();
   assert.equal("width" in prefs.title, false, "title shares free space again");
   assert.equal(prefs.year.width, 80);
 });

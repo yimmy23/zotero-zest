@@ -37,6 +37,26 @@ export interface ViewGroup {
   sortDirection?: number;
 }
 
+/** the layout that a library, or a collection and those below it, is shown in */
+export interface CollectionLayout {
+  /** "user" or "group-<groupID>", for a collection followed by "/<its key>" */
+  place: string;
+  /** the ID of a layout, Zest's or the reader's */
+  layout: string;
+}
+
+/**
+ * Zest's own three. One that the reader changed is saved among the view groups
+ * under this ID; versions before 2.1 show it there as an ordinary layout.
+ */
+export const BUILT_IN_LAYOUTS: readonly string[] = [
+  "zest-triage",
+  "zest-reading",
+  "zest-review",
+];
+const MAX_LAYOUTS = 50;
+const MAX_PLACES = 100;
+
 /** local colour/emoji rule for a tag prefix (Zotero only has 9 colour slots) */
 export interface TagRule {
   /** tag prefix, e.g. "Method/" — matched case-sensitively like Zotero tags */
@@ -84,6 +104,7 @@ export interface TabSessionConfig {
 export interface ZestConfig {
   v: number;
   viewGroups: ViewGroup[];
+  collectionLayouts: CollectionLayout[];
   tagRules: TagRule[];
   datasets: DatasetMeta[];
   tabGroups: TabGroupConfig[];
@@ -93,6 +114,7 @@ export interface ZestConfig {
 const EMPTY: ZestConfig = {
   v: CONFIG_VERSION,
   viewGroups: [],
+  collectionLayouts: [],
   tagRules: [],
   datasets: [],
   tabGroups: [],
@@ -113,7 +135,7 @@ function sanitizeViewGroup(raw: any): ViewGroup | null {
   if (!name) return null;
   const columns: ViewGroupColumn[] = [];
   if (Array.isArray(raw.columns)) {
-    for (const c of raw.columns.slice(0, 60)) {
+    for (const c of raw.columns.slice(0, 200)) {
       const dataKey = str(c?.dataKey, 120);
       if (!dataKey) continue;
       const w = num(c?.width);
@@ -237,6 +259,7 @@ export function sanitizeConfig(raw: any): ZestConfig {
   const out: ZestConfig = {
     v: CONFIG_VERSION,
     viewGroups: [],
+    collectionLayouts: [],
     tagRules: [],
     datasets: [],
     tabGroups: [],
@@ -244,13 +267,27 @@ export function sanitizeConfig(raw: any): ZestConfig {
   };
   if (!raw || typeof raw !== "object") return out;
   const seen = new Set<string>();
-  for (const g of Array.isArray(raw.viewGroups)
-    ? raw.viewGroups.slice(0, 50)
-    : []) {
+  let own = 0;
+  for (const g of Array.isArray(raw.viewGroups) ? raw.viewGroups : []) {
     const vg = sanitizeViewGroup(g);
     if (!vg || seen.has(vg.id)) continue;
+    if (!BUILT_IN_LAYOUTS.includes(vg.id) && ++own > MAX_LAYOUTS) continue;
     seen.add(vg.id);
     out.viewGroups.push(vg);
+  }
+  for (const id of BUILT_IN_LAYOUTS) seen.add(id);
+  const places = new Set<string>();
+  for (const one of Array.isArray(raw.collectionLayouts)
+    ? raw.collectionLayouts
+    : []) {
+    const place = str(one?.place, 60);
+    const layout = str(one?.layout, 40);
+    if (!place || !/^(?:user|group-\d+)(?:\/[A-Z0-9]{8})?$/.test(place))
+      continue;
+    if (!layout || !seen.has(layout) || places.has(place)) continue;
+    places.add(place);
+    out.collectionLayouts.push({ place, layout });
+    if (places.size === MAX_PLACES) break;
   }
   const prefixes = new Set<string>();
   for (const r of Array.isArray(raw.tagRules)
@@ -408,7 +445,12 @@ export class ConfigStore {
   }
 
   /** how many entries of each kind sanitizeConfig will keep */
-  static readonly LIMITS = { viewGroups: 50, tagRules: 200, datasets: 20 };
+  static readonly LIMITS = {
+    viewGroups: MAX_LAYOUTS,
+    collectionLayouts: MAX_PLACES,
+    tagRules: 200,
+    datasets: 20,
+  };
 
   private scheduleWrite() {
     if (this.writeTimer) clearTimeout(this.writeTimer);
@@ -589,17 +631,35 @@ export function importBundle(raw: any, replace: boolean): ImportReport {
   zestConfig.update((draft) => {
     if (replace) {
       draft.viewGroups = incoming.viewGroups;
+      draft.collectionLayouts = incoming.collectionLayouts;
       draft.tagRules = incoming.tagRules;
       draft.datasets = incoming.datasets;
       draft.tabGroups = incoming.tabGroups;
       draft.tabSessions = incoming.tabSessions;
     } else {
       const gIds = new Set(draft.viewGroups.map((g) => g.id));
-      const gNames = new Set(draft.viewGroups.map((g) => g.name));
+      // one of the same name stands in for the one that is left out
+      const gNames = new Map(
+        draft.viewGroups
+          .filter((g) => !BUILT_IN_LAYOUTS.includes(g.id))
+          .map((g) => [g.name, g.id]),
+      );
+      const here = new Map<string, string>();
       for (const g of incoming.viewGroups) {
-        if (gIds.has(g.id) || gNames.has(g.name)) continue;
-        draft.viewGroups.push(g);
+        const same = BUILT_IN_LAYOUTS.includes(g.id)
+          ? undefined
+          : gNames.get(g.name);
+        if (gIds.has(g.id)) continue;
+        if (same) here.set(g.id, same);
+        else draft.viewGroups.push(g);
       }
+      const given = new Set(draft.collectionLayouts.map(({ place }) => place));
+      for (const { place, layout } of incoming.collectionLayouts)
+        if (!given.has(place))
+          draft.collectionLayouts.push({
+            place,
+            layout: here.get(layout) ?? layout,
+          });
       const prefixes = new Set(draft.tagRules.map((r) => r.prefix));
       for (const r of incoming.tagRules) {
         if (prefixes.has(r.prefix)) continue;

@@ -11,13 +11,7 @@ import { openZestPreferences } from "../settings/open";
 import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
-import {
-  layoutName,
-  LAYOUTS,
-  layoutViewID,
-  type LayoutID,
-} from "../views/layouts";
-import { canApplyViews, currentView, switchLayout } from "../views/viewGroups";
+import { layoutLines } from "../views/viewMenu";
 import { refsPages } from "../links/refs";
 import { openWorkbench } from "../workbench/window";
 import { iconFile, menuIcon } from "./icons";
@@ -25,7 +19,7 @@ import { fillPopup, type MenuLines } from "./popup";
 
 /**
  * The Zest button in Zotero's item toolbar: the pages of the workbench, the
- * three column layouts, the tag tree and the settings, one click away from the
+ * column layouts, the tag tree and the settings, one click away from the
  * item list.
  *
  * The icon is the 20px line mark, drawn in Zotero's own toolbar idiom (1.25
@@ -41,7 +35,6 @@ const buttons = new Map<LibraryHost, Element>();
 
 function lines(host: LibraryHost): MenuLines {
   const win = windowOf(host);
-  const current = currentView(host);
   return [
     ...(
       [
@@ -60,14 +53,11 @@ function lines(host: LibraryHost): MenuLines {
       run: () => openWorkbench(win, id, host),
     })),
     "separator",
-    { label: getString("menu-layout"), disabled: true },
-    ...(Object.keys(LAYOUTS) as LayoutID[]).map((id) => ({
-      label: layoutName(id),
-      type: "radio" as const,
-      checked: current === layoutViewID(id),
-      disabled: !canApplyViews(host),
-      run: () => switchLayout(host, id),
-    })),
+    {
+      label: getString("menu-layout"),
+      image: menuIcon("columns"),
+      menu: layoutLines(host),
+    },
     "separator",
     {
       label: getString("menu-tagtree", "label"),
@@ -120,7 +110,10 @@ export function installToolbarMenu(host: LibraryHost) {
   // is small enough that rebuilding is free
   popup.addEventListener(
     "popupshowing",
-    guard("zest menu build", () => fillPopup(popup, lines(host))),
+    guard("zest menu build", (event: Event) => {
+      // a menu to the side says the same when it opens
+      if (event.target === popup) fillPopup(popup, lines(host));
+    }),
   );
   button.appendChild(popup);
 
