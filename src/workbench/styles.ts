@@ -199,12 +199,12 @@ export function pageCSS(): string {
     .zest-picked-empty { margin: 2px 7px 8px 0; color: var(--zest-note); }
     /* numbered as in the table, with a line between them from where the words begin */
     .zest-picked-list { margin-inline: -6px 1px; }
-    .zest-picked-list > .zest-annot-card { margin: 0; padding: 8px 6px 8px calc(1.308rem + 15px); border-radius: 5px; }
-    .zest-picked-list > .zest-annot-card::before { inset: 0 6px auto calc(1.308rem + 15px); width: auto; height: 1px; border-radius: 0; background-color: var(--zest-line); }
+    .zest-picked-list > .zest-annot-card { margin: 0; padding: 5px 6px 5px calc(1.308rem + 13px); border-radius: 5px; line-height: 1.45; }
+    .zest-picked-list > .zest-annot-card::before { inset: 0 6px auto calc(1.308rem + 13px); width: auto; height: 1px; border-radius: 0; background-color: var(--zest-line); }
     .zest-picked-list > .zest-annot-card:first-child::before { content: none; }
-    .zest-picked-list .zest-passage-number { position: absolute; inset-block-start: calc(8px + (1.55rem - 1.308rem) / 2); inset-inline-start: 6px; margin: 0; }
-    .zest-picked-list .zest-annot-foot { margin-top: 2px; }
-    .zest-picked-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 4px; margin-inline: -12px -5px; padding: 8px 12px 10px; border-top: 1px solid var(--zest-line); background-color: var(--material-background); }
+    .zest-picked-list .zest-passage-number { position: absolute; inset-block-start: calc(5px + (1.45rem - 1.308rem) / 2); inset-inline-start: 6px; margin: 0; }
+    .zest-picked-list .zest-annot-foot { margin-top: 1px; }
+    .zest-picked-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 4px; margin-inline: -12px -5px; padding: 6px 12px 8px; border-top: 1px solid var(--zest-line); background-color: var(--material-background); }
     .zest-compare:has(> .zest-ai[hidden]) { display: none; }
     .zest-compare > .zest-ai { margin-inline-end: 7px; }
     .zest-compare .zest-ai-result { align-items: stretch; }
