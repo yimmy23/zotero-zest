@@ -141,7 +141,7 @@ test("current and legacy shipped defaults use one XinRui slot and preserve local
   }
 });
 
-test("missing, empty and malformed XinRui values fall back to CAS without changing stored values", () => {
+test("without a XinRui zone none is shown, CAS neither, and the stored values stay", () => {
   for (const value of [
     null,
     false,
@@ -190,9 +190,7 @@ test("missing, empty and malformed XinRui values fall back to CAS without changi
       const h = displayHarness({ locale, record });
       assert.deepEqual(
         copy(h.shown()).map((entry) => entry.sourceField),
-        locale === "zh-CN"
-          ? ["sciUp", "sci", "sciif"]
-          : ["sci", "sciUp", "sciif"],
+        ["sci", "sciif"],
         `XR ${JSON.stringify(value)} in ${locale}`,
       );
       assert.deepEqual(record, before);
@@ -201,7 +199,12 @@ test("missing, empty and malformed XinRui values fall back to CAS without changi
   const record = journal();
   record.values = record.values.filter((value) => value.field !== "xr");
   const h = displayHarness({ record });
-  assert.deepEqual(copy(h.fields()), ["sciUp", "sci", "sciif"]);
+  // still wanted, so that it is looked up
+  assert.deepEqual(copy(h.fields()), ["xr", "sci", "sciif"]);
+  assert.deepEqual(
+    copy(h.shown()).map((entry) => entry.sourceField),
+    ["sci", "sciif"],
+  );
 });
 
 test("unknown subjects and unfamiliar nonempty XinRui labels remain available", () => {
@@ -385,17 +388,16 @@ test("journalRanks shares default priority and locale order but keeps raw cache 
       const h = displayHarness({ locale, record });
       const api = h.load("src/api.ts").api;
       const values = copy(api.journalRanks(h.item));
-      assert.equal(values.length, 3);
-      const partition = xr === "N/A" ? "sciUp" : "xr";
+      const zone = xr === "N/A" ? [] : ["xr"];
       assert.deepEqual(
         values.map((value) => value.field),
         locale === "zh-CN"
-          ? [partition, "sci", "sciif"]
-          : ["sci", partition, "sciif"],
+          ? [...zone, "sci", "sciif"]
+          : ["sci", ...zone, "sciif"],
       );
       assert.equal(
-        values.find((value) => value.field === partition).value,
-        xr === "N/A" ? "医学2区" : xr,
+        values.find((value) => value.field === "xr")?.value,
+        zone.length ? xr : undefined,
       );
       for (const value of values)
         assert.deepEqual(Object.keys(value), ["field", "value", "source"]);
@@ -430,7 +432,7 @@ test("journalRanks never revives configured ranks hidden by Map when the result 
     for (const scenario of [
       { fields: undefined, xr: "医学1区", map: "xr=" },
       { fields: undefined, xr: "医学1区", map: "医学1区=" },
-      { fields: undefined, xr: "N/A", map: "sciUp=" },
+      { fields: undefined, xr: "N/A", map: "" },
       { fields: "XR", xr: "医学1区", map: "xr=" },
       { fields: "sciUp, xr", xr: "医学1区", map: "xr=\nsciUp=" },
     ]) {

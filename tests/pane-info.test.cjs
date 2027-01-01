@@ -111,7 +111,7 @@ test("a title without a translation stands alone", () => {
 
 test("ranks come before the journal's name; the impact factor is a figure, not a label too", () => {
   const s = setup({ papers: [NEJM] });
-  s.journal({ sciif: "96.2", sciUp: "医学1区", sci: "Q1" });
+  s.journal({ sciif: "96.2", xr: "医学1区", sciUp: "医学2区", sci: "Q1" });
   const [ranks, name] = s.pane.find(".zest-info-venue").children;
   assert.equal(ranks.className, "zest-info-ranks");
   assert.equal(ranks.children.length, 2);

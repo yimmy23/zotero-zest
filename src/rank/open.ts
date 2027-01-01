@@ -11,8 +11,6 @@ const OPENALEX_FIELDS = new Set(["oa2yr", "oahindex"]);
 
 /** What the columns and the pane want to know about a journal. */
 function wantedFields(record: JournalRecord | undefined): string[] {
-  const listed = displayFields();
-  const shown = rankFieldsForDisplay(listed, record);
   const figure = String(getPref("if.field") || "sciif");
   const standIns = getPref("if.standardOnly")
     ? []
@@ -22,9 +20,7 @@ function wantedFields(record: JournalRecord | undefined): string[] {
       ? []
       : ["oa2yr"];
   return [
-    // with the shipped list the first label is XinRui's, or else CAS's
-    ...listed,
-    ...shown,
+    ...rankFieldsForDisplay(displayFields(), record),
     ...sortFields().map(({ field }) => field),
     figure,
     ...standIns,

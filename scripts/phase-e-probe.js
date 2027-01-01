@@ -1865,9 +1865,7 @@ check(
     "sciif",
   ]);
   const customFields = dev.rankDisplay.rankFieldsForDisplay(["sciUp", "sci"]);
-  const expectedDefaultFields = chineseUI
-    ? "sciUp,sci,sciif"
-    : "sci,sciUp,sciif";
+  const expectedDefaultFields = chineseUI ? "xr,sci,sciif" : "sci,xr,sciif";
   check(
     "rank.displayOrderFollowsLocale",
     legacyDefaultFields.join(",") === expectedDefaultFields &&
@@ -1895,8 +1893,8 @@ check(
       !dev.rankDisplay.rankFieldsForDisplay(fields, record).includes("sciUp"),
   );
   check(
-    "rank.defaultFallsBackToHistoricalCAS",
-    dev.rankDisplay
+    "rank.defaultNeverShowsCAS",
+    !dev.rankDisplay
       .rankFieldsForDisplay(fields, { ...record, values: [cas] })
       .includes("sciUp"),
   );
@@ -1911,13 +1909,13 @@ check(
     JSON.stringify(record) === original,
   );
   check(
-    "rank.invalidXRDoesNotSuppressFallback",
+    "rank.invalidXRIsNotShown",
     dev.rankDisplay
       .rankFieldsForDisplay(fields, {
         ...record,
         values: [{ ...xr, value: "医学99区" }, cas],
       })
-      .includes("sciUp"),
+      .every((field) => !["xr", "sciUp"].includes(field)),
   );
   const item = await mk({
     title: "phase-e citation key",

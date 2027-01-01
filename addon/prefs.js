@@ -87,7 +87,7 @@ pref("nestedTags.matchChildTags", true);
 pref("column.pubtags.enable", false);
 pref("column.if.enable", false);
 pref("column.venue.enable", false);
-// Default partition slot: XinRui when available, otherwise CAS (sciUp).
+// XinRui is the zone that shows; CAS (sciUp) only when the reader adds it.
 pref("rank.fields", "xr, sci, sciif");
 pref("rank.sortBy", "");
 pref("rank.map", "");

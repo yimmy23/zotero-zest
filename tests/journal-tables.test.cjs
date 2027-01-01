@@ -258,6 +258,26 @@ test("a table without the journal has said there is no zone; one that isn't here
   assert.deepEqual(h.asked(), []);
 });
 
+test("a missing CAS zone is nobody's business unless CAS is shown", async () => {
+  const tables = {
+    xr: [XR("Journal A", A, "医学2区")],
+    jcr: [JCR("Journal A", A, "5.2", "ONCOLOGY Q1 2/200"), JCR("B", B, "1.0")],
+  };
+  for (const fields of ["xr, sci, sciif", "sciUp, sci, sciif"]) {
+    const h = await fixture({ tables, prefs: { "rank.fields": fields } });
+    // neither where XinRui has the journal nor where it doesn't
+    await h.lookUp(h.paper("Journal A", A), true);
+    await h.lookUp(h.paper("B", B), true);
+    assert.deepEqual(h.asked(), [], fields);
+  }
+  const both = await fixture({
+    tables,
+    prefs: { "rank.fields": "xr, xrWarn, sciUp, sci, sciif" },
+  });
+  await both.lookUp(both.paper("Journal A", A));
+  assert.deepEqual(both.asked(), ["easyScholar Journal A"]);
+});
+
 test("a field the tables don't have is asked for once, and only from who can have it", async () => {
   const h = await fixture({
     prefs: { "rank.fields": "xr, pku" },

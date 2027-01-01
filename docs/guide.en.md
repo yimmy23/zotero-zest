@@ -208,8 +208,8 @@ refresh again does not get around it.
 
 ### The Journal Rank column
 
-In English, the JCR quartile comes first, then the XinRui zone, or the older CAS zone
-where there is none. The color is the grade: rose for the first, then violet, blue and
+In English, the JCR quartile comes first, then the XinRui zone. CAS zones are not shown
+by default, and do not stand in where XinRui has none. The color is the grade: rose for the first, then violet, blue and
 teal, and gray for anything else. Point at a label to see the year, whether it is a Top
 journal, its subjects and the source. Where the quartile differs between subjects, all
 are shown with the best first, such as `Q1 / Q3`; color and sorting go by the best.
@@ -217,17 +217,17 @@ are shown with the best first, such as `Q1 / Q3`; color and sorting go by the be
 An orange **Under Review** is a mark XinRui gave the journal when the ranking was
 published. It may have changed since, so check XinRui’s site before you submit.
 
-**Settings → List → Journal Rank** also offers CAS first, JCR only, or your own choice:
+**Settings → List → Journal Rank** also offers **XinRui and CAS**, **CAS first**,
+**JCR only**, or your own choice:
 
 - **Fields**: separated by commas, shown in that order. `xr` is XinRui, `sciUp` is CAS,
-  `sci` is JCR, and a column of your own table works as well. For both Chinese systems,
-  write `xr, sciUp, sci`.
+  `sci` is JCR, and a column of your own table works as well.
 - **Sort by**: for example `sci, -sciif`. A minus sorts from high to low.
 - **Rewrite**: for example `/^Q([1-4])$/=JCR $1`. Nothing after the equals sign hides
   the value.
 
-XinRui and CAS are separate systems. One standing in for the other does not make them
-equal.
+XinRui and CAS are separate systems, and their zones are not interchangeable. CAS 2025 is
+the last edition; turn it on if you are assessed by it.
 
 ### The IF column
 

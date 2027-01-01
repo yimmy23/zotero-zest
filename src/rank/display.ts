@@ -166,12 +166,12 @@ const SHIPPED_RANK_FIELD_ORDERS = new Set([
   "sciup,sciif,sci",
   // Previous default: CAS -> JCR -> IF
   "sciup,sci,sciif",
-  // Current default: XinRui (CAS fallback) -> JCR -> IF
+  // Current default: XinRui -> JCR -> IF
   "xr,sci,sciif",
 ]);
 
 /**
- * Missing/unknown values must not suppress a usable CAS fallback. Preserve
+ * Whether XinRui gives a zone at all. Preserve
  * unfamiliar subject names and ranking labels rather than trying to guess
  * their meaning; only explicit missing sentinels and malformed values fail.
  */
@@ -197,10 +197,9 @@ function usableXinRui(rec: JournalRecord | undefined): boolean {
 
 /**
  * Resolve the one primary partition slot in shipped defaults without writing
- * preferences or modifying the record. Chinese puts XinRui (or CAS) first;
- * English keeps JCR first. All other field lists are user-authored and win,
- * including lists that explicitly request both ranking systems. Resolve
- * before Map so a user-hidden field stays hidden instead of reviving CAS.
+ * preferences or modifying the record. Chinese puts XinRui first; English
+ * keeps JCR first. CAS has ended and doesn't stand in for XinRui: it shows only
+ * where the reader's own list asks for it, and every such list wins.
  * XinRui has no separate list of warnings: a journal under review has its mark
  * beside the zone, or nobody would see it.
  */
@@ -211,7 +210,8 @@ export function rankFieldsForDisplay(
   const normalized = fields.map((field) => field.toLowerCase()).join(",");
   if (!SHIPPED_RANK_FIELD_ORDERS.has(normalized)) return fields;
   const zone = [
-    usableXinRui(rec) ? "xr" : "sciUp",
+    // without a value it is still wanted; one that says nothing isn't shown
+    ...(!valueOf(rec, "xr") || usableXinRui(rec) ? ["xr"] : []),
     ...(valueOf(rec, WARNING) ? [WARNING] : []),
   ];
   return chineseUI() ? [...zone, "sci", "sciif"] : ["sci", ...zone, "sciif"];

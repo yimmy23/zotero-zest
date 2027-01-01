@@ -635,6 +635,7 @@ export type FluentMessageId =
   | 'set-rank-colors-about'
   | 'set-rank-other'
   | 'set-ranks-about'
+  | 'set-ranks-both'
   | 'set-ranks-cas'
   | 'set-ranks-fields'
   | 'set-ranks-fields-hint'
