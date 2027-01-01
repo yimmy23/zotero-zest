@@ -418,6 +418,11 @@ test("a new copy takes over from the old one, and the old one takes nothing of i
     if (["windows", "exported", "notifier", "columns"].includes(name)) continue;
     assert.deepEqual(now[name], value, name);
   }
+  assert.notEqual(
+    now.windows[0].cell,
+    before.windows[0].cell,
+    "titles are still decorated after the sweep",
+  );
   assert.equal(now.notifier.length, running.notifier.length);
   assert.deepEqual(now.windows[0].page, running.windows[0].page);
   assert.ok(linkIn(z.main) !== read, "the window reads the new copy's words");

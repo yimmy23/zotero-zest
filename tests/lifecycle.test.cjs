@@ -360,7 +360,7 @@ test("outgoing copy removes only its own tag and column menu nodes", () => {
       "src/columns/registry.ts": {},
     };
     const path =
-      type === "tags" ? "src/tags/nestedTree.ts" : "src/views/viewGroups.ts";
+      type === "tags" ? "src/tags/optionsMenu.ts" : "src/views/viewMenu.ts";
     const install =
       type === "tags" ? "installTagOptionsMenu" : "installViewMenu";
     const uninstall =

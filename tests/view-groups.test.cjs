@@ -25,7 +25,7 @@ function fixture(
   locale = words,
 ) {
   let nextID = 0;
-  const api = createHarness({
+  const harness = createHarness({
     globals: { Zotero: { Prefs: prefs } },
     mocks: {
       "src/utils/locale.ts": locale,
@@ -36,7 +36,12 @@ function fixture(
         zestConfig: { get: () => ({ viewGroups: saved }) },
       },
     },
-  }).load("src/views/viewGroups.ts");
+  });
+  const api = {
+    ...harness.load("src/views/layouts.ts"),
+    ...harness.load("src/views/viewGroups.ts"),
+    ...harness.load("src/views/viewShortcuts.ts"),
+  };
   function window(initial) {
     let columns, sortField, sortDirection, prefs;
     const win = {

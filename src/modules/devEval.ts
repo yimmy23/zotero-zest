@@ -69,6 +69,10 @@ import * as csv from "../utils/csv";
 import * as density from "../annots/density";
 import * as remark from "../columns/remark";
 import * as viewGroups from "../views/viewGroups";
+import * as layouts from "../views/layouts";
+import * as viewMenu from "../views/viewMenu";
+import * as viewShortcuts from "../views/viewShortcuts";
+import * as tagOptions from "../tags/optionsMenu";
 import * as readerThemes from "../reader/themes";
 import * as columns from "../columns";
 import * as registry from "../columns/registry";
@@ -158,11 +162,6 @@ export function uninstallDevEval() {
   }
 }
 
-export function devMark(name: string) {
-  if (__env__ !== "development") return;
-  startupConsole.push(`${new Date().toISOString()} MARK ${name}`);
-}
-
 /** the handler THIS copy registered — an upgrade's new copy installs its own */
 let ownHandler: unknown = null;
 
@@ -243,6 +242,7 @@ export function registerDevEval() {
             authorIdentity,
             library,
             tagTreeUI,
+            tagOptions,
             tagScope,
             itemFilter,
             annotSection,
@@ -279,6 +279,9 @@ export function registerDevEval() {
             density,
             remark,
             viewGroups,
+            layouts,
+            viewMenu,
+            viewShortcuts,
             readerThemes,
           });
           if (typeof result !== "string") {

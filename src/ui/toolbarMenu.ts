@@ -12,14 +12,12 @@ import { isTreeShown, toggleTagTree } from "../tags/nestedTree";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import {
-  canApplyViews,
-  currentView,
   layoutName,
   LAYOUTS,
   layoutViewID,
-  switchLayout,
   type LayoutID,
-} from "../views/viewGroups";
+} from "../views/layouts";
+import { canApplyViews, currentView, switchLayout } from "../views/viewGroups";
 import { refsPages } from "../links/refs";
 import { openWorkbench } from "../workbench/window";
 import { iconFile, menuIcon } from "./icons";

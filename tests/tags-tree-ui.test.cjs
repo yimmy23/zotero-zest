@@ -47,7 +47,10 @@ async function setup({ papers = PAPERS, prefs, install = true, ...rest } = {}) {
     return native;
   }
   const harness = createHarness(host.options);
-  const tree = harness.load("src/tags/nestedTree.ts");
+  const tree = {
+    ...harness.load("src/tags/nestedTree.ts"),
+    ...harness.load("src/tags/optionsMenu.ts"),
+  };
   /** how often the tags were read, and what holds the answer back */
   const read = { count: 0, gate: undefined };
   const { getAll } = host.Zotero.Tags;

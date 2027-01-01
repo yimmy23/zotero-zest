@@ -865,8 +865,8 @@ check(
 /* ---------- 0b. three layouts, all built on the same reading columns ---------- */
 check(
   "layout.threeLayoutsShareTheReadingColumns",
-  Object.keys(dev.viewGroups.LAYOUTS).join() === "triage,reading,review" &&
-    Object.values(dev.viewGroups.LAYOUTS).every(({ columns }) =>
+  Object.keys(dev.layouts.LAYOUTS).join() === "triage,reading,review" &&
+    Object.values(dev.layouts.LAYOUTS).every(({ columns }) =>
       ["title", "year", "authors", "status"].every((key) =>
         columns.includes(key),
       ),
@@ -1272,7 +1272,7 @@ check(
 /* ---------- 6d2. every layout leaves the title readable --------- */
 {
   const listWidth = doc.getElementById("zotero-items-tree")?.clientWidth;
-  for (const id of Object.keys(dev.viewGroups.LAYOUTS)) {
+  for (const id of Object.keys(dev.layouts.LAYOUTS)) {
     await dev.viewGroups.applyLayout(libraryHost, id);
     await delay(900);
     const cell = doc.querySelector("#zotero-items-tree .cell.title");

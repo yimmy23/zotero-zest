@@ -6,7 +6,7 @@ import { createZToolkit } from "./utils/ztoolkit";
 export interface ZestCopy {
   hooks: typeof hooks;
   /** the read-only surface for templates and scripts, see api.ts */
-  api: object;
+  api?: object;
   data: {
     /** false from the moment this copy starts to shut down */
     alive: boolean;
@@ -22,7 +22,6 @@ export interface ZestCopy {
 
 export const createCopy = (): ZestCopy => ({
   hooks,
-  api: {},
   data: {
     alive: true,
     initialized: false,

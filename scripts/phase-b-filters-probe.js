@@ -277,14 +277,14 @@ try {
     draft.viewGroups.unshift(...views);
   });
   await dev.viewGroups.applyView(libraryHost, views[1]);
-  await dev.viewGroups.cycleView(libraryHost, 1);
+  await dev.viewShortcuts.cycleView(libraryHost, 1);
   let current = dev.viewGroups.captureView(libraryHost, "C");
   check(
     "views.sameColumnsCycleForwardUsesSavedIdentity",
     current.sortField === "title" && current.sortDirection === -1,
     current,
   );
-  await dev.viewGroups.cycleView(libraryHost, -1);
+  await dev.viewShortcuts.cycleView(libraryHost, -1);
   current = dev.viewGroups.captureView(libraryHost, "B");
   check(
     "views.sameColumnsCycleBackward",
@@ -302,7 +302,7 @@ try {
   iv._storeColumnPrefs(manual);
   await iv._resetColumns();
   await iv.sort();
-  await dev.viewGroups.cycleView(libraryHost, 1);
+  await dev.viewShortcuts.cycleView(libraryHost, 1);
   current = dev.viewGroups.captureView(libraryHost, "A");
   check(
     "views.manualNativeResizeInvalidatesIdentity",

@@ -1,3 +1,4 @@
+import { isTelling, plainDOI, plainTitle, yearsAgree } from "../kit/names";
 import type { FoundationalWork } from "./foundational";
 
 /** Which works a library has, and how one that it lacks is added. */
@@ -6,22 +7,6 @@ type Wanted = Pick<FoundationalWork, "id" | "doi" | "title" | "year" | "held">;
 
 /** titles read before Zotero gets a turn: about 10 ms */
 const PORTION = 1_000;
-
-const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
-
-/**
- * A title without what differs from one place to the next: case, accents,
- * punctuation, markup. Empty when it is too short to stand for one work.
- */
-function plainTitle(title: string): string {
-  const short = CJK.test(title) ? 8 : 20;
-  const plain = title
-    .replace(/<\/?[a-z][^<>]*>/gi, "")
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
-  return plain.length < short ? "" : plain;
-}
 
 /** One field of every item in a library, those in the trash left out. */
 async function fieldOf(
@@ -50,19 +35,16 @@ export class Holdings {
 
   static async of(libraryID: number): Promise<Holdings> {
     const dois = new Map<string, number>();
-    for (const { itemID, value } of await fieldOf(libraryID, "DOI"))
-      dois.set(
-        value
-          .trim()
-          .replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")
-          .toLowerCase(),
-        itemID,
-      );
+    for (const { itemID, value } of await fieldOf(libraryID, "DOI")) {
+      const doi = plainDOI(value);
+      if (doi) dois.set(doi, itemID);
+    }
     const titles = new Map<string, number[]>();
     let read = 0;
     for (const { itemID, value } of await fieldOf(libraryID, "title")) {
       const title = plainTitle(value);
-      if (title) titles.set(title, [...(titles.get(title) ?? []), itemID]);
+      if (isTelling(title))
+        titles.set(title, [...(titles.get(title) ?? []), itemID]);
       if (++read % PORTION === 0) await Zotero.Promise.delay(0);
     }
     return new Holdings(dois, titles);
@@ -79,13 +61,15 @@ export class Holdings {
   copyOf({ id, doi, title, year, held }: Wanted): Zotero.Item | undefined {
     const known =
       present(this.added.get(id)) ??
-      present(this.byDOI.get(doi.toLowerCase())) ??
+      present(this.byDOI.get(plainDOI(doi))) ??
       itemNamed(held);
     if (known) return known;
     for (const other of this.byTitle.get(plainTitle(title)) ?? []) {
       const item = present(other);
-      const own = item && Number(item.getField("year"));
-      if (item && (!own || !year || Math.abs(own - year) <= 1)) return item;
+      if (!item || !yearsAgree(Number(item.getField("year")), year)) continue;
+      // Two numbers are two works, whatever their titles say.
+      const own = plainDOI(item.getField("DOI"));
+      if (!own || !plainDOI(doi) || own === plainDOI(doi)) return item;
     }
     return undefined;
   }

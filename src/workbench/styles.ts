@@ -163,7 +163,7 @@ export function pageCSS(): string {
     .zest-passage[aria-checked="true"] { background-color: var(--zest-wash); }
     .zest-passage[aria-checked="true"]:hover { background-color: color-mix(in srgb, var(--zest-mark) 14%, var(--zest-wash)); }
     .zest-passage-text { white-space: pre-line; }
-    .zest-passage-number { display: inline-block; min-width: 1.154rem; height: 1.154rem; margin-inline-end: 5px; padding: 0 .23rem; border-radius: .6rem; background-color: var(--zest-ink); color: var(--zest-wash); font-size: .769rem; font-weight: 600; line-height: 1.154rem; text-align: center; vertical-align: .08em; }
+    .zest-passage-number { display: inline-block; min-width: 1.308rem; height: 1.308rem; margin-inline-end: 5px; padding: 0 .23rem; border-radius: .66rem; background-color: var(--zest-ink); color: var(--zest-wash); font-size: .885rem; font-weight: 600; line-height: 1.308rem; text-align: center; vertical-align: .08em; }
     .zest-evidence .zest-annot-page { font-size: .923rem; }
     .zest-passage:is(:hover, [aria-checked="true"]) > .zest-annot-page { color: var(--fill-secondary); }
     .zest-passage > .zest-annot-page:hover { color: var(--zest-accent-strong); }
@@ -236,12 +236,12 @@ export function pageCSS(): string {
     .zest-plot-area:has([aria-pressed="true"]) > .zest-plot-bar { --zest-share: 35%; }
     .zest-plot-area > .zest-plot-bar:is(:hover, [aria-pressed="true"]), .zest-plot-area:not(:has([aria-pressed="true"])) > [aria-current] { --zest-share: 100%; }
     .zest-plot-rule { position: absolute; inset-inline: 0; bottom: var(--zest-bar); border-top: 1px solid var(--fill-quinary); pointer-events: none; }
-    .zest-plot-rule > span { position: absolute; top: -.75em; inset-inline-start: calc(100% + 7px); color: var(--fill-tertiary); font-size: .846rem; font-style: normal; line-height: 1.5; white-space: nowrap; }
-    .zest-plot-axis { padding-top: 4px; color: var(--fill-tertiary); font-size: .846rem; }
+    .zest-plot-rule > span { position: absolute; top: -.75em; inset-inline-start: calc(100% + 7px); color: var(--fill-tertiary); font-size: .885rem; font-style: normal; line-height: 1.5; white-space: nowrap; }
+    .zest-plot-axis { padding-top: 4px; color: var(--fill-tertiary); font-size: .885rem; }
     .zest-plot-axis > span { justify-self: center; white-space: nowrap; }
 
     .zest-cal { display: grid; grid-template-columns: repeat(53, minmax(0, 18px)); gap: 3px; }
-    .zest-cal-month { grid-row: 1; color: var(--fill-tertiary); font-size: .846rem; line-height: 1.2; white-space: nowrap; }
+    .zest-cal-month { grid-row: 1; color: var(--fill-tertiary); font-size: .885rem; line-height: 1.2; white-space: nowrap; }
     .zest-cal-day { appearance: none; width: 100%; min-width: 0; aspect-ratio: 1; margin: 0; padding: 0; border: 0; border-radius: 3px; background-color: color-mix(in srgb, var(--zest-accent) var(--zest-share), transparent); }
     .zest-cal-day[data-level="0"] { background-color: var(--fill-quinary); }
     .zest-cal-day[data-level="1"] { --zest-share: 26%; }
@@ -250,7 +250,7 @@ export function pageCSS(): string {
     .zest-cal-day[data-level="4"] { --zest-share: 100%; }
     .zest-cal > .zest-cal-day:hover { box-shadow: 0 0 0 1px var(--fill-secondary); }
     .zest-cal > .zest-cal-day[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--fill-primary); }
-    .zest-cal-legend { display: inline-flex; flex: none; align-items: center; align-self: center; gap: 3px; margin-inline-start: auto; color: var(--fill-tertiary); font-size: .846rem; }
+    .zest-cal-legend { display: inline-flex; flex: none; align-items: center; align-self: center; gap: 3px; margin-inline-start: auto; color: var(--fill-tertiary); font-size: .885rem; }
     .zest-cal-legend > i { width: 10px; }
     .zest-cal-legend > i:first-of-type { margin-inline-start: 2px; }
     .zest-cal-legend > i:last-of-type { margin-inline-end: 2px; }

@@ -38,7 +38,12 @@ function setup({ saved = [] } = {}) {
       }),
     },
   });
-  const views = harness.load("src/views/viewGroups.ts");
+  const views = {
+    ...harness.load("src/views/layouts.ts"),
+    ...harness.load("src/views/viewGroups.ts"),
+    ...harness.load("src/views/viewMenu.ts"),
+    ...harness.load("src/views/viewShortcuts.ts"),
+  };
   const { zestConfig } = harness.load("src/core/config.ts");
   const keys = [
     ...NATIVE,
@@ -233,7 +238,7 @@ test("the menu of the header lists the three, then one's own", async () => {
   assert.ok(lines().includes("✓ views-layout-triage"));
   assert.ok(lines().includes("Grant"));
 
-  t.uninstallAllViewMenus();
+  t.uninstallViewMenu(t.main);
   assert.equal(menus().length, 0);
 });
 
@@ -289,6 +294,6 @@ test("Alt with , and . goes through one's own layouts, but not while typing", as
     assert.equal(await key(more, node), false);
     assert.deepEqual(t.shown(), ["year"]);
   }
-  t.uninstallAllViewShortcuts();
+  t.uninstallViewShortcuts(t.main);
   assert.equal(await key({ key: "." }), false);
 });
