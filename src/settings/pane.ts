@@ -1,5 +1,5 @@
 import type { FluentMessageId } from "../../typings/i10n";
-import { ACCENT_PROPERTY, accentColor } from "../ui/accent";
+import { carryAccent } from "../ui/accent";
 import { releaseBadgeRows } from "../ui/marks";
 import { NoticeStack } from "../ui/notices";
 import { removePopups } from "../ui/popup";
@@ -59,9 +59,7 @@ export function openSettings(win: Window) {
   const style = el("style");
   style.textContent = settingsCSS();
   doc.documentElement!.append(style);
-  watch(["ui.accent"], () =>
-    root.style.setProperty(ACCENT_PROPERTY, accentColor()),
-  );
+  watch(["ui.accent"], () => carryAccent(root));
 
   const head = el("div", "zest-set-head");
   const tabs = el("div", "zest-seg zest-set-tabs");

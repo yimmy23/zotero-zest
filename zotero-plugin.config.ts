@@ -43,7 +43,7 @@ export default defineConfig({
         bundle: true,
         banner: { js: notices },
         // older than the engine of any Zotero that Zest runs in
-        target: "firefox115",
+        target: "firefox140",
         define: { __env__: JSON.stringify(process.env.NODE_ENV) },
         // fold constant conditions in the release build: the dev-only eval
         // endpoint compiles to `if (true) return;` and its (dead) body — and

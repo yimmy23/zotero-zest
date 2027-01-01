@@ -64,7 +64,7 @@ function httpHarness({
                 };
           },
         },
-        Promise: { delay: async () => {} },
+        Promise: { delay: () => new Promise(setImmediate) },
       },
     },
   });

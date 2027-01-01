@@ -1,4 +1,4 @@
-import { ACCENT_CSS, ACCENT_PROPERTY, accentColor } from "./accent";
+import { ACCENT_CSS, accentColor, accentRules } from "./accent";
 import { CONTROLS_CSS } from "./controls";
 import { ICON_CSS } from "./icons";
 import { MARKS_CSS } from "./marks";
@@ -19,7 +19,7 @@ export function dialogThemeCSS(): string {
     @media (prefers-color-scheme: dark) { :root {
       --material-background: #1e1e1e; --zest-side: #292929; --zest-line: rgb(255 255 255 / .1); --zest-shadow: 0 8px 28px rgb(0 0 0 / .55), 0 0 0 .5px rgb(255 255 255 / .18);
       --fill-primary: rgb(255 255 255 / .9); --fill-secondary: rgb(255 255 255 / .6); --fill-tertiary: rgb(255 255 255 / .42); --fill-quarternary: rgb(255 255 255 / .14); --fill-quinary: rgb(255 255 255 / .07); } }
-    :root { ${ACCENT_PROPERTY}: ${accentColor()}; ${ACCENT_CSS} }
+    :root { ${accentRules(accentColor())} ${ACCENT_CSS} }
 
     * { box-sizing: border-box; }
     body { margin: 0; background-color: var(--material-background); color: var(--fill-primary); font: 1rem/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums; }

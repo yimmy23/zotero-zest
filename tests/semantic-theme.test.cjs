@@ -110,6 +110,8 @@ const withoutComments = (source) =>
 test("colours come from the palette and the theme, not from single files", () => {
   // the palette, the two themes, the shipped accents and Zotero's own colours
   const known = new Set([
+    "src/kit/palette.ts",
+    "src/kit/accent.ts",
     "src/ui/hues.ts",
     "src/ui/dialogTheme.ts",
     "src/ui/accent.ts",
@@ -155,7 +157,12 @@ test("stylesheets are whole, define what they use and show the keyboard's place"
         .readFileSync(path.join(root, file), "utf8")
         .match(/(?<=setProperty\(\s*["`])--zest-[\w-]+/g) ?? [],
   );
-  drawn.push(load("src/ui/accent.ts").ACCENT_PROPERTY);
+  drawn.push(
+    ...Array.from(
+      load("src/ui/accent.ts").accentProperties("#3b6fd8"),
+      ([name]) => name,
+    ),
+  );
   for (const [name, css] of Object.entries(sheets())) {
     const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
     assert.doesNotMatch(plain, /undefined|NaN|\[object|\$\{/, name);
@@ -210,6 +217,31 @@ test("the accent is drawn the same way in every window, lighter in the dark", ()
   const { ACCENT_FALLBACK } = load("src/ui/accent.ts");
   const bar = share(ACCENT_FALLBACK, 0.62, "#1e1e1e");
   assert.ok(contrast(bar, channels("#1e1e1e")) >= 3);
+});
+
+test("words in the accent can be read, whatever accent was picked", () => {
+  const { accentProperties } = load("src/ui/accent.ts");
+  for (const accent of [
+    "#3b6fd8",
+    "#ffb300",
+    "#ffff00",
+    "#000000",
+    "#ffffff",
+  ]) {
+    const set = Object.fromEntries(
+      Array.from(accentProperties(accent), ([name, value]) => [name, value]),
+    );
+    for (const [theme, text, ground] of [
+      ["light", "#222222", "#e6e6e6"],
+      ["dark", "#d8d8d8", "#3a3a3a"],
+    ]) {
+      const part = parseInt(set[`--zest-word-${theme}`], 10) / 100;
+      assert.ok(
+        contrast(mix(accent, part, text), channels(ground)) >= 4.5,
+        `${accent}, ${theme}`,
+      );
+    }
+  }
 });
 
 /** each rule with its selectors, whatever block it is in */

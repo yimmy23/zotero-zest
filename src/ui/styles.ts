@@ -10,7 +10,9 @@ import {
   ACCENT_CSS,
   ACCENT_FALLBACK,
   ACCENT_PROPERTY,
-  accentColor,
+  accentProperties,
+  accentRules,
+  carryAccent,
 } from "./accent";
 import { createDOMOwnership } from "../utils/domOwnership";
 
@@ -35,9 +37,7 @@ const FLAGS_KEY = "class:zest-hide-title-swatches";
 export function applyAccent(win: Window) {
   const root = styles.get(win)?.root;
   if (!root || !ownership.owns(root, ACCENT_KEY)) return;
-  const color = accentColor();
-  if (root.style.getPropertyValue(ACCENT_PROPERTY) === color) return;
-  root.style.setProperty(ACCENT_PROPERTY, color);
+  carryAccent(root);
 }
 
 /** re-read the preference into every open main window */
@@ -72,6 +72,8 @@ export function registerStyles(win: Window) {
   ownership.claim(root, ACCENT_KEY, () => {
     if (accent) root.style.setProperty(ACCENT_PROPERTY, accent, priority);
     else root.style.removeProperty(ACCENT_PROPERTY);
+    for (const [name] of accentProperties(ACCENT_FALLBACK).slice(1))
+      root.style.removeProperty(name);
   });
   const hideSwatches =
     !previousNode && root.classList.contains("zest-hide-title-swatches");
@@ -81,7 +83,7 @@ export function registerStyles(win: Window) {
   const style = doc.createElement("style");
   style.id = id;
   style.textContent = `
-    :root { ${ACCENT_PROPERTY}: ${ACCENT_FALLBACK}; ${ACCENT_CSS} }
+    :root { ${accentRules(ACCENT_FALLBACK)} ${ACCENT_CSS} }
     ${CONTROLS_CSS}
     ${MARKS_CSS}
     ${AI_CSS}

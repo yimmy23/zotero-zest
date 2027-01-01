@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import { loginsOf, storeLogin } from "../kit/logins";
 
 /**
  * API keys, in Firefox's login manager and nowhere else. Preferences are plain
@@ -8,8 +9,6 @@ import { config } from "../../package.json";
  * Nothing here is ever logged, and requests that carry a key must go through
  * `core/http.ts` with `secret: true`.
  */
-
-const ORIGIN = `chrome://${config.addonRef}`;
 
 const NAMES = [
   "easyscholar",
@@ -31,42 +30,6 @@ function inTurn<T>(name: SecretName, task: () => Promise<T>): Promise<T> {
   const turn = (turns.get(name) ?? Promise.resolve()).then(task, task);
   turns.set(name, turn);
   return turn;
-}
-
-/* ---- the login manager ---- */
-
-async function stored(name: SecretName): Promise<any[]> {
-  const found = await Services.logins.searchLoginsAsync({
-    origin: ORIGIN,
-    httpRealm: name,
-  });
-  return (found || []).filter((login: any) => login.username === name);
-}
-
-/** Zotero 10 has only the second of the two, Zotero 11 only the first. */
-async function removeLogin(login: unknown) {
-  const manager = Services.logins as any;
-  if (manager.removeLoginAsync) await manager.removeLoginAsync(login);
-  else await manager.removeLogin(login);
-}
-
-/** Afterwards the login manager has this key, or none. Throws if not. */
-async function store(name: SecretName, key: string) {
-  for (const login of await stored(name)) await removeLogin(login);
-  if (key) {
-    const LoginInfo = Components.Constructor(
-      "@mozilla.org/login-manager/loginInfo;1",
-      Ci.nsILoginInfo,
-      "init",
-    ) as any;
-    await Services.logins.addLoginAsync(
-      new LoginInfo(ORIGIN, null, name, name, key, "", ""),
-    );
-  }
-  // some managers fail without a word
-  const [now, ...more] = await stored(name);
-  if (more.length || (now?.password ?? "") !== key)
-    throw new Error("The login manager did not do as it was told");
 }
 
 /* ---- what older versions left behind ---- */
@@ -97,8 +60,8 @@ async function settle(name: SecretName) {
   const rest = leftover(name);
   if (!rest) return;
   // without the mark, a key in the login manager is the newer one
-  const newer = rest.marked ? [] : await stored(name);
-  if (!newer.length) await store(name, rest.key);
+  const newer = rest.marked ? [] : await loginsOf(name);
+  if (!newer.length) await storeLogin(name, rest.key);
   dropLeftover(name);
 }
 
@@ -116,7 +79,7 @@ export async function tidySecrets() {
 async function read(name: SecretName): Promise<string> {
   const rest = leftover(name);
   if (rest?.marked) return rest.key;
-  const [login] = await stored(name).catch(() => []);
+  const [login] = await loginsOf(name).catch(() => []);
   return String(login?.password || rest?.key || "");
 }
 
@@ -144,7 +107,7 @@ export function setSecret(
 async function write(name: SecretName, key: string): Promise<SecretOutcome> {
   // what is thrown here could contain the key, so none of it gets out
   try {
-    await store(name, key);
+    await storeLogin(name, key);
     dropLeftover(name);
     return key ? "saved" : "removed";
   } catch {

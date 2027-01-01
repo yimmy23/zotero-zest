@@ -1,12 +1,13 @@
 import { getNumPref, getPref } from "../utils/prefs";
 import { setTimeout, clearTimeout } from "../utils/timers";
+import { enter, keepQuiet, limitOf } from "../kit/limits";
 
 /**
  * HTTP layer shared by all metadata sources.
  *
  * - de-duplicates identical in-flight requests
  * - memory cache with TTL (bounded, LRU eviction)
- * - per-host concurrency limit so no API gets hammered
+ * - limits per service that are kept together with Refs (kit/limits)
  * - host-wide backoff on 429, bounded retries for 5xx / transport failures
  * - body/null compatibility API plus explicit failure outcomes for batch callers
  */
@@ -88,34 +89,8 @@ function hostOf(url: string): string {
   }
 }
 
-const HOST_LIMITS: Record<string, number> = {
-  "api.crossref.org": 3,
-  "api.semanticscholar.org": 2,
-  "api.openalex.org": 4,
-  default: 4,
-};
-
-class HostGate {
-  private active = 0;
-  private queue: Array<() => void> = [];
-  constructor(private limit: number) {}
-
-  async acquire() {
-    if (this.active < this.limit) {
-      this.active++;
-      return;
-    }
-    await new Promise<void>((resolve) => this.queue.push(resolve));
-  }
-
-  release() {
-    // Transfer the occupied slot directly. Decrementing before a waiter wakes
-    // lets a new request steal that slot and exceed the concurrency limit.
-    const next = this.queue.shift();
-    if (next) next();
-    else this.active--;
-  }
-}
+/** longer than this a request doesn't stand in line */
+const MAX_WAIT = 60_000;
 
 const NULL_TTL = 10 * 60 * 1000;
 
@@ -131,25 +106,41 @@ export function redactURL(url: string): string {
 class Http {
   private cache = new Map<string, CacheEntry>();
   private inflight = new Map<string, Promise<any>>();
-  private gates = new Map<string, HostGate>();
 
   private defaultTTL() {
     return getNumPref("network.cacheTTLHours", 168) * 3600 * 1000;
   }
 
-  private gateFor(url: string) {
-    let host = "default";
+  /** requests that wait, by what they wait for: the first one goes first */
+  private lines = new Map<string, Promise<unknown>>();
+
+  /**
+   * Wait for a place. Refs asks the same services from the same address, so
+   * the places are counted for both (kit/limits). Undefined: not any more.
+   */
+  private async place(
+    url: string,
+    wanted: () => boolean,
+  ): Promise<(() => void) | undefined> {
+    const limit = limitOf(url);
+    const line = `${limit.host || "default"} ${limit.kind}`;
+    const before = this.lines.get(line);
+    const turn = (async () => {
+      await before;
+      const since = Date.now();
+      while (wanted() && Date.now() - since < MAX_WAIT) {
+        const entered = enter(limit);
+        if (entered.wait === undefined) return entered.leave;
+        await Zotero.Promise.delay(entered.wait);
+      }
+      return undefined;
+    })();
+    this.lines.set(line, turn);
     try {
-      host = new URL(url).host;
-    } catch {
-      // not a URL — use the default gate
+      return await turn;
+    } finally {
+      if (this.lines.get(line) === turn) this.lines.delete(line);
     }
-    let gate = this.gates.get(host);
-    if (!gate) {
-      gate = new HostGate(HOST_LIMITS[host] ?? HOST_LIMITS.default);
-      this.gates.set(host, gate);
-    }
-    return gate;
   }
 
   private cacheGet(key: string) {
@@ -303,14 +294,16 @@ class Http {
     url: string,
     options: RequestOptions,
   ): Promise<HttpResult> {
-    const gate = this.gateFor(url);
     const maxRetries = options.retries ?? 2;
     for (let attempt = 0; ; attempt++) {
       if (!permitted(options))
         return { kind: "cancelled", value: null, status: 0 };
       if (this.throttledFor(url))
         return { kind: "throttled", value: null, status: 429 };
-      await gate.acquire();
+      const leave = await this.place(
+        url,
+        () => permitted(options) && !this.throttledFor(url),
+      );
       // every path that falls through to the delay assigns retryWait first
       let retryWait!: number;
       try {
@@ -331,10 +324,9 @@ class Http {
           (status >= 500 &&
             (cancelled || attempt >= maxRetries || asked > MAX_RETRY_WAIT))
         ) {
-          this.throttledUntil.set(
-            hostOf(url),
-            Date.now() + Math.max(asked, 30_000),
-          );
+          const until = Date.now() + Math.max(asked, 30_000);
+          this.throttledUntil.set(hostOf(url), until);
+          keepQuiet(hostOf(url), until);
         }
         if (status === 0) this.noteTransportFailure(url);
         try {
@@ -397,7 +389,7 @@ class Http {
           return { kind: "unreachable", value: null, status: 0 };
         }
       } finally {
-        gate.release();
+        leave?.();
       }
       await Zotero.Promise.delay(retryWait);
     }
