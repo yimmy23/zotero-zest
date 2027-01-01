@@ -1854,24 +1854,22 @@ check(
     "rank.displayDoesNotMutateSourceValue",
     medicine.value === "医学1区" && multidisciplinary.value === "综合性期刊1区",
   );
-  const legacyDefaultFields = dev.rankDisplay.rankFieldsForDisplay([
-    "sciUp",
-    "sciif",
-    "sci",
-  ]);
   const defaultFields = dev.rankDisplay.rankFieldsForDisplay([
+    "xr",
+    "sci",
+    "sciif",
+  ]);
+  const customFields = dev.rankDisplay.rankFieldsForDisplay([
     "sciUp",
     "sci",
     "sciif",
   ]);
-  const customFields = dev.rankDisplay.rankFieldsForDisplay(["sciUp", "sci"]);
   const expectedDefaultFields = chineseUI ? "xr,sci,sciif" : "sci,xr,sciif";
   check(
     "rank.displayOrderFollowsLocale",
-    legacyDefaultFields.join(",") === expectedDefaultFields &&
-      defaultFields.join(",") === expectedDefaultFields &&
-      customFields.join(",") === "sciUp,sci",
-    `${Zotero.locale}: legacy=${legacyDefaultFields.join(" ")} current=${defaultFields.join(" ")}`,
+    defaultFields.join(",") === expectedDefaultFields &&
+      customFields.join(",") === "sciUp,sci,sciif",
+    `${Zotero.locale}: ${defaultFields.join(" ")} | ${customFields.join(" ")}`,
   );
 }
 

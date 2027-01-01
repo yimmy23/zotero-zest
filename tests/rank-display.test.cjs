@@ -114,15 +114,9 @@ function displayHarness({
   };
 }
 
-test("current and legacy shipped defaults use one XinRui slot and preserve locale positions", () => {
+test("the shipped default uses one XinRui slot and preserves locale positions", () => {
   for (const locale of ["zh-CN", "zh-TW", "en-US", "de-DE"]) {
-    for (const fields of [
-      undefined,
-      "xr, sci, sciif",
-      "sciUp, sci, sciif",
-      "sciUp, sciif, sci",
-      "SCIUP； SCI，SCIIF",
-    ]) {
+    for (const fields of [undefined, "xr, sci, sciif", "XR； SCI，SCIIF"]) {
       const prefs = fields === undefined ? {} : { "rank.fields": fields };
       const before = copy(prefs);
       const h = displayHarness({ locale, prefs });
@@ -138,6 +132,20 @@ test("current and legacy shipped defaults use one XinRui slot and preserve local
         "display migration never rewrites preferences",
       );
     }
+  }
+});
+
+test("a list with CAS in it is the reader's own, whatever else is in it", () => {
+  for (const fields of [
+    "sciUp, sci",
+    "sciUp, sci, sciif",
+    "sciUp, sciif, sci",
+  ]) {
+    const h = displayHarness({ prefs: { "rank.fields": fields } });
+    assert.deepEqual(copy(h.fields()), fields.split(", "));
+    assert.ok(
+      copy(h.shown()).some(({ sourceField }) => sourceField === "sciUp"),
+    );
   }
 });
 

@@ -263,13 +263,14 @@ test("a missing CAS zone is nobody's business unless CAS is shown", async () => 
     xr: [XR("Journal A", A, "医学2区")],
     jcr: [JCR("Journal A", A, "5.2", "ONCOLOGY Q1 2/200"), JCR("B", B, "1.0")],
   };
-  for (const fields of ["xr, sci, sciif", "sciUp, sci, sciif"]) {
-    const h = await fixture({ tables, prefs: { "rank.fields": fields } });
-    // neither where XinRui has the journal nor where it doesn't
-    await h.lookUp(h.paper("Journal A", A), true);
-    await h.lookUp(h.paper("B", B), true);
-    assert.deepEqual(h.asked(), [], fields);
-  }
+  const h = await fixture({
+    tables,
+    prefs: { "rank.fields": "xr, sci, sciif" },
+  });
+  // neither where XinRui has the journal nor where it doesn't
+  await h.lookUp(h.paper("Journal A", A), true);
+  await h.lookUp(h.paper("B", B), true);
+  assert.deepEqual(h.asked(), []);
   const both = await fixture({
     tables,
     prefs: { "rank.fields": "xr, xrWarn, sciUp, sci, sciif" },

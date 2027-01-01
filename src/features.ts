@@ -39,6 +39,7 @@ import { registerInfoSection } from "./panes/infoSection";
 import { refreshInfoSections, unregisterPanes } from "./panes/paneState";
 import { closeAllRatingImports, closeRatingImport } from "./panes/ratingImport";
 import { registerReadingSection } from "./panes/readingSection";
+import { displayFields } from "./rank/rank";
 import { repairEmptyThemeSetting } from "./reader/themes";
 import { readingStore } from "./reading/store";
 import { readingTracker } from "./reading/tracker";
@@ -130,14 +131,22 @@ const RETIRED_PREFS = [
   "textTags.textColor",
 ];
 
+/** The journal column of 1.0.9 and older, and of 1.4.5 and older. */
+const OLD_RANK_FIELDS = ["sciup,sciif,sci", "sciup,sci,sciif"];
+
 /** Preferences that changed meaning between releases, each moved over once. */
 function migratePrefs() {
   for (const name of RETIRED_PREFS)
     Zotero.Prefs.clear(`${config.prefsPrefix}.${name}`, true);
-  if ((getPref("migrated") as number) >= 1) return;
+  const moved = getPref("migrated") as number;
+  if (moved >= 2) return;
   // one switch used to stand for everything but the annotations
-  if (getPref("info.enable") === false) setPref("reading.section", false);
-  setPref("migrated", 1);
+  if (moved < 1 && getPref("info.enable") === false)
+    setPref("reading.section", false);
+  // what an older version came with is no wish for CAS; written from now on it is
+  if (OLD_RANK_FIELDS.includes(displayFields().join(",").toLowerCase()))
+    Zotero.Prefs.clear(`${config.prefsPrefix}.rank.fields`, true);
+  setPref("migrated", 2);
 }
 
 /* ---- what is saved ---- */

@@ -161,14 +161,8 @@ function chineseUI(): boolean {
   return /^zh(?:-|$)/i.test(String((Zotero as any).locale || ""));
 }
 
-const SHIPPED_RANK_FIELD_ORDERS = new Set([
-  // 1.0.9 and earlier: CAS -> IF -> JCR
-  "sciup,sciif,sci",
-  // Previous default: CAS -> JCR -> IF
-  "sciup,sci,sciif",
-  // Current default: XinRui -> JCR -> IF
-  "xr,sci,sciif",
-]);
+/** XinRui -> JCR -> IF; the lists that older versions shipped go at a start. */
+const SHIPPED_RANK_FIELDS = "xr,sci,sciif";
 
 /**
  * Whether XinRui gives a zone at all. Preserve
@@ -208,7 +202,7 @@ export function rankFieldsForDisplay(
   rec?: JournalRecord,
 ): string[] {
   const normalized = fields.map((field) => field.toLowerCase()).join(",");
-  if (!SHIPPED_RANK_FIELD_ORDERS.has(normalized)) return fields;
+  if (normalized !== SHIPPED_RANK_FIELDS) return fields;
   const zone = [
     // without a value it is still wanted; one that says nothing isn't shown
     ...(!valueOf(rec, "xr") || usableXinRui(rec) ? ["xr"] : []),

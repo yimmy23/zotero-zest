@@ -577,7 +577,7 @@ test("settings that have gone are cleared; the one that was split is carried ove
   assert.equal(z.pref("rank.textColor"), undefined);
   assert.equal(z.pref("reading.section"), false, "it was switched off as well");
   assert.equal(z.pref("info.enable"), false);
-  assert.equal(z.pref("migrated"), 1);
+  assert.equal(z.pref("migrated"), 2);
   // from then on the two are the reader's to set
   z.setPref("reading.section", true);
   await first.stop();
@@ -588,4 +588,30 @@ test("settings that have gone are cleared; the one that was split is carried ove
   await start(fresh);
   assert.equal(fresh.pref("reading.section"), true);
   assert.equal(fresh.pref("info.enable"), true);
+});
+
+test("an older version's list with CAS goes once; the same list written later is the reader's", async () => {
+  for (const fields of ["sciUp, sci, sciif", "sciUp,sciif,sci"]) {
+    const z = zotero({
+      prefs: {
+        migrated: 1,
+        "rank.fields": fields,
+        "info.enable": false,
+        "reading.section": true,
+      },
+    });
+    const first = z.load("zest");
+    await first.start();
+    assert.equal(z.pref("rank.fields"), "xr, sci, sciif", fields);
+    // what was carried over by 2.0.0 isn't carried over again
+    assert.equal(z.pref("reading.section"), true);
+    // "CAS first" in the settings, and the impact factor added by hand
+    z.setPref("rank.fields", fields);
+    await first.stop();
+    await z.load("zest").start();
+    assert.equal(z.pref("rank.fields"), fields);
+  }
+  const own = zotero({ prefs: { migrated: 1, "rank.fields": "sciUp, sci" } });
+  await own.load("zest").start();
+  assert.equal(own.pref("rank.fields"), "sciUp, sci");
 });

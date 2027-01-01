@@ -47,7 +47,7 @@ import {
 
 /**
  * Fallback chain for the badges:
- *   1. the fields the user configured (default XinRui/CAS -> JCR -> IF;
+ *   1. the fields the user configured (default XinRui -> JCR -> IF;
  *      English keeps JCR first)
  *   2. the common Chinese indexes — a domestic journal has none of the JCR
  *      fields, so the column would otherwise be empty for exactly the
