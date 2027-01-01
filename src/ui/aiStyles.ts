@@ -7,7 +7,7 @@ export const AI_CSS = `
     .zest-ai-confirm, .zest-ai-result { box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; }
     .zest-ai-confirm { padding: 8px 10px; border-radius: 6px; background-color: var(--fill-quinary); }
     .zest-ai-lead { font-weight: 600; }
-    .zest-ai-note, .zest-ai-status, .zest-ai-tag { color: var(--fill-secondary); font-size: calc(var(--zotero-font-size, 13px) * .923); }
+    .zest-ai-note, .zest-ai-status, .zest-ai-tag { color: var(--zest-note); font-size: calc(var(--zotero-font-size, 13px) * .923); }
     .zest-ai-preview, .zest-ai-reply { width: 100%; }
     .zest-ai-preview pre { max-height: 220px; margin: 4px 0 0; overflow: auto; font-size: .85em; white-space: pre-wrap; overflow-wrap: anywhere; -moz-user-select: text; user-select: text; }
     .zest-ai-reply { resize: vertical; }

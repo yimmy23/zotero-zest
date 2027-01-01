@@ -214,7 +214,7 @@ export const NOTICE_CSS = `
     .zest-notices[hidden] { display: none; }
     .zest-notice { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; box-sizing: border-box; padding-inline: 10px 4px; border-radius: 5px;
       background-color: var(--fill-quinary); color: var(--fill-primary); font-size: calc(var(--zotero-font-size, 13px) * .962); line-height: 1.4; }
-    .zest-notice > .zest-icon { color: var(--fill-secondary); }
+    .zest-notice > .zest-icon { color: var(--zest-note); }
     .zest-notice-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .zest-notice-text > strong { font-weight: 600; }
     .zest-notice-error, .zest-notice-error > .zest-icon { color: var(--zest-error); }
