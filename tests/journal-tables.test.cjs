@@ -614,7 +614,7 @@ test("the file of 2.0.0 is read and written anew once; when that fails it stays 
       assert.deepEqual(JSON.parse(after), {
         v: 2,
         name: "ShowJCR 2025",
-        keys: 2,
+        keys: 3,
         rows: [
           [
             "Journal A",
@@ -657,7 +657,145 @@ test("keys made by older rules are made again", async () => {
   );
   assert.equal(h.shown(h.paper("Journal and A")).sciif, "5.8");
   const { keys, rows } = JSON.parse(h.disk.get(OLD_FILE));
-  assert.deepEqual([keys, rows[0][1]], [2, "journal and a"]);
+  assert.deepEqual([keys, rows[0][1]], [3, "journal and a"]);
+});
+
+/* ------------------------------------------------------------------ */
+/* a title the tables confirm                                          */
+
+const ONCOLOGY = "1068-9265";
+const FULL = "Annals of Surgical Oncology";
+const SURGICAL = {
+  xr: [XR("ANNALS OF SURGICAL ONCOLOGY", ONCOLOGY, "医学2区")],
+  jcr: [
+    JCR("ANNALS OF SURGICAL ONCOLOGY", ONCOLOGY, "3.5", "ONCOLOGY Q2 90/322"),
+  ],
+};
+
+test("one's own list by title only is still found for an abbreviated paper once the tables are here", async () => {
+  const own = {
+    name: "own",
+    rows: [{ name: FULL, fields: { school: "A" } }],
+    fields: ["school"],
+  };
+  const h = await fixture({
+    own,
+    prefs: { "rank.fields": "school, xr" },
+    openalex: () => oa(FULL, [ONCOLOGY], "3.0"),
+  });
+  const a = h.paper("Ann Surg Oncol", ONCOLOGY);
+  await h.lookUp(a, true);
+  assert.equal(h.shown(a).school, "A");
+  // downloading the tables must not take it away
+  for (const [table, rows] of Object.entries(SURGICAL))
+    await h.put(table, rows);
+  assert.deepEqual([h.shown(a).school, h.shown(a).xr], ["A", "医学2区"]);
+  // nor does it take a request to find it
+  const fresh = await fixture({
+    own,
+    tables: SURGICAL,
+    prefs: { "rank.fields": "school, xr" },
+  });
+  const b = fresh.paper("Ann Surg Oncol", ONCOLOGY);
+  assert.equal(fresh.shown(b).school, "A");
+  assert.deepEqual(fresh.asked(), []);
+});
+
+test("one's own list by title goes with the journal the ISSN stands for, and with OpenAlex's spelling", async () => {
+  const own = {
+    name: "own",
+    fields: ["school"],
+    rows: [
+      { name: "Nature", fields: { school: "A" } },
+      { name: "Nature Medicine", fields: { school: "B" } },
+      { name: "Journal of the American College", fields: { school: "C" } },
+    ],
+  };
+  const h = await fixture({
+    own,
+    prefs: { "rank.fields": "school, xr" },
+    openalex: () => oa("Journal of the American College", [A], "3.0"),
+  });
+  const abbreviated = h.paper("J Am Coll", A);
+  await h.lookUp(abbreviated, true);
+  assert.equal(h.shown(abbreviated).school, "C");
+  await h.put("xr", [
+    XR("NATURE MEDICINE", "1078-8956", "医学1区"),
+    XR("JACC-Journal of the American College", A, "医学2区"),
+  ]);
+  const { school, xr } = h.shown(abbreviated);
+  assert.deepEqual([school, xr], ["C", "医学2区"]);
+  assert.equal(h.shown(h.paper("Nature", "1078-8956")).school, "B");
+});
+
+test("easyScholar is asked for a journal's confirmed title, also when the tables know it", async () => {
+  const h = await fixture({
+    tables: SURGICAL,
+    prefs: { "rank.fields": "xr, sciif5" },
+    easyscholar: (name) =>
+      es(name.toLowerCase() === FULL.toLowerCase() ? { sciif5: "4.1" } : {}),
+    openalex: () => oa(FULL, [ONCOLOGY], "3.0"),
+  });
+  const a = h.paper("Ann Surg Oncol", ONCOLOGY);
+  await h.lookUp(a);
+  assert.equal(h.shown(a).sciif5, "4.1");
+  assert.ok(h.asked().length <= 2);
+});
+
+test("a mistyped ISSN never mixes the values of two journals", async () => {
+  const h = await fixture({
+    tables: { xr: [XR("NATURE MEDICINE", "1078-8956", "医学1区")] },
+    prefs: { "rank.fields": "xr, sciif5" },
+    easyscholar: (name) =>
+      es(
+        /^nature medicine$/i.test(name)
+          ? { sciif5: "66.0" }
+          : name === "Nature"
+            ? { sciif5: "55.0" }
+            : {},
+      ),
+    openalex: () => oa("Nature Medicine", ["1078-8956"], "40"),
+  });
+  const a = h.paper("Nature", "1078-8956");
+  await h.lookUp(a);
+  assert.equal(h.shown(a).xr, "医学1区");
+  assert.notEqual(h.shown(a).sciif5, "55.0");
+});
+
+test("what 2.0.0 lost of a Chinese journal is asked for again, once; other old answers stand", async () => {
+  const kept = (name, issn) => ({
+    lookupVersion: 2,
+    requestedISSNs: [issn],
+    key: `issn:${issn}`,
+    name,
+    issn,
+    issns: [issn],
+    values: [{ field: "oa2yr", value: "0.60", source: "openalex" }],
+    updated: 1,
+    misses: ["easyscholar"],
+  });
+  const h = await fixture({
+    prefs: { "rank.autoFetch": true, "rank.fields": "xr, pku" },
+    records: {
+      "issn:0376-2491": kept("中华医学杂志", "0376-2491"),
+      [`issn:${A}`]: kept("Journal A", A),
+    },
+    age: 3600 * 1000,
+    easyscholar: (name) => es(name === "中华医学杂志" ? { pku: "核心" } : {}),
+    openalex: () => oa("Zhonghua yixue zazhi", ["0376-2491"], "0.60"),
+  });
+  h.rank.startRankService(() => {});
+  h.rank.requestJournalRecord(h.paper("Journal A", A));
+  assert.equal(h.jobs.length, 0);
+  const a = h.paper("中华医学杂志", "0376-2491");
+  h.rank.requestJournalRecord(a);
+  assert.equal(h.jobs.length, 1);
+  h.jobs.pop()();
+  for (let i = 0; i < 8; i++) await new Promise(setImmediate);
+  assert.equal(h.shown(a).pku, "核心");
+  h.asked();
+  h.rank.requestJournalRecord(a);
+  assert.equal(h.jobs.length, 0);
 });
 
 /* ------------------------------------------------------------------ */

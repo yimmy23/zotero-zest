@@ -257,8 +257,15 @@ export function cachedRecord(identity: ReturnType<typeof journalKeyOf>) {
 
 /** Keep trustworthy old values visible while retrying old negative answers. */
 export function needsLookupUpgrade(record: JournalRecord): boolean {
+  const version = record.lookupVersion || 0;
+  // 2 lost what easyScholar said about a Chinese title; its other answers stand
+  if (version === 2)
+    return (
+      /\p{Script=Han}/u.test(record.name) &&
+      !!record.misses?.includes("easyscholar")
+    );
   return (
-    (record.lookupVersion || 0) < JOURNAL_LOOKUP_VERSION &&
+    version < 2 &&
     (!record.values.length ||
       !!record.partial ||
       !!record.misses?.length ||
@@ -279,9 +286,10 @@ function localAnswer(
       identity.issns.join(", "),
       aliases,
       !!identity.catalogISSNs.length,
+      titleKey,
     );
   const answer = ask(identity.nameKey);
-  // a table of one's own may have only the full title, and no ISSN
+  // a table may have the journal under its full title only, and no ISSN
   return titleKey && !answer.values.length && !answer.known
     ? ask(titleKey)
     : answer;

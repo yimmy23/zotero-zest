@@ -9,7 +9,7 @@
 const FULLWIDTH = /[！-～]/g;
 
 /** Bump when lookup rules change; old misses may be retried without losing hits. */
-export const JOURNAL_LOOKUP_VERSION = 2;
+export const JOURNAL_LOOKUP_VERSION = 3;
 
 /**
  * Verified title aliases, not a rule for removing arbitrary acronym subtitles.

@@ -37,7 +37,7 @@ const parsed = (value = "8.1", year = 2025) => ({
 const kept = (value, year) => ({
   v: 2,
   name: `ShowJCR ${year}`,
-  keys: 2,
+  keys: 3,
   rows: [
     ["Example", 0, "0340-7004 1432-0851", "Q1", value, "Oncology|Q1|20/100", 1],
   ],

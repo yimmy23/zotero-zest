@@ -474,7 +474,7 @@ test("version-1 JCEH name-cache misses retry once while successful entries stay 
     await h.rank.lookupJournal(item(jcehTitle));
     assert.equal(h.calls.length, values.length ? 0 : 1);
     if (!values.length) {
-      assert.equal(h.rank.getJournalRecord(item(jcehTitle)).lookupVersion, 2);
+      assert.equal(h.rank.getJournalRecord(item(jcehTitle)).lookupVersion, 3);
       await h.rank.lookupJournal(item(jcehTitle));
       assert.equal(h.calls.length, 1);
     }

@@ -347,8 +347,8 @@ export function lookupDataset(
 export interface LocalAnswer {
   values: RankValue[];
   jcr?: JCRMetadata;
-  /** one of ShowJCR's tables has this journal */
-  known?: boolean;
+  /** what ShowJCR's tables call this journal; absent when none has it */
+  known?: { name: string; key: string }[];
   /**
    * Fields, in lower case, that ShowJCR's tables have spoken for. Once one of
    * them has the journal, one that hasn't means "no zone", not "unknown".
@@ -367,12 +367,15 @@ export function lookupDatasetRecord(
   verifiedAliases: string[] = [],
   /** A catalogue identity must not inherit an unrelated lossy name-only row. */
   requireNameEvidence = false,
+  /** the full title, where a source has confirmed it */
+  confirmedTitle = "",
 ): LocalAnswer {
   const key = [
     normalizedName,
     issn ?? "",
     verifiedAliases.join(" "),
     requireNameEvidence,
+    confirmedTitle,
   ].join("|");
   let answer = answers.get(key);
   if (!answer) {
@@ -381,11 +384,19 @@ export function lookupDatasetRecord(
       allISSNs(issn),
       verifiedAliases,
       requireNameEvidence,
+      confirmedTitle,
     );
     answers.set(key, answer);
   }
   return answer;
 }
+
+type Asked = [
+  normalizedName: string,
+  required: string[],
+  verifiedAliases: string[],
+  requireNameEvidence: boolean,
+];
 
 /** The one row of a table that is this journal beyond doubt. */
 function strictRow<Row>(
@@ -393,9 +404,7 @@ function strictRow<Row>(
   byISSN: (id: string) => Row | undefined,
   idsOf: (row: Row) => string[],
   titleOf: (row: Row) => string | undefined,
-  [normalizedName, required, verifiedAliases, requireNameEvidence]: Parameters<
-    typeof lookUp
-  >,
+  [normalizedName, required, verifiedAliases, requireNameEvidence]: Asked,
 ): Row | undefined {
   const identifiers = [...new Set([...required, ...verifiedAliases])];
   const named = byName(normalizedName);
@@ -427,12 +436,7 @@ function strictRow<Row>(
 }
 
 function lookUp(
-  ...asked: [
-    normalizedName: string,
-    required: string[],
-    verifiedAliases: string[],
-    requireNameEvidence: boolean,
-  ]
+  ...[name, ids, aliases, strict, confirmed]: [...Asked, string]
 ): LocalAnswer {
   const values: RankValue[] = [];
   const seen = new Set<string>();
@@ -444,18 +448,6 @@ function lookUp(
     values.push(value);
     if (field === "sciif") jcr = metadata;
   };
-  // The reader's own tables answer before the ones Zest downloads.
-  for (const { byName, byISSN } of loaded.values()) {
-    const row = strictRow(
-      (key) => byName.get(key),
-      (id) => byISSN.get(id),
-      ({ issn }) => allISSNs(issn),
-      ({ name }) => name,
-      asked,
-    );
-    for (const [field, value] of Object.entries(row?.fields ?? {}))
-      add({ field, value: String(value), source: "dataset" }, row!.jcr);
-  }
   const rows = anyTable()
     ? rowsOfJournal(
         (index) =>
@@ -464,18 +456,44 @@ function lookUp(
             index.byISSN,
             ({ issns }) => issns,
             ({ name }) => name,
-            asked,
+            [name, ids, aliases, strict],
           ),
-        asked[1],
-        asked[2],
+        ids,
+        aliases,
       )
     : [];
+  // The reader's own tables answer before the ones Zest downloads. A list by
+  // title alone has the full one, whatever the paper makes of it; and where
+  // the paper has the title of another journal, this is the one that counts.
+  const titles = new Set([
+    ...rows.map(({ key }) => key),
+    ...(confirmed ? [confirmed] : []),
+    name,
+  ]);
+  for (const { byName, byISSN } of loaded.values()) {
+    for (const title of titles) {
+      const row = strictRow(
+        (key) => byName.get(key),
+        (id) => byISSN.get(id),
+        ({ issn }) => allISSNs(issn),
+        ({ name }) => name,
+        [title, ids, aliases, strict],
+      );
+      if (!row) continue;
+      for (const [field, value] of Object.entries(row.fields))
+        add({ field, value: String(value), source: "dataset" }, row.jcr);
+      break;
+    }
+  }
   for (const row of rows) for (const value of row.values) add(value, row.jcr);
   return {
     values,
     ...(jcr ? { jcr } : {}),
     ...(rows.length
-      ? { known: true, answered: new Set(answeredFields()) }
+      ? {
+          known: rows.map(({ name, key }) => ({ name, key })),
+          answered: new Set(answeredFields()),
+        }
       : {}),
   };
 }

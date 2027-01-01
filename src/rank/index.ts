@@ -294,6 +294,19 @@ export async function lookupJournal(
   /** the names easyScholar may know the journal by */
   let names = [queryName];
   let ownTitle = false;
+  /**
+   * The tables have the journal by its ISSN, under another title: the paper
+   * abbreviates it, or has the ISSN of another journal. Either way the
+   * paper's title is not the one to ask with.
+   */
+  const otherTitle = () => {
+    const { known } = view().local;
+    return known?.some(
+      ({ name, key }) => key === nameKey || incomparable(name, queryName),
+    )
+      ? undefined
+      : known?.[0].name;
+  };
 
   const askOpenAlex = async () => {
     asked.push("openalex");
@@ -335,8 +348,10 @@ export async function lookupJournal(
 
   // The tables don't have it: an identifier OpenAlex confirms may still find it
   // there, and its title is the one to ask easyScholar with.
+  const tableTitle = otherTitle();
+  if (tableTitle) names = [tableTitle];
   if (
-    !view().local.known &&
+    (!view().local.known || (tableTitle && open().has("easyscholar"))) &&
     getPref("rank.useOpenAlex") &&
     !asked.includes("openalex")
   ) {
