@@ -20,7 +20,7 @@ const LABELS = {
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 /** A main window whose item list keeps its columns the way Zotero does. */
-function setup({ saved = [] } = {}) {
+function setup({ saved = [], without = [] } = {}) {
   const time = clock();
   const host = zoteroHost({
     time,
@@ -34,7 +34,8 @@ function setup({ saved = [] } = {}) {
       ...host.options.mocks,
       "src/columns/registry.ts": (real) => ({
         ...real,
-        registeredDataKey: (key) => `zest-${key}`,
+        registeredDataKey: (key) =>
+          without.includes(key) ? undefined : `zest-${key}`,
       }),
     },
   });
@@ -50,7 +51,7 @@ function setup({ saved = [] } = {}) {
     ...new Set(
       Object.values(views.LAYOUTS).flatMap(({ columns }) => [...columns]),
     ),
-  ].filter((key, at, all) => all.indexOf(key) === at);
+  ].filter((key, at, all) => all.indexOf(key) === at && !without.includes(key));
   // Zotero names its own headers and looks the names up when it draws them
   host.Zotero.getString = (name) => LABELS[name] ?? name;
   let columns = keys.map((key, ordinal) => ({
@@ -159,7 +160,7 @@ test("in a narrow list the line names the columns that found no room", async () 
   assert.ok(!t.shown().includes("zest-if"));
   assert.ok(t.shown().includes("zest-status"));
   assert.deepEqual(t.notices(), [
-    "views-switched-narrow[views-layout-triage, Publication & <pubtags> & <if> & <citations> & Date Added]",
+    "views-switched-narrow[views-layout-triage, Publication & <pubtags> & <if> & <citations> & <within> & Date Added]",
   ]);
   // the same layout again, now that there is room
   list.clientWidth = 1200;
@@ -167,6 +168,22 @@ test("in a narrow list the line names the columns that found no room", async () 
   await t.pass(10);
   assert.ok(t.shown().includes("publicationTitle"));
   assert.deepEqual(t.notices(), ["views-switched[views-layout-triage]"]);
+});
+
+test("the column that Refs counts for is in the layout only while Refs is there", async () => {
+  for (const there of [true, false]) {
+    const t = setup({ without: there ? [] : ["within"] });
+    const list = t.document.createElement("div");
+    list.id = "zotero-items-tree";
+    list.clientWidth = 1400;
+    t.document.body.append(list);
+    void t.switchLayout(t.main, "triage");
+    await t.pass(10);
+    assert.equal(t.shown().includes("zest-within"), there);
+    assert.ok(t.shown().includes("zest-citations"));
+    assert.equal(t.currentView(t.main), "zest-triage");
+    assert.deepEqual(t.notices(), ["views-switched[views-layout-triage]"]);
+  }
 });
 
 test("columns that were changed by hand are no layout any more", async () => {

@@ -239,6 +239,7 @@ const ownStrings = {
   pubtags: "column-pubtags",
   if: "column-if",
   citations: "column-citations",
+  within: "column-within",
 };
 for (const [locale, { sign, status, headers, ordinary }] of Object.entries(
   LISTS,
@@ -286,10 +287,11 @@ for (const [locale, { sign, status, headers, ordinary }] of Object.entries(
         ordinary[id],
         `${id} in an ordinary window`,
       );
+      // the English headers of the longest one need a little more
       assert.equal(
-        Object.keys(at(944)).length,
+        Object.keys(at(id === "triage" ? 1036 : 944)).length,
         columns.length - 1,
-        `${id} is complete in a 1500px window`,
+        `${id} is complete in a wide window`,
       );
       // spare room goes to the title once the rest is comfortable
       assert.ok(at(2600).title > at(1700).title + 800);

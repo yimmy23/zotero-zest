@@ -1,4 +1,5 @@
 import type { WorkbenchContext, WorkbenchPage } from "./page";
+import { post } from "../kit/messages";
 import { guard } from "../utils/guard";
 
 /**
@@ -21,7 +22,7 @@ export function mountGuest(
     const id = context.paper.current()?.id;
     if (!active || !id || id === told) return;
     told = id;
-    win.postMessage(JSON.stringify({ type: "paper", itemID: id }), "*");
+    post(bench, win, { type: "paper", itemID: id });
   };
   const hear = guard("workbench guest message", (event: MessageEvent) => {
     if (event.source !== win || typeof event.data !== "string") return;

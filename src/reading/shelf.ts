@@ -85,6 +85,10 @@ export async function finishedThisMonth(now = new Date()): Promise<number> {
   for (const [key, { lastRead }] of readingStore.entries()) {
     if (lastRead < from || lastRead > until) continue;
     const [libraryID, itemKey] = splitKey(key);
+    const library = Zotero.Libraries.get(libraryID);
+    if (!library) continue;
+    // a group that nobody opened yet has no items, and asking for one throws
+    await library.waitForDataLoad("item");
     const item = Zotero.Items.getByLibraryAndKey(libraryID, itemKey);
     if (!item || item.deleted) continue;
     const { status, source } = effectiveStatus(item);

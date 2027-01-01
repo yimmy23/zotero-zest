@@ -130,7 +130,7 @@ test("finished this month counts marks and measured readings once, in every libr
     `Read_Status: ${status}\nRead_Status_Date: 2026-${day}T10:00:00.000Z`;
   // enough of its pages and minutes for the measure in Settings
   const whole = (last) => ({ seconds: [200, 200], pages: 2, last });
-  const { finishedThisMonth, library } = await setup({
+  const { finishedThisMonth, library, Zotero } = await setup({
     papers: [
       { extra: dated("09-02") },
       { extra: dated("08-30") },
@@ -145,5 +145,14 @@ test("finished this month counts marks and measured readings once, in every libr
   });
   assert.equal(await finishedThisMonth(now), 4);
   library[3].deleted = true;
+  assert.equal(await finishedThisMonth(now), 3);
+  // Zotero loads a group when it is opened; before that, asking throws.
+  let loaded = false;
+  const { getByLibraryAndKey } = Zotero.Items;
+  Zotero.Items.getByLibraryAndKey = (...args) => {
+    if (!loaded) throw new Error("not yet loaded");
+    return getByLibraryAndKey(...args);
+  };
+  Zotero.Libraries.get(1).waitForDataLoad = async () => (loaded = true);
   assert.equal(await finishedThisMonth(now), 3);
 });

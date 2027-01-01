@@ -81,9 +81,15 @@ export function readPicks(ids: Iterable<string>): {
   const gone: string[] = [];
   for (const id of ids) {
     const [libraryID, key] = id.split("/");
-    const item = Zotero.Items.getByLibraryAndKey(Number(libraryID), key) as
-      Zotero.Item | false;
+    let item: Zotero.Item | false = false;
     let unread = false;
+    try {
+      item = Zotero.Items.getByLibraryAndKey(Number(libraryID), key) as
+        Zotero.Item | false;
+    } catch {
+      // a group that Zotero has not loaded yet: not gone, only not there now
+      unread = true;
+    }
     const [row] = item ? collectMatrix([item], () => (unread = true)) : [];
     if (row) {
       const paper = papers.get(row.itemIdentity);

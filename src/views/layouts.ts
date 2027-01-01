@@ -28,6 +28,8 @@ export const LAYOUTS: Readonly<
       "pubtags",
       "if",
       "citations",
+      // only while Refs is there to count
+      "within",
       "status",
       "dateAdded",
       "hasAttachment",
@@ -103,6 +105,7 @@ const RECOMMENDED_WIDTHS: Record<string, readonly [number, number]> = {
   pubtags: [84, 130],
   if: [48, 66],
   citations: [50, 64],
+  within: [48, 64],
   dateAdded: [84, 110],
 };
 const CELL_PADDING = 16;
@@ -156,6 +159,7 @@ export function recommendedRanges({
 const NARROW_LIST_DROPS = [
   "publicationTitle",
   "if",
+  "within",
   "citations",
   "pubtags",
   "remark",
