@@ -62,21 +62,21 @@ function css() {
   return `${dialogThemeCSS()}
     html, body { height: 100%; overflow: hidden; }
     .zest-rating-import { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
-    .zest-rating-import-head { padding: 10px 14px 9px; border-bottom: 1px solid var(--zest-line); color: var(--fill-secondary); }
+    .zest-rating-import-head { padding: 10px 14px 9px; border-bottom: 1px solid var(--zest-line); color: var(--zest-note); }
     .zest-rating-import-head > h1 { margin: 0; color: var(--fill-primary); font-size: 1.077rem; font-weight: 600; }
     .zest-rating-import-head > p { margin: 2px 0 0; }
     .zest-rating-import-list { padding: 0 9px 8px; overflow: auto; }
     .zest-rating-import table { width: 100%; border-collapse: collapse; }
-    .zest-rating-import th { position: sticky; top: 0; height: 26px; padding: 0 6px; background-color: var(--material-background); box-shadow: inset 0 -1px var(--zest-line); color: var(--fill-secondary); font-size: .923rem; font-weight: 400; text-align: start; white-space: nowrap; }
+    .zest-rating-import th { position: sticky; top: 0; height: 26px; padding: 0 6px; background-color: var(--material-background); box-shadow: inset 0 -1px var(--zest-line); color: var(--zest-note); font-size: .923rem; font-weight: 400; text-align: start; white-space: nowrap; }
     .zest-rating-import td { padding: 5px 6px; overflow-wrap: anywhere; text-align: start; vertical-align: top; }
-    .zest-rating-import td:not(:first-child) { color: var(--fill-secondary); white-space: nowrap; }
+    .zest-rating-import td:not(:first-child) { color: var(--zest-note); white-space: nowrap; }
     .zest-rating-import td:first-child { border-radius: 5px 0 0 5px; }
     .zest-rating-import td:last-child { border-radius: 0 5px 5px 0; }
     .zest-rating-import tbody > tr:nth-child(odd) { background-color: color-mix(in srgb, var(--fill-quinary) 60%, transparent); }
     .zest-rating-import td.zest-rating-tags { color: var(--zest-gold); }
     .zest-rating-import td.zest-rating-ready { color: var(--fill-primary); }
     .zest-rating-import td.zest-rating-failed { color: var(--zest-error); }
-    .zest-rating-import-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 14px 8px; border-top: 1px solid var(--zest-line); color: var(--fill-secondary); }
+    .zest-rating-import-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 14px 8px; border-top: 1px solid var(--zest-line); color: var(--zest-note); }
     .zest-rating-import-actions { display: flex; gap: 6px; margin-inline-start: auto; }
   `;
 }

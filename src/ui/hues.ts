@@ -1,4 +1,12 @@
-import { ERROR, GOLD, HUES, huesCSS, SHADES, type Hue } from "../kit/palette";
+import {
+  ERROR,
+  GOLD,
+  HUES,
+  huesCSS,
+  NOTE,
+  SHADES,
+  type Hue,
+} from "../kit/palette";
 
 /**
  * The palette is the kit's. Here is what only Zest does with it.
@@ -16,6 +24,7 @@ const themed = (theme: "light" | "dark") =>
 
 export const HUES_CSS = `
 ${huesCSS("zest")}
+:root { --zest-note: ${NOTE}; }
 ${themed("light")}
 @media (prefers-color-scheme: dark) {
 ${themed("dark")}

@@ -40,7 +40,7 @@ export const settingsCSS = () => `
     .zest-set-table > .row { display: contents; }
     .zest-set-table > .row > .cell { box-sizing: border-box; min-width: 0; height: 28px; padding-inline: 7px; line-height: 28px; white-space: nowrap; background-color: var(--material-background); }
     .zest-set-table > .row > .cell:last-child { padding-inline-end: 12px; }
-    .zest-set-table > .zest-set-heads > .cell { height: 26px; border-block-end: 1px solid var(--fill-quinary); overflow: hidden; text-overflow: ellipsis; color: var(--fill-secondary); font-size: .923em; line-height: 26px; }
+    .zest-set-table > .zest-set-heads > .cell { height: 26px; border-block-end: 1px solid var(--fill-quinary); overflow: hidden; text-overflow: ellipsis; color: var(--zest-note); font-size: .923em; line-height: 26px; }
     .zest-set-table > .zest-set-heads > :is(.zest-if, .zest-citations, .zest-within) { text-align: end; }
     .zest-set-table .zest-title > .zest-dot { margin-inline-end: 5px; }
     .zest-set-table > .row > .zest-title { position: sticky; z-index: 1; inset-inline-start: 0; padding-inline-start: 12px; }
@@ -59,7 +59,7 @@ export const settingsCSS = () => `
     .zest-set-title { grid-column: 1 / 4; min-height: 30px; }
     .zest-set-name { font-weight: 600; }
     label.zest-set-title:has(> .zest-set-box:not(:checked)) > .zest-set-name { font-weight: 400; }
-    .zest-set-about { min-width: 0; padding-block: 5px; color: var(--fill-secondary); font-size: .923em; overflow-wrap: anywhere; white-space: pre-line; }
+    .zest-set-about { min-width: 0; padding-block: 5px; color: var(--zest-note); font-size: .923em; overflow-wrap: anywhere; white-space: pre-line; }
     .zest-set-line > :nth-child(2) { grid-column: 4; justify-self: end; max-width: 210px; }
     .zest-set-line > .zest-set-title:has(+ .zest-set-none) { grid-column-end: 5; }
     .zest-set-title:has(+ .zest-set-none) > .zest-set-about { grid-column: 3 / -1; }
@@ -89,12 +89,12 @@ export const settingsCSS = () => `
     .zest-set-side > .zest-field:not(.zest-set-number, .zest-set-short) { flex: 1 1 160px; }
     .zest-field.zest-set-number { appearance: textfield; width: 48px; }
     .zest-field.zest-set-short { width: 56px; text-align: center; }
-    .zest-set-hint { margin: 0; color: var(--fill-secondary); font-size: .885em; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+    .zest-set-hint { margin: 0; color: var(--zest-note); font-size: .885em; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
     .zest-set-hint:empty { display: none; }
     .zest-set-hint.zest-set-wrong { color: var(--zest-error); }
     .zest-set-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
     .zest-set-buttons > .zest-set-hint { flex: 1 1 100%; }
-    .zest-set-caption { grid-column: 1 / -1; padding: 12px 8px 3px; color: var(--fill-secondary); font-size: .923em; }
+    .zest-set-caption { grid-column: 1 / -1; padding: 12px 8px 3px; color: var(--zest-note); font-size: .923em; }
     .zest-set-caption:first-child { padding-block-start: 2px; }
 
     /* Lists of what the reader made: layouts, tables of journals, colours */

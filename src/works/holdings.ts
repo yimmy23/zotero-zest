@@ -3,7 +3,8 @@ import type { FoundationalWork } from "./foundational";
 
 /** Which works a library has, and how one that it lacks is added. */
 
-type Wanted = Pick<FoundationalWork, "id" | "doi" | "title" | "year" | "held">;
+type Wanted = Pick<FoundationalWork, "id" | "doi" | "title" | "year" | "held"> &
+  Partial<Pick<FoundationalWork, "author">>;
 
 /** titles read before Zotero gets a turn: about 10 ms */
 const PORTION = 1_000;
@@ -57,8 +58,16 @@ export class Holdings {
   /**
    * The library's own copy: by DOI, as Refs recognised it, or by its title and
    * year, for a book has no DOI and an old paper is often kept without one.
+   * A first author who is someone else makes it another work, as in Refs.
    */
-  copyOf({ id, doi, title, year, held }: Wanted): Zotero.Item | undefined {
+  copyOf({
+    id,
+    doi,
+    title,
+    author,
+    year,
+    held,
+  }: Wanted): Zotero.Item | undefined {
     const known =
       present(this.added.get(id)) ??
       present(this.byDOI.get(plainDOI(doi))) ??
@@ -67,12 +76,30 @@ export class Holdings {
     for (const other of this.byTitle.get(plainTitle(title)) ?? []) {
       const item = present(other);
       if (!item || !yearsAgree(Number(item.getField("year")), year)) continue;
+      if (!isBy(item, author)) continue;
       // Two numbers are two works, whatever their titles say.
       const own = plainDOI(item.getField("DOI"));
       if (!own || !plainDOI(doi) || own === plainDOI(doi)) return item;
     }
     return undefined;
   }
+}
+
+const LATIN = /^[\p{Script=Latin}\p{M}\p{N}-]+$/u;
+
+/**
+ * Can this be the item's first author? Names come as "Kaplan EL", "Edward L.
+ * Kaplan" or "王小明", so the family name has to stand at one end. What is not
+ * known, or written in another script, speaks neither for it nor against.
+ */
+function isBy(item: Zotero.Item, author = ""): boolean {
+  const creators = item.getCreators();
+  const type = Zotero.CreatorTypes.getPrimaryIDForType(item.itemTypeID);
+  const first = creators.find(({ creatorTypeID }) => creatorTypeID === type);
+  const family = plainTitle(first?.lastName ?? "");
+  const name = plainTitle(author);
+  if (!family || !name || LATIN.test(family) !== LATIN.test(name)) return true;
+  return name.startsWith(family) || name.endsWith(family);
 }
 
 function present(id: number | undefined): Zotero.Item | undefined {

@@ -286,6 +286,18 @@ test("a pane that is closed keeps its width and loses only its height", () => {
   assert.match(closed[0], /\{ padding-block: 0; \}$/);
 });
 
+test("small print is dark enough, and the side pane follows Zotero's density", () => {
+  const { PANE_CSS } = load("src/ui/paneStyles.ts");
+  assert.doesNotMatch(
+    PANE_CSS,
+    /(?<![-\w])color: var\(--fill-secondary\)/,
+    "Zotero's second grey is too light on a row under the pointer",
+  );
+  for (const [, size] of PANE_CSS.matchAll(/--zest-text\) \* (\.\d+)/g))
+    assert.ok(Number(size) >= 0.885, size);
+  assert.match(PANE_CSS, /:root\[zoteroUIDensity="compact"\] \.zest-info \{/);
+});
+
 test("which theme it is stays the stylesheet's business", () => {
   for (const file of walk("src"))
     assert.doesNotMatch(

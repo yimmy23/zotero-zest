@@ -51,3 +51,39 @@ test("the library's own copy is found by DOI, by Refs, or by a title that says e
   assert.equal(found({ title: "Its real title", held }), -1);
   assert.equal(Holdings.none.copyOf(work({ doi: "10.9999/a" })), undefined);
 });
+
+test("the same title by someone else is another work, as it is for Refs", async () => {
+  const title = "Statistical methods in clinical research";
+  const host = zoteroHost({
+    papers: [
+      { title, year: 2001, author: "Müller, Anna" },
+      { title, year: 2002, author: "Smith, John" },
+      { title: "肺癌免疫治疗专家共识", year: 2020, author: "王, 小明" },
+      {
+        title: "A paper that is kept without an author",
+        year: 2010,
+        author: "",
+      },
+    ],
+  });
+  const { load } = createHarness(host.options);
+  const { Holdings } = load("src/works/holdings.ts");
+  const holdings = await Holdings.of(1);
+  const found = (known) =>
+    host.library.indexOf(holdings.copyOf({ id: "W1", doi: "", ...known }));
+
+  assert.equal(found({ title, year: 2001, author: "Anna Muller" }), 0);
+  assert.equal(found({ title, year: 2001, author: "Smith J" }), 1);
+  assert.equal(found({ title, year: 2001, author: "Jane Doe" }), -1);
+  assert.equal(found({ title, year: 2001 }), 0, "an unknown author");
+  const chinese = host.library[2].getField("title");
+  assert.equal(found({ title: chinese, year: 2020, author: "王小明" }), 2);
+  assert.equal(found({ title: chinese, year: 2020, author: "李雷" }), -1);
+  assert.equal(
+    found({ title: chinese, year: 2020, author: "Xiaoming Wang" }),
+    2,
+    "another script can't be compared",
+  );
+  const bare = host.library[3].getField("title");
+  assert.equal(found({ title: bare, year: 2010, author: "Jane Doe" }), 3);
+});
