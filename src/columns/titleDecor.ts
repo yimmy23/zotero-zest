@@ -1,14 +1,9 @@
 import { hostsOf, itemsViewOf, whileDrawing } from "../host/library";
 import { getPref } from "../utils/prefs";
-import { readingStore } from "../reading/store";
-import type { ItemReading } from "../reading/store";
-import { pageBars } from "../ui/marks";
-import { readingTip } from "./reading";
 import { effectiveStatus } from "../reading/status";
 import { isTrackedItem } from "../utils/items";
 import { chosenHue } from "../ui/accent";
 import { setHue } from "../ui/hues";
-import { columnShown } from "./registry";
 import {
   getRating,
   ratingListDisplayEnabled,
@@ -20,8 +15,7 @@ import { setTimeout, clearTimeout } from "../utils/timers";
 
 /**
  * Optional decoration of the built-in Title column: bold text for unread
- * items, and page heat as small bars after the title while the Reading
- * column, which shows the same, is hidden.
+ * items, and the stars of a rating in front of the title.
  *
  * Zotero offers no hook for the primary column, so this wraps
  * `ItemTree.prototype._renderCell` per main window — private, but its name,
@@ -39,6 +33,7 @@ const patched = new Map<
 >();
 const waiters = new Map<Window, number>();
 const decoratedCells = new Map<Window, Set<any>>();
+
 /** unread = effective status New / To Read (set or derived); items with no
  *  status at all only if opted in, otherwise a fresh install would bold every
  *  item that has nothing to read */
@@ -55,7 +50,6 @@ function isUnread(item: Zotero.Item): boolean {
 function cleanupCell(win: Window, cell: any) {
   if (!cell) return;
   const owned = [
-    ...Array.from(cell.querySelectorAll?.(".zest-title-heat") || []),
     ...Array.from(cell.querySelectorAll?.(".zest-title-rating") || []),
     ...Array.from(
       cell.querySelectorAll?.(".zest-title-rating-duplicate") || [],
@@ -82,26 +76,6 @@ function rememberCell(win: Window, cell: any) {
     }
   }
   cells.add(cell);
-}
-
-/** Page heat after a title: the bars of the Reading column, only smaller. */
-export function titleHeat(doc: Document, rec: ItemReading): HTMLElement | null {
-  const bars = pageBars(doc, rec);
-  if (!bars) return null;
-  const box = doc.createElement("span");
-  box.className = "zest-title-heat";
-  box.setAttribute("aria-hidden", "true");
-  box.appendChild(bars);
-  return box;
-}
-
-function addTitleHeat(win: Window, item: Zotero.Item, cell: any) {
-  const rec = readingStore.getForItem(item);
-  const box = rec && titleHeat(cell.ownerDocument, rec);
-  if (!box) return;
-  box.title = readingTip(rec);
-  cell.appendChild(box);
-  rememberCell(win, cell);
 }
 
 /** Hide only a native swatch whose *raw* tag is a legacy star rating. The
@@ -171,12 +145,6 @@ function decorate(win: Window, tree: any, index: number, cell: any) {
   cleanupCell(win, cell);
   const item = tree?.getRow?.(index)?.ref;
   if (!(item instanceof Zotero.Item)) return;
-  if (
-    isTrackedItem(item) &&
-    getPref("titleDecor.heat") &&
-    !columnShown(tree, "reading")
-  )
-    addTitleHeat(win, item, cell);
   if (isTrackedItem(item) && getPref("titleDecor.unreadBold")) {
     cell.classList.toggle("zest-unread", isUnread(item));
     if (cell.classList.contains("zest-unread")) rememberCell(win, cell);

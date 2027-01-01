@@ -51,7 +51,6 @@ export function listRows(form: Form): HTMLElement[] {
       pref: "column.reading.enable",
       name: getString("column-reading"),
       about: getString("set-reading-about"),
-      details: [check(getString("set-reading-strip"), "titleDecor.heat")],
     }),
     row({
       pref: "column.status.enable",

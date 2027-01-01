@@ -194,48 +194,22 @@ test("switched off, the title cell is Zotero's again", () => {
   assert.equal(f.View.prototype._renderCell, f.native);
 });
 
-test("page heat stands once after the title, and leaves no trace when it goes", () => {
+test("a paper that was read keeps its whole title, with no mark of page heat", () => {
   const f = titleList({
     papers: [{}],
+    // what 2.0.1 and older kept for the line under the title
     prefs: { "titleDecor.heat": true, "column.reading.enable": false },
   });
   f.tags();
-  const { cell } = f;
-  const heat = () => cell.querySelectorAll(".zest-title-heat");
-  const before = cell.childNodes.slice();
+  f.h.load("src/reading/store.ts").readingStore.getForItem = () => ({
+    total: 90,
+    pages: 2,
+    page: new Map([[0, 90]]),
+  });
+  const before = f.cell.childNodes.slice();
   f.render();
-  assert.equal(heat().length, 0, "nothing read, nothing drawn");
-
-  const store = f.h.load("src/reading/store.ts").readingStore;
-  const record = {
-    total: 120,
-    pages: 3,
-    page: new Map([
-      [0, 90],
-      [2, 30],
-    ]),
-  };
-  store.getForItem = () => record;
-  f.render();
-  f.render();
-  assert.equal(heat().length, 1, "a cell that is drawn again keeps one");
-  const [box] = heat();
-  assert.equal(box.previousSibling.className, "cell-text");
-  assert.ok(box.querySelector(".zest-bars"));
-  assert.match(box.title, /^reading-cell-tip/);
-  assert.equal(
-    cell.style.getPropertyValue("background-image"),
-    "",
-    "no line runs under the title",
-  );
-
-  f.setPref("titleDecor.heat", false);
-  f.render();
-  assert.deepEqual(cell.childNodes, before);
-  f.setPref("titleDecor.heat", true);
-  f.render();
-  f.uninstallTitleDecor(f.main);
-  assert.deepEqual(cell.childNodes, before);
+  assert.deepEqual(f.cell.childNodes, before);
+  assert.equal(f.cell.style.getPropertyValue("background-image"), "");
 });
 
 test("rating display mode registers only the column surface and never writes saved column layouts", () => {

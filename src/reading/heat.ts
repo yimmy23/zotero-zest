@@ -1,8 +1,7 @@
 import type { ItemReading } from "./store";
 
 /**
- * Per-page reading heat, drawn as bars: in the item list (the Reading
- * column, or after the title while that column is hidden) and the workbench.
+ * Per-page reading heat, drawn as bars in the item list and the workbench.
  *
  * Heat compares each stretch of pages with the longest-read one. Time counts
  * by its square root, so a page read for a quarter as long still stands half

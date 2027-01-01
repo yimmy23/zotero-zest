@@ -657,7 +657,6 @@ export type FluentMessageId =
   | 'set-rating-place-column'
   | 'set-rating-place-title'
   | 'set-reading-about'
-  | 'set-reading-strip'
   | 'set-record'
   | 'set-record-about'
   | 'set-record-migrate'

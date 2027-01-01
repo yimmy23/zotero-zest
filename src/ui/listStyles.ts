@@ -8,10 +8,8 @@ export const listCSS = (table: string) => `
 
     ${table} .cell.zest-cell { font-variant-numeric: tabular-nums; }
 
-    /* Title: unread in bold, page heat as small bars after the text */
+    /* Title: unread in bold */
     ${table} .cell.primary.zest-unread .cell-text { font-weight: 600; }
-    ${table} .cell.primary > .zest-title-heat { display: flex; flex: 0 0 auto; width: 42px; margin-inline: auto 2px; padding-inline-start: 8px; }
-    ${table} .cell.primary > .zest-title-heat > .zest-bars { height: 11px; }
 
     /* Status dot (see ui/marks.ts). A pseudo-element widens the click target
        so the picker opens without pixel-hunting. */
@@ -77,8 +75,8 @@ export const listCSS = (table: string) => `
     ${table} .row.selected .cell .zest-author-mark { color: inherit; }
     ${table} .row.selected .cell :is(.zest-if-kind, .zest-badges-more) { opacity: .9; }
     ${table} .row.selected .cell.zest-citations .zest-stale { opacity: .8; }
-    ${table} .row.selected .cell:is(.zest-cell, .primary) .zest-bars-read { fill: currentColor; fill-opacity: .85; }
-    ${table} .row.selected .cell:is(.zest-cell, .primary) .zest-bars-rest { fill: currentColor; fill-opacity: .5; }
+    ${table} .row.selected .cell.zest-cell .zest-bars-read { fill: currentColor; fill-opacity: .85; }
+    ${table} .row.selected .cell.zest-cell .zest-bars-rest { fill: currentColor; fill-opacity: .5; }
     ${table} .row.selected .cell :is(.zest-stars, .zest-title-rating) {
       --zest-star-on: color-mix(in srgb, currentColor 50%, var(--zest-mark, var(--zest-gold)));
       --zest-star-off: color-mix(in srgb, currentColor 45%, transparent);

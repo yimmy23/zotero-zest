@@ -898,7 +898,6 @@ set-title-bold-no = 不加粗
 set-title-bold-unread = 未读加粗
 set-title-bold-empty = 未读和没有状态的加粗
 set-reading-about = 时长和每页热度
-set-reading-strip = 关掉这一列时，把页热度画在标题右边
 set-status-about = 未读、待读、在读、已读、不读
 set-status-derive = 没有设置状态时
 set-status-derive-on = 没设置时自动判定

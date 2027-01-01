@@ -40,7 +40,6 @@ declare namespace _ZoteroTypes {
       "stats.dailyGoalMinutes": number;
       "stats.weeklyGoalDays": number;
       "heat.color": string;
-      "titleDecor.heat": boolean;
       "titleDecor.unreadBold": boolean;
       "titleDecor.unreadIncludesEmpty": boolean;
       "tags.hideInTitle": boolean;

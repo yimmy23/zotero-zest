@@ -6,7 +6,7 @@ import { paintAuthors, sampleAuthors } from "../columns/authors";
 import { paintMetric, rankBadges } from "../columns/pubTags";
 import { drawStars, ratingDisplayMode } from "../columns/rating";
 import { makeCell } from "../columns/registry";
-import { titleHeat, titleStars } from "../columns/titleDecor";
+import { titleStars } from "../columns/titleDecor";
 import { refsCounts } from "../links/refs";
 import { inferRank } from "../rank/rank";
 import type { JournalRecord, RankValue } from "../rank/types";
@@ -219,8 +219,6 @@ const COLUMNS: readonly Column[] = [
     prefs: [
       "titleDecor.unreadBold",
       "titleDecor.unreadIncludesEmpty",
-      "titleDecor.heat",
-      "heat.color",
       "rating.display",
       "tags.hideInTitle",
     ],
@@ -228,19 +226,13 @@ const COLUMNS: readonly Column[] = [
       const doc = cell.ownerDocument!;
       cell.classList.add("primary");
       text.textContent = wordsOf(sample, "title");
-      const { record, colored, rating } = sample;
+      const { colored, rating } = sample;
       const status = statusOf(sample);
       if (
         getPref("titleDecor.unreadBold") &&
         (status ? status === "New" : getPref("titleDecor.unreadIncludesEmpty"))
       )
         cell.classList.add("zest-unread");
-      if (
-        record &&
-        getPref("titleDecor.heat") &&
-        !getPref("column.reading.enable")
-      )
-        cell.append(titleHeat(doc, record) ?? "");
       if (colored && !getPref("tags.hideInTitle"))
         cell.prepend(dot(doc, colored));
       if (
