@@ -1296,6 +1296,7 @@ set-sample-tag-method = Method/Cohort
 set-sample-tag-kind = Review
 
 snow-wish = Happy New Year
+snow-hint = Give me a pat
 snow-off = Put the Winter Surprise Away
 set-snow = A small winter surprise
-set-snow-about = Here for a while every winter. Refs shares this switch
+set-snow-about = Comes once by itself, then stays off. Turn it on to have it here for a while every winter. Refs shares this switch

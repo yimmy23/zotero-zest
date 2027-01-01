@@ -41,7 +41,8 @@ pref("matrix.colorNames", "{}");
 // Accent colour for every Zest surface. The other colour preferences are empty
 // unless the user set one before Zest had a palette of its own.
 pref("ui.accent", "#3B6FD8");
-// the winter surprise; Refs has the same switch, and they go together
+// the winter surprise: on until it has come once. Refs has the same switch,
+// and they go together
 pref("snow", true);
 // Reading dashboard targets; editable only by the user in its goal controls.
 pref("stats.dailyGoalMinutes", 30);

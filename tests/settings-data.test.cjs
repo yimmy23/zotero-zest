@@ -278,6 +278,21 @@ test("the file brings them to another computer, and the controls show it", async
   );
 });
 
+test("what comes once by itself isn't switched on by a file that only held the default", async () => {
+  const s = setup();
+  const SNOW = `${config.prefsPrefix}.snow`;
+  const { importBundle } = s.harness.load("src/core/config.ts");
+  for (const [now, held, then] of [
+    [false, true, false],
+    [true, false, false],
+    [true, true, true],
+  ]) {
+    s.Zotero.Prefs.set(SNOW, now, true);
+    importBundle({ kind: "zest-config", prefs: { snow: held } }, false);
+    assert.equal(s.Zotero.Prefs.get(SNOW, true), then);
+  }
+});
+
 test("a file of another kind changes nothing and is named as such", async () => {
   const s = setup();
   s.answers.file = "/desk/file.json";

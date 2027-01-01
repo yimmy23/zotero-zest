@@ -764,6 +764,7 @@ export type FluentMessageId =
   | 'set-tree-za'
   | 'set-venue-about'
   | 'set-within-about'
+  | 'snow-hint'
   | 'snow-off'
   | 'snow-wish'
   | 'stats-achievement-first-reading'
