@@ -1,7 +1,6 @@
-<svg width="96" height="96" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M6.4 4.6H13.6M13.95 6.05L6.05 13.95M6.4 15.4H13.6" stroke="#35B85C" stroke-width="1.6" stroke-linecap="round"/>
-<circle cx="4.6" cy="4.6" r="1.85" fill="#35B85C"/>
-<circle cx="15.4" cy="4.6" r="1.85" fill="#35B85C"/>
-<circle cx="4.6" cy="15.4" r="1.85" fill="#35B85C"/>
-<circle cx="15.4" cy="15.4" r="1.85" fill="#35B85C"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<!-- Zest plugin mark: a citrus wedge, two segments and the rind, on an orange tile -->
+<rect x="4" y="4" width="88" height="88" rx="21" fill="#E96500"/>
+<path d="M73.25 25.75A51.25 51.25 0 0 1 25.75 73.25" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round"/>
+<path d="M31.92 24.5L61.42,24.5A39.5 39.5 0 0 1 53.4,45.97ZM24.5 31.92L45.97,53.4A39.5 39.5 0 0 1 24.5,61.42Z" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
 </svg>

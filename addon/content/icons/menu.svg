@@ -1,3 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="context-fill" fill-opacity="context-fill-opacity">
-  <path d="M3 3h10v2.2L6.4 11H13v2H3v-2.2L9.6 5H3z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<!-- Zest: the plugin mark in one colour; context-fill lets Zotero's theme colour it -->
+<path d="M13.75 2.5A12 12 0 0 1 2.5 13.75" fill="none" stroke="context-fill" stroke-opacity="context-fill-opacity" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M2.63 1.75L11.75,1.75A10 10 0 0 1 9.25,8.37ZM1.75 2.63L8.37,9.25A10 10 0 0 1 1.75,11.75Z" fill="context-fill" fill-opacity="context-fill-opacity"/>
 </svg>
