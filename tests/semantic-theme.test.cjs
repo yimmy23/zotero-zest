@@ -370,3 +370,42 @@ test("a row of labels follows its width and stops being watched with its window"
   assert.equal(watcher.nodes.size, 0);
   assert.equal(badgeRow(doc, [labels[0]]).childNodes.length, 1);
 });
+
+test("the cards of 标注 have every measure they use in the workbench, too", () => {
+  const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const used = new Set();
+  const set = new Set();
+  for (const [, selector, body] of rules) {
+    if (/\.zest-annot-/.test(selector))
+      for (const [, name] of body.matchAll(/var\((--zest-[a-z-]+)\)/g))
+        used.add(name);
+    if (/(^|,)\s*(:root|\.zest-picked)\s*(,|$)/.test(selector))
+      for (const [, name] of body.matchAll(/(--zest-[a-z-]+):/g)) set.add(name);
+  }
+  assert.ok(used.has("--zest-pad"));
+  // One that is missing voids the whole rule: no room beside the dot.
+  assert.deepEqual(
+    [...used].filter((name) => !set.has(name)),
+    [],
+  );
+});
+
+test("no passage has a coloured bar along its edge", () => {
+  const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
+  const marks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+    ([, selector, body]) =>
+      /\.zest-(annot-card|passage)\S*::before/.test(selector) &&
+      /background-color/.test(body),
+  );
+  assert.ok(marks.length >= 2);
+  for (const [, selector, body] of marks) {
+    if (/var\(--zest-mark/.test(body))
+      assert.match(
+        body,
+        /width: 8px; height: 8px; border-radius: 50%/,
+        selector,
+      );
+    else assert.match(body, /height: 1px;.*var\(--zest-line\)/, selector);
+  }
+});

@@ -373,13 +373,19 @@ const TRAIL = {
   url: "chrome://refs/content/trail.xhtml",
 };
 /** the workbench with a page of Refs in it, and what is said to that page */
-async function withGuest(page = "trail") {
+async function withGuest(page = "trail", paper = 0) {
   const app = setup({
     papers: [{ title: "One" }, { title: "Two" }],
   });
   app.Zotero.Refs = refsPlugin({ citing: {}, pages: [TRAIL] });
   assert.equal(
-    app.openWorkbench(app.main, page, undefined, undefined, app.library[0]),
+    app.openWorkbench(
+      app.main,
+      page,
+      undefined,
+      undefined,
+      paper === null ? undefined : app.library[paper],
+    ),
     true,
   );
   const told = [];
@@ -415,10 +421,14 @@ test("a page of Refs is shown in the workbench and is told which paper", async (
   assert.equal(app.frame().location.href, TRAIL.url);
   assert.equal(app.tab("trail").textContent, "引文脉络");
   assert.equal(scopes().hidden, true);
-  assert.deepEqual(app.told, [{ type: "paper", itemID: one.id }]);
-  // It wasn't listening yet.
+  // It isn't listening yet, and an older Refs never says when it does.
+  assert.ok(app.told.length > 1, "told again");
+  for (const message of app.told)
+    assert.deepEqual(message, { type: "paper", itemID: one.id });
+  app.told.length = 0;
   app.say({ type: "ready" });
-  assert.equal(app.told.length, 2);
+  await app.pass(1000);
+  assert.deepEqual(app.told, [{ type: "paper", itemID: one.id }]);
   // What was chosen in it is the paper of every page, and isn't told back.
   app.say({ type: "paper", itemID: two.id });
   app.tabTo("works");
@@ -426,15 +436,54 @@ test("a page of Refs is shown in the workbench and is told which paper", async (
   assert.equal(scopes().hidden, false);
   assert.equal(app.mounted[0].context.paper.current().id, two.id);
   app.tabTo("trail");
-  assert.equal(app.told.length, 2);
+  assert.equal(app.told.length, 1);
   app.tabTo("works");
   app.mounted[0].context.paper.choose(one);
-  assert.equal(app.told.length, 2, "a page that is hidden is left alone");
+  assert.equal(app.told.length, 1, "a page that is hidden is left alone");
   app.tabTo("trail");
   assert.deepEqual(app.told.at(-1), { type: "paper", itemID: one.id });
   // Others can't speak for it.
   app.say({ type: "bye" }, {});
   assert.deepEqual(app.front(), ["trail"]);
+});
+
+test("a page that never answers is not told for ever", async () => {
+  const app = await withGuest();
+  await app.pass(20_000);
+  const { length } = app.told;
+  assert.ok(length > 10 && length < 50, String(length));
+  await app.pass(5000);
+  assert.equal(app.told.length, length);
+  app.bench().close();
+});
+
+test("a paper chosen without a word from the library is taken over on return", async () => {
+  const app = await withGuest("trail", null);
+  const [one, two] = app.library;
+  const { itemsView } = app.main.ZoteroPane;
+  const last = () => app.told.at(-1)?.itemID;
+  app.say({ type: "ready" });
+  assert.deepEqual(app.told, [], "nothing is selected yet");
+  // The list was loaded after the workbench, or the event never came.
+  let chosen = [one];
+  itemsView.getSelectedItems = () => chosen;
+  app.bench().dispatch("activate");
+  assert.equal(last(), one.id);
+  app.tabTo("works");
+  await app.pass(500);
+  chosen = [two];
+  app.tabTo("trail");
+  assert.equal(last(), two.id, "and from another page");
+  // What is chosen in the workbench stays until the library has another one.
+  app.say({ type: "paper", itemID: one.id });
+  app.bench().dispatch("activate");
+  app.tabTo("works");
+  app.tabTo("trail");
+  assert.equal(app.mounted[0].context.paper.current().id, one.id);
+  assert.equal(last(), two.id, "nothing was told back");
+  chosen = [one, two];
+  app.bench().dispatch("activate");
+  assert.equal(app.mounted[0].context.paper.current().id, one.id);
 });
 
 test("the page goes with Refs and comes back with it", async () => {

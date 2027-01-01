@@ -275,15 +275,16 @@ function isLong(text: string): boolean {
 }
 
 /**
- * A mark as every card shows it: a bar in its colour, the passage, its page,
- * then what was written about it and its tags.
+ * A mark as every card shows it: a dot in its colour, the passage, its page,
+ * then what was written about it and its tags. In 已选 its number stands in
+ * the place of the dot, and the page has a line of its own.
  */
 export function annotationCard(
   doc: Document,
   card: CardAnnotation,
   /** the button that goes to the page */
   page: HTMLElement,
-  { lead = "", tags }: { lead?: string; tags?: HTMLElement } = {},
+  { number, tags }: { number?: number; tags?: HTMLElement } = {},
 ): HTMLElement {
   const el = doc.createElement("div");
   el.className = "zest-annot-card";
@@ -292,11 +293,11 @@ export function annotationCard(
   const main = card.text || card.comment;
   const text = doc.createElement("div");
   text.className = "zest-annot-text";
-  if (lead) {
+  if (number) {
     const mark = doc.createElement("span");
-    mark.className = "zest-annot-silent";
-    mark.textContent = lead;
-    text.append(mark, " ");
+    mark.className = "zest-passage-number";
+    mark.textContent = String(number);
+    el.append(mark);
   }
   const passage = doc.createElement("span");
   passage.className = main ? "zest-info-copyable" : "zest-annot-silent";
@@ -310,10 +311,12 @@ export function annotationCard(
     el.appendChild(comment);
   }
   if (tags) el.appendChild(tags);
-  if (isLong(card.text) || isLong(card.comment)) {
+  const long = isLong(card.text) || isLong(card.comment);
+  if (long || number) {
     const foot = doc.createElement("div");
     foot.className = "zest-annot-foot";
-    foot.append(page, expander(doc, el));
+    foot.append(page);
+    if (long) foot.append(expander(doc, el));
     el.appendChild(foot);
   } else {
     // The page follows the last word: a line of its own only when it must.
