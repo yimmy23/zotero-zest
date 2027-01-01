@@ -489,6 +489,38 @@ test("Zotero ends before it has told its plugins: the database is closed, once",
   }
 });
 
+test("closing waits a moment for Zotero's own files, after Zest has saved", async () => {
+  // [Zotero's update is over after, when Zest lets it close]
+  for (const [update, expected] of [
+    [0, 0],
+    [200, 200],
+    [Infinity, 1000],
+    ["fails", 0],
+  ]) {
+    const z = zotero();
+    const zest = z.load("zest");
+    await zest.start();
+    const { setTimeout } = z.time;
+    z.Zotero.Schema = {
+      schemaUpdatePromise:
+        update === "fails"
+          ? Promise.reject(new Error("no translators"))
+          : new Promise((resolve) => {
+              if (update < Infinity) setTimeout(resolve, update);
+            }),
+    };
+    const began = z.time.Date.now();
+    let closed, saved;
+    void zest.hooks.onAppShutdown().then(() => (closed = z.time.Date.now()));
+    for (let i = 0; i < 40 && closed === undefined; i++) {
+      await z.time.pass(50);
+      saved ??= z.order.some(([, what]) => what === "database closed");
+      if (i === 0) assert.ok(saved, "Zest saves first");
+    }
+    assert.ok(Math.abs(closed - began - expected) <= 50, `${update}`);
+  }
+});
+
 test("a Zotero that is already closing starts nothing", async () => {
   const z = zotero();
   const zest = z.load("zest");

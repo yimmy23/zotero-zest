@@ -217,10 +217,10 @@ def main():
     print(f"Zest {version} SHA-256 {package}", flush=True)
     if args.action == "package":
         return
-    from installed_gate import exercise, validate
+    from installed_gate import exercise, validate, validate_early
 
     candidate = REPORTS / "candidate.json"
-    evidence = {"inputs": source, "version": version, "sha256": package, "hosts": {}}
+    evidence = {"inputs": source, "version": version, "sha256": package, "hosts": {}, "early": {}}
     if args.action == "installed":
         candidate.unlink(missing_ok=True)
     else:
@@ -234,9 +234,17 @@ def main():
         report = read(REPORTS / f"zotero-{major}.json")
         validate_probes(report, major, source)
         if args.action == "installed":
-            evidence["hosts"][major] = exercise(major, version, BUILD / "zest.xpi")
+            evidence["hosts"][major], evidence["early"][major] = exercise(
+                major, version, BUILD / "zest.xpi"
+            )
         validate(evidence["hosts"][major], report["host"], package)
+        validate_early(evidence["early"][major])
     require(source == inputs() and package == check_package(BUILD, version), "Candidate changed")
+    for major, early in evidence["early"].items():
+        print(
+            f"Zotero {major}: {early['crashes']} of {early['starts']} early quits crashed"
+            f", {early['dialogs']} showed an error"
+        )
     if args.action == "installed":
         save(candidate, evidence)
     print("Both native gates passed. Nothing was published. Follow AGENTS.md for CI and release.")

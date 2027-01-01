@@ -11,6 +11,11 @@ from pathlib import Path
 
 STEPS = ("fresh", "recover", "restart", "disable", "off", "enable", "clean")
 SEED = {"recover": 123, "off": 246}
+# Starts that end while Zotero still updates its own translators. Zotero itself
+# can crash there on Linux (docs/zest-core-review.zh-CN.md), so crashes are
+# counted and reported; a hang, another exit or a damaged database fails.
+EARLY = 20
+CRASHED = (139, -11)
 ADDON = "zest@zotero-zest.app"
 HELPER = "zest-gate@isolated.local"
 
@@ -25,6 +30,7 @@ def prepare(root, version, xpi):
         "extensions.zotero.dataDir": str(data),
         "extensions.zotero.useDataDir": True,
         "extensions.zotero.httpServer.enabled": False,
+        "extensions.zotero.automaticScraperUpdates": False,
         "extensions.zotero.firstRun": False,
         "extensions.zotero.firstRun2": False,
         "extensions.zotero.firstRunGuidance": False,
@@ -126,6 +132,17 @@ def validate(rows, host, package):
             raise ValueError(f"Installed gate failed at {step}: {row}")
 
 
+def validate_early(early):
+    if (
+        early["starts"] != EARLY
+        or early["ended_early"] != EARLY
+        or not isinstance(early["crashes"], int)
+        or not 0 <= early["crashes"] <= EARLY
+        or early["other"] != []
+    ):
+        raise ValueError(f"Early quits were not recorded in full: {early}")
+
+
 def exercise(major, version, xpi):
     import hashlib
 
@@ -134,12 +151,10 @@ def exercise(major, version, xpi):
     with tempfile.TemporaryDirectory(prefix=f"zest-gate-{major}-") as tmp:
         root = Path(tmp).resolve()
         profile, data, installed = prepare(root, version, xpi)
-        for step in STEPS:
-            if step in SEED:
-                seed(root, SEED[step], rows[0])
-            (root / "step").write_text(step)
+
+        def launch():
             with (root / "run.log").open("wb") as log:
-                subprocess.run(
+                code = subprocess.run(
                     [
                         binary,
                         "--purgecaches",
@@ -150,12 +165,19 @@ def exercise(major, version, xpi):
                         data,
                         "-ZoteroDebugText",
                     ],
-                    check=True,
                     timeout=90,
                     stdout=log,
                     stderr=subprocess.STDOUT,
-                )
-            log = (root / "run.log").read_text(errors="replace")
+                ).returncode
+            return code, (root / "run.log").read_text(errors="replace")
+
+        for step in STEPS:
+            if step in SEED:
+                seed(root, SEED[step], rows[0])
+            (root / "step").write_text(step)
+            code, log = launch()
+            if code:
+                raise ValueError(f"{major} {step}: Zotero ended with {code}")
             row = json.loads((root / f"result-{step}.json").read_text())
             if "error" in row:
                 raise ValueError(f"{major} {step}: {row['error']}")
@@ -172,6 +194,17 @@ def exercise(major, version, xpi):
             )
             print(row["host"], step, row.get("seconds"), row.get("unlocked"), flush=True)
             rows.append(row)
+        early = {"starts": EARLY, "ended_early": 0, "crashes": 0, "dialogs": 0, "other": []}
+        (root / "step").write_text("early")
+        for _ in range(EARLY):
+            code, log = launch()
+            early["ended_early"] += "[gate] ended early" in log
+            early["dialogs"] += "Prompter.sys.mjs" in log
+            if code in CRASHED:
+                early["crashes"] += 1
+            elif code:
+                early["other"].append(code)
+        print(rows[0]["host"], "early quits:", early, flush=True)
         for name in ("zotero.sqlite", "zest.sqlite"):
             db = sqlite3.connect((data / name).as_uri() + "?mode=ro&immutable=1", uri=True)
             try:
@@ -179,4 +212,4 @@ def exercise(major, version, xpi):
                     raise ValueError(f"Final integrity check failed for {name}")
             finally:
                 db.close()
-    return rows
+    return rows, early
