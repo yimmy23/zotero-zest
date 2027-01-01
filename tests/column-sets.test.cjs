@@ -637,3 +637,44 @@ test("the name that is suggested is not taken", async () => {
   assert.equal(t.views().length, 2);
   await stop();
 });
+
+test("an empty name doesn't change the layout that is called so", async () => {
+  const t = setup();
+  const stop = t.startColumnSets();
+  await t.go(t.row(t.collection(1)));
+  t.addView(t.main, "");
+  t.addView(t.main, "  ");
+  assert.equal(new Set(t.views().map(({ name }) => name)).size, 2);
+  await stop();
+});
+
+test("a layout taken away in the settings can be given back", async () => {
+  const t = setup();
+  t.give(["user/KEY00001", READING]);
+  const stop = t.startColumnSets();
+  await t.go(t.row(t.collection(1)));
+  const mine = t.shown();
+  t.unassign("user/KEY00001", "C1");
+  await t.pass(10);
+  assert.equal(t.assignments().length, 0);
+  assert.deepEqual(t.notices().slice(-1), ["views-ungiven[C1]"]);
+  t.press("notice-undo");
+  await t.pass(10);
+  assert.deepEqual(t.shown(), mine);
+  await stop();
+});
+
+test("the way back says so when another collection is in front", async () => {
+  const t = setup();
+  t.give(["user/KEY00001", READING]);
+  const stop = t.startColumnSets();
+  await t.go(t.row(t.collection(1)));
+  await t.switchTo(t.main, "zest-triage");
+  await t.go(t.row(t.collection(2)));
+  const common = t.shown();
+  t.press("views-restore");
+  await t.pass(10);
+  assert.deepEqual(t.notices().slice(-1), ["views-restore-elsewhere"]);
+  assert.deepEqual(t.shown(), common);
+  await stop();
+});

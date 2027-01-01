@@ -1,21 +1,21 @@
 import type { ItemReading } from "./store";
 
 /**
- * Per-page reading heat, drawn as bars (item list, workbench) or as a thin
- * strip (under the title, when the Reading column is hidden).
+ * Per-page reading heat: squares, the darker the longer, or a curve.
  *
  * Heat compares each stretch of pages with the longest-read one. Time counts
- * by its square root, so a page read for a quarter as long still stands half
- * as high and short visits stay visible. Until some stretch has had a minute
+ * by its square root, so a page read for a quarter as long still shows half
+ * the heat and short visits stay visible. Until some stretch has had a minute
  * and a half per page, that is the measure instead: a paper only leafed
  * through must not look read.
  *
  * Pages are bucketed, so a 600-page book draws no more than a 14-page paper.
  */
 
-/** more bars than this are too thin to tell apart in a list */
-export const BARS = 14;
-const STRIP = 60;
+/** the squares of one line in a list */
+export const ROW = 10;
+/** those in two lines, and the points of a curve */
+const FINE = 14;
 /** seconds on one page from which it can count as fully read */
 const THOROUGH = 90;
 
@@ -78,57 +78,79 @@ export function pageCounts(
 /** below this a stretch of pages counts as not read */
 export const UNREAD = 0.05;
 
-export interface BarPaths {
-  /** width of the drawing; it is 14 high */
+/** How dark a stretch of pages is drawn: 0 for not read, then 1 to 4. */
+export const heatLevel = (share: number): number =>
+  share > UNREAD ? Math.min(4, Math.ceil(share * 4)) : 0;
+
+/** What a list draws for a paper. */
+export type HeatShape = "row" | "grid" | "curve";
+
+export interface HeatPaths {
   width: number;
-  read: string;
-  rest: string;
+  height: number;
+  /** by class name */
+  paths: Array<readonly [name: string, d: string]>;
 }
 
 /** Cached on the record; the store clears it on every update. */
-export const barPaths = (rec: ItemReading): BarPaths | null =>
-  rec._bars === undefined
-    ? (rec._bars = drawBars(heatAlphas(rec, BARS)))
-    : rec._bars;
-
-/** A bar for each stretch, as high as its share of 1; a dash for none. */
-export function drawBars(shares: number[]): BarPaths | null {
-  if (!shares.length) return null;
-  let read = "";
-  let rest = "";
-  shares.forEach((t, i) => {
-    const x = i * 5;
-    if (t <= UNREAD) rest += `M${x} 13h4v1h-4z`;
-    else {
-      const height = Math.round((3 + t * 11) * 10) / 10;
-      read += `M${x} ${Math.round((14 - height) * 10) / 10}h4V14h-4z`;
-    }
-  });
-  return { width: shares.length * 5 - 1, read, rest };
+export function heatPaths(
+  rec: ItemReading,
+  shape: HeatShape,
+): HeatPaths | null {
+  const drawn = (rec._heat ??= {});
+  const known = drawn[shape];
+  if (known !== undefined) return known;
+  const shares = heatAlphas(rec, shape === "row" ? ROW : FINE);
+  return (drawn[shape] =
+    shape === "curve"
+      ? drawCurve(shares)
+      : drawCells(shares, shape === "grid" ? 2 : 1));
 }
 
-/** Four steps for the strip: 2px are too thin to read a height from. */
-const STEPS = [0.3, 0.5, 0.75, 1];
+const round = (n: number) => Math.round(n * 10) / 10;
 
-/** The strip as a CSS gradient in the colour the cell gives it. */
-export function heatStrip(rec: ItemReading): string {
-  if (rec._strip !== undefined) return rec._strip;
-  const alphas = heatAlphas(rec, STRIP);
-  const levels = alphas.map((t) =>
-    t <= UNREAD ? 0 : Math.max(1, Math.ceil(t * STEPS.length)),
-  );
-  const stops: string[] = [];
-  let from = 0;
-  for (let i = 1; i <= levels.length; i++) {
-    if (i < levels.length && levels[i] === levels[from]) continue;
-    const color = levels[from]
-      ? `color-mix(in srgb, var(--zest-mark, var(--zest-accent)) ${STEPS[levels[from] - 1] * 100}%, transparent)`
-      : "transparent";
-    const at = (n: number) => `${((n / levels.length) * 100).toFixed(1)}%`;
-    stops.push(`${color} ${at(from)} ${at(i)}`);
-    from = i;
+/** A square for each stretch, line by line from the first page on. */
+export function drawCells(shares: number[], lines: 1 | 2 = 1) {
+  if (!shares.length) return null;
+  const [size, step] = lines === 1 ? [6, 7.5] : [5, 6];
+  // Full lines, however few the pages: the same place is the same part of a
+  // paper, and in a narrow column all squares shrink alike.
+  const across = lines === 1 ? ROW : FINE / 2;
+  const levels = ["", "", "", "", ""];
+  shares.forEach((share, i) => {
+    const x = (i % across) * step + 1;
+    const y = Math.floor(i / across) * step;
+    const side = size - 2;
+    levels[heatLevel(share)] +=
+      `M${x} ${y}h${side}q1 0 1 1v${side}q0 1-1 1h-${side}q-1 0-1-1v-${side}q0-1 1-1z`;
+  });
+  return {
+    width: (across - 1) * step + size,
+    height: (Math.ceil(shares.length / across) - 1) * step + size,
+    paths: levels.flatMap((d, level) =>
+      d ? [[`zest-level-${level}`, d] as const] : [],
+    ),
+  };
+}
+
+/** One line over all pages, as high as the heat below it. */
+export function drawCurve(shares: number[]): HeatPaths | null {
+  if (!shares.length) return null;
+  const points = shares.length > 1 ? shares : [shares[0], shares[0]];
+  const width = 74;
+  const x = (i: number) => (i * width) / (points.length - 1);
+  const y = (i: number) => round(13 - 12 * points[i]);
+  let line = `M0 ${y(0)}`;
+  for (let i = 1; i < points.length; i++) {
+    const middle = round((x(i - 1) + x(i)) / 2);
+    line += `C${middle} ${y(i - 1)} ${middle} ${y(i)} ${round(x(i))} ${y(i)}`;
   }
-  return (rec._strip = stops.length
-    ? `linear-gradient(to right, ${stops.join(", ")})`
-    : "");
+  return {
+    width,
+    height: 14,
+    paths: [
+      ["zest-curve-area", `${line}V14H0z`],
+      ["zest-curve-line", line],
+    ],
+  };
 }

@@ -119,7 +119,7 @@ test("page count changes rescale the histogram; time-only ticks do no work", () 
   assert.deepEqual(s.refreshed, [1]);
   s.populate();
   const cached = s.density.getSummary(1);
-  assert.deepEqual(drawn(), [1, ...new Array(13).fill(0)]);
+  assert.deepEqual(drawn(), [1, ...new Array(9).fill(0)]);
   for (let i = 0; i < 100; i++) s.reading();
   assert.equal(s.density.getSummary(1), cached);
   assert.equal(s.refreshed.length, 0);

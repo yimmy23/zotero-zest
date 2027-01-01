@@ -102,7 +102,7 @@ const RECOMMENDED_WIDTHS: Record<string, readonly [number, number]> = {
   remark: [110, 180],
   year: [48, 56],
   authors: [80, 140],
-  reading: [58, 90],
+  reading: [58, 96],
   rating: [78, 94],
   publicationTitle: [96, 150],
   pubtags: [84, 130],

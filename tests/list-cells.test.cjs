@@ -70,23 +70,45 @@ test("annotations are drawn over the pages of the paper, the way reading is", as
   const { computeSummary } = harness.load("src/annots/density.ts");
   const summary = computeSummary(library[0]);
   assert.deepEqual([...summary.histogram], [3, 0, 0, 0, 0, 1, 0, 0, 0, 1]);
-  const { annotationBars, pageBars } = harness.load("src/ui/marks.ts");
-  const bars = annotationBars(main.document, summary.histogram);
-  const path = (name) => bars.querySelector(`.zest-bars-${name}`);
-  const steps = (name) => path(name).getAttribute("d").match(/M/g).length;
-  assert.equal(steps("read"), 3);
-  assert.equal(steps("rest"), 7);
-  const read = pageBars(main.document, readingStore.getForItem(library[0]));
-  assert.equal(bars.getAttribute("viewBox"), read.getAttribute("viewBox"));
-  // three on one page stand higher than one, and one alone is not a full bar
-  const heights = path("read")
-    .getAttribute("d")
-    .match(/M\d+ [\d.]+/g)
-    .map((at) => 14 - Number(at.split(" ")[1]));
-  assert.ok(heights[0] > heights[1] && heights[1] === heights[2]);
-  assert.ok(heights[1] < 7);
-  assert.equal(annotationBars(main.document, []), null);
-  assert.equal(draw(library[0], "").querySelector(".zest-bars"), null);
+  const { annotationCells, pageHeat } = harness.load("src/ui/marks.ts");
+  const cells = annotationCells(main.document, summary.histogram);
+  const drawn = (level) =>
+    cells.querySelector(`.zest-level-${level}`)?.getAttribute("d").match(/M/g)
+      .length;
+  // three on one page are darker than one, and one alone is not a full square
+  assert.deepEqual([0, 1, 2, 3, 4].map(drawn), [7, 2, undefined, 1, undefined]);
+  const read = pageHeat(
+    main.document,
+    readingStore.getForItem(library[0]),
+    "row",
+  );
+  assert.equal(cells.getAttribute("viewBox"), read.getAttribute("viewBox"));
+  assert.equal(annotationCells(main.document, []), null);
+  assert.equal(draw(library[0], "").querySelector(".zest-heatmap"), null);
+});
+
+test("the Reading column shows the time, the heat map or both, as it is set", async () => {
+  const f = list("src/columns/reading.ts", "readingColumn", {
+    papers: [{ reading: { pages: 12, seconds: [60, 60, 0, 30] } }],
+  });
+  const { readingStore } = f.harness.load("src/reading/store.ts");
+  await readingStore.load();
+  const look = (value) => {
+    f.setPref("reading.look", value);
+    const cell = f.draw(f.library[0]);
+    const text = cell.querySelector(".cell-text");
+    assert.equal(text.textContent, "stats-minutes-short[3]", "always read out");
+    assert.match(cell.title, /\nreading-cell-pages\[1–2, 4\]$/);
+    return [
+      !text.classList.contains("zest-visually-hidden"),
+      cell.querySelector(".zest-heatmap")?.getAttribute("viewBox"),
+    ];
+  };
+  assert.deepEqual(look("grid"), [true, "0 0 41 11"]);
+  assert.deepEqual(look("row"), [false, "0 0 73.5 6"]);
+  assert.deepEqual(look("curve"), [false, "0 0 74 14"]);
+  assert.deepEqual(look("time"), [true, undefined]);
+  assert.deepEqual(look("something newer"), look("grid"));
 });
 
 test("on the selected row nothing keeps a gray, a gold or an accent of its own", () => {

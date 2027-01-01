@@ -39,8 +39,8 @@ declare namespace _ZoteroTypes {
       "snow": boolean;
       "stats.dailyGoalMinutes": number;
       "stats.weeklyGoalDays": number;
+      "reading.look": string;
       "heat.color": string;
-      "titleDecor.heat": boolean;
       "titleDecor.unreadBold": boolean;
       "titleDecor.unreadIncludesEmpty": boolean;
       "tags.hideInTitle": boolean;

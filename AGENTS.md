@@ -95,7 +95,7 @@ These are not style preferences. Breaking one is a bug even if everything still 
 
 1. **Zest extends Zotero; it never degrades it.** Anything that replaces a native surface (nested tag
    tree) is off by default, reversible, and disables itself when
-   its feature probe fails. Title decoration only adds to the Title cell (heat, bold) and ships on;
+   its feature probe fails. Title decoration only adds to the Title cell (bold, stars) and ships on;
    it is still reversible and probe-gated. **Zest does not duplicate what Zotero 10 already ships**:
    no reader colour presets, no Creator-column copy, no item-type filter, nothing
    inside the reader — a native feature is the answer, not a second copy (see the 2026-08-23 audit

@@ -38,7 +38,6 @@ pref("ai.url.lmstudio", "http://localhost:1234");
 pref("matrix.layout", "papers");
 pref("matrix.colorNames", "{}");
 
-// Reading heat (Reading column + optional title decoration)
 // Accent colour for every Zest surface. The other colour preferences are empty
 // unless the user set one before Zest had a palette of its own.
 pref("ui.accent", "#3B6FD8");
@@ -47,8 +46,9 @@ pref("snow", true);
 // Reading dashboard targets; editable only by the user in its goal controls.
 pref("stats.dailyGoalMinutes", 30);
 pref("stats.weeklyGoalDays", 5);
+// the Reading column: grid, row, curve or time
+pref("reading.look", "grid");
 pref("heat.color", "");
-pref("titleDecor.heat", true);
 pref("titleDecor.unreadBold", true);
 pref("titleDecor.unreadIncludesEmpty", false);
 

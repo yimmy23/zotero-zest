@@ -36,12 +36,15 @@ export const PANE_CSS = `
     .zest-info-line-feedback > .zest-link { text-decoration: underline; text-underline-offset: 2px; }
 
     /* 阅读 */
-    .zest-info-heat { display: flex; align-items: flex-end; gap: 1.5px; height: 28px; margin-top: 1px; }
-    .zest-info .zest-info-heat-seg { appearance: none; display: flex; align-items: flex-end; flex: 1 1 0; min-width: 0; max-width: 22px; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 1px; background-color: transparent; }
-    .zest-info-heat-seg::before { content: ""; flex: 1; height: 1px; background-color: var(--fill-tertiary); }
-    .zest-info-heat-seg.zest-heat-read::before { height: var(--zest-heat); border-radius: 1px 1px 0 0; background-color: var(--zest-mark, var(--zest-accent)); opacity: .55; }
-    .zest-info-heat-seg:is(.zest-heat-last, :hover)::before { opacity: 1; }
-    .zest-info-heat-seg:hover { background-color: var(--fill-quinary); }
+    .zest-info-heat { display: flex; flex-wrap: wrap; margin: 2px -1.5px; }
+    .zest-info .zest-info-heat-seg { appearance: none; flex: 0 0 auto; width: 15px; height: 15px; margin: 0; padding: 1.5px; border: 0; border-radius: 4px; background-color: transparent; }
+    .zest-info-heat-seg::before { content: ""; display: block; height: 100%; border-radius: 2.5px; background-color: var(--fill-quarternary); }
+    .zest-info-heat-seg.zest-heat-read::before { background-color: var(--zest-mark, var(--zest-accent)); }
+    .zest-info-heat-seg.zest-level-1::before { opacity: .3; }
+    .zest-info-heat-seg.zest-level-2::before { opacity: .5; }
+    .zest-info-heat-seg.zest-level-3::before { opacity: .75; }
+    .zest-info-heat-seg:hover { background-color: var(--fill-quarternary); }
+    .zest-info-heat-seg.zest-heat-last { box-shadow: inset 0 0 0 1px var(--fill-primary); }
     .zest-info-state { display: flex; align-items: center; gap: 0 6px; min-height: var(--zest-tall); }
     .zest-info-state > .zest-info-value { flex: 0 1 auto; padding: 0; overflow: hidden; color: var(--zest-note); font-size: var(--zest-small); text-overflow: ellipsis; white-space: nowrap; }
     .zest-info-status { gap: 6px; margin-inline-start: -7px; color: var(--fill-primary); font-size: var(--zest-text); }
