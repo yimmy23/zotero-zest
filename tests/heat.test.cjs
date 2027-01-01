@@ -2,7 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
 
-const { heatBuckets, barPaths } = createHarness().load("src/reading/heat.ts");
+const harness = createHarness();
+const { drawCells, heatBuckets, heatPaths } = harness.load(
+  "src/reading/heat.ts",
+);
 const record = (pages, seconds) => ({
   pages,
   page: new Map(Object.entries(seconds).map(([i, s]) => [Number(i), s])),
@@ -44,6 +47,52 @@ test("a record that claims two billion pages is drawn as fast as any other", () 
 
 test("no reading draws nothing, and a page past the known count still shows", () => {
   assert.deepEqual(heats(record(10, {})), []);
-  assert.equal(barPaths(record(10, {})), null);
+  for (const shape of ["row", "grid", "curve"])
+    assert.equal(heatPaths(record(10, {}), shape), null);
   assert.deepEqual(heats(record(0, { 1: 90 })), [0, 1]);
+});
+
+const squares = ({ paths }) =>
+  Object.fromEntries(
+    Array.from(paths, ([name, d]) => [name, d.match(/M/g).length]),
+  );
+
+test("a square is the darker the longer, and every stretch of pages has one", () => {
+  assert.deepEqual(squares(drawCells([0, 0.1, 0.25, 0.4, 0.7, 1])), {
+    "zest-level-0": 1,
+    "zest-level-1": 2,
+    "zest-level-2": 1,
+    "zest-level-3": 1,
+    "zest-level-4": 1,
+  });
+});
+
+test("a book takes no more room than a paper, in any of the shapes", () => {
+  const paper = record(20, { 0: 90, 7: 40 });
+  const book = record(600, { 0: 90, 300: 40 });
+  for (const shape of ["row", "grid", "curve"]) {
+    const [a, b] = [paper, book].map((rec) => heatPaths(rec, shape));
+    assert.deepEqual([a.width, a.height], [b.width, b.height], shape);
+    assert.ok(a.width <= 74 && a.height <= 14, shape);
+  }
+  // one page of sixty is not a stretch that was read
+  const { "zest-level-4": full, "zest-level-1": light } = squares(
+    heatPaths(book, "row"),
+  );
+  assert.equal(full, undefined);
+  assert.equal(light, 2);
+});
+
+test("a letter of one page is drawn too", () => {
+  const letter = record(1, { 0: 90 });
+  assert.equal(heatPaths(letter, "grid").width, 5);
+  assert.doesNotMatch(JSON.stringify(heatPaths(letter, "curve")), /null/);
+});
+
+test("the pages are named in stretches, and only the first few of them", () => {
+  const { pagesSeenText } = harness.load("src/reading/store.ts");
+  const text = (seconds) => pagesSeenText(record(40, seconds));
+  assert.equal(text({ "-1": 50, 0: 9, 1: 9, 2: 9, 9: 9, 12: 0.5 }), "1–3, 10");
+  const odd = Array.from({ length: 9 }, (_, i) => [i * 2, 9]);
+  assert.equal(text(Object.fromEntries(odd)), "1, 3, 5, 7, 9, 11…");
 });

@@ -104,7 +104,7 @@ export function pageCSS(): string {
     [aria-selected="true"] .zest-cell-status:hover { background-color: var(--fill-quarternary); }
     .zest-table-cell:has(> :is(.zest-cell-status, .zest-status-dot)) { display: flex; align-items: center; padding: 0 3px; }
     .zest-table-cell > .zest-status-dot { margin-inline: 3.5px; }
-    .zest-table-cell:has(> .zest-bars) { display: flex; align-items: center; }
+    .zest-table-cell:has(> .zest-heatmap) { display: flex; align-items: center; }
     .zest-table-end:has(> .zest-cell-status) { justify-content: flex-end; padding-inline-end: 2px; }
     .zest-table-end > .zest-cell-status { padding: 0 4px; }
     .zest-cell-add { appearance: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0; margin-inline-end: -3px; padding: 0; border: 0; border-radius: 4px; background-color: transparent; color: var(--zest-accent-strong); vertical-align: middle; }

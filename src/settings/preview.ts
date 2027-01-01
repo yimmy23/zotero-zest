@@ -6,6 +6,7 @@ import { paintAuthors, sampleAuthors } from "../columns/authors";
 import { paintMetric, rankBadges } from "../columns/pubTags";
 import { drawStars, ratingDisplayMode } from "../columns/rating";
 import { makeCell } from "../columns/registry";
+import { drawReading } from "../columns/reading";
 import { titleStars } from "../columns/titleDecor";
 import { refsCounts } from "../links/refs";
 import { inferRank } from "../rank/rank";
@@ -16,7 +17,7 @@ import { parseTagRule } from "../tags/match";
 import { linkSymbol } from "../tags/rules";
 import { chosenHue } from "../ui/accent";
 import { setHue, type Hue } from "../ui/hues";
-import { badge, badgeRow, pageBars, statusDot } from "../ui/marks";
+import { badge, badgeRow, statusDot } from "../ui/marks";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { getNumPref, getPref } from "../utils/prefs";
@@ -268,12 +269,11 @@ const COLUMNS: readonly Column[] = [
   {
     key: "reading",
     label: "column-reading",
-    width: "82px",
+    width: "96px",
     pref: "column.reading.enable",
-    prefs: ["heat.color"],
+    prefs: ["heat.color", "reading.look"],
     draw(cell, text, { record }) {
-      const bars = record && pageBars(cell.ownerDocument!, record);
-      if (bars) text.replaceWith(bars);
+      if (record) drawReading(cell, text, record);
     },
   },
   {

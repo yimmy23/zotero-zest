@@ -4,10 +4,9 @@ import { getString } from "../utils/locale";
 
 const written = new Map<string, string>();
 
-function amount(
-  unit: "stats-seconds" | "stats-minutes" | "stats-hours",
-  value: number,
-): string {
+type Unit = "stats-seconds" | "stats-minutes" | "stats-hours";
+
+function amount(unit: Unit | `${Unit}-short`, value: number): string {
   const key = `${unit} ${value}`;
   let text = written.get(key);
   // a column asks for the same few hundred values on every frame
@@ -17,14 +16,20 @@ function amount(
 }
 
 /** Rounded to one unit: "48 min", "1.5 h"; "" when there is none. */
-export function durationText(seconds: number): string {
+export const durationText = (seconds: number) => rounded(seconds, "");
+
+/** The same for a narrow column: "48m", "1.5h". */
+export const shortDuration = (seconds: number) => rounded(seconds, "-short");
+
+function rounded(seconds: number, form: "" | "-short"): string {
   if (!(seconds > 0)) return "";
   if (seconds < 60)
-    return amount("stats-seconds", Math.max(1, Math.round(seconds)));
-  if (seconds < 3600) return amount("stats-minutes", Math.round(seconds / 60));
+    return amount(`stats-seconds${form}`, Math.max(1, Math.round(seconds)));
+  if (seconds < 3600)
+    return amount(`stats-minutes${form}`, Math.round(seconds / 60));
   const hours = seconds / 3600;
   return amount(
-    "stats-hours",
+    `stats-hours${form}`,
     hours < 10 ? Number(hours.toFixed(1)) : Math.round(hours),
   );
 }

@@ -46,6 +46,8 @@ pref("snow", true);
 // Reading dashboard targets; editable only by the user in its goal controls.
 pref("stats.dailyGoalMinutes", 30);
 pref("stats.weeklyGoalDays", 5);
+// the Reading column: grid, row, curve or time
+pref("reading.look", "grid");
 pref("heat.color", "");
 pref("titleDecor.unreadBold", true);
 pref("titleDecor.unreadIncludesEmpty", false);

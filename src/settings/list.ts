@@ -51,6 +51,17 @@ export function listRows(form: Form): HTMLElement[] {
       pref: "column.reading.enable",
       name: getString("column-reading"),
       about: getString("set-reading-about"),
+      main: choice(
+        getString("set-reading-look"),
+        "reading.look",
+        [
+          ["grid", getString("set-reading-look-grid")],
+          ["row", getString("set-reading-look-row")],
+          ["curve", getString("set-reading-look-curve")],
+          ["time", getString("set-reading-look-time")],
+        ],
+        "column.reading.enable",
+      ),
     }),
     row({
       pref: "column.status.enable",
