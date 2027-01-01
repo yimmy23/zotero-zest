@@ -6,11 +6,10 @@ import { paintAuthors, sampleAuthors } from "../columns/authors";
 import { paintMetric, rankBadges } from "../columns/pubTags";
 import { drawStars, ratingDisplayMode } from "../columns/rating";
 import { makeCell } from "../columns/registry";
-import { titleStars } from "../columns/titleDecor";
+import { titleHeat, titleStars } from "../columns/titleDecor";
 import { refsCounts } from "../links/refs";
 import { inferRank } from "../rank/rank";
 import type { JournalRecord, RankValue } from "../rank/types";
-import { heatStrip } from "../reading/heat";
 import { statusLabel } from "../reading/status";
 import type { ItemReading } from "../reading/store";
 import { parseTagRule } from "../tags/match";
@@ -221,10 +220,12 @@ const COLUMNS: readonly Column[] = [
       "titleDecor.unreadBold",
       "titleDecor.unreadIncludesEmpty",
       "titleDecor.heat",
+      "heat.color",
       "rating.display",
       "tags.hideInTitle",
     ],
     draw(cell, text, sample) {
+      const doc = cell.ownerDocument!;
       cell.classList.add("primary");
       text.textContent = wordsOf(sample, "title");
       const { record, colored, rating } = sample;
@@ -238,12 +239,8 @@ const COLUMNS: readonly Column[] = [
         record &&
         getPref("titleDecor.heat") &&
         !getPref("column.reading.enable")
-      ) {
-        cell.classList.add("zest-heat-cell");
-        cell.style.backgroundImage = heatStrip(record);
-        setHue(cell, chosenHue("heat.color"));
-      }
-      const doc = cell.ownerDocument!;
+      )
+        cell.append(titleHeat(doc, record) ?? "");
       if (colored && !getPref("tags.hideInTitle"))
         cell.prepend(dot(doc, colored));
       if (

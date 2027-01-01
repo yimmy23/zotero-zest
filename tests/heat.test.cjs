@@ -2,9 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
 
-const { heatBuckets, barPaths, heatStrip } = createHarness().load(
-  "src/reading/heat.ts",
-);
+const { heatBuckets, barPaths } = createHarness().load("src/reading/heat.ts");
 const record = (pages, seconds) => ({
   pages,
   page: new Map(Object.entries(seconds).map(([i, s]) => [Number(i), s])),
@@ -47,6 +45,5 @@ test("a record that claims two billion pages is drawn as fast as any other", () 
 test("no reading draws nothing, and a page past the known count still shows", () => {
   assert.deepEqual(heats(record(10, {})), []);
   assert.equal(barPaths(record(10, {})), null);
-  assert.equal(heatStrip(record(10, {})), "");
   assert.deepEqual(heats(record(0, { 1: 90 })), [0, 1]);
 });

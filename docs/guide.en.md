@@ -112,9 +112,9 @@ box of Zotero's settings window finds Zest's options too.
 Zest times each page while a PDF or EPUB is in front in Zotero. It pauses after
 **2 minutes** without the keyboard or mouse.
 
-- The **Reading** column shows the total and the page heat: the darker a part, the
-  longer you stayed there. When that column is off, page heat is drawn under the
-  title.
+- The **Reading** column shows the total and the page heat: the taller a bar, the
+  longer you stayed on those pages. When that column is off, page heat is drawn
+  after the title.
 - In the **Reading** section, click a part of the heat bar to open those pages. The
   place where you stopped is marked.
 - **Continue reading** opens the page where you stopped.

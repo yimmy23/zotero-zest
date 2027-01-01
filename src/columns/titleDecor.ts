@@ -1,7 +1,9 @@
 import { hostsOf, itemsViewOf, whileDrawing } from "../host/library";
 import { getPref } from "../utils/prefs";
 import { readingStore } from "../reading/store";
-import { heatStrip } from "../reading/heat";
+import type { ItemReading } from "../reading/store";
+import { pageBars } from "../ui/marks";
+import { readingTip } from "./reading";
 import { effectiveStatus } from "../reading/status";
 import { isTrackedItem } from "../utils/items";
 import { chosenHue } from "../ui/accent";
@@ -18,14 +20,14 @@ import { setTimeout, clearTimeout } from "../utils/timers";
 
 /**
  * Optional decoration of the built-in Title column: bold text for unread
- * items, and page heat as a thin strip under the title while the Reading
+ * items, and page heat as small bars after the title while the Reading
  * column, which shows the same, is hidden.
  *
  * Zotero offers no hook for the primary column, so this wraps
  * `ItemTree.prototype._renderCell` per main window — private, but its name,
  * signature (index, data, column, isFirstColumn), return value and `this`
  * (the tree) are identical in 7.0.0 / 9.0.6 / 10.0. The wrapper only ADDS
- * (background-image, a class) after the original ran, swallows every error
+ * (a class, marks of its own) after the original ran, swallows every error
  * and returns the original cell. If the probe fails the feature silently
  * stays off — the Reading / Status columns carry the same information.
  */
@@ -37,11 +39,6 @@ const patched = new Map<
 >();
 const waiters = new Map<Window, number>();
 const decoratedCells = new Map<Window, Set<any>>();
-const cellState = new WeakMap<
-  object,
-  { backgroundImage: string; backgroundPriority: string; appliedHeat: string }
->();
-
 /** unread = effective status New / To Read (set or derived); items with no
  *  status at all only if opted in, otherwise a fresh install would bold every
  *  item that has nothing to read */
@@ -58,6 +55,7 @@ function isUnread(item: Zotero.Item): boolean {
 function cleanupCell(win: Window, cell: any) {
   if (!cell) return;
   const owned = [
+    ...Array.from(cell.querySelectorAll?.(".zest-title-heat") || []),
     ...Array.from(cell.querySelectorAll?.(".zest-title-rating") || []),
     ...Array.from(
       cell.querySelectorAll?.(".zest-title-rating-duplicate") || [],
@@ -69,22 +67,6 @@ function cleanupCell(win: Window, cell: any) {
     else node.remove?.();
   }
   cell.classList?.remove("zest-unread");
-  cell.classList?.remove("zest-heat-cell");
-  if (cellState.has(cell)) setHue(cell, undefined);
-  const state = cellState.get(cell);
-  if (
-    state &&
-    cell.style?.getPropertyValue?.("background-image") === state.appliedHeat
-  ) {
-    if (state.backgroundImage)
-      cell.style.setProperty(
-        "background-image",
-        state.backgroundImage,
-        state.backgroundPriority,
-      );
-    else cell.style.removeProperty("background-image");
-  }
-  cellState.delete(cell);
   decoratedCells.get(win)?.delete(cell);
 }
 
@@ -102,19 +84,24 @@ function rememberCell(win: Window, cell: any) {
   cells.add(cell);
 }
 
-function applyHeat(cell: any, backgroundImage: string) {
-  const style = cell?.style;
-  if (!style?.getPropertyValue || !style?.setProperty) return;
-  const original = style.getPropertyValue("background-image");
-  const priority = style.getPropertyPriority?.("background-image") || "";
-  style.setProperty("background-image", backgroundImage);
-  cellState.set(cell, {
-    backgroundImage: original,
-    backgroundPriority: priority,
-    appliedHeat: backgroundImage,
-  });
-  cell.classList?.add("zest-heat-cell");
-  setHue(cell, chosenHue("heat.color"));
+/** Page heat after a title: the bars of the Reading column, only smaller. */
+export function titleHeat(doc: Document, rec: ItemReading): HTMLElement | null {
+  const bars = pageBars(doc, rec);
+  if (!bars) return null;
+  const box = doc.createElement("span");
+  box.className = "zest-title-heat";
+  box.setAttribute("aria-hidden", "true");
+  box.appendChild(bars);
+  return box;
+}
+
+function addTitleHeat(win: Window, item: Zotero.Item, cell: any) {
+  const rec = readingStore.getForItem(item);
+  const box = rec && titleHeat(cell.ownerDocument, rec);
+  if (!box) return;
+  box.title = readingTip(rec);
+  cell.appendChild(box);
+  rememberCell(win, cell);
 }
 
 /** Hide only a native swatch whose *raw* tag is a legacy star rating. The
@@ -188,14 +175,8 @@ function decorate(win: Window, tree: any, index: number, cell: any) {
     isTrackedItem(item) &&
     getPref("titleDecor.heat") &&
     !columnShown(tree, "reading")
-  ) {
-    const rec = readingStore.getForItem(item);
-    const bg = rec ? heatStrip(rec) : "";
-    if (bg) {
-      applyHeat(cell, bg);
-      rememberCell(win, cell);
-    }
-  }
+  )
+    addTitleHeat(win, item, cell);
   if (isTrackedItem(item) && getPref("titleDecor.unreadBold")) {
     cell.classList.toggle("zest-unread", isUnread(item));
     if (cell.classList.contains("zest-unread")) rememberCell(win, cell);

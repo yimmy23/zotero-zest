@@ -1,8 +1,8 @@
 import type { ItemReading } from "./store";
 
 /**
- * Per-page reading heat, drawn as bars (item list, workbench) or as a thin
- * strip (under the title, when the Reading column is hidden).
+ * Per-page reading heat, drawn as bars: in the item list (the Reading
+ * column, or after the title while that column is hidden) and the workbench.
  *
  * Heat compares each stretch of pages with the longest-read one. Time counts
  * by its square root, so a page read for a quarter as long still stands half
@@ -15,7 +15,6 @@ import type { ItemReading } from "./store";
 
 /** more bars than this are too thin to tell apart in a list */
 export const BARS = 14;
-const STRIP = 60;
 /** seconds on one page from which it can count as fully read */
 const THOROUGH = 90;
 
@@ -105,30 +104,4 @@ export function drawBars(shares: number[]): BarPaths | null {
     }
   });
   return { width: shares.length * 5 - 1, read, rest };
-}
-
-/** Four steps for the strip: 2px are too thin to read a height from. */
-const STEPS = [0.3, 0.5, 0.75, 1];
-
-/** The strip as a CSS gradient in the colour the cell gives it. */
-export function heatStrip(rec: ItemReading): string {
-  if (rec._strip !== undefined) return rec._strip;
-  const alphas = heatAlphas(rec, STRIP);
-  const levels = alphas.map((t) =>
-    t <= UNREAD ? 0 : Math.max(1, Math.ceil(t * STEPS.length)),
-  );
-  const stops: string[] = [];
-  let from = 0;
-  for (let i = 1; i <= levels.length; i++) {
-    if (i < levels.length && levels[i] === levels[from]) continue;
-    const color = levels[from]
-      ? `color-mix(in srgb, var(--zest-mark, var(--zest-accent)) ${STEPS[levels[from] - 1] * 100}%, transparent)`
-      : "transparent";
-    const at = (n: number) => `${((n / levels.length) * 100).toFixed(1)}%`;
-    stops.push(`${color} ${at(from)} ${at(i)}`);
-    from = i;
-  }
-  return (rec._strip = stops.length
-    ? `linear-gradient(to right, ${stops.join(", ")})`
-    : "");
 }
