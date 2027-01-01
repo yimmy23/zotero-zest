@@ -29,6 +29,7 @@ export const PATHS = {
   chevron: "M6.5 5L9.5 8l-3 3",
   close: "M4.5 4.5l7 7M11.5 4.5l-7 7",
   collapse: "M4.5 6.5L8 3l3.5 3.5M4.5 9.5L8 13l3.5-3.5",
+  columns: "M2.5 3h11v10h-11zM6.2 3v10M9.8 3v10",
   copy: "M5.5 5.5h7v7h-7zM3.5 10.5v-7h7",
   download: "M8 3v7M5 7.5L8 10.5l3-3M3.5 12.5h9",
   expand: "M4.5 4.5L8 8l3.5-3.5M4.5 8.5L8 12l3.5-3.5",

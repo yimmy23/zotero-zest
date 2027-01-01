@@ -406,7 +406,11 @@ function layoutWindow(width) {
 
 test("each window restores its own previous column layout", async () => {
   const h = baseHarness({}, {}, clockFixture(), {
-    "src/core/config.ts": { newId: () => "view", zestConfig: {} },
+    "src/core/config.ts": (real) => ({
+      ...real,
+      newId: () => "view",
+      zestConfig: { get: () => ({ viewGroups: [], collectionLayouts: [] }) },
+    }),
     "src/columns/registry.ts": {},
   });
   const views = h.load("src/views/viewGroups.ts");

@@ -54,7 +54,10 @@ src/
                                selection, refresh and keys; optionsMenu), scope pass, rules, tag context menu, the labels of a
                                paper and their hues (labels, hue), "only papers with this label"
                                (labelFilter, with the line above the list in filterNotice)
-  views/                       getItems filter pipeline, column layouts (layouts, viewMenu, viewShortcuts),
+  views/                       getItems filter pipeline, column layouts (layouts, viewGroups, viewMenu,
+                               viewShortcuts; columnPrefs keeps them in Zotero's own column preferences),
+                               a layout for one collection (places, columnSets: a set of columns of its
+                               own beside Zotero's common one, chosen in the item tree's setId),
                                libraryViews (what one library view gets), reveal guard
   reader/                      the readerCustomThemes repair only — Zest adds nothing to the reader
                                (maintainer's call, 2026-08-23)

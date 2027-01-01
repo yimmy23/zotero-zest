@@ -432,7 +432,7 @@ test("the button's menu is made when it opens, so its ticks are always right", a
         ...real,
         canApplyViews: () => state.can,
         currentView: () => state.layout,
-        switchLayout: (_host, id) => (state.layout = `zest-${id}`),
+        switchTo: (_host, id) => (state.layout = id),
       }),
     },
   });
@@ -458,8 +458,31 @@ test("the button's menu is made when it opens, so its ticks are always right", a
       grey: node.hasAttribute("disabled"),
     }));
   };
+  const layouts = () =>
+    popup.children
+      .find((node) => node.getAttribute("label") === "menu-layout")
+      .querySelector("menupopup");
+  /** the lines of the menu and of the one to its side */
+  const both = () => [
+    ...layoutsShown(),
+    ...popup.children.map((node) => ({
+      label: node.getAttribute("label"),
+      ticked: node.hasAttribute("checked"),
+    })),
+  ];
+  const layoutsShown = () => {
+    show();
+    const inner = layouts();
+    inner.openPopup();
+    assert.ok(layouts() === inner, "opening it leaves the menu as it is");
+    return inner.children.map((node) => ({
+      label: node.getAttribute("label"),
+      ticked: node.hasAttribute("checked"),
+      grey: node.hasAttribute("disabled"),
+    }));
+  };
   const ticked = () =>
-    show()
+    both()
       .filter((one) => one.ticked)
       .map((one) => one.label);
 
@@ -473,7 +496,7 @@ test("the button's menu is made when it opens, so its ticks are always right", a
   assert.deepEqual(opened, ["works"]);
 
   assert.deepEqual(ticked(), ["views-layout-triage"]);
-  popup.choose("views-layout-review");
+  layouts().choose("views-layout-review");
   assert.deepEqual(ticked(), ["views-layout-review"]);
   popup.choose("menu-tagtree.label");
   assert.deepEqual(ticked(), ["views-layout-review", "menu-tagtree.label"]);
@@ -488,7 +511,7 @@ test("the button's menu is made when it opens, so its ticks are always right", a
   assert.equal(refresh().grey, false);
   state.can = false;
   assert.equal(
-    show().find((one) => one.label === "views-layout-triage").grey,
+    layoutsShown().find((one) => one.label === "views-layout-triage").grey,
     true,
     "a Zotero whose columns can't be set keeps the rest of the menu",
   );

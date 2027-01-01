@@ -63,6 +63,9 @@ function setup({ saved = [], without = [] } = {}) {
   }));
   let prefs = {};
   const { itemsView } = host.main.ZoteroPane;
+  Object.defineProperty(itemsView, "domEl", {
+    get: () => host.main.document.getElementById("zotero-items-tree"),
+  });
   Object.assign(itemsView, {
     tree: { _columns: { getAsArray: () => columns }, invalidate() {} },
     _getColumnPrefs: () => copy(prefs),
@@ -94,11 +97,14 @@ function setup({ saved = [], without = [] } = {}) {
         .filter((one) => !one.hidden)
         .sort((a, b) => a.ordinal - b.ordinal)
         .map((one) => one.dataKey),
-    change: (key, more) =>
+    /** What the reader changes, Zotero stores. */
+    change(key, more) {
       Object.assign(
         columns.find((one) => one.dataKey === key),
         more,
-      ),
+      );
+      prefs[key] = { ...prefs[key], ...more };
+    },
     own: () => [...zestConfig.get().viewGroups].map(({ name }) => name),
     /** Zotero fills this menu anew each time the header is right-clicked. */
     header() {
@@ -234,13 +240,12 @@ test("the menu of the header lists the three, then one's own", async () => {
     "views-layout-triage",
     "views-layout-reading",
     "views-layout-review",
-    "-",
     "Grant",
     "Talk",
     "-",
     "views-add",
-    "views-update",
-    "views-delete",
+    "-",
+    "views-manage",
   ]);
   const choose = async (label) => {
     menus()[0].querySelector("menupopup").choose(label);
@@ -250,7 +255,7 @@ test("the menu of the header lists the three, then one's own", async () => {
   assert.deepEqual(t.shown(), ["title", "year"]);
   assert.deepEqual(t.notices(), ["views-switched[Grant]"]);
   assert.ok(lines().includes("✓ Grant"));
-  assert.equal(lines().at(-1), "views-restore", "now there is a way back");
+  assert.ok(lines().includes("views-restore"), "now there is a way back");
   await choose("views-layout-triage");
   assert.ok(lines().includes("✓ views-layout-triage"));
   assert.ok(lines().includes("Grant"));
@@ -272,7 +277,7 @@ test("the columns on screen can be saved under a name, and gone ones come back",
   assert.deepEqual(t.own(), ["Grant", "Talk"], "Cancel saves nothing");
 
   const [grant] = t.views();
-  t.dropView(grant);
+  t.dropView(grant.id);
   assert.deepEqual(t.own(), ["Talk"]);
   assert.deepEqual(t.notices(), ["views-deleted[Grant]"]);
   t.press("notice-undo");

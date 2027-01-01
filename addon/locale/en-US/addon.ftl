@@ -335,17 +335,27 @@ rank-value-top-journal = Top Journal
 
 # ---- view groups ----
 views-menu = Zest layouts
-views-empty = No layouts of your own yet
-views-add = Save these columns as a layout…
+views-add = Save these columns as a new layout…
 views-add-label = Name of the layout
-views-update = Update with these columns
-views-delete = Delete a layout
+views-save = Save the changes in “{ $name }”
+views-manage = Manage layouts…
+views-added = Saved as the layout “{ $name }”
+views-saved = Saved these columns in the layout “{ $name }”
+views-full = There is room for { $count } layouts of your own. Delete one first.
+views-place = Layout for “{ $place }” only
+views-place-none = None of its own
+views-place-above = Same as “{ $place }”
+views-given = “{ $place }” and the collections below it now use the layout “{ $name }”
+views-given-narrow = “{ $place }” and the collections below it now use “{ $name }”; no room for { $columns }
+views-ungiven = “{ $place }” no longer has its own layout
+views-places-full = Up to { $count } collections can have their own layout. Take one away first.
 views-deleted = Deleted the layout “{ $name }”
+views-reset = The layout “{ $name }” is as it came again
 views-switched = Switched to the layout “{ $name }”
 views-switched-narrow = Switched to “{ $name }”; no room for { $columns }
 views-restore = Bring the earlier columns back
+views-restore-elsewhere = Those columns belong to another collection. Go back to it and use the layout menu there.
 views-untitled = New layout
-views-previous = Earlier columns
 
 # ---- author columns ----
 column-authors = Authors
@@ -1134,8 +1144,14 @@ set-tree-least = Least used first
 set-tree-link = Level separator
 set-tree-link-hint = The tag “Method/Cohort” shows as “Cohort” under “Method”.
 set-tree-children = Include tags on files, notes and annotations
-set-layouts-about = Switch in Zest’s toolbar menu
-set-layouts-none = No layouts of your own yet. Right-click a column header and choose “Zest column layout” to save the columns you have now.
+set-layouts-about = Switch in the menu of a column header or Zest’s toolbar menu
+set-layouts-original = Comes with Zest
+set-layouts-changed = Changed, { $columns }
+set-layouts-reset = Reset “{ $name }” to how it came
+set-layouts-places = Collections with their own layout
+set-layouts-places-none = None yet. Select a collection and choose its layout in the layout menu.
+set-layouts-place-missing = A collection that isn’t on this computer
+set-layouts-place-remove = Take the layout away from “{ $place }”
 set-layouts-name = Name of the layout
 set-layouts-columns = { $count ->
         [one] 1 column

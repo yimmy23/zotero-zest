@@ -1,6 +1,7 @@
 import { importBetterAuthors } from "../columns/authors";
 import { openRatingImport } from "../panes/ratingImport";
 import { zestConfig } from "../core/config";
+import { activeHost } from "../host/library";
 import { refsCounts } from "../links/refs";
 import { LINK_SYMBOLS } from "../tags/tree";
 import { iconButton } from "../ui/icons";
@@ -8,7 +9,17 @@ import { say } from "../ui/say";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
-import { dropView, renameView, views } from "../views/viewGroups";
+import {
+  assignments,
+  canApplyViews,
+  dropView,
+  layouts,
+  renameView,
+  unassign,
+  views,
+  type Layout,
+} from "../views/viewGroups";
+import { askForName } from "../views/viewMenu";
 import type { Form } from "./form";
 
 /** The item list: which columns there are, and what each of them shows. */
@@ -379,7 +390,7 @@ export function listRows(form: Form): HTMLElement[] {
     row({
       name: getString("menu-layout"),
       about: getString("set-layouts-about"),
-      details: [layouts(form)],
+      details: layoutRows(form),
     }),
   ];
 }
@@ -441,52 +452,118 @@ const importAuthors = ({ win, button }: Form) =>
     );
   });
 
-/** The layouts the reader saved from the column header's menu. */
-function layouts({ doc, el, hint, ending }: Form) {
-  const node = el("div");
+/** Zest's three layouts, the reader's own, and who has one to itself. */
+function layoutRows(form: Form): HTMLElement[] {
+  const { win, doc, el, hint, ending, button, buttons } = form;
+  const list = el("div");
+  const places = el("div");
   let drawn: string | undefined;
-  const draw = () => {
-    const own = views();
-    const ids = own.map(({ id }) => id).join();
-    // a new name is in its field already, and the field may have the keyboard
-    if (ids === drawn) return;
-    drawn = ids;
-    node.textContent = "";
-    for (const view of own) {
-      const line = el("div", "zest-set-entry");
-      const name = el("input", "zest-field");
-      name.value = view.name;
-      name.maxLength = 80;
-      name.setAttribute("aria-label", getString("set-layouts-name"));
-      name.addEventListener(
-        "change",
-        guard("rename layout", () => {
-          renameView(view.id, name.value);
-          name.value =
-            views().find(({ id }) => id === view.id)?.name ?? view.name;
-        }),
-      );
-      const remove = iconButton(
-        doc,
-        "trash",
-        getString("set-layouts-remove", { args: { name: view.name } }),
-        "zest-btn",
-      );
-      remove.addEventListener(
-        "click",
-        guard("remove layout", () => dropView(view)),
-      );
-      const count = view.columns.filter(({ hidden }) => !hidden).length;
-      line.append(
-        name,
-        hint(getString("set-layouts-columns", { args: { count } })),
-        remove,
-      );
-      node.append(line);
+
+  const entry = (
+    first: HTMLElement,
+    about: string,
+    remove?: [icon: "trash" | "undo", tooltip: string, run: () => void],
+  ) => {
+    const line = el("div", "zest-set-entry");
+    line.append(first, hint(about));
+    if (remove) {
+      const [icon, tooltip, run] = remove;
+      const node = iconButton(doc, icon, tooltip, "zest-btn");
+      node.addEventListener("click", guard("layout settings", run));
+      line.append(node);
     }
-    if (!own.length) node.append(hint(getString("set-layouts-none")));
+    return line;
+  };
+  const nameField = ({ id, name }: Layout) => {
+    const field = el("input", "zest-field");
+    field.value = name;
+    field.maxLength = 80;
+    field.setAttribute("aria-label", getString("set-layouts-name"));
+    field.addEventListener(
+      "change",
+      guard("rename layout", () => {
+        renameView(id, field.value);
+        field.value = views().find((one) => one.id === id)?.name ?? name;
+        const remove = field.parentElement?.querySelector("button");
+        const tooltip = getString("set-layouts-remove", {
+          args: { name: field.value },
+        });
+        remove?.setAttribute("aria-label", tooltip);
+        remove?.setAttribute("title", tooltip);
+      }),
+    );
+    return field;
+  };
+  const drawList = () => {
+    const all = layouts();
+    const now = JSON.stringify(
+      all.map(({ id, saved }) => [id, saved?.columns, !!saved]),
+    );
+    // a new name is in its field already, and the field may have the keyboard
+    if (now === drawn) return;
+    drawn = now;
+    list.textContent = "";
+    for (const layout of all) {
+      const { name, saved } = layout;
+      const count = saved?.columns.filter(({ hidden }) => !hidden).length;
+      const columns = getString("set-layouts-columns", {
+        args: { count: count ?? 0 },
+      });
+      if (!layout.builtIn)
+        list.append(
+          entry(nameField(layout), columns, [
+            "trash",
+            getString("set-layouts-remove", { args: { name } }),
+            () => dropView(layout.id),
+          ]),
+        );
+      else
+        list.append(
+          entry(
+            el("span", "zest-set-entry-name", name),
+            saved
+              ? getString("set-layouts-changed", { args: { columns } })
+              : getString("set-layouts-original"),
+            saved && [
+              "undo",
+              getString("set-layouts-reset", { args: { name } }),
+              () => dropView(layout.id),
+            ],
+          ),
+        );
+    }
+  };
+  const drawPlaces = () => {
+    places.textContent = "";
+    const all = assignments();
+    places.append(
+      el("div", "zest-set-subtitle", getString("set-layouts-places")),
+    );
+    if (!all.length) places.append(hint(getString("set-layouts-places-none")));
+    for (const { place, name, layout } of all) {
+      const text = name ?? getString("set-layouts-place-missing");
+      const label = el("span", "zest-set-entry-name", text);
+      label.title = text;
+      places.append(
+        entry(label, layout, [
+          "trash",
+          getString("set-layouts-place-remove", { args: { place: text } }),
+          () => unassign(place, text),
+        ]),
+      );
+    }
+  };
+  const draw = () => {
+    drawList();
+    drawPlaces();
   };
   draw();
   ending(zestConfig.onChange(draw));
-  return node;
+
+  const add = button(getString("views-add"), "new layout", () => {
+    const main = Zotero.getMainWindow() as unknown as Window | null;
+    const host = main && activeHost(main);
+    if (host && canApplyViews(host)) askForName(win, host);
+  });
+  return [list, buttons(add), places];
 }
