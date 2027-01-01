@@ -1,8 +1,7 @@
 # AGENTS.md — working on Zest
 
 Zest is a Zotero 10 and 11 plugin (TypeScript, esbuild, zotero-plugin-scaffold). This file is the contract:
-what the pieces are, what must stay true, and how to prove a change works. `plan.md` holds the design
-history and the verified Zotero API facts; the README is for users.
+what the pieces are, what must stay true, and how to prove a change works. The README is for users.
 
 Read the [failure history and regression tests](docs/zest-core-review.zh-CN.md)
 before changing the affected subsystem. Reproduce the failure on the old code, add a
