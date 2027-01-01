@@ -335,8 +335,9 @@ function hash(s: string): number {
   return h;
 }
 
+/** Long enough for several in one millisecond: an ID that is taken is overwritten. */
 export function newId(prefix: string): string {
-  return `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**
