@@ -296,6 +296,9 @@ column-citations = 被引数
 citations-cell-tip = 被引 { $count } 次 · 来源 { $source } · { $date }
 
 # ---- finding ----
+column-within = 库内被引
+within-cell-tip = 在已读的 { $read } 篇里，有 { $count } 篇引用它
+refs-not-shown = Refs 没能打开这篇论文
 column-remark = 核心发现
 remark-tip = 双击可以写一行核心发现，存在“其他”字段里
 remark-prompt = 一句话写下这篇最重要的结论
@@ -396,6 +399,7 @@ stats-of-minutes = { $value } / { $target } 分
 stats-of-hours = { $value } / { $target } 小时
 stats-of-days = { $value } / { $target } 天
 stats-of-papers = { $value } / { $target } 篇
+works-to-citation = 看它在哪里引用了这篇
 workbench-reveal = 在文库中显示
 stats-not-ready = 正在读取阅读记录…
 stats-empty = 还没有阅读记录
@@ -919,6 +923,7 @@ set-metric-field = 字段
 set-metric-field-hint = 填你自己表格里的列名，就显示那一列的数字。
 set-venue-about = 期刊、会议、书名或出版社
 set-cited-about = 只在你点更新时联网
+set-within-about = 本文库里引用它的论文数，由 Refs 统计，点数字看是哪几篇
 set-cited-from = 从哪里查被引数
 set-cited-all = 三个都查
 set-cited-none = 都不查

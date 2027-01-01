@@ -421,6 +421,36 @@ function withRefs({ saved = {}, online = {}, wait, ...options } = {}) {
 }
 const REVIEW = { doi: "10.9999/w2" };
 
+test("a paper that cites a work leads to the place in its list, or to itself", async () => {
+  const t = withRefs({
+    saved: { Beta: list([THESIS]), Gamma: list([THESIS]) },
+  });
+  await t.open("works", "library");
+  await t.click(t.button("works-find"));
+  await t.click(t.row(THESIS.title));
+  const line = () =>
+    t.all(".zest-paper-line").find((node) => /Gamma/.test(node.textContent));
+  const gamma = t.library.find((item) => item.fields.title === "Gamma");
+  assert.match(line().title, /workbench-reveal/);
+  await t.click(line());
+  assert.deepEqual(t.main.ZoteroPane.getSelectedItems(true), [gamma.id]);
+  const shown = [];
+  let answer = true;
+  t.refs.api.show = async (place) => {
+    shown.push(place);
+    return answer;
+  };
+  await t.click(t.row(THESIS.title));
+  await t.click(line());
+  assert.equal(shown[0].itemID, gamma.id);
+  assert.equal(shown[0].list, "references");
+  assert.ok(shown[0].entry.some((name) => name.startsWith("title:")));
+  answer = false;
+  await t.click(line());
+  assert.equal(shown.length, 2);
+  assert.deepEqual(t.did.logged, []);
+});
+
 test("lists that Refs has read are counted too, and every work says who knows of it", async () => {
   const t = withRefs({
     saved: {

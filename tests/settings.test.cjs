@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { refsPlugin } = require("./refs-fixture.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const { config } = require("../package.json");
@@ -260,6 +261,8 @@ const ELSEWHERE = [
   "textTags.color",
   "rating.color",
   "annots.color",
+  // there while Refs is, see the next test
+  "column.within.enable",
   // in Zotero's config editor
   "authors.initialsDot",
   "authors.lastMark",
@@ -314,6 +317,19 @@ const stateOf = (s) =>
     disabled: node.disabled,
     there: node.shown,
   }));
+
+test("the column that Refs counts for is offered while Refs is there", async () => {
+  const s = settings();
+  const names = (win) =>
+    win.all(".zest-set-name").map((node) => node.textContent);
+  await s.pass();
+  assert.ok(!names(s).includes("column-within"));
+  s.Zotero.Refs = { api: refsPlugin({ citing: {} }).api };
+  const next = s.open();
+  await s.pass();
+  assert.ok(names(next).includes("column-within"));
+  assert.match(next.find(".zest-set-preview").textContent, /column-within/);
+});
 
 test("every shipped preference can be set here, or is known to be set elsewhere", async () => {
   const s = settings();

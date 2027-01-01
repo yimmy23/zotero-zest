@@ -1,6 +1,7 @@
 import { importBetterAuthors } from "../columns/authors";
 import { openRatingImport } from "../panes/ratingImport";
 import { zestConfig } from "../core/config";
+import { refsCounts } from "../links/refs";
 import { LINK_SYMBOLS } from "../tags/tree";
 import { iconButton } from "../ui/icons";
 import { say } from "../ui/say";
@@ -267,6 +268,15 @@ export function listRows(form: Form): HTMLElement[] {
         }),
       ],
     }),
+    ...(refsCounts()
+      ? [
+          row({
+            pref: "column.within.enable",
+            name: getString("column-within"),
+            about: getString("set-within-about"),
+          }),
+        ]
+      : []),
     row({
       pref: "column.authors.enable",
       name: getString("column-authors"),

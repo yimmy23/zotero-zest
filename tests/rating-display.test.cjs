@@ -277,6 +277,7 @@ test("rating display mode registers only the column surface and never writes sav
         redrawAll() {},
         isRegistered: (key) => registered.has(key),
       },
+      "src/links/within.ts": { startWithin() {}, stopWithin() {} },
       "src/columns/titleDecor.ts": {
         installTitleDecor() {},
         uninstallTitleDecor() {},

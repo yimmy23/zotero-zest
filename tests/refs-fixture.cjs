@@ -34,15 +34,38 @@ const list = (refs, more) => ({
 
 /**
  * `saved`: item ID → list; `online`: what it finds when it is told to look;
- * `wait`: called for each paper it looks for.
+ * `wait`: called for each paper it looks for. With `citing`, item ID → papers
+ * that cite it, it is version 2, which counts and can be turned to a paper.
  */
-function refsPlugin({ saved = {}, online = {}, wait } = {}) {
+function refsPlugin({ saved = {}, online = {}, wait, citing } = {}) {
+  const listeners = new Set();
+  const shown = [];
+  const counted = [];
+  const second = {
+    version: 2,
+    async citedWithin(ids) {
+      counted.push([...ids]);
+      return ids.map((id) => citing[id] ?? null);
+    },
+    coverage: async () => ({ read: 312, papers: 480 }),
+    async show(place) {
+      shown.push(place);
+      return place.itemID !== 404;
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
   const asked = [];
   const read = [];
   return {
     asked,
     read,
     saved,
+    shown,
+    counted,
+    listeners,
     api: {
       version: 1,
       keysOf,
@@ -63,6 +86,7 @@ function refsPlugin({ saved = {}, online = {}, wait } = {}) {
         return ids.map((id) => saved[id] ?? null);
       },
       onChange: () => () => {},
+      ...(citing && second),
     },
   };
 }

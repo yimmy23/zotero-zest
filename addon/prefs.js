@@ -122,6 +122,8 @@ pref("authors.omitted", "");
 
 // Citation counts (fetched on request only, never automatically)
 pref("column.citations.enable", false);
+// only while the plugin Refs is there to count
+pref("column.within.enable", true);
 pref("cite.useCrossref", true);
 pref("cite.useOpenAlex", true);
 pref("cite.useSemanticScholar", false);

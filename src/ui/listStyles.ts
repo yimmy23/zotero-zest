@@ -60,10 +60,13 @@ export const listCSS = (table: string) => `
 
     /* Numbers line up on the right. A count we have not refreshed in a while
        is dimmed, not hidden. */
-    ${table} .cell:is(.zest-if, .zest-citations) { justify-content: flex-end; gap: .4em; }
+    ${table} .cell:is(.zest-if, .zest-citations, .zest-within) { justify-content: flex-end; gap: .4em; }
     ${table} .cell.zest-if > .zest-if-kind { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; opacity: .65; font-size: .85em; white-space: nowrap; }
     ${table} .cell.zest-if > .cell-text { flex: 0 0 auto; }
     ${table} .cell.zest-citations .zest-stale { opacity: .55; }
+    ${table} .cell.zest-within .zest-none { opacity: .45; }
+    ${table} .cell .zest-cell-link { cursor: pointer; }
+    ${table} .cell .zest-cell-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 
     /* On the selected row, which Zotero paints in the system's selection
        colour, whatever is drawn in the accent, in a gray or in gold goes by

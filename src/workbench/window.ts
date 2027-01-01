@@ -73,6 +73,7 @@ const PAGES: ReadonlyArray<{
     mount: mountStats,
   },
 ];
+const isPage = (id: string) => PAGES.some((page) => page.id === id);
 /** the tab that stands for a page */
 const tabOf = (id: PageID) =>
   PAGES.find((page) => page.id === id)?.parent ?? id;
@@ -119,18 +120,21 @@ export function openWorkbench(
   library?: LibraryHost,
   /** which papers to look at; otherwise what suits the page */
   kind?: WorkScope["kind"],
-) {
+  /** the paper to start with; otherwise the one selected in the library */
+  paper?: Zotero.Item,
+): boolean {
+  if (page && !isPage(page)) return false;
   const host = (parent ||
     (Zotero.getMainWindow() as unknown as Window)) as Window | null;
-  if (!host || host.closed || !(host as any).openDialog) return;
+  if (!host || host.closed || !(host as any).openDialog) return false;
   const source = library ?? activeHost(host);
   const existing = open.get(host);
   if (existing && !existing.win.closed) {
     const moved = !!source && existing.library !== source;
     if (moved) existing.library = source;
     existing.current = page ?? existing.current;
+    existing.paper = paper ?? chosenIn(existing.library) ?? existing.paper;
     if (existing.slots.size) {
-      existing.paper = chosenIn(existing.library) ?? existing.paper;
       if (moved || kind)
         setScope(
           existing,
@@ -139,7 +143,7 @@ export function openWorkbench(
       select(existing, existing.current);
     }
     existing.win.focus();
-    return;
+    return true;
   }
   if (existing) dispose(existing);
   const { availWidth, availHeight } = host.screen;
@@ -151,7 +155,7 @@ export function openWorkbench(
     "",
     `chrome,centerscreen,resizable,width=${width},height=${height}`,
   ) as Window | null;
-  if (!win) return;
+  if (!win) return false;
   const current = page ?? "reading";
   const bench: Workbench = {
     win,
@@ -163,7 +167,7 @@ export function openWorkbench(
       () => bench.scope,
       () => libraryOf(bench),
     ),
-    paper: chosenIn(source),
+    paper: paper ?? chosenIn(source),
     fresh: true,
     slots: new Map(),
     disposed: false,
@@ -184,6 +188,7 @@ export function openWorkbench(
   if (win.document.readyState === "complete" && win.location.href === HOST_URL)
     load();
   else win.addEventListener("load", load);
+  return true;
 }
 
 /** What is in progress is asked of the whole library, the rest of a list. */

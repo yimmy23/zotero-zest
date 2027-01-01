@@ -45,6 +45,17 @@ interface RefsInterface {
     },
   ): Promise<unknown>;
   keysOf?(work: Record<string, unknown>): unknown;
+  citedWithin?(itemIDs: number[]): Promise<unknown>;
+  coverage?(libraryID: number): Promise<unknown>;
+  show?(place: RefsPlace): Promise<unknown>;
+  onChange?(listener: (itemIDs: number[]) => void): unknown;
+}
+
+/** A list of a paper in Refs, and the entry to go to by any of its names. */
+export interface RefsPlace {
+  itemID: number;
+  list: "references" | "citations";
+  entry?: string[];
 }
 
 /** papers asked about at a time, so that a stop is heard in between */
@@ -65,6 +76,70 @@ function refs(): RefsInterface | undefined {
 export const refsIsThere = () => !!refs();
 /** Refs can also look for a list that it doesn't have. */
 export const refsCanRead = () => typeof refs()?.readReferences === "function";
+/** Refs knows which papers of a library cite each other. */
+export const refsCounts = () => typeof refs()?.citedWithin === "function";
+/** Refs can turn its pane to a paper. */
+export const refsShows = () => typeof refs()?.show === "function";
+/** Another one after Refs was updated. Only to compare, never to keep using. */
+export const refsNow = (): unknown => refs();
+
+/** How many papers of its library cite each of these; null: not known. */
+export async function citedWithin(
+  itemIDs: number[],
+): Promise<Array<number | null> | undefined> {
+  const answer = await attempt("counts", (api) => api.citedWithin?.(itemIDs));
+  if (!Array.isArray(answer)) return undefined;
+  return itemIDs.map((_, at) => whole(answer[at]) ?? null);
+}
+
+/** How many papers of a library have a list that was read. */
+export async function coverage(
+  libraryID: number,
+): Promise<{ read: number; papers: number } | undefined> {
+  const answer: any = await attempt("coverage", (api) =>
+    api.coverage?.(libraryID),
+  );
+  const read = whole(answer?.read);
+  const papers = whole(answer?.papers);
+  return read === undefined || papers === undefined
+    ? undefined
+    : { read, papers };
+}
+
+/** Turn Refs to a paper: only for somebody who clicked on it. */
+export const showInRefs = async (place: RefsPlace) =>
+  (await attempt("show", (api) => api.show?.(place))) === true;
+
+/** Hear of papers whose list is another one now. Returns what ends it. */
+export function onRefsChange(listener: () => void): () => void {
+  let stop: unknown;
+  try {
+    stop = refs()?.onChange?.(() => listener());
+  } catch (e) {
+    ztoolkit.log("[links] Refs tells no changes", e);
+  }
+  return () => {
+    try {
+      if (typeof stop === "function") stop();
+    } catch {
+      // the Refs that was asked is gone, and the listener with it
+    }
+  };
+}
+
+async function attempt(
+  what: string,
+  question: (api: RefsInterface) => Promise<unknown> | undefined,
+): Promise<unknown> {
+  try {
+    const api = refs();
+    const answer = api && question(api);
+    return answer && (await whileThere(api, answer));
+  } catch (e) {
+    ztoolkit.log(`[links] Refs did not answer: ${what}`, e);
+    return undefined;
+  }
+}
 
 /**
  * The lists Refs has already, one answer per paper. Nothing is asked online

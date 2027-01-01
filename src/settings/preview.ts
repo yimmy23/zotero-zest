@@ -7,6 +7,7 @@ import { paintMetric, rankBadges } from "../columns/pubTags";
 import { drawStars, ratingDisplayMode } from "../columns/rating";
 import { makeCell } from "../columns/registry";
 import { titleStars } from "../columns/titleDecor";
+import { refsCounts } from "../links/refs";
 import { inferRank } from "../rank/rank";
 import type { JournalRecord, RankValue } from "../rank/types";
 import { heatStrip } from "../reading/heat";
@@ -39,6 +40,7 @@ interface Sample {
   marks?: AnnotSummary;
   journal: JournalRecord;
   cited?: { count: number; days: number };
+  within: number;
   remark?: boolean;
 }
 
@@ -107,10 +109,12 @@ const samples = (): Sample[] => {
       ),
       journal: journal({ xr: "1区", sciUp: "1区", sci: "Q1", sciif: "31.4" }),
       cited: { count: 128, days: 12 },
+      within: 7,
       remark: true,
     },
     {
       id: 2,
+      within: 3,
       status: "Read",
       record: reading(10, [80, 150, 60, 170, 110, 90, 180, 130, 75, 160]),
       rating: 3,
@@ -130,6 +134,7 @@ const samples = (): Sample[] => {
     },
     {
       id: 3,
+      within: 0,
       status: "New",
       rating: 0,
       tags: [[tag("kind"), "orange"]],
@@ -385,6 +390,16 @@ const COLUMNS: readonly Column[] = [
     },
   },
   {
+    key: "within",
+    label: "column-within",
+    width: "72px",
+    pref: "column.within.enable",
+    draw(_cell, text, { within }) {
+      text.textContent = String(within);
+      if (!within) text.classList.add("zest-none");
+    },
+  },
+  {
     key: "remark",
     label: "column-remark",
     width: "150px",
@@ -406,7 +421,8 @@ function dot(doc: Document, hue: Hue) {
 const shown = ({ key, pref }: Column) =>
   !pref ||
   (getPref(pref) === true &&
-    (key !== "rating" || ratingDisplayMode() !== "title"));
+    (key !== "rating" || ratingDisplayMode() !== "title") &&
+    (key !== "within" || refsCounts()));
 
 export function createPreview({ doc, el, watch }: Form) {
   const node = el("div", "zest-set-preview");

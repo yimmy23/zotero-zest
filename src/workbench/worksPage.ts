@@ -1,6 +1,13 @@
 import type { FluentMessageId } from "../../typings/i10n";
 import { describeRank } from "../columns/pubTags";
-import { readReferences, refsCanRead, refsIsThere } from "../links/refs";
+import {
+  namesFromRefs,
+  readReferences,
+  refsCanRead,
+  refsIsThere,
+  refsShows,
+  showInRefs,
+} from "../links/refs";
 import { commandLines, paperCommands } from "../modules/paperMenu";
 import { linksFor, scholarSearch } from "../panes/infoLinks";
 import { paperTitle } from "../panes/infoSection";
@@ -144,6 +151,25 @@ export function mountWorksPage(
   const reveal = async (item = table.selected?.item) => {
     if (item && !(await revealPaper(context, item)))
       failed("reveal", "reading-not-shown")();
+  };
+  /** the paper, and the place in its references where it names the work */
+  const toCitation = async (item: Zotero.Item, work: FoundationalWork) => {
+    const entry = [
+      work.doi && `doi:${work.doi.toLowerCase()}`,
+      /^W\d/.test(work.id) ? `openalex:${work.id}` : work.id,
+      work.pmid && `pmid:${work.pmid}`,
+      work.arxiv && `arxiv:${work.arxiv}`,
+      ...namesFromRefs({
+        doi: work.doi,
+        title: work.title,
+        authors: [work.author],
+        year: work.year,
+      }),
+    ].filter((name) => !!name);
+    const place = { itemID: item.id, list: "references", entry } as const;
+    // without Refs, or without this entry in its list, the paper itself
+    if (await showInRefs(place)) context.host.focus();
+    else await reveal(item);
   };
   const copy = (work = table.selected?.work) => {
     if (!work) return;
@@ -519,7 +545,7 @@ export function mountWorksPage(
       line.type = "button";
       line.dataset.focus = `citing-${item.id}`;
       const text = `${authorYear(item)} · ${paperTitle(item).title}`;
-      line.title = `${text}\n${getString("workbench-reveal")}`;
+      line.title = `${text}\n${getString(refsShows() ? "works-to-citation" : "workbench-reveal")}`;
       const { status } = effectiveStatus(item);
       line.append(
         statusDot(doc, status, readingStore.getForItem(item)),
@@ -528,7 +554,7 @@ export function mountWorksPage(
       );
       line.addEventListener(
         "click",
-        guard("workbench citing paper", () => reveal(item)),
+        guard("workbench citing paper", () => toCitation(item, work)),
       );
       block.append(line);
     }

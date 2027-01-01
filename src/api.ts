@@ -15,7 +15,11 @@ import { rankFieldsForDisplay } from "./rank/display";
 import { numberOf, valueOf } from "./rank/types";
 import { getSummary, computeSummary } from "./annots/density";
 import { textTagsOf } from "./columns/textTags";
+import type { PaneID } from "./panes/paneState";
+import { showPaper } from "./panes/showPaper";
 import { getPref } from "./utils/prefs";
+import type { PageID } from "./workbench/page";
+import { openWorkbench } from "./workbench/window";
 
 /**
  * `Zotero.Zest.api` — the read-only surface other tools call.
@@ -336,6 +340,47 @@ export const api = {
       const it = resolve(item);
       return it ? textTagsOf(it).map((t) => ({ ...t })) : [];
     }, []),
+
+  /* ---- on screen ---- */
+
+  /**
+   * Select a paper in the library and turn the item pane to one of Zest's
+   * sections: "reading", "annotations" or "info". Only for somebody who
+   * clicked on something that leads there. False when it isn't possible.
+   */
+  show: async (place: {
+    itemID: number;
+    section?: string;
+  }): Promise<boolean> => {
+    try {
+      const item = resolve(place?.itemID);
+      const pane = PANES[place?.section ?? "reading"];
+      return !!item && !!pane && (await showPaper(item, pane));
+    } catch (e) {
+      ztoolkit.log("[api] call failed", e);
+      return false;
+    }
+  },
+
+  /** Open the workbench on a page, with a paper chosen in it. */
+  openWorkbench: (place: { page?: string; itemID?: number } = {}): boolean =>
+    safe(
+      () =>
+        openWorkbench(
+          undefined,
+          place.page as PageID | undefined,
+          undefined,
+          undefined,
+          resolve(place.itemID) ?? undefined,
+        ),
+      false,
+    ),
+};
+
+const PANES: Record<string, PaneID | undefined> = {
+  reading: "reading",
+  annotations: "annots",
+  info: "info",
 };
 
 /** cached when the watcher has already been here, computed on demand otherwise */

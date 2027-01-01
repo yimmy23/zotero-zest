@@ -41,7 +41,7 @@ export const settingsCSS = () => `
     .zest-set-table > .row > .cell { box-sizing: border-box; min-width: 0; height: 28px; padding-inline: 7px; line-height: 28px; white-space: nowrap; background-color: var(--material-background); }
     .zest-set-table > .row > .cell:last-child { padding-inline-end: 12px; }
     .zest-set-table > .zest-set-heads > .cell { height: 26px; border-block-end: 1px solid var(--fill-quinary); overflow: hidden; text-overflow: ellipsis; color: var(--fill-secondary); font-size: .923em; line-height: 26px; }
-    .zest-set-table > .zest-set-heads > :is(.zest-if, .zest-citations) { text-align: end; }
+    .zest-set-table > .zest-set-heads > :is(.zest-if, .zest-citations, .zest-within) { text-align: end; }
     .zest-set-table .zest-title > .zest-dot { margin-inline-end: 5px; }
     .zest-set-table > .row > .zest-title { position: sticky; z-index: 1; inset-inline-start: 0; padding-inline-start: 12px; }
     .zest-set-table > .row > .zest-set-changed { animation: zest-set-changed 1.4s ease-out; }

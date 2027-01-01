@@ -89,6 +89,7 @@ declare namespace _ZoteroTypes {
       "authors.etAl": string;
       "authors.omitted": string;
       "column.citations.enable": boolean;
+      "column.within.enable": boolean;
       "cite.useCrossref": boolean;
       "cite.useOpenAlex": boolean;
       "cite.useSemanticScholar": boolean;

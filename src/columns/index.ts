@@ -11,6 +11,9 @@ import { tagsColumn } from "./tags";
 import { textTagsColumn } from "./textTags";
 import { annotationsColumn } from "./annotations";
 import { citationsColumn } from "./citations";
+import { withinColumn } from "./within";
+import { countAgain, startWithin, stopWithin } from "../links/within";
+import { refsCounts } from "../links/refs";
 import { remarkColumn } from "./remark";
 import {
   authorsColumn,
@@ -37,6 +40,8 @@ import {
   isRegistered,
   type ColumnSpec,
 } from "./registry";
+import { getPref } from "../utils/prefs";
+import { clearTimeout, setTimeout } from "../utils/timers";
 import { installTitleDecor, uninstallTitleDecor } from "./titleDecor";
 
 /**
@@ -101,6 +106,7 @@ export function registerAllColumns() {
             refreshAllRows();
           return;
         }
+        if (type === "item") countSoon();
         if (type === "item" && event === "modify") {
           const parents: number[] = [];
           for (const id of ids) {
@@ -174,6 +180,27 @@ export function registerAllColumns() {
   watchEnable(firstAuthorColumn, "column.firstAuthor.enable");
   watchEnable(lastAuthorColumn, "column.lastAuthor.enable");
   watchEnable(citationsColumn, "column.citations.enable");
+  // Only Refs can count who cites whom here, so the column comes and goes
+  // with it. The number in the citations column leads to Refs as well.
+  const syncWithin = () => {
+    const on = refsCounts() && getPref("column.within.enable") !== false;
+    if (on && !isRegistered("within")) registerColumn(withinColumn());
+    else if (!on && isRegistered("within")) unregisterColumn("within");
+  };
+  startWithin(
+    () => {
+      syncWithin();
+      redrawAll();
+    },
+    (ids) => refreshItems(ids, { resort: true }),
+  );
+  prefObservers.push(
+    Zotero.Prefs.registerObserver(
+      `${P}.column.within.enable`,
+      syncWithin,
+      true,
+    ),
+  );
   watchEnable(remarkColumn, "column.remark.enable");
   // journal ranks resolve in the background; repaint the rows that were
   // waiting, and re-sort once if the tree is sorted by one of these columns
@@ -278,7 +305,16 @@ export function registerAllColumns() {
   }
 }
 
+/** Papers come, go and are edited by the hundred. */
+let recount: number | undefined;
+function countSoon() {
+  clearTimeout(recount);
+  recount = setTimeout(countAgain, 1_000);
+}
+
 export function unregisterAll() {
+  clearTimeout(recount);
+  stopWithin();
   unsubStore?.();
   unsubStore = undefined;
   if (notifierID) {

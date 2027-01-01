@@ -332,6 +332,13 @@ column-citations = Citations
 citations-cell-tip = { $count } citations · { $source } · { $date }
 
 # ---- finding ----
+column-within = Cited here
+within-cell-tip =
+    { $read ->
+        [one] Of the one paper in this library whose references were read, { $count } cites it
+       *[other] Of the { $read } papers in this library whose references were read, { $count } cite it
+    }
+refs-not-shown = Refs could not open this paper
 column-remark = Finding
 remark-tip = Double-click to write the finding in one line. It is kept in the Extra field.
 remark-prompt = Its most important result in one sentence
@@ -432,6 +439,7 @@ stats-of-minutes = { $value } / { $target } min
 stats-of-hours = { $value } / { $target } h
 stats-of-days = { $value } / { $target } days
 stats-of-papers = { $value } / { $target } papers
+works-to-citation = Show where it cites this work
 workbench-reveal = Show in Library
 stats-not-ready = Loading reading records…
 stats-empty = Nothing recorded yet
@@ -1039,6 +1047,7 @@ set-metric-field = Field
 set-metric-field-hint = Name a column of your own table to show its numbers.
 set-venue-about = Journal, conference, book or publisher
 set-cited-about = Looked up only when you ask
+set-within-about = Papers in this library that cite it, counted by Refs. Click the number to see them.
 set-cited-from = Where counts come from
 set-cited-all = All three
 set-cited-none = None
