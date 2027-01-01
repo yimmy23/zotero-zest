@@ -1,4 +1,4 @@
-import { BARS, pageCounts } from "../reading/heat";
+import { ROW, pageCounts } from "../reading/heat";
 import { readingStore } from "../reading/store";
 import { config } from "../../package.json";
 import { setTimeout, clearTimeout } from "../utils/timers";
@@ -189,7 +189,7 @@ export function computeSummary(item: Zotero.Item): AnnotSummary {
   // real page count per attachment; fall back to the last annotated page for
   // EPUBs and snapshots, which have no page count.
   const histogram = pages.length
-    ? pageCounts(pages, Math.max(maxPage + 1, known), BARS)
+    ? pageCounts(pages, Math.max(maxPage + 1, known), ROW)
     : [];
   const colors = [...perColor.entries()]
     .map(([color, n]) => ({ color, count: n }))

@@ -1,5 +1,10 @@
 import { STATUS_SLUG } from "../reading/status";
-import { barPaths, drawBars, type BarPaths } from "../reading/heat";
+import {
+  drawCells,
+  heatPaths,
+  type HeatPaths,
+  type HeatShape,
+} from "../reading/heat";
 import { pagesSeen, type ItemReading } from "../reading/store";
 import { chosenHue } from "./accent";
 import { hueClass, HUES_CSS, hueSwatch, type Hue } from "./hues";
@@ -78,42 +83,39 @@ export function badgeButton(
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** Page heat: a bar per stretch of pages, a dash where nothing was read. */
-export const pageBars = (doc: Document, rec: ItemReading) =>
-  bars(doc, barPaths(rec), chosenHue("heat.color"));
+/** Page heat, in the shape that is asked for. */
+export const pageHeat = (doc: Document, rec: ItemReading, shape: HeatShape) =>
+  heatMark(doc, heatPaths(rec, shape), chosenHue("heat.color"));
 
 /** from this many on one stretch of pages, a paper counts as marked a lot */
 const MANY = 4;
 
 /** Where in a paper its annotations are, drawn as the page heat is. */
-export function annotationBars(doc: Document, counts: number[]) {
+export function annotationCells(doc: Document, counts: number[]) {
   const full = Math.max(MANY, ...counts);
-  return bars(
+  return heatMark(
     doc,
-    drawBars(counts.map((count) => count / full)),
+    drawCells(counts.map((count) => count / full)),
     chosenHue("annots.color"),
   );
 }
 
-function bars(
+function heatMark(
   doc: Document,
-  paths: BarPaths | null,
+  drawing: HeatPaths | null,
   hue: Hue | undefined,
 ): Element | null {
-  if (!paths) return null;
+  if (!drawing) return null;
+  const { width, height, paths } = drawing;
   const svg = doc.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", `zest-bars${hue ? ` ${hueClass(hue)}` : ""}`);
-  svg.setAttribute("viewBox", `0 0 ${paths.width} 14`);
-  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("class", `zest-heatmap${hue ? ` ${hueClass(hue)}` : ""}`);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("preserveAspectRatio", "xMinYMid meet");
   svg.setAttribute("aria-hidden", "true");
-  // a letter of three pages has three bars, not three blocks
-  (svg as unknown as SVGElement).style.maxWidth =
-    `${Math.round(paths.width * 1.6)}px`;
-  for (const [name, d] of [
-    ["zest-bars-read", paths.read],
-    ["zest-bars-rest", paths.rest],
-  ]) {
-    if (!d) continue;
+  const { style } = svg as unknown as SVGElement;
+  style.width = `${width}px`;
+  style.height = `${height}px`;
+  for (const [name, d] of paths) {
     const path = doc.createElementNS(SVG_NS, "path");
     path.setAttribute("class", name);
     path.setAttribute("d", d);
@@ -226,7 +228,12 @@ export const MARKS_CSS = `
     .zest-badges { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 0 ${GAP}px; min-width: 0; max-height: calc(var(--zotero-font-size, 13px) * 1.385); overflow: hidden; }
     .zest-badges-tight > .zest-badge:first-child { max-width: calc(100% - ${GAP + MORE}px); }
     .zest-badges-more { flex: 0 0 auto; font-size: calc(var(--zotero-font-size, 13px) * .885); line-height: 1.565; opacity: .7; }
-    .zest-bars { flex: 1 1 auto; width: 100%; min-width: 0; height: 14px; overflow: visible; }
-    .zest-bars-read { fill: var(--zest-mark, var(--zest-accent)); fill-opacity: .6; }
-    .zest-bars-rest { fill: var(--fill-quarternary); }
+    .zest-heatmap { flex: 0 1 auto; min-width: 0; }
+    .zest-heatmap > path { fill: var(--zest-mark, var(--zest-accent)); }
+    .zest-heatmap > .zest-level-0 { fill: var(--fill-quarternary); }
+    .zest-heatmap > .zest-level-1 { fill-opacity: .3; }
+    .zest-heatmap > .zest-level-2 { fill-opacity: .5; }
+    .zest-heatmap > .zest-level-3 { fill-opacity: .75; }
+    .zest-heatmap > .zest-curve-area { fill-opacity: .22; }
+    .zest-heatmap > .zest-curve-line { fill: none; stroke: var(--zest-mark, var(--zest-accent)); stroke-width: 1.3; }
 `;

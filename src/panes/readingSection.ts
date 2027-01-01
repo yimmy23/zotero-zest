@@ -4,7 +4,12 @@ import { guard } from "../utils/guard";
 import { aiEnabled } from "../ai/service";
 import { getRating, setRating } from "../columns/rating";
 import { durationText } from "../reading/duration";
-import { heatBuckets, UNREAD, type HeatBucket } from "../reading/heat";
+import {
+  heatBuckets,
+  heatLevel,
+  UNREAD,
+  type HeatBucket,
+} from "../reading/heat";
 import { questionOf, setQuestion } from "../reading/notes";
 import { resumePaper } from "../reading/resume";
 import { effectiveStatus, statusLabel } from "../reading/status";
@@ -212,15 +217,15 @@ function buildStars({
 /* ------------------------------------------------------------------ */
 /* page heat                                                           */
 
-/** wide enough to hit in a narrow pane; most papers get a bar per page */
-const BARS = 40;
+/** three lines in a narrow pane at most; most papers get a square per page */
+const CELLS = 40;
 
-/** Reading time by page. A bar opens the pages it stands for. */
+/** Reading time by page. A square opens the pages it stands for. */
 function buildHeat(
   { doc, item }: PaneContext,
   rec: ItemReading,
 ): HTMLElement | null {
-  const buckets = heatBuckets(rec, BARS);
+  const buckets = heatBuckets(rec, CELLS);
   if (!buckets.length) return null;
   const wrap = doc.createElement("div");
   wrap.className = "zest-info-heat";
@@ -230,25 +235,20 @@ function buildHeat(
   const attachment = recordedAttachment(item, rec.primaryAtt);
   const last = attachment && lastPageOf(attachment);
   let start: HTMLButtonElement | undefined;
-  const bars = buckets.map((bucket) => {
+  const cells = buckets.map((bucket) => {
     const here = last !== undefined && last >= bucket.from && last <= bucket.to;
-    const bar = doc.createElement("button");
-    bar.type = "button";
-    bar.className = "zest-info-heat-seg";
-    if (here) bar.classList.add("zest-heat-last");
-    if (bucket.heat > UNREAD) {
-      bar.classList.add("zest-heat-read");
-      bar.style.setProperty(
-        "--zest-heat",
-        `${Math.round(18 + bucket.heat * 82)}%`,
-      );
-    }
-    bar.title = describe(bucket, here);
-    bar.setAttribute("aria-label", bar.title);
-    bar.addEventListener("keydown", (event) =>
-      rove(event as KeyboardEvent, bars, "x"),
+    const cell = doc.createElement("button");
+    cell.type = "button";
+    cell.className = "zest-info-heat-seg";
+    if (here) cell.classList.add("zest-heat-last");
+    const level = heatLevel(bucket.heat);
+    if (level) cell.classList.add("zest-heat-read", `zest-level-${level}`);
+    cell.title = describe(bucket, here);
+    cell.setAttribute("aria-label", cell.title);
+    cell.addEventListener("keydown", (event) =>
+      rove(event as KeyboardEvent, cells, "x"),
     );
-    bar.addEventListener(
+    cell.addEventListener(
       "click",
       guard("info heat jump", async () => {
         // the heat belongs to ONE attachment: open that one, not whichever
@@ -257,11 +257,11 @@ function buildHeat(
           await openAttachmentAt(attachment, { pageIndex: bucket.from });
       }),
     );
-    if (here) start = bar;
-    return bar;
+    if (here) start = cell;
+    return cell;
   });
-  tabStop(bars, start ?? bars[0]);
-  wrap.append(...bars);
+  tabStop(cells, start ?? cells[0]);
+  wrap.append(...cells);
   return wrap;
 }
 

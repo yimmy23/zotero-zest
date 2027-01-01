@@ -8,9 +8,8 @@ export const listCSS = (table: string) => `
 
     ${table} .cell.zest-cell { font-variant-numeric: tabular-nums; }
 
-    /* Title: unread in bold, page heat as a thin strip under the text */
+    /* Title: unread in bold */
     ${table} .cell.primary.zest-unread .cell-text { font-weight: 600; }
-    ${table} .cell.primary.zest-heat-cell { background-repeat: no-repeat; background-size: 100% 2px; background-position: 0 100%; background-origin: content-box; }
 
     /* Status dot (see ui/marks.ts). A pseudo-element widens the click target
        so the picker opens without pixel-hunting. */
@@ -41,9 +40,15 @@ export const listCSS = (table: string) => `
     ${table} .cell.primary .zest-title-rating-star { color: var(--zest-star-on); font-size: calc(var(--zotero-font-size, 13px) * .923); }
     ${table} .cell.primary .tag-swatch.emoji.zest-title-rating-duplicate { display: none !important; }
 
-    /* Annotations: bars, colour shares or dots, then the count */
+    /* Reading: the time keeps its place, so that the squares line up. What no
+       longer says anything in a narrow column makes room for the time. */
+    ${table} .cell.zest-reading-grid { gap: 2px; container-type: inline-size; }
+    ${table} .cell.zest-reading-grid > .cell-text { flex: 0 0 2.9em; }
+    @container (max-width: 58px) { ${table} .cell.zest-reading-grid > .zest-heatmap { display: none; } }
+
+    /* Annotations: squares, colour shares or dots, then the count */
     ${table} .cell.zest-annots > .cell-text { flex: 0 0 auto; margin-inline-start: auto; padding-inline-start: 5px; }
-    ${table} .cell.zest-annots > .zest-bars { flex: 0 1 48px; height: 12px; }
+    ${table} .cell.zest-annots > .zest-heatmap { flex: 0 1 auto; }
     ${table} .cell.zest-annots .zest-annot-stack { display: flex; gap: 1px; flex: 0 0 auto; width: 44px; height: 6px; border-radius: 3px; overflow: hidden; }
     ${table} .cell.zest-annots .zest-annot-stack > span { flex: 1 1 0; background-color: var(--zest-mark); }
     ${table} .cell.zest-annots .zest-annot-dots { display: inline-flex; gap: 2px; }
@@ -76,9 +81,9 @@ export const listCSS = (table: string) => `
     ${table} .row.selected .cell .zest-author-mark { color: inherit; }
     ${table} .row.selected .cell :is(.zest-if-kind, .zest-badges-more) { opacity: .9; }
     ${table} .row.selected .cell.zest-citations .zest-stale { opacity: .8; }
-    ${table} .row.selected .cell.zest-cell .zest-bars-read { fill: currentColor; fill-opacity: .85; }
-    ${table} .row.selected .cell.zest-cell .zest-bars-rest { fill: currentColor; fill-opacity: .5; }
-    ${table} .row.selected .cell.primary.zest-heat-cell { --zest-mark: currentColor; }
+    ${table} .row.selected .cell.zest-cell .zest-heatmap > path { fill: currentColor; }
+    ${table} .row.selected .cell.zest-cell .zest-heatmap > .zest-level-0 { fill-opacity: .14; }
+    ${table} .row.selected .cell.zest-cell .zest-heatmap > .zest-curve-line { fill: none; stroke: currentColor; }
     ${table} .row.selected .cell :is(.zest-stars, .zest-title-rating) {
       --zest-star-on: color-mix(in srgb, currentColor 50%, var(--zest-mark, var(--zest-gold)));
       --zest-star-off: color-mix(in srgb, currentColor 45%, transparent);

@@ -9,7 +9,7 @@ import { say } from "../ui/say";
 import { getNumPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
 import { setInterval, clearInterval } from "../utils/timers";
-import type { BarPaths } from "./heat";
+import type { HeatPaths, HeatShape } from "./heat";
 
 let dbWarned = false;
 /** one visible warning per session when zest.sqlite cannot be opened */
@@ -85,9 +85,9 @@ export interface ItemReading {
   page: Map<number, number>;
   /** derived: key of the attachment the page map came from ("" = unknown) */
   primaryAtt: string;
-  /** render caches (invalidated on every update) */
-  _bars?: BarPaths | null;
-  _strip?: string;
+  /** render cache (invalidated on every update) */
+  _heat?: Partial<Record<HeatShape, HeatPaths | null>>;
+  _seen?: string;
 }
 
 export function readingKey(libraryID: number, itemKey: string): ReadingKey {
@@ -110,6 +110,26 @@ export function pagesSeen(rec: ItemReading, minSeconds = 5): number {
   let n = 0;
   for (const [i, s] of rec.page) if (i >= 0 && s >= minSeconds) n++;
   return n;
+}
+
+/** Which pages those were, "1–5, 10": the first few stretches of them. */
+export function pagesSeenText(rec: ItemReading): string {
+  if (rec._seen !== undefined) return rec._seen;
+  const seen = [...rec.page]
+    .filter(([page, seconds]) => page >= 0 && seconds >= 1)
+    .map(([page]) => page + 1)
+    .sort((a, b) => a - b);
+  const runs: Array<[from: number, to: number]> = [];
+  for (const page of seen) {
+    const last = runs.at(-1);
+    if (last && page === last[1] + 1) last[1] = page;
+    else runs.push([page, page]);
+  }
+  const text = runs
+    .slice(0, 6)
+    .map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`))
+    .join(", ");
+  return (rec._seen = runs.length > 6 ? `${text}…` : text);
 }
 
 interface Pending {
@@ -195,8 +215,8 @@ function recompute(it: ItemReading) {
     it.page = primary.page;
     it.pages = primary.pages;
   }
-  it._bars = undefined;
-  it._strip = undefined;
+  it._heat = undefined;
+  it._seen = undefined;
 }
 
 class ReadingStore {

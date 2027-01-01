@@ -146,7 +146,7 @@ test("papers in progress come first, newest on top, those read below; the rest i
   // beside it the sections of the item pane; the toolbar has their buttons
   assert.equal(t.all(".zest-inspector-section").length, 3);
   assert.equal(t.all(".zest-inspector-bare").length, 1);
-  const heat = (title) => t.row(title).querySelector(".zest-bars");
+  const heat = (title) => t.row(title).querySelector(".zest-heatmap");
   assert.ok(heat("Alpha"));
   assert.equal(heat("Gamma"), null);
 });

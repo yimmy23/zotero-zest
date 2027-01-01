@@ -292,7 +292,7 @@ export function registerAllColumns() {
     "textTags.color",
     "nestedTags.linkSymbol",
     "heat.color",
-    "titleDecor.heat",
+    "reading.look",
     "titleDecor.unreadBold",
     "titleDecor.unreadIncludesEmpty",
     "rating.mark",

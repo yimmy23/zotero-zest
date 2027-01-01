@@ -307,7 +307,7 @@ test("switched off in the middle of everything, it still leaves nothing", async 
     prefs: {
       "nestedTags.show": true,
       "tags.hideInTitle": true,
-      "titleDecor.heat": true,
+      "titleDecor.unreadBold": true,
     },
   });
   const windows = [z.main, z.openMain()];

@@ -206,7 +206,7 @@ test("IF preferences invalidate rows and re-sort only windows sorted on the IF c
   changed("if.field");
   await flush();
   assert.equal(sorted.sorts, 2);
-  changed("titleDecor.heat");
+  changed("titleDecor.unreadBold");
   await flush();
   assert.equal(sorted.sorts, 2, "what only changes the drawing sorts nothing");
   assert.equal(other.sorts, undefined);

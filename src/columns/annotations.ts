@@ -6,14 +6,14 @@ import {
   type AnnotSummary,
 } from "../annots/density";
 import { hueClass, hueOf } from "../ui/hues";
-import { annotationBars } from "../ui/marks";
+import { annotationCells } from "../ui/marks";
 import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
 
 /**
  * "Annotations" column — how much of a paper you actually marked up.
  *
  * Three styles, each with the count beside it:
- *   bar    where in the paper they are, drawn like the page heat
+ *   bar    where in the paper they are, squares like the page heat
  *   stack  one bar split by annotation colour
  *   circle one dot per annotation colour, most used first
  *
@@ -65,7 +65,7 @@ export function annotMark(doc: Document, sum: AnnotSummary): Element | null {
     case "circle":
       return renderCircles(doc, sum);
     default:
-      return annotationBars(doc, sum.histogram);
+      return annotationCells(doc, sum.histogram);
   }
 }
 
