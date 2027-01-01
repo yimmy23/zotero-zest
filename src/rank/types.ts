@@ -55,6 +55,9 @@ export interface JournalRecord {
   /** a source could not be reached when this was built: show it, but ask
    *  again soon rather than after the full TTL */
   partial?: boolean;
+  /** easyScholar was not asked, because the tables on this computer had all
+   *  that is shown; ask it when that is no longer so */
+  unasked?: boolean;
 }
 
 export function valueOf(

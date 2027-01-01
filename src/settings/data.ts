@@ -11,9 +11,14 @@ import {
   removeDataset,
   saveDataset,
   saveShowJCRDataset,
-  SHOWJCR_DATASET_ID,
+  SHOWJCR_IDS,
+  showJCRTableOf,
 } from "../rank/sources/localDataset";
-import { downloadShowJCR, SHOWJCR_YEAR } from "../rank/sources/showjcrDownload";
+import { SHOWJCR_TABLES, type ShowJCRTable } from "../rank/sources/showjcr";
+import {
+  downloadShowJCR,
+  SHOWJCR_SOURCES,
+} from "../rank/sources/showjcrDownload";
 import {
   exportReadingDataUI,
   importReadingDataUI,
@@ -25,7 +30,7 @@ import type { Notice } from "../ui/notices";
 import { openPopup } from "../ui/popup";
 import { noticeLine } from "../ui/say";
 import { guard } from "../utils/guard";
-import { getString } from "../utils/locale";
+import { getString, listOf } from "../utils/locale";
 import type { Form } from "./form";
 import { keyField, type KeyAnswer, type KeyOptions } from "./keys";
 
@@ -239,7 +244,7 @@ const amount = (value: number) => value.toLocaleString(Zotero.locale);
 
 const datasets = () => zestConfig.get().datasets;
 
-function remove({ win }: Form, id: string, name: string) {
+function remove({ win }: Form, ids: string[], name: string) {
   if (
     !confirmAction(
       win,
@@ -249,7 +254,7 @@ function remove({ win }: Form, id: string, name: string) {
     )
   )
     return undefined;
-  return removeDataset(id).then(ranksChanged);
+  return Promise.all(ids.map(removeDataset)).then(ranksChanged);
 }
 
 const trash = ({ doc }: Form, tooltip: string, run: () => unknown) => {
@@ -258,57 +263,118 @@ const trash = ({ doc }: Form, tooltip: string, run: () => unknown) => {
   return node;
 };
 
-function showJCR(form: Form, tell: Tell) {
-  const { win, el, row, button, buttons, ending } = form;
-  const about = el("span");
-  const get = button(getString("set-showjcr-get"), "download ShowJCR", () =>
-    downloadShowJCRUI(win),
+const tableName = (table: ShowJCRTable) => getString(`set-showjcr-${table}`);
+
+/** "XinRui (22,299), CAS (21,772) and JCR (22,643)" */
+const tablesHere = (tables: readonly ShowJCRTable[]) =>
+  listOf(
+    tables.flatMap((table) => {
+      const kept = datasets().find(({ id }) => id === SHOWJCR_IDS[table]);
+      return kept
+        ? getString("set-showjcr-table", {
+            args: { name: tableName(table), count: amount(kept.rows) },
+          })
+        : [];
+    }),
   );
+
+/** ShowJCR's tables that aren't on this computer */
+const missingTables = () =>
+  SHOWJCR_TABLES.filter(
+    (table) => !datasets().some(({ id }) => id === SHOWJCR_IDS[table]),
+  );
+
+function showJCR(form: Form, tell: Tell) {
+  const { win, el, row, hint, button, buttons, ending } = form;
+  const about = el("span");
+  // one press brings all three; where some are missing, only those
+  const get = button(getString("set-showjcr-get"), "download ShowJCR", () => {
+    const missing = missingTables();
+    return downloadShowJCRUI(win, missing.length ? missing : SHOWJCR_TABLES);
+  });
   const drop = trash(form, getString("set-table-remove"), () =>
-    remove(form, SHOWJCR_DATASET_ID, "ShowJCR")?.catch((e) =>
-      tell({ kind: "error", text: String(e) }),
-    ),
+    remove(
+      form,
+      datasets().flatMap(({ id }) => (showJCRTableOf(id) ? id : [])),
+      "ShowJCR",
+    )?.catch((e) => tell({ kind: "error", text: String(e) })),
   );
   const draw = () => {
-    const table = datasets().find(({ id }) => id === SHOWJCR_DATASET_ID);
-    about.textContent = table
-      ? getString("set-showjcr-here", { args: { count: amount(table.rows) } })
-      : getString("set-showjcr-about", {
-          args: { year: String(SHOWJCR_YEAR) },
-        });
+    const missing = missingTables();
+    const none = missing.length === SHOWJCR_TABLES.length;
+    about.textContent = none
+      ? getString("set-showjcr-about", {
+          args: {
+            xr: String(SHOWJCR_SOURCES.xr.year),
+            cas: String(SHOWJCR_SOURCES.cas.year),
+            jcr: String(SHOWJCR_SOURCES.jcr.year),
+          },
+        })
+      : missing.length
+        ? getString("set-showjcr-partly", {
+            args: {
+              tables: tablesHere(SHOWJCR_TABLES),
+              missing: listOf(missing.map(tableName)),
+            },
+          })
+        : getString("set-showjcr-here", {
+            args: { tables: tablesHere(SHOWJCR_TABLES) },
+          });
     get.textContent = getString(
-      table ? "set-showjcr-again" : "set-showjcr-get",
+      missing.length ? "set-showjcr-get" : "set-showjcr-again",
     );
-    drop.hidden = !table;
+    drop.hidden = none;
   };
   draw();
   ending(zestConfig.onChange(draw));
-  return row({ name: "ShowJCR", about, main: buttons(get, drop) });
+  return row({
+    name: "ShowJCR",
+    about,
+    main: buttons(get, drop),
+    details: [hint(getString("set-showjcr-source"))],
+  });
 }
 
-async function downloadShowJCRUI(win: Window) {
+/** One after the other; a table that fails leaves the others alone. */
+async function downloadShowJCRUI(win: Window, tables: readonly ShowJCRTable[]) {
   const line = noticeLine("showjcr", win);
-  line.show({ kind: "busy", text: getString("set-showjcr-busy") });
-  try {
-    const { rows } = await downloadShowJCR();
-    ranksChanged();
+  const failed: ShowJCRTable[] = [];
+  for (const [index, table] of tables.entries()) {
+    line.show({
+      kind: "busy",
+      text: getString("set-showjcr-busy", {
+        args: { name: tableName(table), at: index + 1, total: tables.length },
+      }),
+    });
+    try {
+      await downloadShowJCR(table);
+    } catch (e) {
+      ztoolkit.log(`[settings] ShowJCR ${table} failed`, e);
+      failed.push(table);
+    }
+  }
+  if (failed.length < tables.length) ranksChanged();
+  if (!failed.length) {
     line.show({
       kind: "done",
-      text: getString("set-showjcr-done", { args: { count: amount(rows) } }),
+      text: getString("set-showjcr-done", {
+        args: { tables: tablesHere(tables) },
+      }),
       timeout: 8000,
     });
-  } catch (e) {
-    ztoolkit.log("[settings] ShowJCR failed", e);
-    line.show({
-      kind: "error",
-      text: getString("set-showjcr-failed"),
-      action: {
-        label: getString("notice-retry"),
-        icon: "refresh",
-        run: () => void downloadShowJCRUI(win),
-      },
-    });
+    return;
   }
+  line.show({
+    kind: "error",
+    text: getString("set-showjcr-failed", {
+      args: { tables: listOf(failed.map(tableName)) },
+    }),
+    action: {
+      label: getString("notice-retry"),
+      icon: "refresh",
+      run: () => void downloadShowJCRUI(win, failed),
+    },
+  });
 }
 
 function ownTables(form: Form, tell: Tell) {
@@ -317,7 +383,7 @@ function ownTables(form: Form, tell: Tell) {
   const draw = () => {
     list.textContent = "";
     for (const { id, name, rows, fields } of datasets()) {
-      if (id === SHOWJCR_DATASET_ID) continue;
+      if (showJCRTableOf(id)) continue;
       const line = el("div", "zest-set-entry");
       line.append(
         el("span", "", name),
@@ -327,7 +393,7 @@ function ownTables(form: Form, tell: Tell) {
           }),
         ),
         trash(form, getString("set-table-remove"), () =>
-          remove(form, id, name)?.catch((e) =>
+          remove(form, [id], name)?.catch((e) =>
             tell({ kind: "error", text: String(e) }),
           ),
         ),
@@ -364,13 +430,12 @@ async function importTable(tell: Tell) {
       tell({ kind: "error", text: getString("set-table-empty") });
       return;
     }
-    const meta =
-      kind === "csv" && parsed.name.startsWith("ShowJCR ")
-        ? await saveShowJCRDataset(parsed)
-        : await saveDataset(
-            PathUtils.filename(path).replace(/\.[^.]+$/, ""),
-            parsed,
-          );
+    const meta = parsed.table
+      ? await saveShowJCRDataset(parsed)
+      : await saveDataset(
+          PathUtils.filename(path).replace(/\.[^.]+$/, ""),
+          parsed,
+        );
     ranksChanged();
     tell({
       kind: "done",

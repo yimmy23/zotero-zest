@@ -11,7 +11,7 @@ import {
   normalizeJournal,
   rankableVenueOf,
 } from "./normalize";
-import { validatedRank } from "./rank";
+import { displayFields, sortFields, validatedRank } from "./rank";
 import { lookupDatasetRecord } from "./sources/localDataset";
 import type { JournalRecord, RankValue } from "./types";
 
@@ -79,6 +79,7 @@ function sanitizeRecord(raw: unknown): JournalRecord | null {
     updated: Number(r.updated) || 0,
     misses: Array.isArray(r.misses) ? r.misses.slice(0, 4) : undefined,
     partial: r.partial === true ? true : undefined,
+    unasked: r.unasked === true ? true : undefined,
     lookupVersion: Number.isInteger(r.lookupVersion) ? r.lookupVersion : 0,
     requestedISSNs: Array.isArray(r.requestedISSNs)
       ? ([
@@ -234,6 +235,35 @@ export function cachedRecord(identity: ReturnType<typeof journalKeyOf>) {
   return queryHit;
 }
 
+/**
+ * easyScholar fills in what the tables on this computer leave open: a field
+ * that is shown, sorted by or in the impact factor column, that no table has
+ * a value for, and that none of ShowJCR's tables with this journal speaks for.
+ */
+export function needsEasyScholar(
+  local: ReturnType<typeof lookupDatasetRecord>,
+): boolean {
+  if (!getPref("rank.useEasyScholar")) return false;
+  const known = new Set(
+    [...local.values.map(({ field }) => field), ...(local.answered ?? [])].map(
+      (field) => field.toLowerCase(),
+    ),
+  );
+  return [
+    ...displayFields(),
+    ...sortFields().map(({ field }) => field),
+    String(getPref("if.field") || "sciif"),
+  ].some((field) => !known.has(field.toLowerCase()));
+}
+
+/** What is shown has changed since easyScholar was passed over. */
+export function wasPassedOver(
+  identity: ReturnType<typeof journalKeyOf>,
+  record: JournalRecord,
+): boolean {
+  return !!record.unasked && needsEasyScholar(localRecord(identity, record));
+}
+
 /** Keep trustworthy old values visible while retrying old negative answers. */
 export function needsLookupUpgrade(record: JournalRecord): boolean {
   return (
@@ -243,6 +273,35 @@ export function needsLookupUpgrade(record: JournalRecord): boolean {
       !!record.misses?.length ||
       (!!getPref("rank.useEasyScholar") &&
         !record.values.some((value) => value.source !== "openalex")))
+  );
+}
+
+function aliasesOf(
+  identity: ReturnType<typeof journalKeyOf>,
+  cached?: JournalRecord,
+): string[] {
+  // Only catalogue/source evidence joins identifiers. An item's two ISSNs,
+  // or the requestedISSNs echoed by an old lookup, do not establish aliases.
+  return [
+    ...new Set([
+      ...identity.catalogISSNs,
+      ...((cached?.lookupVersion || 0) >= VERIFIED_ISSN_CACHE_VERSION
+        ? cached?.issns || []
+        : []),
+    ]),
+  ];
+}
+
+/** What the tables on this computer say about a journal. */
+function localRecord(
+  identity: ReturnType<typeof journalKeyOf>,
+  cached?: JournalRecord,
+) {
+  return lookupDatasetRecord(
+    identity.nameKey,
+    identity.issns.join(", "),
+    aliasesOf(identity, cached),
+    !!identity.catalogISSNs.length,
   );
 }
 
@@ -256,22 +315,8 @@ export function withLocalDataset(
   cached?: JournalRecord,
 ): JournalRecord | undefined {
   if (!identity.key) return cached;
-  // Only catalogue/source evidence joins identifiers. An item's two ISSNs,
-  // or the requestedISSNs echoed by an old lookup, do not establish aliases.
-  const verifiedAliases = [
-    ...new Set([
-      ...identity.catalogISSNs,
-      ...((cached?.lookupVersion || 0) >= VERIFIED_ISSN_CACHE_VERSION
-        ? cached?.issns || []
-        : []),
-    ]),
-  ];
-  const local = lookupDatasetRecord(
-    identity.nameKey,
-    identity.issns.join(", "),
-    verifiedAliases,
-    !!identity.catalogISSNs.length,
-  );
+  const verifiedAliases = aliasesOf(identity, cached);
+  const local = localRecord(identity, cached);
   if (!local.values.length) return cached;
   const values: RankValue[] = [];
   const seen = new Set<string>();

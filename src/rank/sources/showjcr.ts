@@ -2,6 +2,21 @@ import type { DatasetRow, ParsedDataset } from "./localDataset";
 import { normalizeISSN } from "../normalize";
 import { parseJCRRank, sanitizeJCRMetadata } from "../impactFactor";
 
+/** The three tables of ShowJCR that Zest keeps, in the order they are named. */
+export const SHOWJCR_TABLES = ["xr", "cas", "jcr"] as const;
+export type ShowJCRTable = (typeof SHOWJCR_TABLES)[number];
+
+/**
+ * What each table speaks for, under the names easyScholar uses for the same
+ * thing. A table that has a journal has said all it knows about these: no Top
+ * mark means it isn't one, and no quartile means that JCR gives none.
+ */
+export const SHOWJCR_FIELDS: Record<ShowJCRTable, readonly string[]> = {
+  xr: ["xr", "xrSmall", "xrTop", "xrWarn"],
+  cas: ["sciUp", "sciUpSmall", "sciUpTop"],
+  jcr: ["sci", "sciif"],
+};
+
 interface SubjectColumns {
   suffix: string;
   category: number;
@@ -22,6 +37,142 @@ function validISSN(raw: string): string {
   return sum % 11 === 0 ? normalized : "";
 }
 
+/** Where each column is; null when two columns share a name. */
+function columnsOf(header: string[]): Map<string, number> | null {
+  const indexes = new Map<string, number>();
+  for (let index = 0; index < header.length; index++) {
+    const key = header[index].toLowerCase();
+    if (key && indexes.has(key)) return null;
+    if (key) indexes.set(key, index);
+  }
+  return indexes;
+}
+
+/**
+ * Rows that no other row contradicts. Identifier conflicts are not resolved by
+ * first-row or highest-IF wins: both rows go. A row that is there twice stays once.
+ */
+function withoutConflicts(rows: DatasetRow[]): DatasetRow[] {
+  const identifiers = new Map<string, { fingerprint: string; row: number }>();
+  const excluded = new Set<number>();
+  rows.forEach((row, index) => {
+    if (!row.issn) return;
+    const fingerprint = JSON.stringify(row);
+    for (const id of row.issn.split(", ")) {
+      const previous = identifiers.get(id);
+      if (!previous) identifiers.set(id, { fingerprint, row: index });
+      else {
+        if (previous.fingerprint !== fingerprint) excluded.add(previous.row);
+        excluded.add(index);
+      }
+    }
+  });
+  return rows.filter((_row, index) => !excluded.has(index));
+}
+
+/** Any of ShowJCR's three tables, told apart by their columns. */
+export function parseShowJCRTable(input: string[][]): ParsedDataset | null {
+  return parseShowJCRRows(input) ?? parseZoneRows(input);
+}
+
+/** The columns of the two tables of zones; `n` stands for a subject's number. */
+const ZONE_LAYOUTS = [
+  {
+    table: "xr",
+    name: "XR",
+    issn: ["ISSN", "EISSN"],
+    // two journals are in two fields at once
+    fields: [
+      ["大类中文名", "大类新锐分区"],
+      ["大类2中文名", "大类2新锐分区"],
+    ],
+    subject: ["小类n中文名", "小类n新锐分区"],
+    top: "Top",
+    warning: "预警标记",
+  },
+  {
+    table: "cas",
+    name: "CAS",
+    issn: ["ISSN/EISSN"],
+    fields: [["大类", "大类分区"]],
+    subject: ["小类n", "小类n分区"],
+    top: "Top",
+    warning: undefined,
+  },
+] as const;
+
+/**
+ * XinRui's and the Chinese Academy of Sciences' zones, written the way
+ * easyScholar writes them: "医学1区", "医学TOP". A zone that isn't 1 to 4 is
+ * left out rather than guessed.
+ */
+function parseZoneRows(input: string[][]): ParsedDataset | null {
+  if (!input.length || input[0].length > 200) return null;
+  const header = input[0].map((entry) => entry.trim().replace(/^\uFEFF/, ""));
+  const columns = columnsOf(header);
+  const layout = ZONE_LAYOUTS.find(({ issn, fields, top }) =>
+    ["Journal", "年份", ...issn, ...fields[0], top].every((name) =>
+      columns?.has(name.toLowerCase()),
+    ),
+  );
+  if (!columns || !layout) return null;
+  const [field, small, top, warning] = SHOWJCR_FIELDS[layout.table];
+  const subjects = [1, 2, 3, 4, 5, 6].map((n) =>
+    layout.subject.map((name) => name.replace("n", String(n))),
+  );
+  const years = new Set<string>();
+  const rows: DatasetRow[] = [];
+  for (const line of input.slice(1)) {
+    const read = (name: string) =>
+      (line[columns.get(name.toLowerCase()) ?? -1] || "").trim();
+    const zones = (pairs: readonly (readonly string[])[]) =>
+      pairs.flatMap(([nameColumn, zoneColumn]) => {
+        // "4 区", or "4 [625/778]" with the place in the field
+        const zone = /^([1-4])\s*(?:区|\[\d+\/\d+\])$/.exec(read(zoneColumn));
+        // "HISTORY 历史学": the Chinese name is the one easyScholar gives
+        const name = read(nameColumn).replace(
+          /^[\x20-\x7e]+(?=[^\x20-\x7e])/,
+          "",
+        );
+        return zone && name ? [{ name, zone: zone[1] }] : [];
+      });
+    const text = (found: ReturnType<typeof zones>) =>
+      found.map(({ name, zone }) => `${name}${zone}区`).join(" / ");
+    const main = zones(layout.fields);
+    const name = read("Journal");
+    const ids = [
+      ...new Set(
+        layout.issn
+          .flatMap((column) => read(column).split("/"))
+          .map(validISSN)
+          .filter(Boolean),
+      ),
+    ];
+    if (!main.length || (!name && !ids.length)) continue;
+    years.add(read("年份"));
+    const values: Record<string, string> = { [field]: text(main) };
+    const detail = text(zones(subjects));
+    if (detail) values[small] = detail;
+    if (/^(?:top|是)$/i.test(read(layout.top)))
+      values[top] = `${main[0].name}TOP`;
+    if (layout.warning && read(layout.warning))
+      values[warning] = read(layout.warning);
+    rows.push({
+      ...(name ? { name } : {}),
+      ...(ids.length ? { issn: ids.join(", ") } : {}),
+      fields: values,
+    });
+  }
+  const [year] = years;
+  if (years.size !== 1 || !/^20\d{2}$/.test(year)) return null;
+  return {
+    table: layout.table,
+    name: `ShowJCR ${layout.name} ${year}`,
+    rows: withoutConflicts(rows),
+    fields: [...SHOWJCR_FIELDS[layout.table]],
+  };
+}
+
 /**
  * A pure adapter for ShowJCR's explicit IF(year)/Category_n schema. No fetching,
  * no filename-based year inference, and no re-ranking rounded impact factors.
@@ -31,12 +182,8 @@ function validISSN(raw: string): string {
 export function parseShowJCRRows(input: string[][]): ParsedDataset | null {
   if (!input.length || input[0].length > 200) return null;
   const header = input[0].map((entry) => entry.trim().replace(/^\uFEFF/, ""));
-  const indexes = new Map<string, number>();
-  for (let index = 0; index < header.length; index++) {
-    const key = header[index].toLowerCase();
-    if (key && indexes.has(key)) return null;
-    if (key) indexes.set(key, index);
-  }
+  const indexes = columnsOf(header);
+  if (!indexes) return null;
   const journalColumn = indexes.get("journal");
   const issnColumn = indexes.get("issn");
   const eissnColumn = indexes.get("eissn");
@@ -78,8 +225,6 @@ export function parseShowJCRRows(input: string[][]): ParsedDataset | null {
   if (!subjects.length || subjects.length > 50) return null;
   subjects.sort((a, b) => Number(a.suffix) - Number(b.suffix));
   const rows: DatasetRow[] = [];
-  const identifiers = new Map<string, { fingerprint: string; row: number }>();
-  const excluded = new Set<number>();
   const subjectTotals = new Map<string, number>();
   const conflictingSubjects = new Set<string>();
   for (const line of input.slice(1)) {
@@ -155,27 +300,14 @@ export function parseShowJCRRows(input: string[][]): ParsedDataset | null {
             categories,
           })
         : undefined;
-    const row: DatasetRow = {
+    rows.push({
       ...(name ? { name } : {}),
       ...(ids.length ? { issn: ids.join(", ") } : {}),
       fields,
       ...(jcr ? { jcr } : {}),
-    };
-    const rowIndex = rows.length;
-    rows.push(row);
-    const fingerprint = JSON.stringify(row);
-    for (const id of ids) {
-      const previous = identifiers.get(id);
-      if (!previous) identifiers.set(id, { fingerprint, row: rowIndex });
-      else if (previous.fingerprint === fingerprint) excluded.add(rowIndex);
-      else {
-        // Identifier conflicts are not resolved by first-row or highest-IF wins.
-        excluded.add(previous.row);
-        excluded.add(rowIndex);
-      }
-    }
+    });
   }
-  const accepted = rows.filter((_row, index) => !excluded.has(index));
+  const accepted = withoutConflicts(rows);
   // A same-year subject must have one denominator. Disable the whole journal's
   // graph when any subject conflicts, so the remaining subjects cannot look
   // like a complete range. Its IF/Q and all original category fields survive.
@@ -190,5 +322,5 @@ export function parseShowJCRRows(input: string[][]): ParsedDataset | null {
   const fields = [
     ...new Set(accepted.flatMap((row) => Object.keys(row.fields))),
   ];
-  return { name: `ShowJCR ${year}`, rows: accepted, fields };
+  return { table: "jcr", name: `ShowJCR ${year}`, rows: accepted, fields };
 }

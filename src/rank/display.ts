@@ -65,6 +65,18 @@ const CATEGORY_IDS = {
     "rank-category-social-sciences-short",
   ],
   管理学: ["rank-category-management", "rank-category-management-short"],
+  社会学: ["rank-category-sociology", "rank-category-sociology-short"],
+  文学: ["rank-category-literature", "rank-category-literature-short"],
+  教育学: ["rank-category-education", "rank-category-education-short"],
+  经济学: ["rank-category-economics", "rank-category-economics-short"],
+  哲学: ["rank-category-philosophy", "rank-category-philosophy-short"],
+  历史学: ["rank-category-history", "rank-category-history-short"],
+  计算机科学: [
+    "rank-category-computer-science",
+    "rank-category-computer-science-short",
+  ],
+  心理学: ["rank-category-psychology", "rank-category-psychology-short"],
+  艺术学: ["rank-category-art", "rank-category-art-short"],
 } as const;
 
 const EXACT_VALUE_IDS = {

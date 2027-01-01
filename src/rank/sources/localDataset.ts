@@ -12,7 +12,12 @@ import {
 } from "../normalize";
 import { parseRankNumber, type JCRMetadata, type RankValue } from "../types";
 import { matchingJCRMetadata, sanitizeJCRMetadata } from "../impactFactor";
-import { parseShowJCRRows } from "./showjcr";
+import {
+  parseShowJCRTable,
+  SHOWJCR_FIELDS,
+  SHOWJCR_TABLES,
+  type ShowJCRTable,
+} from "./showjcr";
 
 /**
  * Local rank datasets — a user's own journal list (their institution's
@@ -267,11 +272,12 @@ function index(id: string, rows: DatasetRow[]) {
     }
   }
   loaded.set(id, { id, byName, byISSN });
-  // The reader's own tables answer before the one Zest downloads.
-  const managed = loaded.get(SHOWJCR_DATASET_ID);
-  if (managed && id !== SHOWJCR_DATASET_ID) {
-    loaded.delete(SHOWJCR_DATASET_ID);
-    loaded.set(SHOWJCR_DATASET_ID, managed);
+  // The reader's own tables answer before the ones Zest downloads.
+  for (const managedID of Object.values(SHOWJCR_IDS)) {
+    const managed = loaded.get(managedID);
+    if (!managed) continue;
+    loaded.delete(managedID);
+    loaded.set(managedID, managed);
   }
 }
 
@@ -292,8 +298,10 @@ export function lookupDatasetRecord(
   verifiedAliases: string[] = [],
   /** A catalogue identity must not inherit an unrelated lossy name-only row. */
   requireNameEvidence = false,
-): { values: RankValue[]; jcr?: JCRMetadata } {
+): { values: RankValue[]; jcr?: JCRMetadata; answered?: string[] } {
   const out: RankValue[] = [];
+  /** what the downloaded tables that have this journal speak for */
+  const answered: string[] = [];
   const seen = new Set<string>();
   let jcr: JCRMetadata | undefined;
   for (const ds of loaded.values()) {
@@ -327,6 +335,8 @@ export function lookupDatasetRecord(
       (identityMatches ? identified : undefined) ||
       (nameMatches ? named : undefined);
     if (!row) continue;
+    const table = showJCRTableOf(ds.id);
+    if (table) answered.push(...SHOWJCR_FIELDS[table]);
     for (const [field, value] of Object.entries(row.fields)) {
       if (!value || seen.has(field.toLowerCase())) continue;
       seen.add(field.toLowerCase());
@@ -334,10 +344,16 @@ export function lookupDatasetRecord(
       if (field.toLowerCase() === "sciif") jcr = row.jcr;
     }
   }
-  return { values: out, ...(jcr ? { jcr } : {}) };
+  return {
+    values: out,
+    ...(jcr ? { jcr } : {}),
+    ...(answered.length ? { answered } : {}),
+  };
 }
 
 export interface ParsedDataset {
+  /** one of ShowJCR's tables, which has a place of its own */
+  table?: ShowJCRTable;
   name: string;
   rows: DatasetRow[];
   fields: string[];
@@ -532,7 +548,7 @@ export function parseCsvRows(text: string): string[][] {
 function parseCsvDataset(text: string): ParsedDataset {
   const rows = parseCsvRows(text);
   if (!rows.length) return { name: "dataset", rows: [], fields: [] };
-  const showjcr = parseShowJCRRows(rows);
+  const showjcr = parseShowJCRTable(rows);
   if (showjcr) return showjcr;
   // A broken ShowJCR table must not appear as a successful generic import.
   if (
@@ -598,9 +614,18 @@ async function saveDatasetInner(
   return meta;
 }
 
-export const SHOWJCR_DATASET_ID = "showjcr-jcr";
+/** Where each of ShowJCR's tables is kept; 2.0.0 had only the one of JCR. */
+export const SHOWJCR_IDS: Record<ShowJCRTable, string> = {
+  xr: "showjcr-xr",
+  cas: "showjcr-cas",
+  jcr: "showjcr-jcr",
+};
 
-/** Replace the managed table only after a complete download and parse. */
+export function showJCRTableOf(id: string): ShowJCRTable | undefined {
+  return SHOWJCR_TABLES.find((table) => SHOWJCR_IDS[table] === id);
+}
+
+/** Replace a managed table only after a complete download and parse. */
 export function saveShowJCRDataset(
   parsed: ParsedDataset,
 ): Promise<DatasetMeta> {
@@ -617,7 +642,7 @@ async function persistShowJCRDataset(
     throw new Error("Configuration is damaged; import was not saved");
   if (!parsed.rows.length || !parsed.name.startsWith("ShowJCR"))
     throw new Error("No valid ShowJCR records");
-  const id = SHOWJCR_DATASET_ID;
+  const id = SHOWJCR_IDS[parsed.table ?? "jcr"];
   const previous = zestConfig.get().datasets.find((entry) => entry.id === id);
   if (
     !previous &&

@@ -12,9 +12,11 @@ import { validatedRank } from "./rank";
 import {
   cachedRecord,
   journalKeyOf,
+  needsEasyScholar,
   needsLookupUpgrade,
   NS,
   requestCacheKey,
+  wasPassedOver,
   withLocalDataset,
 } from "./records";
 import { easyScholarBlocked, fetchEasyScholar } from "./sources/easyscholar";
@@ -44,9 +46,9 @@ export {
  *
  * Identity chain: the item's ISSN → its DOI (free OpenAlex singleton) →
  * the normalised journal name.
- * Metric chain: local dataset (offline, user-owned) → easyScholar (needs a
- * key, only source for the Chinese systems) → OpenAlex (keyless, citation
- * average labelled as such).
+ * Metric chain: the reader's own tables → ShowJCR's tables, once downloaded
+ * (XinRui, CAS, JCR) → easyScholar (needs a key; asked only for what those
+ * leave open) → OpenAlex (keyless, citation average labelled as such).
  *
  * Everything is cached in zest-cache.json under the ISSN (or exact normalised
  * name when an ISSN is absent), so a
@@ -107,6 +109,7 @@ export function requestJournalRecord(
     // it is, and re-asked once the back-off is over — not after 30 days
     if (
       needsLookupUpgrade(hit) ||
+      wasPassedOver(identity, hit) ||
       (age !== undefined &&
         ((hit.partial && age > FAILURE_TTL) ||
           (!hit.values.length && age > MISS_TTL)))
@@ -223,7 +226,8 @@ export async function lookupJournal(
   if (!force) {
     const hit = cachedRecord(identity);
     if (hit) {
-      upgrade = needsLookupUpgrade(hit.data);
+      upgrade =
+        needsLookupUpgrade(hit.data) || wasPassedOver(identity, hit.data);
       if (!upgrade) return withLocalDataset(identity, hit.data) || hit.data;
     }
   }
@@ -244,7 +248,7 @@ export async function lookupJournal(
     }
   };
 
-  // 1. the user's own dataset always wins
+  // 1. the tables on this computer always win
   const requiredISSNs = issns.join(", ");
   let local = lookupDatasetRecord(
     nameKey,
@@ -254,20 +258,15 @@ export async function lookupJournal(
   );
   let es: Awaited<ReturnType<typeof fetchEasyScholar>> | undefined;
 
-  // 2. easyScholar (needs a key; the only source for the Chinese systems)
-  if (getPref("rank.useEasyScholar") && queryName) {
-    if (rankSourceThrottled()) {
-      // we did not even ask: the record must not be cached for 30 days as
-      // "this journal has no Chinese ranking"
-      misses.push("easyscholar");
-      unreachable = true;
-    } else {
-      es = await fetchEasyScholar(queryName, valid);
-      if (!valid()) return null;
-    }
-  }
+  // a pause that was on before this journal; OpenAlex failing below is no
+  // reason to leave easyScholar out
+  const paused = rankSourceThrottled();
+  /** the names easyScholar may know the journal by */
+  let names = [queryName];
 
-  // 3. OpenAlex singleton lookups, then exact-name autocomplete if necessary.
+  // 2. OpenAlex singleton lookups, then exact-name autocomplete if necessary.
+  // It comes before easyScholar because the identifiers it confirms can find
+  // the journal in a local table, and then there is nothing left to ask.
   let resolvedISSN = issn;
   const verifiedISSNs = new Set(catalogISSNs);
   let oa: OpenAlexJournal | null = null;
@@ -329,36 +328,38 @@ export async function lookupJournal(
         oa.issns,
         !!catalogISSNs.length,
       );
-      const differentTitle =
-        canonicalName && normalizeJournal(canonicalName) !== nameKey;
-      if (differentTitle && es) es = { ...es, values: [] };
-      // One bounded retry after an identifier-verified canonical name resolves
-      // an abbreviation/punctuation miss. Never retry on fuzzy suggestions.
-      if (
-        getPref("rank.useEasyScholar") &&
-        canonicalName &&
-        canonicalName !== queryName &&
-        !es?.values.length &&
-        !es?.error
-      ) {
-        if (networkWanted()) {
-          es = await fetchEasyScholar(canonicalName, valid);
-          if (!valid()) return null;
-        } else {
-          if (!misses.includes("easyscholar")) misses.push("easyscholar");
-          unreachable = true;
-        }
-      }
-    }
-    if (!oa?.values.length) {
-      misses.push("openalex");
-      // a keyless OpenAlex miss can equally mean "offline"; only treat it as a
-      // real miss when something else already answered
-      if ((!local.values.length && !es?.values.length) || rankSourceThrottled())
-        unreachable = true;
+      // An identifier-verified canonical name resolves an abbreviation or
+      // punctuation miss. Never ask for fuzzy suggestions.
+      if (canonicalName)
+        names =
+          normalizeJournal(canonicalName) !== nameKey
+            ? [canonicalName]
+            : [...new Set([queryName, canonicalName])];
     }
   }
 
+  // 3. easyScholar, for what is shown and still missing (needs a key)
+  const wanted = needsEasyScholar(local);
+  for (const name of wanted ? names.filter(Boolean) : []) {
+    if (paused || easyScholarPaused()) {
+      // we did not even ask: the record must not be cached for 30 days as
+      // "this journal has no Chinese ranking"
+      if (!es) misses.push("easyscholar");
+      unreachable = true;
+      break;
+    }
+    es = await fetchEasyScholar(name, valid);
+    if (!valid()) return null;
+    if (es.values.length || es.error) break;
+  }
+
+  if (getPref("rank.useOpenAlex") && !oa?.values.length) {
+    misses.push("openalex");
+    // a keyless OpenAlex miss can equally mean "offline"; only treat it as a
+    // real miss when something else already answered
+    if ((!local.values.length && !es?.values.length) || rankSourceThrottled())
+      unreachable = true;
+  }
   if (es && !es.values.length) {
     if (!misses.includes("easyscholar")) misses.push("easyscholar");
     if (es.error === "network" || es.error === "rate") unreachable = true;
@@ -382,6 +383,7 @@ export async function lookupJournal(
     // could not be asked: cache what we have, flagged, so it is re-asked after
     // the back-off instead of standing for 30 days as "no Chinese ranking"
     partial: values.length && unreachable ? true : undefined,
+    unasked: getPref("rank.useEasyScholar") && !wanted ? true : undefined,
   };
   if (!valid()) return null;
   if (!values.length && unreachable) {
@@ -414,12 +416,17 @@ export async function refreshJournal(item: Zotero.Item) {
   return rec;
 }
 
+function easyScholarPaused(): boolean {
+  return (
+    easyScholarBlocked() ||
+    http.recentlyUnreachable("https://www.easyscholar.cc/")
+  );
+}
+
 /** Manual network batches stop on refusals from enabled rank sources only. */
 export function rankSourceThrottled(): boolean {
   return (
-    (!!getPref("rank.useEasyScholar") &&
-      (easyScholarBlocked() ||
-        http.recentlyUnreachable("https://www.easyscholar.cc/"))) ||
+    (!!getPref("rank.useEasyScholar") && easyScholarPaused()) ||
     (!!getPref("rank.useOpenAlex") &&
       (http.recentlyUnreachable("https://api.openalex.org/") ||
         http.throttledFor("https://api.openalex.org/") > 0))
