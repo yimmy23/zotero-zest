@@ -245,6 +245,29 @@ test("a cancelled easyScholar response still preserves the HTTP-200 business rat
   assert.equal((await es.fetchEasyScholar("Next")).error, "rate");
 });
 
+test("offline, a host that can't be reached gets one try per request until it answers", async () => {
+  let online = false;
+  const h = httpHarness({
+    send: () => {
+      if (!online) throw new Error("offline");
+      return { status: 200, response: {}, getResponseHeader: () => null };
+    },
+  });
+  const calls = () => h.counts().publicCalls;
+  const ask = (path) => h.http.request("GET", `https://example.test/${path}`);
+  await ask("a");
+  assert.equal(calls(), 3, "a first failure is tried again");
+  await ask("b");
+  await ask("c");
+  assert.equal(calls(), 5, "later requests are tried once");
+  online = true;
+  await ask("d");
+  assert.equal(calls(), 6, "and the host is still asked");
+  online = false;
+  await ask("e");
+  assert.equal(calls(), 9, "an answer brings the tries back");
+});
+
 test("transport failure tracking can be scoped to one host", async () => {
   const h = httpHarness({ status: 0 });
   await h.http.requestResult("GET", "https://api.crossref.org/example", {
