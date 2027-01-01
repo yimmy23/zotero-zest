@@ -1,7 +1,7 @@
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { activeHost, type LibraryHost } from "../host/library";
-import { stayPut } from "../kit/sections";
+import { keepBelow, stayPut } from "../kit/sections";
 import { icon, iconButton, iconFile, type IconName } from "../ui/icons";
 import { afterPress, type Repaint } from "../ui/press";
 import { getLocaleID, getString } from "../utils/locale";
@@ -105,6 +105,8 @@ export interface SectionState {
   paint?: object;
   openSections?: Map<string, boolean>;
   disposeCopy?: () => void;
+  /** stops keeping what is below in its place */
+  letGo?: () => void;
 }
 export const sections = new Map<HTMLElement, SectionState>();
 
@@ -138,6 +140,7 @@ function retire(state: SectionState) {
   saveTyped(state);
   cancelTopUp(state);
   disposeCopy(state);
+  state.letGo?.();
   state.refresh.dispose();
   state.paint = undefined;
 }
@@ -376,7 +379,8 @@ export function registerPane(options: PaneOptions) {
     onInit: (props: any) => {
       try {
         // the item isn't known yet; this only keeps the way to repaint
-        sectionState(props, paneID);
+        const state = sectionState(props, paneID);
+        if (state) state.letGo = keepBelow(props.body);
       } catch (e) {
         log("onInit", e);
       }
