@@ -172,6 +172,7 @@ function zotero(options = {}) {
       sections: [...sections],
       menus: [...menus],
       plugins: plugins.size,
+      leaving: host.leaving.size,
       timers: time.waiting.size,
       // the marks by which copies of Zest know each other may stay
       names: Object.keys(Zotero).filter((name) => !name.startsWith("__zest")),
@@ -464,6 +465,39 @@ test("switched off before it has finished starting, it installs nothing more", a
   const after = z.look();
   after.names = after.names.filter((name) => name !== "uiReadyPromise");
   assert.deepEqual(after, before);
+});
+
+test("Zotero ends before it has told its plugins: the database is closed, once", async () => {
+  for (const [passed, both] of [[0], [100], [5000], [5000, true]]) {
+    const z = zotero();
+    const zest = z.load("zest");
+    const started = zest.hooks.onStartup();
+    await z.time.pass(passed);
+    const opened = z.order.length;
+    assert.equal(z.leaving.size, 1);
+    const ended = [...z.leaving].map((run) => run());
+    if (both) ended.push(zest.hooks.onAppShutdown());
+    await z.time.pass(20_000);
+    await Promise.all([started, ...ended]);
+    const count = (what) => z.order.filter(([, one]) => one === what).length;
+    assert.ok(passed < 5000 || opened === 1);
+    assert.equal(
+      count("database closed"),
+      count("database opened"),
+      `after ${passed} ms`,
+    );
+  }
+});
+
+test("a Zotero that is already closing starts nothing", async () => {
+  const z = zotero();
+  const zest = z.load("zest");
+  const before = z.look();
+  z.Zotero.closing = true;
+  await zest.start();
+  delete z.Zotero.closing;
+  assert.deepEqual(z.order, []);
+  assert.deepEqual(z.look(), before);
 });
 
 test("a window that is opened later gets everything too, and loses it when it closes", async () => {

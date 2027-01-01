@@ -21,6 +21,7 @@ import {
 import { openSettings } from "./settings/pane";
 import { syncTagPanes } from "./tags/nestedTree";
 import { installToolbarMenu } from "./ui/toolbarMenu";
+import { guard } from "./utils/guard";
 import { initLocale } from "./utils/locale";
 import {
   bindLibraryView,
@@ -101,7 +102,21 @@ async function comeBack() {
   }
 }
 
+/**
+ * Zotero tells plugins that it closes only once all of them have started, and
+ * those that are left it still starts while it closes. Nobody would then close
+ * the reading record, and Gecko waits a minute for an open database before it
+ * kills the process. So Zest also hears it from Gecko itself.
+ */
+const closing = (): { addBlocker: any; removeBlocker: any } =>
+  ChromeUtils.importESModule("resource://gre/modules/AsyncShutdown.sys.mjs")
+    .AsyncShutdown.profileBeforeChange;
+
 async function onStartup() {
+  if ((Zotero as any).closing) return;
+  guard("hear of the end", () =>
+    closing().addBlocker("Zest: save what is open", onAppShutdown),
+  )();
   installStartupConsoleProbe();
   // the library can be read, then its window can be filled
   const { initializationPromise, unlockPromise, uiReadyPromise } = Zotero;
@@ -147,6 +162,9 @@ async function onLibraryViewLoad(view: LibraryViewElement): Promise<void> {
 const onLibraryViewUnload = (host: LibraryHost) => releaseLibraryView(host);
 
 async function onShutdown() {
+  guard("no longer hear of the end", () =>
+    closing().removeBlocker(onAppShutdown),
+  )();
   // first thing: nothing that is still awaiting a startup wait may install
   // anything from here on
   addon.data.alive = false;
@@ -168,8 +186,12 @@ async function onShutdown() {
   }
 }
 
+let quitting: Promise<void> | undefined;
+/** Zotero and Gecko both say it; once is enough. */
+const onAppShutdown = () => (quitting ??= quit());
+
 /** APP_SHUTDOWN: only persist — Zotero closes its DB right after us. */
-async function onAppShutdown() {
+async function quit() {
   // APP_SHUTDOWN skips the full UI teardown, but it must still stop every
   // delayed recovery callback before closing persistence. Otherwise our own
   // Zotero.Plugins shutdown sweep schedules registrations against a closed DB
