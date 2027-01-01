@@ -142,6 +142,8 @@ interface Workbench {
   source: ScopeSource;
   /** the paper chosen last, here or in the library before this was opened */
   paper?: Zotero.Item;
+  /** the one of the library that was last taken over from there */
+  seen?: number;
   scopes?: ReturnType<typeof createScopeList>;
   metrics?: ReturnType<typeof followMetrics>;
   /** the list of the library that is being listened to */
@@ -178,7 +180,9 @@ export function openWorkbench(
     const moved = !!source && existing.library !== source;
     if (moved) existing.library = source;
     existing.current = page ?? existing.current;
-    existing.paper = paper ?? chosenIn(existing.library) ?? existing.paper;
+    const chosen = chosenIn(existing.library);
+    existing.seen = chosen?.id ?? existing.seen;
+    existing.paper = paper ?? chosen ?? existing.paper;
     if (existing.slots.size) {
       receive(existing);
       if (moved || kind)
@@ -203,6 +207,7 @@ export function openWorkbench(
   ) as Window | null;
   if (!win) return false;
   const current = page ?? "reading";
+  const chosen = chosenIn(source);
   const bench: Workbench = {
     win,
     host,
@@ -213,7 +218,8 @@ export function openWorkbench(
       () => bench.scope,
       () => libraryOf(bench),
     ),
-    paper: paper ?? chosenIn(source),
+    paper: paper ?? chosen,
+    seen: chosen?.id,
     fresh: true,
     slots: new Map(),
     disposed: false,
@@ -373,6 +379,7 @@ function build(bench: Workbench) {
   const returned = guard("workbench returned", () => {
     receive(bench);
     follow(bench);
+    catchUp(bench);
     bench.slots.get(bench.current)?.page?.returned?.();
   });
   win.addEventListener("activate", returned);
@@ -465,7 +472,7 @@ function follow(bench: Workbench) {
   const tell = guard("workbench library", () => {
     timer = undefined;
     const paper = moved.has("selected") ? chosenIn(library) : undefined;
-    if (paper) bench.paper = paper;
+    if (paper) take(bench, paper);
     const listed = moved.has(bench.scope.kind);
     moved.clear();
     if (listed) for (const { page } of bench.slots.values()) page?.refresh();
@@ -488,10 +495,28 @@ function follow(bench: Workbench) {
   };
 }
 
+function take(bench: Workbench, paper: Zotero.Item) {
+  bench.paper = paper;
+  bench.seen = paper.id;
+}
+
+/**
+ * The library doesn't always say that another paper was chosen: its list may
+ * have been loaded or replaced since, or a listener of another plugin failed
+ * before ours had its turn. So look once more whenever the reader comes here.
+ */
+function catchUp(bench: Workbench) {
+  const paper = chosenIn(libraryOf(bench));
+  if (!paper || paper.id === bench.seen) return;
+  take(bench, paper);
+  bench.slots.get(bench.current)?.page?.chosen?.();
+}
+
 /** Bring tabs, panels and page activity in line with the current tab. */
 function sync(bench: Workbench) {
   if (bench.disposed) return;
   follow(bench);
+  catchUp(bench);
   const hidden = bench.win.document.hidden;
   const slots = [...bench.slots.values()];
   const mark = bench.slots.get(tabOf(bench.current))?.tab;

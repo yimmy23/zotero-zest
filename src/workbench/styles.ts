@@ -186,8 +186,13 @@ export function pageCSS(): string {
     .zest-evidence-list .zest-passage::before { content: ""; position: absolute; inset-block: 6px; inset-inline-start: 6px; width: 3px; border-radius: 2px; background-color: var(--zest-mark); }
     .zest-evidence-list .zest-annot-tags { margin-block: 2px; }
 
-    .zest-picked { --zest-text: 1rem; --zest-small: .923rem; }
+    /* its cards are those of 标注, which take these from .zest-info there */
+    .zest-picked { --zest-text: 1rem; --zest-small: .923rem; --zest-pad: 2px; }
+    :root[zoteroUIDensity="compact"] .zest-picked { --zest-pad: 1px; }
     .zest-picked > .zest-inspector-section { padding: 7px 5px 4px 12px; }
+    /* nothing shows through below the buttons that stay in view */
+    .zest-picked, .zest-picked > .zest-inspector-section:first-child { padding-bottom: 0; }
+    .zest-picked > .zest-compare { padding-bottom: 12px; }
     .zest-picked .zest-pane-head { padding-inline: 0; }
     .zest-picked-empty { margin: 2px 7px 8px 0; color: var(--zest-note); }
     .zest-picked-list { margin-inline-end: 7px; }
