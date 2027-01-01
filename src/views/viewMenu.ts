@@ -19,6 +19,7 @@ import {
   canApplyViews,
   changedLayout,
   currentView,
+  freeName,
   hasPreviousLayout,
   layouts,
   restorePreviousLayout,
@@ -128,7 +129,7 @@ export function layoutLines(host: LibraryHost): MenuLines {
 }
 
 export function askForName(win: Window, host: LibraryHost) {
-  const out = { value: getString("views-untitled") };
+  const out = { value: freeName() };
   const ok = Services.prompt.prompt(
     win as any,
     getString("views-add"),

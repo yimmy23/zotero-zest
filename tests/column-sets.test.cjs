@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { setImmediate } = require("node:timers");
 const { createHarness } = require("./helpers.cjs");
 const { clock, zoteroHost } = require("./zotero-fixture.cjs");
 
@@ -87,32 +88,47 @@ function setup() {
     async setId(id) {
       await undefined;
       if (this.id === id) return false;
-      sets[this.id] = this.prefs;
+      if (this.id) sets[this.id] = this.prefs;
       this.id = id;
       await undefined;
       this.prefs = copy(sets[id] ?? {});
-      this._columns = null;
+      this._columns = this._sortedColumn = null;
       this._getColumns();
       return true;
     }
   }
   class CollectionTree extends ItemTree {
-    id = COMMON;
+    id = null;
     prefs = {};
     collectionTreeRows = [];
     domEl = { clientWidth: 1400 };
-    tree = {
-      _columns: { getAsArray: () => this._getColumns() },
-      invalidate() {},
+    onRefresh = {
+      waiting: [],
+      addListener: (fn) => this.onRefresh.waiting.push(fn),
     };
+    /** The table: none before the first list, and it is drawn a little later. */
+    draw() {
+      const columns = this._getColumns().map((one) => ({ ...one }));
+      this.tree = {
+        _columns: { getAsArray: () => columns },
+        invalidate() {},
+      };
+    }
     _getColumns() {
-      return (this._columns ??= keys.map((dataKey, ordinal) => ({
+      if (!this.collectionTreeRows.length) return [];
+      if (this._columns) return this._columns;
+      this._columns = keys.map((dataKey, ordinal) => ({
         dataKey,
         label: dataKey,
         ordinal,
         hidden: ordinal > 2,
         ...this.prefs[dataKey],
-      })));
+      }));
+      this._sortedColumn =
+        this._columns.find((one) => one.sortDirection) ?? this._sortedColumn;
+      // until a header is clicked, the prefs don't say what it is sorted by
+      this._sortedColumn ??= this._columns.find((one) => !one.hidden);
+      return this._columns;
     }
     _getColumnPrefs() {
       return this.prefs;
@@ -124,12 +140,17 @@ function setup() {
     async _resetColumns() {
       draws.push(this.id);
       this._columns = null;
+      await new Promise((done) => setImmediate(done));
+      this.draw();
     }
     getSortField() {
-      return this._getColumns().find((one) => one.sortDirection)?.dataKey;
+      this._getColumns();
+      return this._sortedColumn?.dataKey;
     }
     getSortDirection() {
-      return this._getColumns().find((one) => one.sortDirection)?.sortDirection;
+      const field = this.getSortField();
+      const column = this._getColumns().find((one) => one.dataKey === field);
+      return column?.sortDirection || 1;
     }
     async sort() {}
   }
@@ -146,12 +167,15 @@ function setup() {
     tree.collectionTreeRows = rows;
     const { visibilityGroup } = rows[0];
     const changed = await tree.setId(`item-tree-main-${visibilityGroup}`);
+    tree.draw();
+    for (const fn of tree.onRefresh.waiting.splice(0)) fn();
     await time.pass(10);
     return changed;
   };
   return {
     ...host,
     ...t,
+    folders,
     harness,
     load,
     tree,
@@ -171,11 +195,13 @@ function setup() {
           layout,
         }));
       }),
-    byHand: (key, more) =>
+    byHand(key, more) {
       tree._storeColumnPrefs({
         ...tree.prefs,
         [key]: { ...tree.prefs[key], ...more },
-      }),
+      });
+      tree.draw();
+    },
   };
 }
 
@@ -364,7 +390,7 @@ test("a changed layout of Zest's own can be kept, taken back and reset", async (
   await t.applyLayout(t.main, "triage");
   await t.applyLayout(t.main, "reading");
   assert.ok(t.shown().includes("dateAdded"));
-  t.dropView(t.layouts().find((one) => one.id === READING));
+  t.dropView(READING);
   await t.pass(10);
   await t.applyLayout(t.main, "reading");
   assert.deepEqual(t.shown(), original);
@@ -514,4 +540,100 @@ test("what is saved is checked, and an import finds the layouts it means", () =>
     { place: "user", layout: "here" },
     { place: "user/ABCD2345", layout: "here" },
   ]);
+});
+
+/* ---------- the first list ---------- */
+
+test("the first list after a start has the layout of its collection", async () => {
+  const t = setup();
+  t.collection(1);
+  t.give(["user/KEY00001", READING]);
+  const stop = t.startColumnSets(); // Zotero has the list, and nothing in it
+  await t.pass(10);
+  await t.go(t.row(t.folders.get(1)));
+  assert.match(t.tree.id, /^item-tree-main-zest-/);
+  assert.equal(t.currentView(t.main), READING);
+  await stop();
+});
+
+test("Zest that comes while the first list is on its way asks again", async () => {
+  const t = setup();
+  t.collection(1);
+  t.give(["user/KEY00001", READING]);
+  const going = t.go(t.row(t.folders.get(1)));
+  const stop = t.startColumnSets();
+  await going;
+  await t.pass(10);
+  assert.match(t.tree.id, /^item-tree-main-zest-/);
+  await stop();
+});
+
+/* ---------- what is said and brought back ---------- */
+
+test("nobody is told that there is no room for a column that is shown", async () => {
+  const t = setup();
+  const stop = t.startColumnSets();
+  await t.go(t.row(t.collection(1)));
+  await t.assignLayout(t.main, "user/KEY00001", "C1", READING);
+  assert.deepEqual(t.notices(), ["views-given[C1, views-layout-reading]"]);
+  await stop();
+});
+
+test("a layout that is given again is the one that was saved", async () => {
+  const t = setup();
+  const stop = t.startColumnSets();
+  await t.go(t.row(t.collection(1)));
+  const give = async (layout) => {
+    await t.assignLayout(t.main, "user/KEY00001", "C1", layout);
+    await t.pass(10);
+  };
+  await give(READING);
+  const original = t.shown();
+  t.byHand("year", { hidden: true });
+  await give(undefined);
+  await give(READING);
+  assert.deepEqual(t.shown(), original);
+  assert.equal(t.currentView(t.main), READING);
+  await stop();
+});
+
+test("the earlier columns come back with their sort", async () => {
+  const t = setup();
+  const stop = t.startColumnSets();
+  await t.go(t.row(t.collection(1)));
+  assert.equal(t.tree.getSortField(), "title");
+  await t.applyLayout(t.main, "reading");
+  assert.equal(t.tree.getSortField(), "zest-reading");
+  await t.restorePreviousLayout(t.main);
+  assert.equal(t.tree.getSortField(), "title");
+  await stop();
+});
+
+test("a save that is taken back elsewhere leaves the columns as they were", async () => {
+  const t = setup();
+  const [a, b] = [t.row(t.collection(1)), t.row(t.collection(2))];
+  t.give(["user/KEY00001", READING]);
+  const stop = t.startColumnSets();
+  await t.go(b);
+  await t.go(a);
+  t.byHand("dateAdded", { hidden: false });
+  const mine = t.shown();
+  t.saveInto(t.main, READING);
+  await t.go(b);
+  t.press("notice-undo");
+  await t.go(a);
+  assert.deepEqual(t.shown(), mine);
+  assert.equal(t.changedLayout(t.main)?.id, READING);
+  await stop();
+});
+
+test("the name that is suggested is not taken", async () => {
+  const t = setup();
+  const stop = t.startColumnSets();
+  await t.go(t.row(t.collection(1)));
+  t.Services.prompt.prompt = () => true; // the reader accepts it
+  t.askForName(t.main, t.main);
+  t.askForName(t.main, t.main);
+  assert.equal(t.views().length, 2);
+  await stop();
 });

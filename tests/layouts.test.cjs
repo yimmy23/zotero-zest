@@ -277,7 +277,7 @@ test("the columns on screen can be saved under a name, and gone ones come back",
   assert.deepEqual(t.own(), ["Grant", "Talk"], "Cancel saves nothing");
 
   const [grant] = t.views();
-  t.dropView(grant);
+  t.dropView(grant.id);
   assert.deepEqual(t.own(), ["Talk"]);
   assert.deepEqual(t.notices(), ["views-deleted[Grant]"]);
   t.press("notice-undo");

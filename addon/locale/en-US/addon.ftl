@@ -353,6 +353,7 @@ views-reset = The layout “{ $name }” is as it came again
 views-switched = Switched to the layout “{ $name }”
 views-switched-narrow = Switched to “{ $name }”; no room for { $columns }
 views-restore = Bring the earlier columns back
+views-restore-elsewhere = Those columns belong to another collection. Go back to it and use the layout menu there.
 views-untitled = New layout
 
 # ---- author columns ----

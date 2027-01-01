@@ -7,7 +7,7 @@ import {
   type CollectionLayout,
   type ViewGroup,
 } from "../core/config";
-import { itemsViewOf, type LibraryHost } from "../host/library";
+import { allHosts, itemsViewOf, type LibraryHost } from "../host/library";
 import { say } from "../ui/say";
 import { undoAction } from "../ui/undo";
 import { getString, listed } from "../utils/locale";
@@ -20,6 +20,7 @@ import {
   liveColumns,
   origin,
   prefsFor,
+  redrawColumns,
   restoreColumns,
   restoreOrigin,
   savedLayout,
@@ -27,7 +28,7 @@ import {
   storeColumns,
   type ColumnPrefs,
 } from "./columnPrefs";
-import { ownSet, setOf, useColumnSets } from "./columnSets";
+import { keepColumns, ownSet, setOf, useColumnSets } from "./columnSets";
 import {
   builtIn,
   dataKeyOf,
@@ -342,7 +343,14 @@ export async function switchTo(host: LibraryHost, id: string) {
     action: {
       label: getString("views-restore"),
       icon: "undo",
-      run: () => void restorePreviousLayout(host),
+      run: async () => {
+        if (await restorePreviousLayout(host)) return;
+        say(NOTICE, {
+          kind: "info",
+          text: getString("views-restore-elsewhere"),
+          timeout: 6000,
+        });
+      },
     },
   });
 }
@@ -391,11 +399,20 @@ export function saveInto(host: LibraryHost, id: string): boolean {
     if (setOf(tree) === old.set && canSetColumns(tree)) {
       restoreOrigin(tree, old.prefs);
       if (old.given) keepFor(host, old.given);
-    }
+    } else keepColumns(old.set, old.prefs);
     if (layout.saved) put(layout.saved);
     else forget(id);
   });
   return true;
+}
+
+/** "New layout", or "New layout 2": a name that is taken means that layout. */
+export function freeName(): string {
+  const taken = new Set(layouts().map((one) => one.name));
+  const untitled = getString("views-untitled");
+  let name = untitled;
+  for (let i = 2; taken.has(name); i++) name = `${untitled} ${i}`;
+  return name;
 }
 
 /**
@@ -403,7 +420,7 @@ export function saveInto(host: LibraryHost, id: string): boolean {
  * the layout that is meant.
  */
 export function addView(host: LibraryHost, name: string): ViewGroup | null {
-  const view = captureView(host, name);
+  const view = captureView(host, name.trim() || freeName());
   if (!view || !canApplyViews(host)) return null;
   const same = layouts().find((one) => one.name === view.name);
   if (same)
@@ -435,7 +452,8 @@ const forget = (id: string) =>
  * Delete a layout, or give one of Zest's the columns back that it came with.
  * Gone at once, and back in its place with one click, also where it was used.
  */
-export function dropView({ id, name }: Pick<Layout, "id" | "name">) {
+export function dropView(id: string) {
+  const name = nameOf(id);
   const { viewGroups, collectionLayouts } = zestConfig.get();
   const at = viewGroups.findIndex((view) => view.id === id);
   if (at < 0) return;
@@ -458,6 +476,9 @@ export function dropView({ id, name }: Pick<Layout, "id" | "name">) {
 }
 
 export function renameView(id: string, name: string) {
+  // a name stands for one layout, see `addView`
+  if (layouts().some((one) => one.id !== id && one.name === name.trim()))
+    return;
   zestConfig.update((draft) => {
     const v = draft.viewGroups.find((g) => g.id === id);
     if (v) v.name = name.trim().slice(0, 80) || v.name;
@@ -486,7 +507,7 @@ export async function assignLayout(
   layout: string | undefined,
 ) {
   const old = given(place);
-  if (old === layout) return;
+  if (!old && !layout) return;
   // what it has already is changed like any columns
   if (old && layout && ownSet(host)?.place === place)
     return switchTo(host, layout);
@@ -499,13 +520,23 @@ export async function assignLayout(
       });
       return;
     }
-    const tree = itemsViewOf(host);
-    const columns = copyColumns(tree);
-    // new columns are for this collection, not for all the others
-    if (await needColumns(host)) restoreColumns(tree, columns);
+    // new columns are for this collection, not for all the others, in any window
+    const lists = allHosts()
+      .map(itemsViewOf)
+      .filter(canSetColumns)
+      .map((tree) => ({ tree, set: setOf(tree), columns: copyColumns(tree) }));
+    if (await needColumns(host))
+      for (const { tree, set, columns } of lists)
+        if (setOf(tree) === set) {
+          restoreColumns(tree, columns);
+          await redrawColumns(tree);
+        }
   }
   give(place, layout);
   await useColumnSets(host);
+  // it had this layout before, and was changed by hand then
+  if (layout && ownSet(host)?.place === place && changedLayout(host))
+    await chooseLayout(host, layout);
   const columns =
     layout && ownSet(host)?.place === place ? leftOut(host, layout) : [];
   done(
@@ -530,4 +561,10 @@ export const assignments = () =>
     layout: nameOf(layout),
   }));
 
-export const unassign = (place: Place) => give(place, undefined);
+export function unassign(place: Place, name: string) {
+  const old = given(place);
+  give(place, undefined);
+  done(getString("views-ungiven", { args: { place: name } }), () =>
+    give(place, old),
+  );
+}

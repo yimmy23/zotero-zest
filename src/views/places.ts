@@ -67,7 +67,7 @@ export function placeName(place: Place): string | undefined {
     const name = (Zotero.Libraries.get(libraryID) as any)?.name as string;
     if (!key) return name || undefined;
     let collection: any = Zotero.Collections.getByLibraryAndKey(libraryID, key);
-    if (!collection || collection.deleted) return undefined;
+    if (!collection) return undefined;
     const names: string[] = [];
     for (; collection; collection = Zotero.Collections.get(collection.parentID))
       names.unshift(collection.name);

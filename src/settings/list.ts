@@ -474,6 +474,12 @@ function layoutRows(form: Form): HTMLElement[] {
       guard("rename layout", () => {
         renameView(id, field.value);
         field.value = views().find((one) => one.id === id)?.name ?? name;
+        const remove = field.parentElement?.querySelector("button");
+        const tooltip = getString("set-layouts-remove", {
+          args: { name: field.value },
+        });
+        remove?.setAttribute("aria-label", tooltip);
+        remove?.setAttribute("title", tooltip);
       }),
     );
     return field;
@@ -498,7 +504,7 @@ function layoutRows(form: Form): HTMLElement[] {
           entry(nameField(layout), columns, [
             "trash",
             getString("set-layouts-remove", { args: { name } }),
-            () => dropView(layout),
+            () => dropView(layout.id),
           ]),
         );
       else
@@ -511,7 +517,7 @@ function layoutRows(form: Form): HTMLElement[] {
             saved && [
               "undo",
               getString("set-layouts-reset", { args: { name } }),
-              () => dropView(layout),
+              () => dropView(layout.id),
             ],
           ),
         );
@@ -532,7 +538,7 @@ function layoutRows(form: Form): HTMLElement[] {
         entry(label, layout, [
           "trash",
           getString("set-layouts-place-remove", { args: { place: text } }),
-          () => unassign(place),
+          () => unassign(place, text),
         ]),
       );
     }

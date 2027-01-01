@@ -10,13 +10,16 @@ import {
 import { createWrapGuard } from "../utils/wrap";
 import {
   canSetColumns,
+  keepsColumns,
   layoutFor,
   listWidth,
   origin,
   prefsFor,
   redrawColumns,
+  restoreOrigin,
   savedLayout,
   storeColumns,
+  type ColumnPrefs,
 } from "./columnPrefs";
 import { assignedTo } from "./places";
 
@@ -67,8 +70,16 @@ const patched = new Map<Window, { proto: any; wrapped: any }>();
 const turns = new WeakMap<object, Promise<unknown>>();
 let on = false;
 
+/** sets whose save was taken back while another one was in front */
+const kept = new Map<string, ColumnPrefs>();
+export const keepColumns = (set: string, before: ColumnPrefs) =>
+  void kept.set(set, before);
+
 /** Fill a set that is new, or whose layout is another one now. */
 function fill(tree: any, layout: string): boolean {
+  const before = kept.get(setOf(tree));
+  if (before) restoreOrigin(tree, before);
+  kept.delete(setOf(tree));
   const now = origin(tree);
   if (now?.layout === layout && (now.changed || !now.outdated)) return false;
   // what Zotero has just read for this set
@@ -99,7 +110,7 @@ function wrap(win: Window, tree: any): boolean {
       if (id === COMMON && group && group !== "default") return false;
       let one: ReturnType<typeof assigned>;
       try {
-        if (on && id === COMMON && canSetColumns(this)) one = assigned(this);
+        if (on && id === COMMON && keepsColumns(this)) one = assigned(this);
       } catch (e) {
         ztoolkit.log("[views] no set for this collection", e);
       }
@@ -140,17 +151,25 @@ export const hasColumnSets = (host: LibraryHost): boolean =>
 
 /* ---------- when something else than the selection changes ---------- */
 
+const redraws = new WeakMap<object, Promise<void>>();
+
 /** Ask again which set it is, and show that one. */
 async function refresh(host: LibraryHost) {
   const tree = itemsViewOf(host);
   // not one of Zotero's own sets, and not before it has one
-  if (!tree?.collectionTreeRows?.length || !canSetColumns(tree)) return;
+  if (!tree?.collectionTreeRows?.length || !canSetColumns(tree)) {
+    // the first list is still on its way
+    tree?.onRefresh?.addListener?.(() => void useColumnSets(host), true);
+    return;
+  }
   if (
     !setOf(tree).startsWith("item-tree-main-") ||
     !setOf(tree).endsWith("-default")
   )
     return;
-  if (await tree.setId(COMMON)) await redrawColumns(tree);
+  if (await tree.setId(COMMON)) redraws.set(tree, redrawColumns(tree));
+  // another one may have asked at the same time, and is still drawing
+  await redraws.get(tree);
 }
 
 /**
@@ -172,8 +191,10 @@ export async function useColumnSets(host?: LibraryHost) {
 }
 
 const allWindows = () => Zotero.getMainWindows() as unknown as Window[];
-const inFront = () =>
-  Promise.all(allWindows().map((win) => useColumnSets(activeHost(win))));
+/** one window after the other: Zotero 10 rewrites the whole file for each */
+const inFront = async () => {
+  for (const win of allWindows()) await useColumnSets(activeHost(win));
+};
 
 /** how long the end waits for the columns */
 const PATIENCE = 2000;
@@ -196,16 +217,14 @@ export function startColumnSets() {
     Zotero.Notifier.unregisterObserver(tabs);
     on = false;
     // without Zest every collection has the columns of all
-    const back = Promise.all(
-      [...patched.keys()]
+    const back = (async () => {
+      for (const host of [...patched.keys()]
         .filter((win) => !win.closed)
-        .flatMap(hostsOf)
-        .map((host) =>
-          refresh(host).catch((e) =>
-            ztoolkit.log("[views] the common columns are not back", e),
-          ),
-        ),
-    );
+        .flatMap(hostsOf))
+        await refresh(host).catch((e) =>
+          ztoolkit.log("[views] the common columns are not back", e),
+        );
+    })();
     await Promise.race([back, Zotero.Promise.delay(PATIENCE)]);
     for (const win of [...patched.keys()]) unwrap(win);
     wraps.retire();

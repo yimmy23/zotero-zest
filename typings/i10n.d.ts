@@ -948,6 +948,7 @@ export type FluentMessageId =
   | 'views-places-full'
   | 'views-reset'
   | 'views-restore'
+  | 'views-restore-elsewhere'
   | 'views-save'
   | 'views-saved'
   | 'views-switched'

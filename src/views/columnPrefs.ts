@@ -50,12 +50,13 @@ interface Mark {
 export type ColumnPrefs = Record<string, any>;
 
 /** feature probe — the private hooks plus the live column model */
-export const canSetColumns = (tree: any): boolean =>
+export const keepsColumns = (tree: any): boolean =>
   !!tree &&
   typeof tree._getColumnPrefs === "function" &&
   typeof tree._storeColumnPrefs === "function" &&
-  typeof tree._resetColumns === "function" &&
-  liveColumns(tree).length > 0;
+  typeof tree._resetColumns === "function";
+export const canSetColumns = (tree: any): boolean =>
+  keepsColumns(tree) && liveColumns(tree).length > 0;
 
 export function liveColumns(tree: any): ColumnLike[] {
   try {
@@ -106,7 +107,7 @@ export const savedLayout = (id: string): ViewGroup | undefined =>
  * Tells one state of a layout from another. Zest's own have the same one for
  * good: a new version of Zest is no reason to move anybody's columns.
  */
-export function versionOf(layout: ViewGroup | string): string | undefined {
+function versionOf(layout: ViewGroup | string): string | undefined {
   const saved = typeof layout === "string" ? savedLayout(layout) : layout;
   if (saved) return hash([saved.columns, saved.sortField, saved.sortDirection]);
   return builtIn(layout as string) ? "zest" : undefined;
@@ -166,6 +167,10 @@ export function copyColumns(tree: any): ColumnPrefs {
       (!fixedWidth && Math.round(Number(column.width))) || undefined;
     prefs[dataKey] ??= { hidden: !!hidden, ordinal, width, sortDirection };
   }
+  // until a header is clicked, Zotero sorts without saying so in the prefs
+  const sorted = prefs[tree.getSortField?.()];
+  if (sorted && !Object.values<any>(prefs).some((one) => one?.sortDirection))
+    sorted.sortDirection = tree.getSortDirection();
   return prefs;
 }
 

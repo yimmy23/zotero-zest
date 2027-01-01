@@ -317,6 +317,7 @@ views-reset = “{ $name }”布局已恢复原样
 views-switched = 已换成“{ $name }”布局
 views-switched-narrow = 已换成“{ $name }”布局；列表较窄，没显示{ $columns }
 views-restore = 恢复之前的列
+views-restore-elsewhere = 这是另一个分类的列。回到刚才的分类，再在列布局菜单里恢复。
 views-untitled = 新布局
 
 # ---- author columns ----
