@@ -36,6 +36,7 @@ declare namespace _ZoteroTypes {
       "matrix.layout": string;
       "matrix.colorNames": string;
       "ui.accent": string;
+      "snow": boolean;
       "stats.dailyGoalMinutes": number;
       "stats.weeklyGoalDays": number;
       "heat.color": string;

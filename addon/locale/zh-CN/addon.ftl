@@ -1113,3 +1113,8 @@ set-sample-remark = 无事件生存期明显延长
 set-sample-tag-topic = 肺癌
 set-sample-tag-method = 方法/队列
 set-sample-tag-kind = 综述
+
+snow-wish = 新年快乐
+snow-off = 收起冬日小惊喜
+set-snow = 冬日小惊喜
+set-snow-about = 每年冬天出现一阵子。和 Refs 共用这个开关

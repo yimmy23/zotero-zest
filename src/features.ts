@@ -22,6 +22,7 @@ import {
   libraryViewCount,
 } from "./host/library";
 import type { Feature, Stop } from "./kit/features";
+import { winter } from "./kit/snow";
 import {
   installExportPatch,
   uninstallExportPatch,
@@ -58,7 +59,7 @@ import {
 import { clearTagCache } from "./tags/scope";
 import { iconFile } from "./ui/icons";
 import { removeAllNotices } from "./ui/notices";
-import { removePopups } from "./ui/popup";
+import { openPopup, removePopups } from "./ui/popup";
 import {
   applyRootFlags,
   registerStyles,
@@ -66,7 +67,7 @@ import {
   unregisterStyles,
 } from "./ui/styles";
 import { uninstallAllToolbarMenus } from "./ui/toolbarMenu";
-import { linkMessages, unlinkMessages } from "./utils/locale";
+import { getString, linkMessages, unlinkMessages } from "./utils/locale";
 import { getPref, setPref } from "./utils/prefs";
 import { clearItemFilters } from "./views/itemFilter";
 import { releaseLibraryView } from "./views/libraryViews";
@@ -465,6 +466,14 @@ export const features: readonly Feature[] = [
       },
     ),
   },
+  winter({
+    wish: () => getString("snow-wish"),
+    menu: (win, { screenX, screenY }, off) =>
+      openPopup(win, [{ label: getString("snow-off"), run: off }], {
+        screenX,
+        screenY,
+      }),
+  }),
   { id: "workbench", start: () => closeWorkbenches },
   {
     id: "rating import",

@@ -18,7 +18,8 @@ src/
   features.ts                  what that means, as one list: each feature says how it starts, what it
                                adds to a window and how it ends, in the opposite order
   kit/                         shared with Refs and identical there: the feature list, palette, accent,
-                               keys, request limits, names of works. The master is here: after a change
+                               keys, request limits, names of works,
+                               a small winter surprise. The master is here: after a change
                                run `npm run kit:lock`, then `npm run kit:sync` in zotero-refs
   api.ts                       `Zotero.Zest.api` — read-only surface for Better Notes templates,
                                Actions & Tags scripts and Run JavaScript. Never throws, never

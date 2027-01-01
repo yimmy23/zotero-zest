@@ -58,6 +58,11 @@ export function colorRows(form: Form): HTMLElement[] {
       main: reset(form),
     }),
     note,
+    row({
+      pref: "snow",
+      name: getString("set-snow"),
+      about: getString("set-snow-about"),
+    }),
   ];
 }
 
