@@ -42,7 +42,7 @@ The **citrus slice** above the item list opens Zest's menu:
 ### Three column layouts
 
 - **Choosing**: title, year, authors, journal rank, impact factor, citations and
-  status, newest additions first.
+  status, newest additions first. With Refs 2.0 also **Cited here**.
 - **Reading**: title, reading time, status and rating, most read first.
 - **Looking back**: title, finding, rating, status and citations, best rated first.
 
@@ -383,7 +383,7 @@ Results for a collection are kept. **Look again** updates them.
   papers each of them names.
 - When some papers still lack their references, **Look up n more** appears in the bar. Only
   when you press it does Refs read the PDFs and ask its online sources.
-- The list can have a **Cited here** column: how many papers of this library cite a paper.
+- The list has a **Cited here** column: how many papers of this library cite a paper.
   Only papers whose references Refs has read are counted. Click the number to see them in
   Refs.
 - The workbench has a **Citation Trail** page. It shows by year whom the selected paper

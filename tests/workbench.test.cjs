@@ -386,7 +386,21 @@ async function withGuest(page = "trail") {
   const frame = () =>
     app.bench().document.querySelector("#zest-wb-page-trail iframe")
       ?.contentWindow;
-  if (frame()) frame().postMessage = (data) => told.push(JSON.parse(data));
+  // A plugin has no window of its own, so Refs can't tell who posted to it.
+  if (frame())
+    Object.assign(frame(), {
+      postMessage() {},
+      MessageEvent: class {
+        constructor(type, init) {
+          Object.assign(this, { type }, init);
+        }
+      },
+      dispatchEvent({ type, data, source }) {
+        assert.equal(type, "message");
+        assert.equal(source, app.bench());
+        told.push(JSON.parse(data));
+      },
+    });
   await app.pass(500);
   const say = (message, source = frame()) =>
     app.bench().dispatch("message", { source, data: JSON.stringify(message) });

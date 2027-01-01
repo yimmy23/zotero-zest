@@ -18,3 +18,4 @@ logs
 session-notes.md
 # local research corpus (phase-A reports) — never publish
 .research
+__pycache__/

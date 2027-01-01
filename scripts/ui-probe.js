@@ -373,6 +373,8 @@ try {
 
   /* ---------- 4. the workbench: keyboard, paper chosen, narrow windows ---------- */
   await dev.status.setReadStatus(labelled, "In Progress");
+  // what another probe left open has no first moment any more
+  dev.workbench.closeWorkbenches();
   await view.selectItems([labelled.id]);
   const scopeOf = { works: "library", synthesis: "library" };
   const pageOf = async (id) => {

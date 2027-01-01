@@ -756,6 +756,16 @@ function zoteroHost({
     },
   };
 
+  /** who wants to know that Gecko is about to end the process */
+  const leaving = new Set();
+  if (time)
+    time.AsyncShutdown = {
+      profileBeforeChange: {
+        addBlocker: (_name, run) => void leaving.add(run),
+        removeBlocker: (run) => leaving.delete(run),
+      },
+    };
+
   const timers = time && {
     ...(time.Date && { Date: time.Date }),
     ChromeUtils: { importESModule: () => time },
@@ -769,6 +779,7 @@ function zoteroHost({
   return {
     Zotero,
     Services,
+    leaving,
     windows,
     rows,
     main,

@@ -196,6 +196,21 @@ class Http {
   private lastTransportFailure = 0;
   private transportFailures = new Map<string, number>();
 
+  /** hosts where every try of a request failed to connect, and until when
+   * a request to them gets one try instead of three */
+  private unreachableUntil = new Map<string, number>();
+
+  private lastTry(url: string, attempt: number, maxRetries: number): boolean {
+    const host = hostOf(url);
+    if (
+      attempt < maxRetries &&
+      (this.unreachableUntil.get(host) || 0) <= Date.now()
+    )
+      return false;
+    this.unreachableUntil.set(host, Date.now() + 60_000);
+    return true;
+  }
+
   private noteTransportFailure(url: string) {
     this.lastTransportFailure = Date.now();
     this.transportFailures.set(hostOf(url), this.lastTransportFailure);
@@ -329,6 +344,7 @@ class Http {
           keepQuiet(hostOf(url), until);
         }
         if (status === 0) this.noteTransportFailure(url);
+        else this.unreachableUntil.delete(hostOf(url));
         try {
           options.observeResponse?.(status, out.value);
         } catch {
@@ -347,7 +363,9 @@ class Http {
           // immediately so the batch stops and queued requests see the block.
           if (
             status !== 429 &&
-            attempt < maxRetries &&
+            (status === 0
+              ? !this.lastTry(url, attempt, maxRetries)
+              : attempt < maxRetries) &&
             asked <= MAX_RETRY_WAIT
           ) {
             retryWait = asked;
@@ -380,7 +398,7 @@ class Http {
         this.noteTransportFailure(url);
         if (!permitted(options))
           return { kind: "cancelled", value: null, status: 0 };
-        if (attempt < maxRetries) {
+        if (!this.lastTry(url, attempt, maxRetries)) {
           retryWait = 1000 * 2 ** attempt;
         } else {
           ztoolkit.log(
