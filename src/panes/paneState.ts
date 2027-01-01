@@ -1,6 +1,7 @@
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { activeHost, type LibraryHost } from "../host/library";
+import { stayPut } from "../kit/sections";
 import { icon, iconButton, iconFile, type IconName } from "../ui/icons";
 import { afterPress, type Repaint } from "../ui/press";
 import { getLocaleID, getString } from "../utils/locale";
@@ -405,6 +406,13 @@ export function registerPane(options: PaneOptions) {
         renderPane(props, options);
       } catch (e) {
         log("render", e);
+      }
+    },
+    onToggle: (props: any) => {
+      try {
+        stayPut(props?.body);
+      } catch (e) {
+        log("toggle", e);
       }
     },
   });
