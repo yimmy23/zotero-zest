@@ -85,7 +85,8 @@ test("a book takes no more room than a paper, in any of the shapes", () => {
 
 test("a letter of one page is drawn too", () => {
   const letter = record(1, { 0: 90 });
-  assert.equal(heatPaths(letter, "grid").width, 5);
+  // its one square is as large as those of a book
+  assert.equal(heatPaths(letter, "grid").width, 41);
   assert.doesNotMatch(JSON.stringify(heatPaths(letter, "curve")), /null/);
 });
 

@@ -113,9 +113,9 @@ const round = (n: number) => Math.round(n * 10) / 10;
 export function drawCells(shares: number[], lines: 1 | 2 = 1) {
   if (!shares.length) return null;
   const [size, step] = lines === 1 ? [6, 7.5] : [5, 6];
-  // full lines of seven, so that the same place is the same part of a paper
-  const across =
-    lines === 1 ? shares.length : Math.min(shares.length, FINE / 2);
+  // Full lines, however few the pages: the same place is the same part of a
+  // paper, and in a narrow column all squares shrink alike.
+  const across = lines === 1 ? ROW : FINE / 2;
   const levels = ["", "", "", "", ""];
   shares.forEach((share, i) => {
     const x = (i % across) * step + 1;

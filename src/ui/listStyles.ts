@@ -82,7 +82,7 @@ export const listCSS = (table: string) => `
     ${table} .row.selected .cell :is(.zest-if-kind, .zest-badges-more) { opacity: .9; }
     ${table} .row.selected .cell.zest-citations .zest-stale { opacity: .8; }
     ${table} .row.selected .cell.zest-cell .zest-heatmap > path { fill: currentColor; }
-    ${table} .row.selected .cell.zest-cell .zest-heatmap > .zest-level-0 { fill-opacity: .25; }
+    ${table} .row.selected .cell.zest-cell .zest-heatmap > .zest-level-0 { fill-opacity: .14; }
     ${table} .row.selected .cell.zest-cell .zest-heatmap > .zest-curve-line { fill: none; stroke: currentColor; }
     ${table} .row.selected .cell :is(.zest-stars, .zest-title-rating) {
       --zest-star-on: color-mix(in srgb, currentColor 50%, var(--zest-mark, var(--zest-gold)));

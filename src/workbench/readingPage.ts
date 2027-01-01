@@ -25,7 +25,6 @@ import { openPopup } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { hasReadableAttachment, itemIsEditable } from "../utils/items";
 import { getString } from "../utils/locale";
-import { getPref } from "../utils/prefs";
 import { continuePaper, revealPaper } from "./actions";
 import { listArrival } from "./arrival";
 import { authorYear, dayText, starsCell, statusCell } from "./cells";
@@ -206,12 +205,10 @@ export function mountReadingPage(
       {
         id: "heat",
         title: getString("workbench-col-heat"),
-        width: "5.6rem",
+        width: "6.6rem",
         yields: 1,
         cell: ({ record }, node) => {
-          // the time has a column of its own here
-          const shape = getPref("reading.look") === "curve" ? "curve" : "row";
-          const heat = record && pageHeat(doc, record, shape);
+          const heat = record && pageHeat(doc, record, "row");
           if (heat) node.append(heat);
         },
       },
