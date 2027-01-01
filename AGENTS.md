@@ -14,7 +14,12 @@ Every contributor and assistant uses the same gates below.
 
 ```
 src/
-  index.ts hooks.ts addon.ts   startup / shutdown / per-window bind / pref observers
+  index.ts hooks.ts addon.ts   when Zest starts and ends
+  features.ts                  what that means, as one list: each feature says how it starts, what it
+                               adds to a window and how it ends, in the opposite order
+  kit/                         shared with Refs and identical there: the feature list, palette, accent,
+                               keys, request limits, names of works. The master is here: after a change
+                               run `npm run kit:lock`, then `npm run kit:sync` in zotero-refs
   api.ts                       `Zotero.Zest.api` — read-only surface for Better Notes templates,
                                Actions & Tags scripts and Run JavaScript. Never throws, never
                                returns an internal type, never writes
@@ -27,7 +32,8 @@ src/
                                authorFetch (bounded authorship top-up), authorMenu (library
                                filter + online search)
   cite/                        citation counts: Extra format, sources (Crossref/OpenAlex/S2)
-  rank/                        journal ranks: local dataset → easyScholar → OpenAlex, cache, Map rewrite
+  rank/                        journal ranks: local dataset → easyScholar → OpenAlex, cache, Map rewrite;
+                               records.ts looks up and keeps, shown.ts says what a cell shows
   reading/                     tracker, store (zest.sqlite), heat, read status (manual layer in
                                Extra + the automatic layer derived from the record and Zotero's own
                                last-read stamp), the status picker popup, automation, import/export
@@ -37,14 +43,16 @@ src/
                                foundational.ts asks and describes, tally.ts counts (one work under
                                several names, one paper counted once), holdings.ts knows which of
                                them the library has and adds the others
-  links/                       the sibling plugin Refs, should it be there: refs.ts
+  links/                       the sibling plugin Refs, should it be there: refs.ts (lists, pages, jumps)
   ai/                          the optional AI layer: service.ts (services, prefs), client.ts (one
                                request per service, one error type), tasks.ts (prompts, reply
                                checks), card.ts (confirm, paste, results)
-  tags/                        nested tag tree, scope pass, rules, tag context menu, the labels of a
+  tags/                        nested tag tree (nestedTree installs it; tree*.ts are its state, rows,
+                               selection, refresh and keys; optionsMenu), scope pass, rules, tag context menu, the labels of a
                                paper and their hues (labels, hue), "only papers with this label"
                                (labelFilter, with the line above the list in filterNotice)
-  views/                       getItems filter pipeline, column views, reveal guard
+  views/                       getItems filter pipeline, column layouts (layouts, viewMenu, viewShortcuts),
+                               libraryViews (what one library view gets), reveal guard
   reader/                      the readerCustomThemes repair only — Zest adds nothing to the reader
                                (maintainer's call, 2026-08-23)
   panes/                       item-pane sections: paneState (shared registration and per-pane state),
@@ -52,7 +60,8 @@ src/
   workbench/                   window.ts: one workbench per main window, each page in its own
                                panel.xhtml iframe, loaded when its tab is first shown; the pages
                                (worksPage, readingPage, synthesisPage, statsPage), the list of
-                               scopes, and the right-hand column that embeds the item-pane sections
+                               scopes, and the right-hand column that embeds the item-pane sections;
+                               guestPage.ts shows a page of Refs in a frame
   settings/                    the pane in Zotero's settings: pane.ts (six groups behind tabs), one
                                file per group, form.ts (rows and controls), preview.ts (the sample),
                                keys.ts (API keys). preferences.xhtml only holds the six boxes

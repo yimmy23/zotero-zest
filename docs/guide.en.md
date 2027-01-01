@@ -375,7 +375,7 @@ and guidelines, or the last ten years.
 One search covers up to 1000 papers, and a focused collection gives the most useful list.
 Results for a collection are kept. **Look again** updates them.
 
-**With Refs** (newer than 1.5.1; everything works without it too):
+**With Refs** (2.0 or later; everything works without it too):
 
 - References that Refs has found before are counted first, and OpenAlex adds the rest. So
   papers without a DOI, books and Chinese papers count as well.
@@ -383,6 +383,11 @@ Results for a collection are kept. **Look again** updates them.
   papers each of them names.
 - When some papers still lack their references, **Look up n more** appears in the bar. Only
   when you press it does Refs read the PDFs and ask its online sources.
+- The list can have a **Cited here** column: how many papers of this library cite a paper.
+  Only papers whose references Refs has read are counted. Click the number to see them in
+  Refs.
+- The workbench has a **Citation Trail** page. It shows by year whom the selected paper
+  cites and who cites it.
 
 ### Guided Reading: read with a question
 

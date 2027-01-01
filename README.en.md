@@ -39,8 +39,10 @@ sections are on by default.
 
 - **Zotero 10.x or 11.x**.
 - Works on its own; no other plugin is needed.
-- With Refs 1.4.0 or later, reference cards show local Zest journal metrics. With a Refs
-  newer than 1.5.1, Foundational Works uses the references it has found.
+- With [Refs 2.0](https://github.com/yimmy23/zotero-refs), the workbench has a Citation Trail
+  page, the list can show how often a paper is cited in your library, and Foundational
+  Works uses the references Refs has read. Its lists show the journal metrics and reading
+  status of Zest.
 - Core reading and organisation features work locally.
 - Online data and translation need access to their services. Some sources also
   require an API key.
