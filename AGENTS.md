@@ -170,6 +170,9 @@ These are not style preferences. Breaking one is a bug even if everything still 
   `ui/hues.ts`, each with values for both themes. Do not hardcode a colour anywhere else, and in one
   column let a colour mean one thing. A colour saved in the library is drawn as the nearest hue and
   never rewritten.
+- A passage shows its colour as a dot before its first line, and once it is in 已选 as its number in a
+  disc, the same in every list. No coloured bar along the edge of a card or a row: the maintainer
+  turned that look down (2027-01-01).
 - Settings are built from `settings/form.ts`: a line per subject with the choice that matters most,
   the rest behind its arrow. Every control follows its preference, whoever changes it.
 - Strings live in `addon/locale/*/addon.ftl`. XUL elements need Fluent **attribute** form

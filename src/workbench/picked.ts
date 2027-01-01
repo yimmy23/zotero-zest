@@ -206,7 +206,7 @@ export function createPicked(
       "click",
       guard("picked page", () => openAnnotation(row)),
     );
-    const box = annotationCard(doc, row, page, { lead: `[${number}]` });
+    const box = annotationCard(doc, row, page, { number });
     const actions = el("div", "zest-annot-actions");
     const remove = iconButton(
       doc,

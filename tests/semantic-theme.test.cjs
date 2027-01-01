@@ -384,9 +384,28 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
       for (const [, name] of body.matchAll(/(--zest-[a-z-]+):/g)) set.add(name);
   }
   assert.ok(used.has("--zest-pad"));
-  // One that is missing voids the whole rule: no room beside the bar.
+  // One that is missing voids the whole rule: no room beside the dot.
   assert.deepEqual(
     [...used].filter((name) => !set.has(name)),
     [],
   );
+});
+
+test("no passage has a coloured bar along its edge", () => {
+  const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
+  const marks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+    ([, selector, body]) =>
+      /\.zest-(annot-card|passage)\S*::before/.test(selector) &&
+      /background-color/.test(body),
+  );
+  assert.ok(marks.length >= 2);
+  for (const [, selector, body] of marks) {
+    if (/var\(--zest-mark/.test(body))
+      assert.match(
+        body,
+        /width: 8px; height: 8px; border-radius: 50%/,
+        selector,
+      );
+    else assert.match(body, /height: 1px;.*var\(--zest-line\)/, selector);
+  }
 });

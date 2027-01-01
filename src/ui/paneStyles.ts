@@ -72,12 +72,13 @@ export const PANE_CSS = `
     .zest-info-notes > .zest-ai { grid-column: 2; }
     .zest-info-notes-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 
-    /* 标注: a bar in the colour of the mark, the passage, its page */
+    /* 标注: a dot in the colour of the mark, the passage, its page */
     .zest-annot-cards { row-gap: 0; }
+    .zest-annot-card:is(:hover, :focus-within)::before { inset-inline-start: 6px; }
     .zest-annot-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
-    .zest-annot-card { position: relative; padding: calc(var(--zest-pad) + 2px) 0 calc(var(--zest-pad) + 2px) 10px; line-height: 1.55; overflow-wrap: anywhere; }
-    .zest-annot-card::before { content: ""; position: absolute; inset-block: 7px; inset-inline-start: 0; width: 3px; border-radius: 2px; background-color: var(--zest-mark, var(--fill-tertiary)); }
-    .zest-annot-card:is(:hover, :focus-within) { margin-inline-end: -6px; padding-inline-end: 6px; border-start-end-radius: 5px; border-end-end-radius: 5px; background-color: var(--fill-quinary); }
+    .zest-annot-card { position: relative; padding: calc(var(--zest-pad) + 2px) 0 calc(var(--zest-pad) + 2px) 15px; line-height: 1.55; overflow-wrap: anywhere; }
+    .zest-annot-card::before { content: ""; position: absolute; inset-block-start: calc(var(--zest-pad) + 2px + .775em - 4px); inset-inline-start: 0; width: 8px; height: 8px; border-radius: 50%; background-color: var(--zest-mark, var(--fill-tertiary)); }
+    .zest-annot-card:is(:hover, :focus-within) { margin-inline: -6px; padding-inline: 21px 6px; border-radius: 5px; background-color: var(--fill-quinary); }
     .zest-annot-text, .zest-annot-comment { white-space: pre-wrap; }
     .zest-annot-silent { color: var(--zest-note); }
     .zest-annot-comment { margin-top: 1px; color: var(--zest-note); font-size: calc(var(--zest-text) * .962); }
