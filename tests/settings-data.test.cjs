@@ -297,107 +297,178 @@ test("a file of another kind changes nothing and is named as such", async () => 
 /* ------------------------------------------------------------------ */
 /* journals on this computer                                           */
 
-/** ShowJCR's download, answered by the test */
+/** ShowJCR's three tables, small; every request is answered by the test */
 function withDownload(options) {
   const asked = [];
+  const rows = { xr: 1234, cas: 5, jcr: 6 };
+  const sheet = (head, line, count) =>
+    [head, ...Array.from({ length: count }, (_, i) => line(i))].join("\n");
+  const files = {
+    xr: sheet(
+      "Journal,年份,ISSN,EISSN,大类中文名,大类新锐分区,Top,小类1中文名,小类1新锐分区",
+      (i) => `Journal ${i},2026,,,医学,2 区,Top,肿瘤学,1 区`,
+      rows.xr,
+    ),
+    cas: sheet(
+      "Journal,年份,ISSN/EISSN,大类,大类分区,Top,小类1,小类1分区",
+      (i) => `Journal ${i},2025,,医学,3 [1/2],否, ONCOLOGY 肿瘤学,3 [1/2]`,
+      rows.cas,
+    ),
+    jcr: sheet(
+      "Journal,ISSN,EISSN,IF(2025),Category_1,IF Quartile(2025)_1,IF Rank(2025)_1",
+      (i) => `Journal ${i},,,5.2,ONCOLOGY,Q1,1/100`,
+      rows.jcr,
+    ),
+  };
   const s = setup({
     ...options,
     mocks: {
-      "src/rank/sources/showjcrDownload.ts": {
-        SHOWJCR_YEAR: 2025,
-        downloadShowJCR: () =>
-          new Promise((resolve, reject) => asked.push({ resolve, reject })),
+      "src/core/http.ts": (real) => {
+        real.http.requestResult = (_method, url) =>
+          new Promise((resolve) => asked.push({ url, resolve }));
+        return real;
       },
     },
   });
-  const { lookupDataset, saveShowJCRDataset } = s.harness.load(
-    "src/rank/sources/localDataset.ts",
-  );
+  const source = s.harness.load("src/rank/sources/showjcrDownload.ts");
+  for (const table of Object.keys(rows))
+    source.SHOWJCR_SOURCES[table].rows = rows[table];
+  const { lookupDataset } = s.harness.load("src/rank/sources/localDataset.ts");
+  const tableOf = (url) =>
+    Object.keys(rows).find((table) => url === source.showJCRURL(table));
   return {
     ...s,
     asked,
     lookupDataset,
-    async arrive() {
-      asked.shift().resolve(
-        await saveShowJCRDataset({
-          name: "ShowJCR 2025",
-          fields: ["sciif", "sci"],
-          rows: Array.from({ length: 1234 }, (_, i) => ({
-            name: `Journal ${i}`,
-            fields: { sciif: "5.2", sci: "Q1" },
-          })),
-        }),
-      );
+    page: source.SHOWJCR_PAGE,
+    line: () => s.row("set-tables"),
+    /** answer the request that is waiting; its table */
+    async arrive(answer) {
+      const { url, resolve } = asked.shift();
+      const table = tableOf(url);
+      resolve(answer ?? { kind: "ok", status: 200, value: files[table] });
       await s.pass();
+      return table;
     },
-    about: () => s.row("ShowJCR").querySelector(".zest-set-about").textContent,
-    trash: () => s.control("set-table-remove", s.row("ShowJCR")),
+    about: () =>
+      s.row("set-tables").querySelector(".zest-set-about").textContent,
+    trash: () => s.control("set-table-remove", s.row("set-tables")),
   };
 }
+const ALL =
+  "set-tables-one[set-tables-xr, 2026, 1,234] & set-tables-one[set-tables-cas, 2025, 5] & set-tables-one[set-tables-jcr, 2025, 6]";
+const DOWN = { kind: "unreachable", status: 0, value: null };
 
-test("ShowJCR is downloaded once asked for, and says what is there", async () => {
+test("one press brings three tables, one after the other, each of use at once", async () => {
   const s = withDownload();
-  assert.equal(s.about(), "set-showjcr-about[2025]");
+  assert.equal(s.about(), "set-tables-about[2026, 2025, 2025]");
   assert.equal(s.trash().hidden, true);
   assert.deepEqual(s.asked, []);
-  await s.press("set-showjcr-get");
+  await s.press("set-tables-get");
   assert.equal(s.asked.length, 1);
-  assert.deepEqual(s.said(), ["set-showjcr-busy"]);
-  await s.arrive();
-  assert.deepEqual(s.said(), ["set-showjcr-done[1,234]"]);
-  assert.equal(s.about(), "set-showjcr-here[1,234]");
-  assert.ok(s.button("set-showjcr-again"));
-  assert.equal(s.lookupDataset("journal 7")[0].value, "5.2");
-  // it has a line of its own and isn't listed with the reader's tables
-  assert.equal(s.row("set-table").textContent.includes("ShowJCR"), false);
+  assert.deepEqual(s.said(), ["set-tables-busy[set-tables-xr, 1, 3]"]);
+  assert.equal(await s.arrive(), "xr");
+  assert.equal(s.lookupDataset("journal 2")[0].value, "医学2区");
+  assert.deepEqual(s.said(), ["set-tables-busy[set-tables-jcr, 2, 3]"]);
+  assert.equal(
+    s.about(),
+    "set-tables-partly[set-tables-one[set-tables-xr, 2026, 1,234], set-tables-cas & set-tables-jcr]",
+  );
+  assert.equal(await s.arrive(), "jcr");
+  assert.equal(await s.arrive(), "cas");
+  assert.deepEqual(s.said(), [`set-tables-done[${ALL}]`]);
+  assert.equal(s.about(), `set-tables-here[${ALL}]`);
+  // the same bytes again are of no use
+  assert.equal(s.control("set-tables-update", s.line()).hidden, true);
+  // they have a line of their own and aren't listed with the reader's tables
+  assert.equal(s.row("set-table").querySelector(".zest-set-entry"), null);
 
-  s.answers.confirm = false;
+  s.answers.confirm = true;
   s.trash().click();
   await s.pass();
-  assert.deepEqual(s.asked, []);
   assert.deepEqual(s.did.asked, [
     {
-      title: "set-table-remove-title[ShowJCR]",
+      title: "set-table-remove-title[set-tables]",
       text: "set-table-remove-text",
       button: "set-table-remove-button",
     },
   ]);
-  assert.equal(s.about(), "set-showjcr-here[1,234]");
-  s.answers.confirm = true;
-  s.trash().click();
-  await s.pass();
-  assert.equal(s.about(), "set-showjcr-about[2025]");
+  assert.equal(s.about(), "set-tables-about[2026, 2025, 2025]");
   assert.equal(s.trash().hidden, true);
-  assert.equal(s.lookupDataset("journal 7").length, 0);
+  assert.equal(s.lookupDataset("journal 2").length, 0);
   assert.equal(s.files.has(`/data/zest-datasets/${SHOWJCR}.json`), false);
+  assert.deepEqual(s.did.logged, []);
 });
 
-test("a download that fails keeps what was there and can be tried again", async () => {
+test("the host gone after one table: that one stays, the rest isn't tried, and a retry brings only the rest", async () => {
   const s = withDownload();
-  await s.press("set-showjcr-get");
+  await s.press("set-tables-get");
   await s.arrive();
-  await s.press("set-showjcr-again");
-  s.asked.shift().reject(new Error("no network"));
-  await s.pass();
-  assert.deepEqual(s.said(), ["set-showjcr-failed"]);
-  assert.equal(s.about(), "set-showjcr-here[1,234]");
-  assert.equal(s.lookupDataset("journal 7").length, 2);
+  assert.equal(await s.arrive(DOWN), "jcr");
+  assert.deepEqual(s.asked, []);
+  assert.deepEqual(s.said(), [
+    "set-tables-unreachable[set-tables-jcr & set-tables-cas]",
+  ]);
+  assert.equal(s.lookupDataset("journal 2").length, 3);
+  await s.press("set-tables-browser");
+  assert.deepEqual(s.did.launched, [s.page]);
   await s.press("notice-retry");
-  assert.deepEqual(s.said(), ["set-showjcr-busy"]);
-  await s.arrive();
-  assert.deepEqual(s.said(), ["set-showjcr-done[1,234]"]);
+  assert.deepEqual(s.said(), ["set-tables-busy[set-tables-jcr, 1, 2]"]);
+  // anything else that goes wrong is that table's own
+  assert.equal(
+    await s.arrive({ kind: "ok", status: 200, value: "<html>" }),
+    "jcr",
+  );
+  assert.equal(await s.arrive(), "cas");
+  assert.deepEqual(s.said(), ["set-tables-failed[set-tables-jcr]"]);
+  await s.press("notice-retry");
+  assert.equal(await s.arrive(), "jcr");
+  assert.deepEqual(s.said(), [`set-tables-done[${ALL}]`]);
+});
+
+test("who has an older year is offered an update of that table alone", async () => {
+  const s = withDownload();
+  await s.press("set-tables-get");
+  for (let i = 0; i < 3; i++) await s.arrive();
+  s.answers.file = "/desk/XR.csv";
+  s.files.set(
+    s.answers.file,
+    "Journal,年份,ISSN,EISSN,大类中文名,大类新锐分区,Top\nJournal 2,2025,,,化学,4 区,—",
+  );
+  await s.press("set-import", "set-table");
+  assert.equal(s.lookupDataset("journal 2")[0].value, "化学4区");
+  assert.equal(s.row("set-table").querySelector(".zest-set-entry"), null);
+  await s.press("set-tables-update");
+  assert.equal(await s.arrive(), "xr");
+  assert.deepEqual(s.asked, []);
+  assert.equal(s.lookupDataset("journal 2")[0].value, "医学2区");
+});
+
+test("a table whose file is gone or damaged counts as missing and can be had again", async () => {
+  const s = withDownload();
+  await s.press("set-tables-get");
+  for (let i = 0; i < 3; i++) await s.arrive();
+  s.files.set(`/data/zest-datasets/${SHOWJCR}.json`, '{"v":2,"rows":[[');
+  const again = s.harness
+    .load("src/rank/sources/localDataset.ts")
+    .loadDatasets();
+  await s.pass();
+  await again;
+  await s.press("set-tables-complete");
+  assert.equal(await s.arrive(), "jcr");
+  assert.equal(s.about(), `set-tables-here[${ALL}]`);
 });
 
 test("what was started here goes on after the settings are closed, and is said in the library", async () => {
   const s = withDownload();
-  await s.press("set-showjcr-get");
+  await s.press("set-tables-get");
   s.close();
   s.Services.focus.activeWindow = s.main;
-  await s.arrive();
-  assert.deepEqual(s.notices(), ["set-showjcr-done[1,234]"]);
+  for (let i = 0; i < 3; i++) await s.arrive();
+  assert.deepEqual(s.notices(), [`set-tables-done[${ALL}]`]);
   assert.equal(
-    s.open().row("ShowJCR").querySelector(".zest-set-about").textContent,
-    "set-showjcr-here[1,234]",
+    s.open().row("set-tables").querySelector(".zest-set-about").textContent,
+    `set-tables-here[${ALL}]`,
   );
   assert.deepEqual(s.did.logged, []);
 });
@@ -446,7 +517,7 @@ test("a table without journals, or one that can't be read or kept, is refused in
   assert.deepEqual([...s.datasets()], []);
 });
 
-test("a table that is newly there or gone makes what was looked up before out of date", async () => {
+test("a table that is newly there or gone leaves what was looked up online before", async () => {
   const s = setup();
   const { cache } = s.harness.load("src/core/storage.ts");
   const kept = () => cache.get("rank", "issn:0028-0836", (data) => data);
@@ -455,12 +526,10 @@ test("a table that is newly there or gone makes what was looked up before out of
   s.files.set(s.answers.file, "name,grade\nJournal A,1区\n");
   look();
   await s.press("set-import", "set-table");
-  assert.equal(kept(), undefined);
-  look();
+  assert.ok(kept());
   s.row("set-table").querySelector(".zest-set-entry button").click();
   await s.pass();
-  assert.equal(kept(), undefined);
-  look();
+  assert.ok(kept());
   s.row("set-lookup").querySelector(".zest-set-more").click();
   await s.press("set-lookup-clear");
   assert.equal(kept(), undefined);

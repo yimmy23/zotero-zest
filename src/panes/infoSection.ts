@@ -8,10 +8,18 @@ import {
   refreshJournal,
   requestJournalRecord,
 } from "../rank";
-import { metricName, metricText, rankFieldsForDisplay } from "../rank/display";
+import {
+  figureText,
+  isWarning,
+  metricName,
+  rankFieldsForDisplay,
+  sourceName,
+} from "../rank/display";
 import { resolveImpactFactor } from "../rank/impactFactor";
 import { venueOf } from "../rank/normalize";
 import { displayFields } from "../rank/rank";
+import { anyTable } from "../rank/sources/journalTables";
+import { downloadTables } from "../modules/journalTables";
 import type { JournalRecord } from "../rank/types";
 import { iconButton } from "../ui/icons";
 import { badge } from "../ui/marks";
@@ -199,7 +207,7 @@ function venueLine(
     .filter(
       (value) => value.customized || value.sourceField.toLowerCase() !== figure,
     )
-    .slice(0, 3);
+    .filter((value, at) => at < 3 || isWarning(value.sourceField));
   if (!venue && !labels.length) return null;
   const line = doc.createElement("div");
   line.className = "zest-info-venue";
@@ -207,7 +215,7 @@ function venueLine(
     const ranks = doc.createElement("span");
     ranks.className = "zest-info-ranks";
     for (const value of labels) {
-      const { text, hue, title } = describeRank(value);
+      const { text, hue, title } = describeRank(value, record);
       const label = badge(doc, text, hue, title);
       label.classList.add("zest-info-copyable");
       ranks.appendChild(label);
@@ -261,14 +269,14 @@ function figureLine(
     const name = metricName(metric.field);
     add(
       "if",
-      metricText(metric.value),
+      figureText(metric),
       name?.short || getString("info-figure-if"),
       [
         getString("if-cell-tip", {
           args: {
             field: name?.name || metric.field,
             value: metric.raw,
-            source: metric.source,
+            source: sourceName(metric),
           },
         }),
         metric.jcr
@@ -320,6 +328,19 @@ function figureLine(
         },
       }),
     );
+  // without the tables that is the better offer: one press for every journal
+  if (journal && !record?.values.length && !anyTable()) {
+    const get = doc.createElement("button");
+    get.type = "button";
+    get.className = "zest-link";
+    get.textContent = getString("info-get-tables");
+    get.title = getString("rank-offline-tip");
+    get.addEventListener(
+      "click",
+      guard("info download tables", () => downloadTables(doc.defaultView!)),
+    );
+    line.appendChild(get);
+  }
   if (unasked || uncounted) {
     const ask = doc.createElement("button");
     ask.type = "button";

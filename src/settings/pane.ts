@@ -59,7 +59,8 @@ export function openSettings(win: Window) {
   const style = el("style");
   style.textContent = settingsCSS();
   doc.documentElement!.append(style);
-  watch(["ui.accent"], () => carryAccent(root));
+  // on the window's root, where the palette says how much of it a theme takes
+  watch(["ui.accent"], () => carryAccent(doc.documentElement as HTMLElement));
 
   const head = el("div", "zest-set-head");
   const tabs = el("div", "zest-seg zest-set-tabs");

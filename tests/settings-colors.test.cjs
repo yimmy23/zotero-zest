@@ -102,6 +102,9 @@ test("any other colour can be the accent; then none of the six is on", () => {
   s.other.value = "#aa3377";
   s.other.dispatch("input");
   assert.equal(s.pref("ui.accent"), "#AA3377");
+  // on the root, where links take their share of it from
+  const { style } = s.win.document.documentElement;
+  assert.equal(style.getPropertyValue("--zest-accent-picked"), "#AA3377");
   assert.deepEqual(s.chosen(), []);
   assert.equal(s.swatches[0].tabIndex, 0, "the row can still be reached");
   // what isn't a colour counts as the shipped one

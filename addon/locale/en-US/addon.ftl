@@ -253,6 +253,17 @@ if-jcr-detail = JCR { $year } · { $category }: P{ $percentile } · Rank: { $ran
 if-percentile-missing = No JCR percentile, only the quartile.
 if-percentile-not-applicable = This metric is not the standard JIF; JCR JIF percentiles do not apply.
 rank-badge-tip = { $value } (field: { $field }; source: { $source })
+rank-source-own = your own table
+rank-tip-zone = { $ranking }: { $zone }{ $top ->
+    [true] , Top
+   *[other] {""}
+    }
+rank-tip-cas-last = The 2025 edition is the last one
+rank-tip-jcr = JCR { $year }: { $quartile }
+rank-tip-subjects = Subjects: { $subjects }
+rank-tip-warning = { $value }: marked when XinRui { $year } was published; this may have changed
+rank-tip-warning-undated = { $value }: marked by XinRui; this may have changed
+rank-tip-source = Source: { $source }
 rank-category-medicine = Medicine
 rank-category-medicine-short = Med.
 rank-category-internal-medicine = Medicine: Internal Medicine
@@ -376,6 +387,7 @@ info-figure-top-tip = The journal ranks { $rank } in { $category } (JCR { $year 
 info-look-up-citations = Look up citations
 info-look-up-journal = Look up the impact factor
 info-look-up-both = Look up impact factor and citations
+info-get-tables = Download journal tables
 info-no-doi = No DOI, so its journal and citations can’t be looked up.
 info-add-doi = Add DOI
 info-authors = Authors
@@ -581,8 +593,8 @@ tags-tree-label = Nested tag tree
 views-layout-triage = Choosing
 views-layout-reading = Reading
 views-layout-review = Looking back
-rank-offline-tip = Nothing on this journal yet. In Zest’s settings, under Data, download ShowJCR, import your own table, or turn on “Look up by itself”.
-rank-empty-tip = No rank was found for this journal. In Zest’s settings, under Data, you can download ShowJCR; other Chinese rankings need an easyScholar key. To look again, right-click and choose “Update citations and journal data”.
+rank-offline-tip = Nothing on this journal yet. In Zest’s settings, under Data, download the journal tables, import your own table, or turn on “Look up by itself”.
+rank-empty-tip = No rank was found for this journal. In Zest’s settings, under Data, you can download the journal tables; other Chinese rankings need an easyScholar key. To look again, right-click and choose “Update citations and journal data”.
 
 # ---- author menu ----
 author-click-tip = Click to filter the library or search online
@@ -858,6 +870,7 @@ bulk-rating-cleared = Cleared the rating of { $count ->
     }
 refresh-busy = Updating citations and journal data
 refresh-nothing = These papers have no DOI and no journal to look up, so there is nothing to update.
+refresh-up-to-date = Everything about these journals is on this computer already.
 refresh-done = { $stopped ->
     [true] Stopped.{" "}
    *[other] {""}
@@ -1176,19 +1189,24 @@ set-config-imported = Imported { $prefs } settings. Layouts: { $views }, tag col
     }
 set-config-import-failed = Not imported: this is not a Zest settings file.
 set-data-journals = Journals and citations
-set-showjcr-about = XinRui { $xr }, CAS { $cas } and JCR { $jcr }, with impact factors. No key, and offline once downloaded
-set-showjcr-here = Downloaded: { $tables }
-set-showjcr-partly = Downloaded: { $tables }. Still to download: { $missing }
-set-showjcr-table = { $name } ({ $count })
-set-showjcr-xr = XinRui
-set-showjcr-cas = CAS
-set-showjcr-jcr = JCR
-set-showjcr-source = Downloaded from the third-party repository github.com/hitfyd/ShowJCR and kept on this computer only. The data is originally from xr-scholar.com (XinRui), fenqubiao.com (CAS) and Clarivate (JCR). The repository doesn’t say whether it may be reused.
-set-showjcr-get = Download
-set-showjcr-again = Download again
-set-showjcr-busy = Downloading { $name } ({ $at } of { $total })
-set-showjcr-done = Downloaded { $tables }
-set-showjcr-failed = Could not be downloaded: { $tables }. What you had is unchanged.
+set-tables = Journal tables
+set-tables-about = XinRui { $xr }, CAS { $cas } and JCR { $jcr }. About 6 MB, no key, and offline once downloaded
+set-tables-here = { $tables }
+set-tables-partly = { $tables }. Still missing: { $missing }
+set-tables-one = { $name } { $year } ({ $count } journals)
+set-tables-xr = XinRui
+set-tables-cas = CAS
+set-tables-jcr = JCR
+set-tables-get = Download
+set-tables-complete = Get the rest
+set-tables-update = Update
+set-tables-busy = Downloading { $name } ({ $at } of { $total })
+set-tables-done = Downloaded: { $tables }
+set-tables-failed = Not downloaded: { $tables }. What you had is unchanged.
+set-tables-unreachable = GitHub can’t be reached. Not downloaded: { $tables }. You can also get the CSV files with your browser and import them as your own table.
+set-tables-browser = Open in browser
+set-tables-publisher = XinRui Scholar
+set-tables-source = XinRui is published by { $publisher }, CAS by the National Science Library (2025 is its last edition) and JCR by Clarivate; the third-party repository ShowJCR puts them together. The data belongs to its publishers and is for personal study and research only. Zest neither includes it nor passes it on: it is saved on this computer when you press the button.
 set-table = Your own table
 set-table-about = CSV or JSON, used first
 set-table-import-title = Import a journal table
@@ -1200,7 +1218,7 @@ set-table-remove = Remove
 set-table-remove-title = Remove “{ $name }”?
 set-table-remove-text = Its data no longer shows in the list. To use it again, import or download it again.
 set-table-remove-button = Remove
-set-easyscholar-about = Adds other Chinese rankings; needs a key
+set-easyscholar-about = Adds other Chinese rankings; optional
 set-easyscholar-hint = Free at easyscholar.cc.
 set-openalex-about = Two-year mean citedness; no key
 set-lookup = Look up by itself

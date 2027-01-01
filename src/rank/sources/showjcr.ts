@@ -37,6 +37,10 @@ function validISSN(raw: string): string {
   return sum % 11 === 0 ? normalized : "";
 }
 
+/** Every quartile a journal has, the best first. */
+export const quartilesBestFirst = (quartiles: Iterable<string>) =>
+  [...new Set(quartiles)].sort().join(" / ");
+
 /** Where each column is; null when two columns share a name. */
 function columnsOf(header: string[]): Map<string, number> | null {
   const indexes = new Map<string, number>();
@@ -93,7 +97,8 @@ const ZONE_LAYOUTS = [
   {
     table: "cas",
     name: "CAS",
-    issn: ["ISSN/EISSN"],
+    // "ISSN" alone before 2025
+    issn: ["ISSN/EISSN", "ISSN"],
     fields: [["大类", "大类分区"]],
     subject: ["小类n", "小类n分区"],
     top: "Top",
@@ -110,10 +115,11 @@ function parseZoneRows(input: string[][]): ParsedDataset | null {
   if (!input.length || input[0].length > 200) return null;
   const header = input[0].map((entry) => entry.trim().replace(/^\uFEFF/, ""));
   const columns = columnsOf(header);
-  const layout = ZONE_LAYOUTS.find(({ issn, fields, top }) =>
-    ["Journal", "年份", ...issn, ...fields[0], top].every((name) =>
-      columns?.has(name.toLowerCase()),
-    ),
+  const layout = ZONE_LAYOUTS.find(
+    ({ issn, fields, top }) =>
+      ["Journal", "年份", ...fields[0], top].every((name) =>
+        columns?.has(name.toLowerCase()),
+      ) && issn.some((name) => columns?.has(name.toLowerCase())),
   );
   if (!columns || !layout) return null;
   const [field, small, top, warning] = SHOWJCR_FIELDS[layout.table];
@@ -127,8 +133,8 @@ function parseZoneRows(input: string[][]): ParsedDataset | null {
       (line[columns.get(name.toLowerCase()) ?? -1] || "").trim();
     const zones = (pairs: readonly (readonly string[])[]) =>
       pairs.flatMap(([nameColumn, zoneColumn]) => {
-        // "4 区", or "4 [625/778]" with the place in the field
-        const zone = /^([1-4])\s*(?:区|\[\d+\/\d+\])$/.exec(read(zoneColumn));
+        // "4 区", "4", or "4 [625/778]" with the place in the field
+        const zone = /^([1-4])\s*(?:区|\[\d+\/\d+\])?$/.exec(read(zoneColumn));
         // "HISTORY 历史学": the Chinese name is the one easyScholar gives
         const name = read(nameColumn).replace(
           /^[\x20-\x7e]+(?=[^\x20-\x7e])/,
@@ -288,7 +294,7 @@ export function parseShowJCRRows(input: string[][]): ParsedDataset | null {
         rank,
       });
     }
-    if (quartiles.size) fields.sci = [...quartiles].join(" / ");
+    if (quartiles.size) fields.sci = quartilesBestFirst(quartiles);
     const jcr =
       !invalid && numericIF !== undefined && Number.isFinite(numericIF)
         ? sanitizeJCRMetadata({

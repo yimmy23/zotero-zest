@@ -12,7 +12,7 @@ import { commandLines, paperCommands } from "../modules/paperMenu";
 import { linksFor, scholarSearch } from "../panes/infoLinks";
 import { paperTitle } from "../panes/infoSection";
 import { displayValuesForUI, journalForCitation } from "../rank";
-import { rankFieldsForDisplay } from "../rank/display";
+import { isWarning, rankFieldsForDisplay } from "../rank/display";
 import { displayFields } from "../rank/rank";
 import { effectiveStatus } from "../reading/status";
 import { readingStore } from "../reading/store";
@@ -507,11 +507,15 @@ export function mountWorksPage(
     );
     const record = journalForCitation(venue, issn);
     const fields = rankFieldsForDisplay(displayFields(), record);
-    const ranks = displayValuesForUI(record, fields).slice(0, 3);
+    const ranks = displayValuesForUI(record, fields).slice(
+      0,
+      // a warning is beside the three, not instead of one
+      fields.some(isWarning) ? 4 : 3,
+    );
     if (!ranks.length) return lead;
     const line = el("div", "zest-info-ranks");
     for (const value of ranks) {
-      const { text, hue, title: tip } = describeRank(value);
+      const { text, hue, title: tip } = describeRank(value, record);
       line.append(badge(doc, text, hue, tip));
     }
     lead.append(line);

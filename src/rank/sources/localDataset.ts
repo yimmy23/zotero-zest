@@ -13,6 +13,18 @@ import {
 import { parseRankNumber, type JCRMetadata, type RankValue } from "../types";
 import { matchingJCRMetadata, sanitizeJCRMetadata } from "../impactFactor";
 import {
+  answeredFields,
+  anyTable,
+  compactTable,
+  dropAllTables,
+  dropTable,
+  indexing,
+  indexTable,
+  readCompactTable,
+  rowsOfJournal,
+  type CompactTable,
+} from "./journalTables";
+import {
   parseShowJCRTable,
   SHOWJCR_FIELDS,
   SHOWJCR_TABLES,
@@ -180,11 +192,17 @@ export async function loadDatasets() {
 
 async function loadDatasetsInner() {
   loaded.clear();
+  dropAllTables();
   for (const meta of zestConfig.get().datasets) {
     try {
       const path = filePath(meta.id);
       if (!(await IOUtils.exists(path))) continue;
       const raw = (await Zotero.File.getContentsAsync(path)) as string;
+      const table = showJCRTableOf(meta.id);
+      if (table) {
+        await loadTable(table, meta, raw);
+        continue;
+      }
       // our own file already stores DatasetRow[] ({name, issn, fields}); it
       // must NOT go through the flat-object parser again, which would turn the
       // nested `fields` object into a field literally called "fields"
@@ -194,6 +212,33 @@ async function loadDatasetsInner() {
       ztoolkit.log(`[rank] dataset ${meta.id} failed to load`, e);
     }
   }
+  changed();
+}
+
+/** One of ShowJCR's tables; the file of 2.0.0 is written anew, once. */
+async function loadTable(table: ShowJCRTable, meta: DatasetMeta, raw: string) {
+  const parsed = JSON.parse(raw);
+  // a table of 22,000 journals in one go is long enough to be noticed
+  const rest = () => Zotero.Promise.delay(0);
+  const indexed = async (rows: CompactTable) => {
+    const steps = indexing(table, rows);
+    while (!steps.next().done) await rest();
+  };
+  await rest();
+  const compact = readCompactTable(parsed);
+  if (compact && !compact.stale) return indexed(compact);
+  const next =
+    compact ??
+    compactTable(table, String(parsed?.name || meta.name), readStoredRows(raw));
+  if (!next.rows.length) throw new Error("no journals in the file");
+  await indexed(next);
+  void queueDatasetOperation(async () => {
+    // a download or a removal may have come first
+    const now = zestConfig.get().datasets.find(({ id }) => id === meta.id);
+    if (now?.updated === meta.updated) await writeTable(meta.id, next);
+  }).catch((error) =>
+    ztoolkit.log(`[rank] ${meta.id} keeps its old form for now`, error),
+  );
 }
 
 /** parse a file written by saveDataset (with a tolerant fallback) */
@@ -272,13 +317,21 @@ function index(id: string, rows: DatasetRow[]) {
     }
   }
   loaded.set(id, { id, byName, byISSN });
-  // The reader's own tables answer before the ones Zest downloads.
-  for (const managedID of Object.values(SHOWJCR_IDS)) {
-    const managed = loaded.get(managedID);
-    if (!managed) continue;
-    loaded.delete(managedID);
-    loaded.set(managedID, managed);
-  }
+}
+
+/** what was found for a journal, until a table comes or goes */
+const answers = new Map<string, LocalAnswer>();
+const listeners = new Set<() => void>();
+
+/** Called whenever what can be looked up here has changed. */
+export function onTablesChange(run: () => void): () => void {
+  listeners.add(run);
+  return () => listeners.delete(run);
+}
+
+function changed() {
+  answers.clear();
+  for (const run of [...listeners]) run();
 }
 
 /** synchronous lookup — datasets live in memory */
@@ -291,63 +344,139 @@ export function lookupDataset(
   return lookupDatasetRecord(normalizedName, issn, verifiedAliases).values;
 }
 
-/** Keep provenance coupled to the row that actually supplies standard JIF. */
+export interface LocalAnswer {
+  values: RankValue[];
+  jcr?: JCRMetadata;
+  /** one of ShowJCR's tables has this journal */
+  known?: boolean;
+  /**
+   * Fields, in lower case, that ShowJCR's tables have spoken for. Once one of
+   * them has the journal, one that hasn't means "no zone", not "unknown".
+   */
+  answered?: ReadonlySet<string>;
+}
+
+/**
+ * Keep provenance coupled to the row that actually supplies standard JIF. Both
+ * callbacks of a column come here for every row they draw, so an answer is
+ * kept; don't change it.
+ */
 export function lookupDatasetRecord(
   normalizedName: string,
   issn?: string,
   verifiedAliases: string[] = [],
   /** A catalogue identity must not inherit an unrelated lossy name-only row. */
   requireNameEvidence = false,
-): { values: RankValue[]; jcr?: JCRMetadata; answered?: string[] } {
-  const out: RankValue[] = [];
-  /** what the downloaded tables that have this journal speak for */
-  const answered: string[] = [];
+): LocalAnswer {
+  const key = [
+    normalizedName,
+    issn ?? "",
+    verifiedAliases.join(" "),
+    requireNameEvidence,
+  ].join("|");
+  let answer = answers.get(key);
+  if (!answer) {
+    answer = lookUp(
+      normalizedName,
+      allISSNs(issn),
+      verifiedAliases,
+      requireNameEvidence,
+    );
+    answers.set(key, answer);
+  }
+  return answer;
+}
+
+/** The one row of a table that is this journal beyond doubt. */
+function strictRow<Row>(
+  byName: (key: string) => Row | null | undefined,
+  byISSN: (id: string) => Row | undefined,
+  idsOf: (row: Row) => string[],
+  titleOf: (row: Row) => string | undefined,
+  [normalizedName, required, verifiedAliases, requireNameEvidence]: Parameters<
+    typeof lookUp
+  >,
+): Row | undefined {
+  const identifiers = [...new Set([...required, ...verifiedAliases])];
+  const named = byName(normalizedName);
+  const candidates = new Set(identifiers.map(byISSN).filter(Boolean));
+  // Conflicting identifier rows are ambiguous, even if their titles agree.
+  if (candidates.size > 1) return undefined;
+  const identified = [...candidates][0];
+  const rowIDs = identified ? idsOf(identified) : [];
+  const identityMatches = required.every(
+    (id) =>
+      rowIDs.includes(id) ||
+      (verifiedAliases.includes(id) &&
+        rowIDs.some((known) => verifiedAliases.includes(known))),
+  );
+  const namedIDs = named ? idsOf(named) : [];
+  const namedEvidence = namedIDs.length
+    ? namedIDs
+    : journalCatalogIdentity((named && titleOf(named)) || "")?.issns || [];
+  const nameMatches =
+    named &&
+    (!required.length || !namedIDs.length) &&
+    (!verifiedAliases.length ||
+      (!namedIDs.length && !requireNameEvidence) ||
+      namedEvidence.some((id) => verifiedAliases.includes(id)));
+  return (
+    (identityMatches ? identified : undefined) ||
+    (nameMatches ? named : undefined)
+  );
+}
+
+function lookUp(
+  ...asked: [
+    normalizedName: string,
+    required: string[],
+    verifiedAliases: string[],
+    requireNameEvidence: boolean,
+  ]
+): LocalAnswer {
+  const values: RankValue[] = [];
   const seen = new Set<string>();
   let jcr: JCRMetadata | undefined;
-  for (const ds of loaded.values()) {
-    const required = allISSNs(issn);
-    const identifiers = [...new Set([...required, ...verifiedAliases])];
-    const named = ds.byName.get(normalizedName);
-    const candidates = new Set(
-      identifiers.map((id) => ds.byISSN.get(id)).filter(Boolean),
+  const add = (value: RankValue, metadata?: JCRMetadata) => {
+    const field = value.field.toLowerCase();
+    if (!value.value || seen.has(field)) return;
+    seen.add(field);
+    values.push(value);
+    if (field === "sciif") jcr = metadata;
+  };
+  // The reader's own tables answer before the ones Zest downloads.
+  for (const { byName, byISSN } of loaded.values()) {
+    const row = strictRow(
+      (key) => byName.get(key),
+      (id) => byISSN.get(id),
+      ({ issn }) => allISSNs(issn),
+      ({ name }) => name,
+      asked,
     );
-    // Conflicting identifier rows are ambiguous, even if their titles agree.
-    if (candidates.size > 1) continue;
-    const identified = [...candidates][0];
-    const rowIDs = allISSNs(identified?.issn);
-    const identityMatches = required.every(
-      (id) =>
-        rowIDs.includes(id) ||
-        (verifiedAliases.includes(id) &&
-          rowIDs.some((known) => verifiedAliases.includes(known))),
-    );
-    const namedIDs = allISSNs(named?.issn);
-    const namedEvidence = namedIDs.length
-      ? namedIDs
-      : journalCatalogIdentity(named?.name || "")?.issns || [];
-    const nameMatches =
-      named &&
-      (!required.length || !namedIDs.length) &&
-      (!verifiedAliases.length ||
-        (!namedIDs.length && !requireNameEvidence) ||
-        namedEvidence.some((id) => verifiedAliases.includes(id)));
-    const row =
-      (identityMatches ? identified : undefined) ||
-      (nameMatches ? named : undefined);
-    if (!row) continue;
-    const table = showJCRTableOf(ds.id);
-    if (table) answered.push(...SHOWJCR_FIELDS[table]);
-    for (const [field, value] of Object.entries(row.fields)) {
-      if (!value || seen.has(field.toLowerCase())) continue;
-      seen.add(field.toLowerCase());
-      out.push({ field, value: String(value), source: "dataset" });
-      if (field.toLowerCase() === "sciif") jcr = row.jcr;
-    }
+    for (const [field, value] of Object.entries(row?.fields ?? {}))
+      add({ field, value: String(value), source: "dataset" }, row!.jcr);
   }
+  const rows = anyTable()
+    ? rowsOfJournal(
+        (index) =>
+          strictRow(
+            index.byName,
+            index.byISSN,
+            ({ issns }) => issns,
+            ({ name }) => name,
+            asked,
+          ),
+        asked[1],
+        asked[2],
+      )
+    : [];
+  for (const row of rows) for (const value of row.values) add(value, row.jcr);
   return {
-    values: out,
+    values,
     ...(jcr ? { jcr } : {}),
-    ...(answered.length ? { answered } : {}),
+    ...(rows.length
+      ? { known: true, answered: new Set(answeredFields()) }
+      : {}),
   };
 }
 
@@ -611,6 +740,7 @@ async function saveDatasetInner(
     JSON.stringify({ v: 1, name, rows: parsed.rows }),
   );
   index(id, parsed.rows);
+  changed();
   return meta;
 }
 
@@ -623,6 +753,18 @@ export const SHOWJCR_IDS: Record<ShowJCRTable, string> = {
 
 export function showJCRTableOf(id: string): ShowJCRTable | undefined {
   return SHOWJCR_TABLES.find((table) => SHOWJCR_IDS[table] === id);
+}
+
+const temporary = (path: string) => `${path}.tmp`;
+
+/** In one step: a write that is cut short leaves the file there was. */
+async function writeTable(id: string, table: CompactTable) {
+  const path = filePath(id);
+  await IOUtils.makeDirectory(dirPath(), { ignoreExisting: true });
+  await IOUtils.writeUTF8(path, JSON.stringify(table), {
+    tmpPath: temporary(path),
+    flush: true,
+  });
 }
 
 /** Replace a managed table only after a complete download and parse. */
@@ -652,23 +794,20 @@ async function persistShowJCRDataset(
   const path = filePath(id);
   const existed = await IOUtils.exists(path);
   const bytes = existed ? await IOUtils.read(path) : undefined;
+  const table = parsed.table ?? "jcr";
+  const compact = compactTable(table, parsed.name.slice(0, 120), parsed.rows);
   const meta: DatasetMeta = {
     id,
-    name: parsed.name.slice(0, 120),
-    rows: parsed.rows.length,
-    fields: parsed.fields.slice(0, 80),
+    name: compact.name,
+    rows: compact.rows.length,
+    fields: [...SHOWJCR_FIELDS[table]],
     updated: Date.now(),
   };
-  const tmpPath = `${path}.tmp`;
+  const tmpPath = temporary(path);
   let replaced = false;
   let registered = false;
   try {
-    await IOUtils.makeDirectory(dirPath(), { ignoreExisting: true });
-    await IOUtils.writeUTF8(
-      path,
-      JSON.stringify({ v: 1, name: meta.name, rows: parsed.rows }),
-      { tmpPath, flush: true },
-    );
+    await writeTable(id, compact);
     replaced = true;
     zestConfig.update((draft) => {
       const at = draft.datasets.findIndex((entry) => entry.id === id);
@@ -680,7 +819,8 @@ async function persistShowJCRDataset(
       throw new Error("Dataset rejected by the configuration");
     await zestConfig.flush();
     // Publishing the index last keeps the old table visible on every failure.
-    index(id, parsed.rows);
+    indexTable(table, compact);
+    changed();
     return meta;
   } catch (error) {
     if (registered) {
@@ -717,6 +857,9 @@ async function removeDatasetInner(id: string): Promise<void> {
     draft.datasets = draft.datasets.filter((d) => d.id !== id);
   });
   loaded.delete(id);
+  const table = showJCRTableOf(id);
+  if (table) dropTable(table);
+  changed();
   try {
     await IOUtils.remove(filePath(id), { ignoreAbsent: true });
   } catch (e) {
@@ -724,10 +867,12 @@ async function removeDatasetInner(id: string): Promise<void> {
   }
 }
 
-export function datasetFields(): string[] {
-  const out = new Set<string>();
-  for (const meta of zestConfig.get().datasets) {
-    for (const f of meta.fields) out.add(f);
-  }
-  return [...out];
+/** The columns of the reader's own tables, in lower case. */
+export function ownFields(): Set<string> {
+  return new Set(
+    zestConfig
+      .get()
+      .datasets.filter(({ id }) => !showJCRTableOf(id))
+      .flatMap(({ fields }) => (fields ?? []).map((f) => f.toLowerCase())),
+  );
 }

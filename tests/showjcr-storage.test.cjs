@@ -33,6 +33,15 @@ const parsed = (value = "8.1", year = 2025) => ({
     },
   ],
 });
+/** the same, as it is kept */
+const kept = (value, year) => ({
+  v: 2,
+  name: `ShowJCR ${year}`,
+  keys: 2,
+  rows: [
+    ["Example", 0, "0340-7004 1432-0851", "Q1", value, "Oncology|Q1|20/100", 1],
+  ],
+});
 const metadata = (data, managedID = id) => ({
   id: managedID,
   name: data.name,
@@ -41,7 +50,14 @@ const metadata = (data, managedID = id) => ({
   updated: 1,
 });
 
-async function fixture({ existing, others = [], damaged = false } = {}) {
+async function fixture({
+  existing,
+  others = [],
+  damaged = false,
+  /** the file is the one that 2.0.0 kept */
+  old = false,
+  contents,
+} = {}) {
   let config = {
     datasets: [...others, ...(existing ? [metadata(existing)] : [])],
   };
@@ -51,7 +67,15 @@ async function fixture({ existing, others = [], damaged = false } = {}) {
       ? [
           [
             file,
-            JSON.stringify({ v: 1, name: existing.name, rows: existing.rows }),
+            contents ??
+              JSON.stringify(
+                old
+                  ? { v: 1, name: existing.name, rows: existing.rows }
+                  : kept(
+                      existing.rows[0].fields.sciif,
+                      Number(existing.name.slice(-4)),
+                    ),
+              ),
           ],
         ]
       : [],
@@ -127,6 +151,7 @@ async function fixture({ existing, others = [], damaged = false } = {}) {
       },
       Zotero: {
         DataDirectory: { dir: "/memory" },
+        Promise: { delay: async () => {} },
         File: {
           getContentsAsync: async (path) => {
             const contents = files.get(path);
@@ -152,6 +177,10 @@ async function fixture({ existing, others = [], damaged = false } = {}) {
     config: () => copy(config),
     durableConfig: () => copy(durableConfig),
     value: () => ds.lookupDatasetRecord("example", "1432-0851"),
+    figure: () =>
+      ds
+        .lookupDatasetRecord("example", "1432-0851")
+        .values.find(({ field }) => field === "sciif")?.value,
     failNext(operation) {
       failures.set(operation, (counts.get(operation) || 0) + 1);
     },
@@ -167,21 +196,17 @@ test("managed ShowJCR import writes complete data and updates the same id withou
   const before = copy(original);
   const first = await h.ds.saveShowJCRDataset(original);
   assert.equal(first.id, id);
-  assert.deepEqual(JSON.parse(h.files.get(file)), {
-    v: 1,
-    name: original.name,
-    rows: original.rows,
-  });
+  assert.deepEqual(JSON.parse(h.files.get(file)), kept("8.1", 2025));
   assert.equal(h.config().datasets.length, 1);
   assert.deepEqual(h.durableConfig(), h.config());
-  assert.equal(h.value().values[0].value, "8.1");
+  assert.equal(h.figure(), "8.1");
   assert.equal(h.value().jcr.categories[0].percentile, 80.5);
   assert.deepEqual(original, before);
   const second = await h.ds.saveShowJCRDataset(parsed("6.2", 2024));
   assert.equal(second.id, first.id);
   assert.equal(h.config().datasets.length, 1);
   assert.equal(h.config().datasets[0].name, "ShowJCR 2024");
-  assert.equal(h.value().values[0].value, "6.2");
+  assert.equal(h.figure(), "6.2");
   assert.equal(h.value().jcr.year, 2024);
   assert.equal(h.files.has(`${file}.tmp`), false);
 });
@@ -247,7 +272,7 @@ test("rollback preserves unrelated configuration changes made during the save", 
     other,
   );
   assert.deepEqual(h.durableConfig(), h.config());
-  assert.equal(h.value().values[0].value, "3.4");
+  assert.equal(h.figure(), "3.4");
 });
 
 test("distinct managed imports run in order and each returns its own saved year", async () => {
@@ -264,7 +289,7 @@ test("distinct managed imports run in order and each returns its own saved year"
   assert.notEqual(first, second);
   await new Promise(setImmediate);
   assert.equal(
-    h.value().values[0].value,
+    h.figure(),
     "3.4",
     "index stays old until the first durable commit",
   );
@@ -283,7 +308,7 @@ test("distinct managed imports run in order and each returns its own saved year"
   assert.equal(h.config().datasets[0].name, "ShowJCR 2025");
   assert.equal(JSON.parse(h.files.get(file)).name, "ShowJCR 2025");
   assert.equal(h.value().jcr.year, 2025);
-  assert.equal(h.value().values[0].value, "9.9");
+  assert.equal(h.figure(), "9.9");
   assert.deepEqual(h.durableConfig(), h.config());
 });
 
@@ -300,7 +325,7 @@ test("a failed managed import rolls back before the next queued year is saved", 
   assert.equal(h.config().datasets[0].name, "ShowJCR 2025");
   assert.equal(JSON.parse(h.files.get(file)).name, "ShowJCR 2025");
   assert.equal(h.value().jcr.year, 2025);
-  assert.equal(h.value().values[0].value, "9.9");
+  assert.equal(h.figure(), "9.9");
   assert.deepEqual(h.durableConfig(), h.config());
   assert.equal(h.files.has(`${file}.tmp`), false);
 });
@@ -366,7 +391,7 @@ test("managed save, remove and save run in order without deleting the final repl
     return result;
   });
   await new Promise(setImmediate);
-  assert.equal(h.value().values[0].value, "3.4");
+  assert.equal(h.figure(), "3.4");
   assert.equal(
     releaseRemove,
     undefined,
@@ -390,10 +415,10 @@ test("managed save, remove and save run in order without deleting the final repl
   assert.equal(h.config().datasets.length, 1);
   assert.equal(h.config().datasets[0].name, "ShowJCR 2025");
   assert.equal(JSON.parse(h.files.get(file)).name, "ShowJCR 2025");
-  assert.equal(h.value().values[0].value, "9.9");
+  assert.equal(h.figure(), "9.9");
   assert.deepEqual(h.durableConfig(), h.config());
   await h.ds.loadDatasets();
-  assert.equal(h.value().values[0].value, "9.9");
+  assert.equal(h.figure(), "9.9");
 });
 
 test("a table of one's own waits for startup indexing and answers before ShowJCR, after a reload too", async () => {
@@ -417,14 +442,14 @@ test("a table of one's own waits for startup indexing and answers before ShowJCR
     h.config().datasets.map((entry) => entry.id),
     [id, saved.id],
   );
-  assert.equal(h.value().values[0].value, "8.1");
+  assert.equal(h.figure(), "8.1");
   await h.ds.loadDatasets();
-  assert.equal(h.value().values[0].value, "8.1");
+  assert.equal(h.figure(), "8.1");
   // downloading ShowJCR again doesn't put it in front
   await h.ds.saveShowJCRDataset(parsed("5.6"));
-  assert.equal(h.value().values[0].value, "8.1");
+  assert.equal(h.figure(), "8.1");
   await h.ds.removeDataset(saved.id);
-  assert.equal(h.value().values[0].value, "5.6");
+  assert.equal(h.figure(), "5.6");
 });
 
 test("damaged configuration and first-import limits fail before any writes, while an existing slot can update", async () => {

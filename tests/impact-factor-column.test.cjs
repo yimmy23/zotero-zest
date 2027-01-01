@@ -226,7 +226,7 @@ test("IF number, sort key and tooltip share the resolved field rather than the p
   assert.equal(h.column.dataProvider(h.item), "00008600");
   assert.equal(cell.querySelector(".cell-text").textContent, "8.6");
   assert.match(cell.getAttribute("aria-label"), /"field":"sciif5"/);
-  assert.match(cell.getAttribute("aria-label"), /"source":"dataset"/);
+  assert.match(cell.getAttribute("aria-label"), /"source":"rank-source-own"/);
   assert.match(cell.getAttribute("aria-label"), /"value":"8.60"/);
   assert.match(cell.getAttribute("aria-label"), /if-percentile-not-applicable/);
   assert.deepEqual(h.calls, ["missing", "missing", "missing"]);
@@ -306,7 +306,7 @@ test("real metric resolution keeps fallback values, provenance and percentile to
   assert.equal(h.column.dataProvider(h.item), "00006400");
   assert.equal(cell.querySelector(".cell-text").textContent, "6.4");
   assert.match(cell.getAttribute("aria-label"), /"field":"sciif"/);
-  assert.match(cell.getAttribute("aria-label"), /"source":"dataset"/);
+  assert.match(cell.getAttribute("aria-label"), /"source":"rank-source-own"/);
   assert.doesNotMatch(cell.getAttribute("aria-label"), /openalex/);
   assert.match(cell.title, /"percentile":83.2/);
   // A different preferred metric can never borrow the JIF percentile.
@@ -317,7 +317,7 @@ test("real metric resolution keeps fallback values, provenance and percentile to
   }).render();
   assert.equal(alternative.querySelector(".cell-text").textContent, "1.2");
   assert.doesNotMatch(alternative.title, /percentile/);
-  assert.match(alternative.getAttribute("aria-label"), /"source":"openalex"/);
+  assert.match(alternative.getAttribute("aria-label"), /"source":"OpenAlex"/);
 });
 
 test("ShowJCR tooltip attributes rank-derived percentiles and each category quartile", () => {

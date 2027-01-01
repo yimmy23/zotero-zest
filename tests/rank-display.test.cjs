@@ -18,7 +18,7 @@ const journal = (xr = "医学1区") => ({
   updated: 1767225600000,
   values: [
     ...(xr === undefined ? [] : [rankValue("xr", xr)]),
-    rankValue("sciUp", "医学2区", "dataset"),
+    rankValue("sciUp", "医学2区"),
     rankValue("sci", "Q1"),
     rankValue("sciif", "12.3"),
   ],
@@ -28,6 +28,7 @@ function displayHarness({
   locale = "zh-CN",
   prefs = {},
   record = journal(),
+  getString,
 } = {}) {
   const entries = new Map([[record.key, record]]);
   const localeFile = /^zh(?:-|$)/i.test(locale) ? "zh-CN" : "en-US";
@@ -62,7 +63,9 @@ function displayHarness({
         getNumPref: () => 30,
       },
       "src/utils/locale.ts": {
+        listed: (list) => list.join(/^zh/.test(locale) ? "、" : ", "),
         getString(id, { args = {} } = {}) {
+          if (getString) return getString(id, args);
           assert.ok(
             Object.hasOwn(messages, id),
             `missing ${localeFile} message ${id}`,
@@ -415,7 +418,7 @@ test("journalRanks retains custom Map output and its existing all-record fallbac
   });
   const api = h.load("src/api.ts").api;
   assert.deepEqual(copy(api.journalRanks(h.item)), [
-    rankValue("sciUp", "医学2区", "dataset"),
+    rankValue("sciUp", "医学2区"),
     rankValue("New", "Custom"),
   ]);
   h.prefs["rank.fields"] = "absentCustomField";
@@ -451,5 +454,87 @@ test("journalRanks never revives configured ranks hidden by Map when the result 
       assert.equal(api.journalRank(h.item), "");
       assert.deepEqual(record, before);
     }
+  }
+});
+
+/** one line of Fluent, with the choice between true and the rest */
+const inFull = (locale) => {
+  const text = fs.readFileSync(
+    path.join(root, "addon/locale", locale, "addon.ftl"),
+    "utf8",
+  );
+  return (id, args) => {
+    const [, body] = new RegExp(
+      `^${id} = ([^]*?)(?=^[\\w#-]|(?![^]))`,
+      "m",
+    ).exec(text);
+    return body
+      .replace(
+        /\{ \$(\w+) ->\s*\[true\] ([^\n]*)\n\s*\*\[other\] ([^\n]*)\s*\}/g,
+        (_, key, yes, no) => (args[key] === "true" ? yes : no),
+      )
+      .replace(/\{""\}/g, "")
+      .replace(/\{ \$(\w+) \}/g, (_, key) => args[key])
+      .trim();
+  };
+};
+
+test("a journal under review says so in orange, after its zone, and says since when", () => {
+  const record = journal("计算机科学4区");
+  const from = (entry) => ({
+    ...entry,
+    source: "dataset",
+    provider: "showjcr",
+    year: 2026,
+  });
+  record.values = [
+    from(rankValue("xr", "计算机科学4区")),
+    from(rankValue("xrTop", "计算机科学TOP")),
+    from(rankValue("xrSmall", "计算机：人工智能4区 / 医学2区")),
+    from(rankValue("xrWarn", "Under Review")),
+    {
+      ...from(rankValue("sci", "Q1 / Q3")),
+      year: 2025,
+      subjects: ["A Q1", "B Q3"],
+    },
+  ];
+  for (const [locale, order, zone, warning, jcr] of [
+    [
+      "zh-CN",
+      ["xr", "xrWarn", "sci"],
+      "新锐 2026：计算机科学4区，Top\n小类：计算机：人工智能4区、医学2区\n来源：ShowJCR",
+      "Under Review：新锐 2026 发布时标记，之后可能有变化\n来源：ShowJCR",
+      "JCR 2025：Q1 / Q3\n小类：A Q1、B Q3\n来源：ShowJCR",
+    ],
+    [
+      "en-US",
+      ["sci", "xr", "xrWarn"],
+      "XinRui 2026: Computer Science, Zone 4, Top\nSubjects: 计算机：人工智能4区, Medicine, Zone 2\nSource: ShowJCR",
+      "Under Review: marked when XinRui 2026 was published; this may have changed\nSource: ShowJCR",
+      "JCR 2025: Q1 / Q3\nSubjects: A Q1, B Q3\nSource: ShowJCR",
+    ],
+  ]) {
+    const h = displayHarness({ locale, record, getString: inFull(locale) });
+    const { inferRank } = h.load("src/rank/rank.ts");
+    for (const value of record.values)
+      value.rank = inferRank(value.field, value.value);
+    const shown = copy(h.shown());
+    assert.deepEqual(
+      shown.map(({ sourceField }) => sourceField),
+      order,
+    );
+    const { describeRank } = h.load("src/columns/pubTags.ts");
+    const label = (field) =>
+      describeRank(
+        h.shown().find((value) => value.sourceField === field),
+        record,
+      );
+    assert.equal(label("xr").title, zone);
+    assert.equal(label("xrWarn").title, warning);
+    assert.equal(label("xrWarn").text, "Under Review");
+    assert.equal(label("xrWarn").hue, "orange");
+    assert.equal(label("sci").title, jcr);
+    // the best of several quartiles is the one the colour goes by
+    assert.equal(label("sci").hue, "plum");
   }
 });
