@@ -1243,3 +1243,8 @@ set-sample-remark = Event-free survival was longer
 set-sample-tag-topic = Lung cancer
 set-sample-tag-method = Method/Cohort
 set-sample-tag-kind = Review
+
+snow-wish = Happy New Year
+snow-off = Put the Winter Surprise Away
+set-snow = A small winter surprise
+set-snow-about = Here for a while every winter. Refs shares this switch

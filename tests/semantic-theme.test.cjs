@@ -302,7 +302,8 @@ test("which theme it is stays the stylesheet's business", () => {
   for (const file of walk("src"))
     assert.doesNotMatch(
       withoutComments(fs.readFileSync(path.join(root, file), "utf8")),
-      /matchMedia/,
+      // whether anything may move is asked there, which theme it is isn't
+      /matchMedia(?!\?\.\("\(prefers-reduced-motion)/,
       file,
     );
 });

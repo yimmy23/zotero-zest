@@ -17,8 +17,10 @@ const linkIn = (win, file = "zest-addon.ftl") =>
 
 /** Zotero with the parts of its window that Zest puts something beside. */
 function zotero(options = {}) {
-  const time = clock();
-  const host = zoteroHost({ papers: PAPERS, time, ...options });
+  // a day on which nothing comes by itself, whenever this runs
+  const { at = "2026-10-01T09:00:00", ...rest } = options;
+  const time = clock(at);
+  const host = zoteroHost({ papers: PAPERS, time, ...rest });
   const { Zotero } = host;
   const columns = new Map();
   const panes = new Set();
@@ -431,6 +433,19 @@ test("a new copy takes over from the old one, and the old one takes nothing of i
   await next.stop();
   assert.deepEqual(z.look(), before);
   assert.equal(z.Zotero[config.addonInstance], undefined);
+});
+
+test("what comes in winter goes with the plugin too", async () => {
+  const z = zotero({ at: "2026-12-24T09:00:00" });
+  const before = z.look();
+  const zest = z.load("zest");
+  await zest.start();
+  await z.time.pass(3000);
+  assert.ok(z.main.document.getElementById("kit-winter"));
+  await zest.stop();
+  assert.equal(z.main.document.getElementById("kit-winter"), null);
+  assert.deepEqual(z.look(), before);
+  assert.deepEqual(z.did.logged, []);
 });
 
 test("switched off before it has finished starting, it installs nothing more", async () => {
