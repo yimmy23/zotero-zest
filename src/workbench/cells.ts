@@ -53,11 +53,23 @@ export function statusCell(
   node.append(button);
 }
 
-/** A quantity beside its number, against the largest in the list. */
+/**
+ * What a full bar stands for: nine in ten stay within it. Measured against
+ * the largest, one work that everybody cites leaves all others with a dot.
+ */
+export function fullBar(quantities: number[]): number {
+  const sorted = [...quantities].sort((a, b) => a - b);
+  return Math.max(1, sorted[Math.ceil((sorted.length - 1) * 0.9)] ?? 1);
+}
+
+/** A quantity beside its number, against the large ones in the list. */
 export function barCell(node: HTMLElement, share: number, text: string) {
   const track = node.ownerDocument!.createElement("span");
   track.className = "zest-cell-bar";
-  track.style.setProperty("--zest-bar", `${Math.round(share * 100)}%`);
+  track.style.setProperty(
+    "--zest-bar",
+    `${Math.round(Math.min(1, share) * 100)}%`,
+  );
   node.classList.add("zest-cell-quiet");
   node.append(track, text);
 }
@@ -94,31 +106,36 @@ export function starsCell(node: HTMLElement, item: Zotero.Item) {
   node.append(stars);
 }
 
-/** 今天, 昨天, 12-27, 2025-12-27: a date no longer than it needs to be. */
+/**
+ * 今天, 昨天, 12-27, 2025-12-27: a date no longer than it needs to be. Without
+ * a year it is the last day of that name, also in January.
+ */
 export function dayText(seconds: number, now = new Date()): string {
   if (!(seconds > 0)) return "";
   const day = isoDay(new Date(seconds * 1000));
   const today = isoDay(now);
   if (day === today) return getString("day-today");
   if (day === isoDay(addDays(now, -1))) return getString("day-yesterday");
-  return day.startsWith(today.slice(0, 5)) ? day.slice(5) : day;
+  return day > isoDay(addDays(now, -330)) && day < today ? day.slice(5) : day;
 }
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
 
+/** "Jr" is no name, and "JR" are initials */
+const SUFFIX = /^(?:[JS]r\.?|I{2,3}|IV)$/;
 const INITIALS = /^(?:\p{Lu}[.-]*){1,3}$/u;
-/** what follows a family name and is none: "F. Stephen Hodi Jr". "JR" is initials */
-const SUFFIX = /(?:,\s*|\s+)(?:Jr|Sr|II|III|IV)\.?$/;
 
 /**
  * "Roy S. Herbst" → "Herbst", and as references print it: "de Boer RA" →
  * "de Boer". A name written in characters stays whole.
  */
 export function familyName(name: string): string {
-  name = name.trim().replace(SUFFIX, "");
+  // "F. Stephen Hodi, Jr.": what stands behind this comma is no given name
+  name = name.replace(/,\s*(?:[JS]r\.?|I{2,3}|IV)\s*$/, "");
   const [family, given] = name.split(",");
   if (given || CJK.test(name)) return family.trim();
   const words = name.trim().split(/\s+/);
+  if (words.length > 2 && SUFFIX.test(words.at(-1)!)) words.pop();
   if (words.length < 2 || INITIALS.test(words[0])) return words.pop() ?? "";
   const last = words.findLastIndex((word) => !INITIALS.test(word));
   return last < words.length - 1
