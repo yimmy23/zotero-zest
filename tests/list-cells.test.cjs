@@ -150,3 +150,38 @@ test("a status dot on the selected row is drawn in the colour of its text, on no
   assert.match(bodies, /--zest-mark: currentColor/);
   assert.doesNotMatch(bodies, /outline|background/);
 });
+
+test("on the selected row the colours of tags and annotations stay, with a line around them", () => {
+  const harness = createHarness(zoteroHost().options);
+  const { listCSS } = harness.load("src/ui/listStyles.ts");
+  const { MARKS_CSS } = harness.load("src/ui/marks.ts");
+  const rules = [
+    ...`${MARKS_CSS}${listCSS("#list")}`
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+  ].map(([, selector, body]) => ({ selector, body }));
+  const selected = rules.filter(({ selector }) =>
+    selector.includes(".row.selected"),
+  );
+  // Drawn in a hue as a plain patch, with no words on it
+  for (const name of [".zest-dot", ".zest-annot-stack"]) {
+    const own = selected.filter(({ selector }) =>
+      new RegExp(`\\${name}(?![\\w-])`).test(selector),
+    );
+    const bodies = own.map(({ body }) => body).join();
+    assert.match(bodies, /box-shadow: 0 0 0 1px currentColor/, name);
+    assert.doesNotMatch(bodies, /--zest-mark|background/, name);
+    // Without the focus the row is gray, and a dark line would be too much.
+    for (const { selector } of own) assert.match(selector, /:focus-within/);
+  }
+  // Cells with dots and no words leave room for the line above and below.
+  for (const cell of [".zest-status", ".zest-tags"])
+    assert.ok(
+      rules.some(
+        ({ selector, body }) =>
+          selector.trim().endsWith(`.cell${cell}`) &&
+          body.includes("min-height: 17px"),
+      ),
+      cell,
+    );
+});
