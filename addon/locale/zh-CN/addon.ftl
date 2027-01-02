@@ -825,8 +825,8 @@ refresh-done = { $stopped ->
    *[other] ，{ $failed } 项更新失败
     }
 refresh-show-missing = 查看这 { $count } 篇
-refresh-silent = { $sources } 暂时没有响应。已更新 { $papers } 篇的被引，还有 { $count } 篇未更新
-refresh-unreachable = 无法连接 { $sources }，请检查网络。已更新 { $papers } 篇的被引，还有 { $count } 篇未更新
+refresh-silent = { $sources } 暂时没有响应。已更新 { $papers } 篇的被引，还有 { $count } 篇的被引或期刊数据未更新
+refresh-unreachable = 无法连接 { $sources }，请检查网络。已更新 { $papers } 篇的被引，还有 { $count } 篇的被引或期刊数据未更新
 clear-reading-title = 清除 { $count } 篇文献的阅读记录？
 clear-reading-text = 将删除每页和每天的阅读时长，不能撤销。状态、评级和札记不受影响。
 clear-reading-button = 清除记录
