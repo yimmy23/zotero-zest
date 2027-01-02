@@ -105,16 +105,12 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
         ]),
     listed: () => app.texts(".zest-evidence .zest-passage-text"),
     columns: () => app.texts(".zest-evidence-color"),
-    numbers: () =>
-      Object.fromEntries(
-        app
-          .all(".zest-evidence .zest-passage")
-          .filter((node) => node.getAttribute("aria-checked") === "true")
-          .map((node) => [
-            node.querySelector(".zest-passage-text").textContent,
-            node.querySelector(".zest-passage-number").textContent,
-          ]),
-      ),
+    /** in the order of the list */
+    checked: () =>
+      app
+        .all(".zest-evidence .zest-passage")
+        .filter((node) => node.getAttribute("aria-checked") === "true")
+        .map((node) => node.querySelector(".zest-passage-text").textContent),
     applied: () => app.texts(".zest-page-applied > *"),
     picked: () =>
       app.texts(
@@ -195,7 +191,12 @@ test("one below the other: in reading order, with tags in sight; the choice is r
     "Alpha trial",
     ["No difference at first", "Curves part after nine months", "why so late?"],
   ]);
-  assert.match(t.passage("Dose").textContent, /Dose$/);
+  const dose = t.passage("Dose");
+  assert.match(dose.textContent, /Dose$/);
+  assert.ok(
+    dose.firstChild.classList.contains("zest-annot-source"),
+    "with no heading of its colour above it, the page carries it",
+  );
   assert.equal(
     t.button("synthesis-layout-list").getAttribute("aria-pressed"),
     "true",
@@ -203,6 +204,15 @@ test("one below the other: in reading order, with tags in sight; the choice is r
   const again = setup({ prefs: { "matrix.layout": "list" } });
   await again.show();
   assert.equal(again.table()[0].length, 2);
+});
+
+test("a title on one line ends with an ellipsis: no rule for several lines is left on it", () => {
+  const t = setup();
+  const { pageCSS } = t.harness.load("src/workbench/styles.ts");
+  const [, rule] =
+    /\.zest-evidence-list \.zest-evidence-title \{([^}]*)\}/.exec(pageCSS());
+  assert.match(rule, /text-overflow: ellipsis/);
+  assert.match(rule, /-webkit-line-clamp: none/);
 });
 
 test("a click puts a passage in the reader's list, a second one takes it out", async () => {
@@ -215,22 +225,22 @@ test("a click puts a passage in the reader's list, a second one takes it out", a
   assert.deepEqual(t.picked().length, 2, "both stand in the right-hand column");
   const cards = t.all(".zest-picked-list .zest-annot-card");
   assert.deepEqual(
-    cards.map((card) => card.firstChild.textContent),
-    ["1", "2"],
-    "under the numbers they have in the table",
+    cards.map((card) => card.querySelector(".zest-annot-text").textContent),
+    [
+      "Boone 2020 · synthesis-page[3] Survival was longer",
+      "Ames 2018 · synthesis-page[4] Curves part after nine months",
+    ],
+    "each begins with where it is from",
   );
   for (const card of cards)
-    assert.ok(
-      card.querySelector(".zest-annot-foot .zest-annot-page"),
-      "where it is from has a line of its own",
-    );
+    assert.ok(card.querySelector(".zest-annot-source"), "in its colour");
   assert.equal(
     t.find(".zest-picked h2").textContent,
     "synthesis-picked-count[2]",
   );
-  assert.deepEqual(Object.values(t.numbers()).sort(), ["1", "2"]);
+  assert.equal(t.checked().length, 2);
   await t.click(t.passage("Survival"));
-  assert.deepEqual(t.numbers(), { "Curves part after nine months": "1" });
+  assert.deepEqual(t.checked(), ["Curves part after nine months"]);
   assert.equal(t.passage("Survival").getAttribute("aria-checked"), "false");
   assert.deepEqual(t.did.opened, [], "nothing was opened by it");
 });
@@ -273,7 +283,7 @@ test("arrow keys move over papers and columns, Space picks, Enter opens; one tab
   await t.press("ArrowRight");
   assert.equal(at(), "Dose was reduced", "over the empty column");
   await t.press(" ");
-  assert.deepEqual(t.numbers(), { "Dose was reduced": "1" });
+  assert.deepEqual(t.checked(), ["Dose was reduced"]);
   assert.equal(at(), "Dose was reduced", "the repaint keeps the place");
   await t.press("ArrowUp");
   assert.equal(at(), "Dose was reduced", "nothing blue above it");
@@ -572,7 +582,7 @@ test("a passage deleted from the library leaves the list, and that is said", asy
   await t.pass(1500);
   assert.equal(t.picked().length, 1);
   assert.deepEqual(t.said(), ["matrix-pick-lost[1]"]);
-  assert.deepEqual(t.numbers(), { "Curves part after nine months": "1" });
+  assert.deepEqual(t.checked(), ["Curves part after nine months"]);
 });
 
 test("what is saved or copied is what was listed when the menu opened", async () => {
@@ -747,16 +757,16 @@ test("every point names its passages; only what was picked is sent, and only whe
   await t.answer(FOUND);
   assert.deepEqual(t.result(), [
     "ai-compare-agree",
-    "Survival improves late [1][3]",
+    "Survival improves late Boone 2020 · synthesis-page[3]Ames 2018 · synthesis-page[4]",
     "ai-compare-differ",
-    "Doses differ [2][3]",
+    "Doses differ Boone 2020 · synthesis-page[7]Ames 2018 · synthesis-page[4]",
   ]);
-  await t.click(t.button("[2]"));
-  assert.equal(t.did.opened.length, 1, "a number goes to its page");
+  await t.click(t.find(".zest-compare-points .zest-annot-source"));
+  assert.equal(t.did.opened.length, 1, "a source goes to its page");
   assert.equal(t.picks.ids.length, 4);
 });
 
-test("a point keeps its source when that leaves the list, by the paper's name", async () => {
+test("a point keeps its sources when one of them leaves the list", async () => {
   const t = comparing();
   await t.show();
   await t.click(t.passage("Survival"));
@@ -767,9 +777,9 @@ test("a point keeps its source when that leaves the list, by the paper's name", 
   await t.click(t.passage("Survival"));
   assert.deepEqual(t.result(), [
     "ai-compare-agree",
-    "Survival improves late [Boone 2020][1]",
+    "Survival improves late Boone 2020 · synthesis-page[3]Ames 2018 · synthesis-page[4]",
     "ai-compare-differ",
-    "Doses differ [2][1]",
+    "Doses differ Boone 2020 · synthesis-page[7]Ames 2018 · synthesis-page[4]",
   ]);
 
   await t.click(t.button("ai-compare-copy"));
@@ -970,13 +980,13 @@ test("picking in the side pane shows here, at once or on return", async () => {
   };
   t.picks.toggle(mark(0, 0));
   await t.pass(10);
-  assert.deepEqual(t.numbers(), { "Survival was longer": "1" });
+  assert.deepEqual(t.checked(), ["Survival was longer"]);
   t.tabTo("works");
   t.picks.toggle(mark(0, 1));
   await t.pass(10);
   t.tabTo("synthesis");
   await t.pass(10);
-  assert.equal(Object.keys(t.numbers()).length, 2);
+  assert.equal(t.checked().length, 2);
 });
 
 test("closing the window ends everything it had started", async () => {
