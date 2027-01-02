@@ -222,6 +222,7 @@ const PANE_PREFS = [
   "annots.section",
   "info.enable",
   "info.abstract",
+  "translate.service",
   "info.affiliations.autoFetch",
   "if.field",
   "rank.colors",
@@ -344,7 +345,7 @@ const inWindow =
 function stopLookups() {
   stopAuthorshipFetches();
   stopAbstractFetches();
-  stopAbstractTranslations();
+  return stopAbstractTranslations();
 }
 
 export const features: readonly Feature[] = [

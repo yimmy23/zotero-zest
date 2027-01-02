@@ -56,6 +56,7 @@ declare namespace _ZoteroTypes {
       "network.cacheTTLHours": number;
       "statusAuto.markEmpty": boolean;
       "extra.stripOnExport": boolean;
+      "translate.service": string;
       "nestedTags.show": boolean;
       "nestedTags.tab": string;
       "nestedTags.linkSymbol": string;
