@@ -45,6 +45,9 @@ function inTurn<T>(name: SecretName, task: () => Promise<T>): Promise<T> {
 const plainPref = (name: SecretName) =>
   `${config.prefsPrefix}.secret.${name}` as const;
 const markPref = (name: SecretName) => `${plainPref(name)}PrefWins` as const;
+/** When that removal was asked for, in ms since 1970. Older ones have none. */
+const removedPref = (name: SecretName) =>
+  `${plainPref(name)}RemovedAt` as const;
 
 function leftover(name: SecretName) {
   const key = String(Zotero.Prefs.get(plainPref(name), true) || "");
@@ -55,6 +58,15 @@ function leftover(name: SecretName) {
 function dropLeftover(name: SecretName) {
   Zotero.Prefs.clear(plainPref(name), true);
   Zotero.Prefs.clear(markPref(name), true);
+  Zotero.Prefs.clear(removedPref(name), true);
+}
+
+/** Refs can have saved another key since the removal: that one stays. */
+function savedSinceRemoval(name: SecretName, login: any): boolean {
+  // the time belongs to another interface of a login
+  login.QueryInterface?.(Ci.nsILoginMetaInfo);
+  const removed = Number(Zotero.Prefs.get(removedPref(name), true));
+  return removed > 0 && login.timePasswordChanged > removed;
 }
 
 /** Into the login manager with it; it stays for another try if that fails. */
@@ -62,8 +74,10 @@ async function settle(name: SecretName) {
   const rest = leftover(name);
   if (!rest) return;
   // without the mark, a key in the login manager is the newer one
-  const newer = rest.marked ? [] : await loginsOf(name);
-  if (!newer.length) await storeLogin(name, rest.key);
+  const newer = (await loginsOf(name)).some(
+    (login) => !rest.marked || savedSinceRemoval(name, login),
+  );
+  if (!newer) await storeLogin(name, rest.key);
   dropLeftover(name);
 }
 
@@ -118,6 +132,7 @@ async function write(name: SecretName, key: string): Promise<SecretOutcome> {
   try {
     Zotero.Prefs.set(plainPref(name), "", true);
     Zotero.Prefs.set(markPref(name), true, true);
+    Zotero.Prefs.set(removedPref(name), String(Date.now()), true);
     return "clear-pending";
   } catch {
     throw new Error("Could not update secret storage");

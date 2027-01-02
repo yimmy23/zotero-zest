@@ -163,6 +163,39 @@ for (const version of [10, 11]) {
     },
   );
 
+  on(
+    "a removal still owed takes the old key, not one saved in Refs since",
+    async (h) => {
+      const name = "openAlexApiKey";
+      const save = (password, timePasswordChanged) =>
+        (h.manager.all = [
+          {
+            origin: "chrome://refs",
+            httpRealm: name,
+            username: name,
+            password,
+            timePasswordChanged,
+          },
+        ]);
+      for (const [since, left] of [
+        [-60_000, []],
+        [60_000, ["fixture-from-refs"]],
+      ]) {
+        save("fixture-old", Date.now() - 120_000);
+        h.manager.locked = true;
+        assert.equal(await h.setSecret(name, ""), "clear-pending");
+        assert.doesNotMatch(JSON.stringify(h.prefs()), /fixture/);
+        h.manager.locked = false;
+        save("fixture-from-refs", Date.now() + since);
+        // also after a restart
+        assert.equal(await h.again().getSecret(name), left[0] ?? "");
+        assert.deepEqual(h.keys(name), left);
+        assert.equal(h.secretClearPending(name), false);
+        assert.deepEqual(h.prefs(), {});
+      }
+    },
+  );
+
   on("a new key replaces one whose removal is still owed", async (h) => {
     h.add("openai", "fixture-old");
     h.manager.locked = true;

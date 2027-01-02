@@ -538,6 +538,13 @@ if (evidence) {
         record?.username === name && record.password === "zest-probe-shared",
         record ? "" : "no record where Refs looks for it",
       );
+      // a removal that is still owed spares a key that was saved after it
+      record?.QueryInterface(Ci.nsILoginMetaInfo);
+      check(
+        "secrets.timeOfAKeyIsKnown",
+        Math.abs(Date.now() - record?.timePasswordChanged) < 60_000,
+        String(record?.timePasswordChanged),
+      );
     } finally {
       await dev.secrets.setSecret(name, "");
     }
