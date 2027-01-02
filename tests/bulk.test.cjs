@@ -198,6 +198,38 @@ test("a journal source that recovered from one hiccup does not end the run", asy
   assert.equal(result.left, 0);
 });
 
+test("a journal that a source refused to answer for counts as failed, not as updated", async () => {
+  const f = library({
+    papers: [
+      { venue: "Journal Alpha", issn: "1234-5679" },
+      { venue: "Journal Beta", issn: "8765-4329" },
+    ],
+  });
+  const first = f.refreshDataFor(f.library);
+  await f.pass(0);
+  await answerAll(f, (n) => [
+    200,
+    n
+      ? journal("Journal Beta", "8765-4329")
+      : journal("Journal Alpha", "1234-5679"),
+  ]);
+  assert.equal((await first).journals, 2);
+
+  const before = f.asked.length;
+  const again = f.refreshDataFor(f.library);
+  await f.pass(0);
+  await answerAll(
+    f,
+    (n) =>
+      f.asked[n].url.includes("8765-4329")
+        ? [200, journal("Journal Beta", "8765-4329")]
+        : [403],
+    before,
+  );
+  const { journals, failed } = await again;
+  assert.deepEqual({ journals, failed }, { journals: 1, failed: 1 });
+});
+
 for (const [how, end] of [
   ["the stop button", (f) => f.press("batch-stop")],
   ["the plugin going away", (f) => (f.h.context.addon.data.alive = false)],
@@ -271,8 +303,9 @@ const journal = (name, issn) => ({
 });
 
 /** Answer everything that is asked, until nothing is asked any more. */
-async function answerAll(f, reply) {
-  for (let n = 0; n < f.asked.length; n++) await f.asked[n].answer(...reply(n));
+async function answerAll(f, reply, from = 0) {
+  for (let n = from; n < f.asked.length; n++)
+    await f.asked[n].answer(...reply(n));
 }
 
 test("one request per journal, whatever way its papers write the name and the ISSNs", async () => {
