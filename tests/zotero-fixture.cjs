@@ -205,6 +205,9 @@ function zoteroHost({
     isTopLevelItem() {
       return !this.parentID;
     }
+    isInTrash() {
+      return this.deleted || !!this.parentItem?.isInTrash();
+    }
     isEditable() {
       return !this.readOnly;
     }
