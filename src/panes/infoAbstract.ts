@@ -303,7 +303,7 @@ function followTranslation(
     line.textContent = progressText(job);
     other.hidden =
       !job.slow ||
-      job.via === "microsoft" ||
+      job.via !== "plugin" ||
       !translator.order("abstract").includes("microsoft");
     if (job.partial === drawn) return;
     drawn = job.partial;

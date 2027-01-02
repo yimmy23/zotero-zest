@@ -77,7 +77,7 @@ pref("statusAuto.markEmpty", false);
 pref("extra.stripOnExport", true);
 
 // Who translates abstracts: auto (the service chosen in Translate for Zotero,
-// else Microsoft's), plugin or microsoft
+// else Microsoft's, else Google in Translate for Zotero), plugin or microsoft
 pref("translate.service", "auto");
 
 // Nested tag tree
