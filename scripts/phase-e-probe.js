@@ -1315,6 +1315,46 @@ check(
   await delay(500);
 }
 
+/* ---------- 6d2b. in a new profile the title isn't squeezed by our columns --------- */
+{
+  const tree = win.ZoteroPane.itemsView;
+  const before = JSON.parse(JSON.stringify(tree._getColumnPrefs()));
+  const width = () =>
+    Math.round(
+      win.document
+        .querySelector("#zotero-items-tree .virtualized-table-header .title")
+        .getBoundingClientRect().width,
+    );
+  try {
+    // the columns a new profile has, none of them with a width of its own
+    const first = ["reading", "status", "texttags", "rating"]
+      .map((key) => dev.registry.registeredDataKey(key))
+      .concat("title", "firstCreator", "hasAttachment");
+    tree._storeColumnPrefs(
+      Object.fromEntries(
+        tree.tree._columns
+          .getAsArray()
+          .map(({ dataKey, ordinal }) => [
+            dataKey,
+            { ordinal, hidden: !first.includes(dataKey) },
+          ]),
+      ),
+    );
+    await tree._resetColumns();
+    await delay(300);
+    const room = tree.domEl.clientWidth;
+    check(
+      "columns.titleKeepsItsShareInANewProfile",
+      width() >= Math.min(200, room * 0.2),
+      `${width()} of ${room}px`,
+    );
+  } finally {
+    tree._storeColumnPrefs(before);
+    await tree._resetColumns();
+    await delay(300);
+  }
+}
+
 /* ---------- 6d3. a place with a layout of its own leaves the common columns alone --------- */
 {
   const tree = win.ZoteroPane.itemsView;

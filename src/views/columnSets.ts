@@ -10,6 +10,7 @@ import {
 import { createWrapGuard } from "../utils/wrap";
 import {
   canSetColumns,
+  dropImpossibleWidths,
   keepsColumns,
   layoutFor,
   listWidth,
@@ -167,7 +168,9 @@ async function refresh(host: LibraryHost) {
     !setOf(tree).endsWith("-default")
   )
     return;
-  if (await tree.setId(COMMON)) redraws.set(tree, redrawColumns(tree));
+  const changed = await tree.setId(COMMON);
+  if (dropImpossibleWidths(tree) || changed)
+    redraws.set(tree, redrawColumns(tree));
   // another one may have asked at the same time, and is still drawing
   await redraws.get(tree);
 }
