@@ -14,6 +14,7 @@ import {
   accentRules,
   carryAccent,
 } from "./accent";
+import { sectionIconsCSS } from "../kit/palette";
 import { createDOMOwnership } from "../utils/domOwnership";
 
 const ownership = createDOMOwnership();
@@ -100,6 +101,7 @@ export function registerStyles(win: Window) {
     }
 
     ${PANE_CSS}
+    ${sectionIconsCSS(config.addonRef, ["reading", "info", "annots"])}
     ${NOTICE_CSS}
     /* Optional: hide swatches in the Title cell when the Tags column shows them */
     :root.zest-hide-title-swatches :is(#zotero-items-tree, .zotero-items-tree) .cell.primary .tag-swatch,

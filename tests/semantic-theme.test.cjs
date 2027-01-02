@@ -409,3 +409,26 @@ test("no passage has a coloured bar along its edge", () => {
     else assert.match(body, /height: 1px;.*var\(--zest-line\)/, selector);
   }
 });
+
+test("each section's icon has a colour of its own, clear of Zotero's", () => {
+  const { SECTION_HUES, SHADES, sectionIconsCSS } = load("src/kit/palette.ts");
+  const hues = Object.values(SECTION_HUES);
+  assert.equal(new Set(hues).size, hues.length);
+  // near Zotero's own: notes, tags, attachments, libraries, abstract
+  for (const taken of ["yellow", "orange", "red", "green", "teal", "blue"])
+    assert.ok(!hues.includes(taken), taken);
+  const panes = ["reading", "info", "annots"];
+  const [light, dark] = sectionIconsCSS("zest", panes).split("@media");
+  for (const pane of panes) {
+    const ours = `[data-pane^="zest"][data-pane$="-${pane}"]`;
+    for (const [css, theme] of [
+      [light, "light"],
+      [dark, "dark"],
+    ]) {
+      const rule = css.split("\n").find((line) => line.includes(ours));
+      const mark = SHADES[SECTION_HUES[pane]][theme][2];
+      assert.ok(rule.includes(`fill: ${mark}; stroke: ${mark};`), pane);
+      assert.match(rule, /item-pane-sidenav .*collapsible-section/);
+    }
+  }
+});
