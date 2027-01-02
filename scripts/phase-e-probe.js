@@ -2187,6 +2187,7 @@ const reading = () => sectionWith(".zest-info-kept");
       "Zest Probe International Research Collaboration",
     ];
     const institutionOrder = [0, 3, 1, 2].map((index) => institutions[index]);
+    // New each time, as what was translated once is kept on disk.
     const doi = `10.0000/zest-abstract-probe-${Date.now()}`;
     const resultTail = "The complete final result remains visible.";
     const resultText =
@@ -2198,7 +2199,7 @@ const reading = () => sectionWith(".zest-info-kept");
       "<jats:sec><jats:title>Background</jats:title><jats:p>This isolated fixture tests a complete structured abstract.</jats:p></jats:sec>" +
       "<jats:sec><jats:title>Methods</jats:title><jats:p>A randomized study compared two assigned treatments.</jats:p></jats:sec>" +
       `<jats:sec><jats:title>Results</jats:title><jats:p>P&lt;0.001; HR 0.58 (95% CI 0.46–0.72); response &gt;90%; α=0.05. A&lt;B and C&gt;D; literal &lt;b&gt; and &amp;lt; remain. ${resultText}</jats:p></jats:sec>` +
-      "<jats:sec><jats:title>Conclusions</jats:title><jats:p>The full conclusion is retained without modifying Zotero fields.</jats:p></jats:sec>" +
+      `<jats:sec><jats:title>Conclusions</jats:title><jats:p>The full conclusion of ${doi} is retained without modifying Zotero fields.</jats:p></jats:sec>` +
       "</jats:abstract>";
     const originalExtra =
       "Rating: 4\nRemark: A deliberately long reading note that should wrap in the sidebar rather than create horizontal scrolling.\nCustom_Field: untouched";

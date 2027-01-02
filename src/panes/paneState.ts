@@ -62,13 +62,8 @@ export interface SectionState {
   abstractBusy?: boolean;
   abstractRequest?: object;
   abstractMessage?: string;
-  translationKey?: string;
-  translationText?: string;
-  translationSource?: string;
-  translationVisible?: boolean;
-  translationBusy?: boolean;
-  translationRequest?: object;
-  translationMessage?: string;
+  /** stops listening to the translation that was last drawn */
+  translationWatch?: () => void;
   citationRequest?: object;
   citationMessage?: string;
   affiliationsKey?: string;
@@ -111,13 +106,8 @@ export interface SectionState {
 export const sections = new Map<HTMLElement, SectionState>();
 
 export function resetTranslation(state: SectionState) {
-  state.translationKey = undefined;
-  state.translationText = undefined;
-  state.translationSource = undefined;
-  state.translationVisible = false;
-  state.translationBusy = false;
-  state.translationRequest = undefined;
-  state.translationMessage = "";
+  state.translationWatch?.();
+  state.translationWatch = undefined;
 }
 
 export function cancelTopUp(state: SectionState) {
@@ -140,6 +130,7 @@ function retire(state: SectionState) {
   saveTyped(state);
   cancelTopUp(state);
   disposeCopy(state);
+  resetTranslation(state);
   state.letGo?.();
   state.refresh.dispose();
   state.paint = undefined;

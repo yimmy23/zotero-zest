@@ -148,6 +148,9 @@ export const PANE_CSS = `
     .zest-info-abstract-label { display: flex; align-items: center; min-height: var(--zest-tall); color: var(--zest-note); font-size: var(--zest-small); }
     .zest-info-abstract-actions { position: absolute; inset-block-start: 0; inset-inline-end: -7px; display: flex; align-items: center; max-width: calc(100% - 5em); }
     .zest-info-abstract-source { min-width: 0; padding-inline-end: 4px; overflow: hidden; color: var(--zest-note); font-size: var(--zest-small); text-overflow: ellipsis; white-space: nowrap; }
+    .zest-info-abstract-progress { display: flex; flex-wrap: wrap; align-items: center; column-gap: 11px; font-variant-numeric: tabular-nums; }
+    .zest-info-abstract-progress > .zest-btn { margin-inline-start: -7px; }
+    .zest-info-abstract-progress > [hidden] { display: none; }
     .zest-info-abstract-text { max-width: 72ch; margin-top: 2px; line-height: 1.6; overflow-wrap: anywhere; }
     .zest-info-abstract-text :is(p, ul, ol) { margin: 0 0 .5em; }
     .zest-info-abstract-text > :last-child { margin-bottom: 0; }
