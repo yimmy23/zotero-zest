@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const console = require("node:console");
+const { AbortController } = globalThis;
 const process = require("node:process");
 const { URL } = require("node:url");
 const {
@@ -27,9 +28,10 @@ const patient =
 /**
  * Execute real source modules with isolated host/transport substitutes. A
  * substitute that is a function gets the real module and answers with what
- * stands in for it.
+ * stands in for it. `lasting` is what there is as long as Zotero runs, without
+ * any window (kit/lasting.ts).
  */
-function createHarness({ mocks = {}, globals = {} } = {}) {
+function createHarness({ mocks = {}, globals = {}, lasting } = {}) {
   const modules = new Map();
   const context = vm.createContext({
     console,
@@ -53,7 +55,12 @@ function createHarness({ mocks = {}, globals = {} } = {}) {
         clearInterval: (id) => context.clearInterval(id),
       }),
     },
+    Services: {},
     ...globals,
+    Components: {
+      utils: { getGlobalForObject: () => lasting ?? { AbortController } },
+      ...globals.Components,
+    },
   });
 
   function load(name) {
@@ -113,4 +120,21 @@ function createHarness({ mocks = {}, globals = {} } = {}) {
   return { load, context, mocks };
 }
 
-module.exports = { createHarness };
+/**
+ * A main window that closes while a request is under way: what it made hears
+ * of nothing any more, and stops nothing.
+ */
+const closedLater = () => ({
+  XMLHttpRequest: class {
+    open() {}
+    setRequestHeader() {}
+    send() {}
+    abort() {}
+  },
+  AbortController: class {
+    signal = new AbortController().signal;
+    abort() {}
+  },
+});
+
+module.exports = { closedLater, createHarness };

@@ -512,9 +512,15 @@
 
 ## 几个窗口、几个文库
 
-- 都查：`tests/library-views.test.cjs › a filter in one library view leaves the other view of the window alone`、`tests/library-views.test.cjs › a library view that loads late gets everything the first one got, its order too`
+- 都查：`tests/boundaries.test.cjs › nothing that has to outlive a window is made by one`、`tests/library-views.test.cjs › a filter in one library view leaves the other view of the window alone`、`tests/library-views.test.cjs › a library view that loads late gets everything the first one got, its order too`
 - 发布前看：在 Zotero 11 的一个窗口里开两个文库标签页，再开第二个窗口：筛选、标签树和工作台各管各的，关掉一个不影响另一个。
 - 相关：`src/host`、`src/views`、`src/tags`、`src/workbench/window.ts`
+
+### 开着两个主窗口，关掉其中一个后，翻译一直等不到结果
+
+- 原因：请求用的 `XMLHttpRequest` 和 `AbortController` 取自最近用过的主窗口。这个窗口关掉后，它的请求收不到结果、错误和超时，也停不下来。译文要等约 30 秒才报失败，这次请求占着的名额也不还。改从 Zotero 运行期间一直在的全局对象取（`src/kit/lasting.ts`）。用密钥的查询、密钥检查和 AI 请求里同样的写法一起改了。
+- 发现：2.2.0，由读代码发现，再在 Zotero 10 和 11 里重现。要在译文回来之前关掉后开的那个主窗口。
+- 测试：`tests/boundaries.test.cjs › nothing that has to outlive a window is made by one`、`tests/translate.test.cjs › the window that was in front may close: the answer comes, and stopping stops`、`tests/ai.test.cjs › a question can be stopped though the window that was in front has closed`
 
 ### 只读群组的标签菜单里，还能点重命名和删除
 

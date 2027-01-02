@@ -659,7 +659,7 @@ test("while Google stands in for Microsoft, Microsoft is not offered", async () 
   const tasks = streaming(s);
   const { services } = s.Zotero.PDFTranslate.data.translate;
   services.getAllServices = () => [{ id: "gpt" }, { id: "googleapi" }];
-  s.main.XMLHttpRequest = class {
+  s.lasting.XMLHttpRequest = class {
     open() {}
     setRequestHeader() {}
     send() {
@@ -677,7 +677,7 @@ test("while Google stands in for Microsoft, Microsoft is not offered", async () 
 
 test("Microsoft is never asked silently", async () => {
   const s = setup({ papers: [{ abstract: LINES }] });
-  s.main.XMLHttpRequest = class {
+  s.lasting.XMLHttpRequest = class {
     open() {}
     setRequestHeader() {}
     send() {
