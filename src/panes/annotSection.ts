@@ -9,7 +9,7 @@ import { groupColors, type ColorGroup } from "../annots/colorNames";
 import { watchSummaries } from "../annots/density";
 import { toMarkdown } from "../annots/matrixModel";
 import { collectMatrix } from "../annots/matrixSource";
-import { onPicksChange, pickID, picksOf } from "../annots/picks";
+import { onPicksChange, pickID, picksOf, type Picks } from "../annots/picks";
 import {
   compileTagBranches,
   type TagBranchSelection,
@@ -388,7 +388,7 @@ function cardActions(
   const id = pickID(item.libraryID, card.key);
   const pick = iconButton(doc, "plus", "", "zest-btn zest-annot-pick");
   pick.setAttribute("data-pick", id);
-  showPicked(pick, picksOf(main).has(id));
+  showPicked(pick, picksOf(main), id);
   pick.addEventListener(
     "click",
     guard("annot pick", () => {
@@ -425,9 +425,12 @@ function cardActions(
   return actions;
 }
 
-function showPicked(button: HTMLElement, picked: boolean) {
+function showPicked(button: HTMLElement, picks: Picks, id: string) {
+  const picked = picks.has(id);
   button.setAttribute("aria-pressed", String(picked));
-  button.title = getString(picked ? "anno-unpick" : "anno-pick");
+  // one that a question has stays there when this is pressed
+  button.title =
+    picks.filed(id) || getString(picked ? "anno-unpick" : "anno-pick");
   button.setAttribute("aria-label", button.title);
 }
 
@@ -439,7 +442,7 @@ function markPicks() {
       state.embedded?.main ?? (body.ownerDocument!.defaultView as Window);
     const picks = picksOf(main);
     for (const button of body.querySelectorAll<HTMLElement>(".zest-annot-pick"))
-      showPicked(button, picks.has(button.getAttribute("data-pick") ?? ""));
+      showPicked(button, picks, button.getAttribute("data-pick") ?? "");
   }
 }
 

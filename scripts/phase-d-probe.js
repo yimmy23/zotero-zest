@@ -353,7 +353,14 @@ try {
       typeof Zotero.EditorInstance?.createNoteFromAnnotations === "function",
     );
     {
-      const picked = () => all(".zest-picked .zest-annot-card").length;
+      const picked = () => all(".zest-pool .zest-annot-card").length;
+      // what the menu of 未归类 has to offer, by its place
+      const more = (place) => {
+        d.querySelector(".zest-pool-head button").click();
+        const popup = d.querySelector("popupset").lastChild;
+        [...popup.children].at(place).doCommand();
+        popup.hidePopup();
+      };
       passages()[0].click();
       check(
         "synthesis.clickPicks",
@@ -363,7 +370,7 @@ try {
       const library = Zotero.Libraries.userLibraryID;
       const before = new Set(await Zotero.Items.getAllIDs(library));
       const selected = win.ZoteroPane.getSelectedItems(true);
-      d.querySelector('[data-focus="picked-note"]')?.click();
+      more(1);
       let notes = [];
       for (let i = 0; i < 40 && !notes.length; i++) {
         await delay(100);
@@ -385,7 +392,11 @@ try {
       // By question: Zotero knows every citation, and a picture is one file
       // although it is in two questions and the note is open in the item pane.
       const { ids } = dev.picks.picksOf(win);
-      const [{ annotation }] = dev.picks.readPicks(ids).rows;
+      const [libraryID, pickedKey] = ids[0].split("/");
+      const annotation = Zotero.Items.getByLibraryAndKey(
+        Number(libraryID),
+        pickedKey,
+      );
       const canvas = doc.createElement("canvas");
       canvas.getContext("2d").fillRect(0, 0, 40, 30);
       const key = Zotero.DataObjectUtilities.generateKey();
@@ -446,7 +457,7 @@ try {
       for (const note of [...notes, byQuestion]) await note.eraseTx();
       await win.ZoteroPane.selectItems(selected);
       await delay(1500);
-      d.querySelector('[data-focus="picked-clear"]')?.click();
+      more(-1);
       check(
         "synthesis.clearEmptiesPicked",
         picked() === 0 &&

@@ -169,7 +169,7 @@ export function pageCSS(): string {
     .zest-passage-comment { display: block; color: var(--zest-note); font-size: .923rem; white-space: pre-line; }
     .zest-evidence-papers .zest-passage-comment { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     .zest-passage-long > .zest-passage-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 8; }
-    /* one below the other: a dot says the colour, as in the side pane, and makes way for the number in 已选 */
+    /* one below the other */
     .zest-evidence-list > .zest-evidence-head { display: flex; gap: 10px; padding: 0 14px; }
     .zest-evidence-list .zest-evidence-color { padding: 0; }
     .zest-evidence-list .zest-evidence-paper { padding-bottom: 6px; }
@@ -183,7 +183,6 @@ export function pageCSS(): string {
     .zest-evidence-list .zest-annot-tags { margin-block: 2px; }
 
     /* 证据分布: against and for on either side of the middle, the reader's words at the start, the limits at the end */
-    .zest-page:has(> .zest-picked[hidden]) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
     .zest-questions { flex: 1; min-height: 0; overflow: auto; scroll-padding: 32px 0 8px; line-height: 1.42; -moz-user-select: none; user-select: none; }
     .zest-page-tools > .zest-seg + .zest-seg { margin-inline-start: 6px; }
     .zest-question-row { display: grid; grid-template-columns: minmax(14rem, 1.25fr) 19.6rem 19.6rem minmax(11rem, 1fr); }
@@ -236,21 +235,38 @@ export function pageCSS(): string {
     .zest-question-first { display: grid; gap: 8px; justify-items: start; padding: 16px 14px; }
     .zest-question-first > .zest-edit { box-sizing: border-box; width: 100%; padding: 9px 13px; border-radius: 11px; }
 
-    /* its cards are those of 标注, which take these from .zest-info there */
-    .zest-picked { --zest-text: 1rem; --zest-small: .923rem; --zest-pad: 2px; }
-    :root[zoteroUIDensity="compact"] .zest-picked { --zest-pad: 1px; }
-    .zest-picked > .zest-inspector-section { padding: 7px 5px 4px 12px; }
-    /* nothing shows through below the buttons that stay in view */
-    .zest-picked, .zest-picked > .zest-inspector-section:first-child { padding-bottom: 0; }
-    .zest-picked > .zest-compare { padding-bottom: 12px; }
-    .zest-picked .zest-pane-head { padding-inline: 0; }
-    .zest-picked-empty { margin: 2px 7px 8px 0; color: var(--zest-note); }
-    /* a line between them from where the words begin */
-    .zest-picked-list { margin-inline: -6px 1px; }
-    .zest-picked-list > .zest-annot-card { margin: 0; padding: 5px 6px; border-radius: 5px; line-height: 1.45; }
-    .zest-picked-list > .zest-annot-card::before { content: ""; position: absolute; inset: 0 6px auto; height: 1px; background-color: var(--zest-line); }
-    .zest-picked-list > .zest-annot-card:first-child::before { content: none; }
-    .zest-picked-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 4px; margin-inline: -12px -5px; padding: 6px 12px 8px; border-top: 1px solid var(--zest-line); background-color: var(--material-background); }
+    /* 未归类, beside every view. Its cards are those of 标注, which take these from .zest-info there */
+    .zest-page.zest-page-synthesis { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 15rem; }
+    .zest-page.zest-page-synthesis:has(.zest-compare > .zest-ai:not([hidden])) { grid-template-columns: minmax(0, 1fr) 24.3rem; }
+    .zest-page.zest-page-synthesis:has(> .zest-pool[hidden]) { grid-template-columns: minmax(0, 1fr); }
+    .zest-page.zest-page-stacked:has(> .zest-pool:not([hidden])) { grid-template: auto minmax(0, 1fr) minmax(0, 42%) / minmax(0, 1fr); }
+    .zest-pool { --zest-text: 1rem; --zest-small: .923rem; --zest-pad: 2px; display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; border-top: 0; border-inline-start: 1px solid var(--zest-line); }
+    :root[zoteroUIDensity="compact"] .zest-pool { --zest-pad: 1px; }
+    .zest-pool[hidden] { display: none; }
+    .zest-page-stacked > .zest-pool { border-inline-start: 0; border-top: 1px solid var(--zest-line); }
+    .zest-pool-head { display: flex; flex: none; align-items: center; gap: 4px; padding: 5px 7px 2px 12px; }
+    .zest-pool-head > h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+    .zest-pool-body { flex: 1; min-height: 0; padding: 0 4px 6px; overflow-y: auto; }
+    .zest-pool-empty { margin: 2px 8px; color: var(--zest-note); }
+    /* a line between them from where the words begin; the one at hand has a ground */
+    .zest-pool-list > .zest-annot-card { margin: 0; padding: 5px 8px; border-radius: 7px; line-height: 1.45; }
+    .zest-pool-list > .zest-annot-card + .zest-annot-card { margin-top: 1px; }
+    .zest-pool-list > .zest-annot-card + .zest-annot-card::before { content: ""; position: absolute; inset: -1px 8px auto; height: 1px; background-color: var(--zest-line); }
+    .zest-pool-list > .zest-annot-card[aria-current="true"] { background-color: var(--fill-quinary); }
+    .zest-pool-list > .zest-annot-card:focus-visible { outline-offset: -2px; }
+    .zest-pool-gone > * { color: var(--zest-note); }
+    .zest-pool-foot { display: grid; flex: none; gap: 5px; padding: 6px 8px 8px; border-top: 1px solid var(--zest-line); }
+    .zest-pool-target { appearance: none; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 24px; margin: 0; padding: 0 4px; border: 0; border-radius: 7px; background-color: transparent; color: var(--zest-accent-strong); font: inherit; text-align: start; }
+    .zest-pool-target:hover { background-color: var(--fill-quinary); }
+    .zest-pool-target > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .zest-pool-target > .zest-icon { transform: rotate(90deg); margin-inline-start: auto; color: var(--zest-note); }
+    .zest-pool-foot > .zest-edit { padding: 3px 8px; border-radius: 7px; background-color: var(--fill-quinary); }
+    .zest-pool-foot > .zest-edit > .zest-info-input { background-color: transparent; }
+    .zest-pool-sides { display: flex; gap: 4px; }
+    .zest-pool-sides > .zest-btn { flex: 1 1 auto; padding-inline: 6px; border-radius: 7px; }
+    .zest-page-stacked .zest-pool-foot { grid-template-columns: minmax(0, 1fr) auto; }
+    .zest-passage-filed { color: var(--zest-note); font-size: .923rem; white-space: nowrap; }
+    .zest-pool .zest-compare { padding: 7px 0 6px 8px; border-top: 1px solid var(--zest-line); }
     .zest-compare:has(> .zest-ai[hidden]) { display: none; }
     .zest-compare > .zest-ai { margin-inline-end: 7px; }
     .zest-compare .zest-ai-result { align-items: stretch; }

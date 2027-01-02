@@ -1,8 +1,9 @@
 import type { FluentMessageId } from "../../typings/i10n";
 import { wordless } from "../annots/actions";
 import { matchesText, type MatrixRow } from "../annots/matrixModel";
-import { newId } from "../core/config";
+import { filedText } from "../annots/picks";
 import {
+  absenceText,
   libraryWaiter,
   look,
   papersOf,
@@ -10,8 +11,6 @@ import {
 } from "../synthesis/evidence";
 import { keyFigure } from "../synthesis/figure";
 import {
-  addQuestion,
-  removeQuestion,
   setFigure,
   write,
   type Evidence,
@@ -31,6 +30,7 @@ import { editLine } from "./editLine";
 import { GridKeys, type Stop } from "./gridKeys";
 import type { WorkbenchContext } from "./page";
 import { paperName, shortPage, sourceButton } from "./passages";
+import { newQuestion, type Placed, type Sorting } from "./sorting";
 
 /** as they stand from left to right, and below a question that is open */
 const COLUMNS: readonly Side[] = ["against", "for", "limits"];
@@ -38,13 +38,6 @@ const SIDE_HUES: Partial<Record<Side, Hue>> = {
   for: "blue",
   against: "orange",
 };
-const GONE = {
-  trash: "synthesis-gone-trash",
-  deleted: "synthesis-gone-deleted",
-  "no-library": "synthesis-gone-no-library",
-  unread: undefined,
-} as const satisfies Record<string, FluentMessageId | undefined>;
-
 /** a comment this short is a label: "主要终点" says less than the passage */
 const LABEL = 3;
 
@@ -64,6 +57,9 @@ interface Place extends Stop {
   edit?(): void;
   /** the passage it stands for, if it can be shown */
   row?: MatrixRow;
+  question?: Question;
+  /** what it stands for there */
+  one?: Evidence;
 }
 
 /**
@@ -77,14 +73,22 @@ export function createQuestions(
   page: ReturnType<typeof pageFrame>,
   {
     opened,
+    sorting,
+    aim,
     open,
     gather,
+    sorted,
   }: {
     /** the questions whose passages are in sight */
     opened: Set<string>;
+    sorting: Sorting;
+    /** the reader is at this question: what comes next is for it */
+    aim(id: string): void;
     open(row: MatrixRow): void;
-    /** go and pick passages */
-    gather(): void;
+    /** go and pick passages, for this question */
+    gather(question?: Question): void;
+    /** what has happened to a passage; `away`: it can't be seen here now */
+    sorted(text: string, away: boolean): void;
   },
 ) {
   const doc = win.document;
@@ -117,9 +121,7 @@ export function createQuestions(
   );
   page.main.append(node);
 
-  const now = () => syntheses.of(context.host);
-  const change = (edit: (one: Synthesis) => Synthesis, step?: symbol) =>
-    syntheses.change(now().id, edit, step);
+  const { now, change } = sorting;
 
   /* ---- drawing ---- */
 
@@ -156,9 +158,7 @@ export function createQuestions(
     if (!keys.tab) keys.enter(keys.lines[0]?.flat()[0]);
     focus();
     if (wanted) {
-      const target = keys.lines
-        .flat(2)
-        .find(({ node: each }) => each.dataset.focus === wanted);
+      const target = named(wanted);
       wanted = "";
       if (target) go(target);
     }
@@ -173,6 +173,18 @@ export function createQuestions(
         }),
       );
     context.arrived();
+  }
+
+  /** In a narrow window an open question has its limits only below it. */
+  function named(name: string): Place | undefined {
+    const each = (wantedName: string) =>
+      keys.lines
+        .flat(2)
+        .find(({ node: box }) => box.dataset.focus === wantedName);
+    const found = each(name);
+    return found && hidden(found)
+      ? (each(name.replace(/^proof/, "passage")) ?? found)
+      : found;
   }
 
   /** What is in sight, how much it is, and whether it is all there. */
@@ -247,7 +259,8 @@ export function createQuestions(
       cell.setAttribute("role", "gridcell");
       for (const entries of sides[side])
         cell.append(proof(stops, question, side, entries));
-      if (!evidence.length && side === "for") cell.append(nothing(stops));
+      if (!evidence.length && side === "for")
+        cell.append(nothing(stops, question));
       row.append(cell);
     }
     box.append(row);
@@ -271,7 +284,7 @@ export function createQuestions(
       stop(
         stops,
         COLUMNS.indexOf(side) + 1,
-        part,
+        { ...part, question, one: entry.one },
         `proof-${question.id}-${entry.one.ref}`,
       );
     });
@@ -297,6 +310,7 @@ export function createQuestions(
       0,
       {
         node: title,
+        question,
         enter: turn,
         press: turn,
         edit: () =>
@@ -332,7 +346,13 @@ export function createQuestions(
     stop(
       stops,
       0,
-      { node: answer, enter: conclude, press: conclude, edit: conclude },
+      {
+        node: answer,
+        question,
+        enter: conclude,
+        press: conclude,
+        edit: conclude,
+      },
       `conclusion-${id}`,
     );
     box.append(title, answer);
@@ -340,12 +360,14 @@ export function createQuestions(
   }
 
   /** Where the evidence of a question will be, as long as there is none. */
-  function nothing(stops: Place[][]) {
+  function nothing(stops: Place[][], question: Question) {
+    const run = () => gather(question);
     const button = action(getString("synthesis-gather"), {
       name: "gather",
-      run: gather,
+      run,
     });
-    stop(stops, 2, { node: button, enter: gather }, "gather");
+    const name = `gather-${question.id}`;
+    stop(stops, 2, { node: button, question, enter: run }, name);
     return button;
   }
 
@@ -376,7 +398,7 @@ export function createQuestions(
     if (!row) {
       // "Forde 2022 · 1973 页: Median…"
       const [name] = one.was.split(/ · |: /);
-      const reason = GONE[why] ? getString(GONE[why]) : "";
+      const reason = absenceText(why);
       line.classList.add("zest-proof-gone");
       line.append(
         el("b", "", name || reason || getString("matrix-untitled")),
@@ -431,7 +453,12 @@ export function createQuestions(
   }
 
   /** The passages of a question in full, side by side with nothing. */
-  function passages(stops: Place[][], { id }: Question, sides: Shown["sides"]) {
+  function passages(
+    stops: Place[][],
+    question: Question,
+    sides: Shown["sides"],
+  ) {
+    const { id } = question;
     const line = el("div", "zest-question-passages");
     line.setAttribute("role", "row");
     const cell = el("div");
@@ -463,14 +490,11 @@ export function createQuestions(
           if (text && comment)
             box.append(" ", el("span", "zest-page-note", comment));
         } else {
-          const reason = GONE[why];
           box.append(
             el(
               "span",
               "zest-page-note",
-              [one.was, reason && getString(reason)]
-                .filter(Boolean)
-                .join(" · "),
+              [one.was, absenceText(why)].filter(Boolean).join(" · "),
             ),
           );
         }
@@ -478,7 +502,7 @@ export function createQuestions(
         stop(
           stops,
           0,
-          { node: box, row, enter: () => row && open(row) },
+          { node: box, row, question, one, enter: () => row && open(row) },
           `passage-${id}-${one.ref}`,
         );
       });
@@ -540,19 +564,17 @@ export function createQuestions(
   }
 
   /** What is typed here is a question from its first letter on. */
-  function newQuestion(name: "first" | "new") {
-    const id = newId("q");
+  function asking(name: "first" | "new") {
+    const { id, save } = newQuestion();
     const there = (one: Synthesis) => one.questions.some((q) => q.id === id);
     const line = field({
       value: "",
       label: "synthesis-question",
-      hint: name === "first" ? "synthesis-first" : "synthesis-question-hint",
-      save: (one, text) =>
-        !text.trim()
-          ? removeQuestion(one, id)
-          : there(one)
-            ? write(one, id, { text })
-            : addQuestion(one, id, text),
+      hint: "synthesis-question-hint",
+      save(one, text) {
+        aim(id);
+        return save(one, text);
+      },
       // the only field of an empty page is left, not closed
       empty: () => name === "first" && !line.input.value,
       name: () => (there(now()) ? `question-${id}` : name),
@@ -577,7 +599,7 @@ export function createQuestions(
     line.append(cell);
     const ask = () => {
       if (writing) return;
-      const field = newQuestion("new");
+      const field = asking("new");
       writing = true;
       cell.replaceChildren(field.node);
       field.focus();
@@ -595,11 +617,11 @@ export function createQuestions(
     const button = action(getString("synthesis-first-marks"), {
       name: "gather",
       focus: "first-marks",
-      run: gather,
+      run: () => gather(),
     });
     button.classList.add("zest-btn-fill");
     box.append(
-      newQuestion("first").node,
+      asking("first").node,
       el("p", "zest-page-note", getString("synthesis-first-how")),
       button,
     );
@@ -612,6 +634,7 @@ export function createQuestions(
   function go(stop: Place) {
     keys.enter(stop);
     stop.node.focus();
+    if (stop.question) aim(stop.question.id);
     const item = stop.row && Zotero.Items.get(stop.row.itemID);
     if (item) context.paper.choose(item);
   }
@@ -660,9 +683,47 @@ export function createQuestions(
     if (news !== "file") changed();
   });
 
+  /** the evidence that has the keyboard */
+  function held() {
+    const stop = keys.of(doc.activeElement);
+    return stop?.question && stop.one
+      ? {
+          question: stop.question,
+          one: stop.one,
+          name: stop.node.dataset.focus,
+        }
+      : undefined;
+  }
+
   return {
     node,
     find,
+    /** Show what stands for an annotation in a question, and go there. */
+    show({ question, ref }: Placed) {
+      wanted = `proof-${question.id}-${ref}`;
+      changed();
+    },
+    /** To another side of its question; the keyboard goes along. */
+    move(side: Side) {
+      const at = held();
+      if (!at || at.one.side === side) return;
+      const text = sorting.put(at.question, at.one, side);
+      const now = named(at.name!);
+      if (now) go(now);
+      sorted(text, false);
+    },
+    putBack() {
+      const at = held();
+      if (!at) return;
+      const other = sorting.putBack(at.question, at.one.ref);
+      const one = other?.evidence.find(({ ref }) => ref === at.one.ref);
+      sorted(
+        other && one
+          ? filedText(other, one.side)
+          : getString("synthesis-put-back"),
+        true,
+      );
+    },
     paint: changed,
     /** false while what is asked for can be seen from here */
     concerns: (ids: Set<number>) =>

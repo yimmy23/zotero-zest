@@ -8,7 +8,7 @@ import {
   type MatrixRow,
 } from "../annots/matrixModel";
 import { collectMatrixAsync } from "../annots/matrixSource";
-import { pickIDOf, type Picks } from "../annots/picks";
+import { filedText, pickIDOf, type Picks } from "../annots/picks";
 import { commandLines, type paperCommands } from "../modules/paperMenu";
 import { labelsOf } from "../tags/labels";
 import { hueSwatch, type Hue } from "../ui/hues";
@@ -27,6 +27,7 @@ import {
   type PassageTarget,
 } from "./passages";
 import { scopeName } from "./scope";
+import type { Placed } from "./sorting";
 
 /** in a menu; the search field finds the others */
 const MAX_TAGS = 40;
@@ -56,6 +57,8 @@ export function createMarks(
   {
     picks,
     isPicked,
+    placed,
+    goTo,
     open,
     reveal,
     commands,
@@ -63,8 +66,12 @@ export function createMarks(
     painted,
   }: {
     picks: Picks;
-    /** whether it is in 已选 */
+    /** whether it is in 未归类 */
     isPicked(id: string): boolean;
+    /** the question that has it */
+    placed(id: string): (Placed & { aimed: boolean }) | undefined;
+    /** show it there */
+    goTo(placed: Placed): void;
     open(target: PassageTarget): void;
     reveal(item?: Zotero.Item): void;
     /** what can be done with a paper */
@@ -294,7 +301,29 @@ export function createMarks(
   const list = createPassages(doc, {
     label: getString("matrix-title"),
     isPicked,
+    filed(id) {
+      const found = placed(id);
+      if (!found) return "";
+      return getString(
+        found.aimed
+          ? `synthesis-side-${found.side}`
+          : "synthesis-filed-elsewhere",
+      );
+    },
     pick: (row) => picks.toggle(pickIDOf(row)),
+    tell(row) {
+      const found = placed(pickIDOf(row));
+      if (!found) return;
+      notices.show("sorted", {
+        kind: "info",
+        text: filedText(found.question, found.side),
+        timeout: 8000,
+        action: {
+          label: getString("synthesis-go-to"),
+          run: () => goTo(found),
+        },
+      });
+    },
     open,
     chose: context.paper.choose,
     isOn,
@@ -321,19 +350,31 @@ export function createMarks(
     });
   };
 
+  /** In or out of 未归类, or to the question that has it. */
+  function pickLine(row: MatrixRow): MenuLine {
+    const id = pickIDOf(row);
+    const found = placed(id);
+    if (found)
+      return {
+        label: getString("synthesis-go-to"),
+        image: menuIcon("grid"),
+        run: () => goTo(found),
+      };
+    const picked = isPicked(id);
+    return {
+      label: getString(picked ? "synthesis-unpick" : "synthesis-pick"),
+      image: menuIcon(picked ? "minus" : "plus"),
+      run: () => picks.toggle(id),
+    };
+  }
+
   const passageLines = (row: MatrixRow, item: Zotero.Item): MenuLines => [
     {
       label: getString("matrix-open"),
       image: menuIcon("open"),
       run: () => open({ row, item }),
     },
-    {
-      label: getString(
-        picks.has(pickIDOf(row)) ? "synthesis-unpick" : "synthesis-pick",
-      ),
-      image: menuIcon(picks.has(pickIDOf(row)) ? "minus" : "plus"),
-      run: () => picks.toggle(pickIDOf(row)),
-    },
+    pickLine(row),
     {
       label: getString("anno-copy"),
       image: menuIcon("copy"),
@@ -493,6 +534,10 @@ export function createMarks(
       return partial;
     },
     mark: list.mark,
+    /** the passage that has the keyboard */
+    get at() {
+      return list.at;
+    },
     focus: list.focus,
     choose: () => list.choose(context.paper.current()?.id),
     /** the chosen paper, if anything of it is in the list */

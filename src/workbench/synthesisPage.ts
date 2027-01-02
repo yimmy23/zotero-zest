@@ -1,12 +1,14 @@
 import type { FluentMessageId } from "../../typings/i10n";
 import type { MatrixRow } from "../annots/matrixModel";
-import { onPicksChange, picksOf } from "../annots/picks";
+import { looseOf, onPicksChange, pickIDOf, picksOf } from "../annots/picks";
 import { paperCommands } from "../modules/paperMenu";
 import { openAnnotation } from "../panes/annotSection";
 import { openNotesFor } from "../panes/notesForm";
+import type { Loose, Side } from "../synthesis/model";
 import { syntheses } from "../synthesis/store";
 import type { NoticeStack } from "../ui/notices";
 import { openPopup, type MenuLines } from "../ui/popup";
+import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { continuePaper, revealPaper } from "./actions";
 import { pageElements, pageFrame } from "./dom";
@@ -15,15 +17,28 @@ import { pageKeys } from "./keys";
 import { createMarks } from "./marksView";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
 import type { PassageTarget } from "./passages";
-import { createPicked } from "./picked";
+import { createPool } from "./pool";
 import { createQuestions } from "./questions";
+import { createSorting, SIDE_KEYS, type Placed } from "./sorting";
 import { watchPapers } from "./watch";
 
 type View = "map" | "marks";
 const VIEWS: readonly View[] = ["map", "marks"];
 
+interface Seen {
+  view: View;
+  /** the questions whose passages are in sight */
+  opened: Set<string>;
+  /** where 未归类 was opened or closed by the reader: beside a view, or below */
+  pool: Partial<Record<View | `${View}-narrow`, boolean>>;
+  /** the question that annotations are given to */
+  target?: string;
+}
 /** What a main window was looking at, for when it opens the workbench again. */
-const seen = new WeakMap<Window, { view: View; opened: Set<string> }>();
+const seen = new WeakMap<Window, Seen>();
+
+/** px: in a narrower window 未归类 is below, and only when asked for */
+const NARROW = 760;
 
 /**
  * 证据综合 / Evidence Synthesis: questions, and what several papers say for and
@@ -35,26 +50,28 @@ export function mountSynthesis(
   context: WorkbenchContext,
 ): WorkbenchPage {
   const doc = win.document;
-  const { action, separator, choice } = pageElements(doc);
+  const { el, action, separator, choice } = pageElements(doc);
   const page = pageFrame(win, "synthesis", getString("matrix-title"));
   const { notices } = page;
   const picks = picksOf(context.host);
   const exporter = createExporter(win, notices);
-  const state = seen.get(context.host) ?? {
+  const state: Seen = seen.get(context.host) ?? {
     view: "map",
-    opened: new Set<string>(),
+    opened: new Set(),
+    pool: {},
   };
   seen.set(context.host, state);
   let active = true;
   let disposed = false;
-  /** 已选 changed while nobody was looking */
-  let stale = true;
+  const sorting = createSorting(context.host, state);
+  let picked = new Set<string>();
+  let placed = new Map<string, Placed>();
 
   /* ---- actions ---- */
 
   const failed = (name: string, text: FluentMessageId) =>
     notices.show(name, { kind: "error", text: getString(text), timeout: 8000 });
-  const reveal = async (item = front().chosen()) => {
+  const reveal = async (item = (pool.holdsFocus ? pool : front()).chosen()) => {
     if (item && !(await revealPaper(context, item)))
       failed("reveal", "reading-not-shown");
   };
@@ -77,25 +94,49 @@ export function mountSynthesis(
   const marks = createMarks(win, context, page, {
     picks,
     isPicked: (id) => picked.has(id),
+    placed(id) {
+      const found = placed.get(id);
+      return (
+        found && { ...found, aimed: found.question.id === sorting.target()?.id }
+      );
+    },
+    goTo,
     open: (target) => void open(target),
     reveal: (item) => void reveal(item),
     commands,
-    arrived: () => picked.refresh(),
+    arrived: () => recount(),
     painted: () => syncSave(),
   });
   const questions = createQuestions(win, context, page, {
     opened: state.opened,
+    sorting,
+    aim(id) {
+      sorting.aim(id);
+      pool.paintFoot();
+    },
     open: (row) => void openAnnotation(row),
-    gather: () => turn("marks", true),
+    gather(question) {
+      if (question) sorting.aim(question.id);
+      turn("marks", true);
+    },
+    sorted: (text, away) => tell(text, away && !isOpen()),
   });
   const front = () => (state.view === "map" ? questions : marks);
-  const picked = createPicked(win, context, {
+  const pool = createPool(win, context, {
     notices,
     exporter,
-    leave: () => marks.focus(),
-    reread: () => catchUp(),
+    sorting,
+    file,
+    aimed() {
+      pool.paintFoot();
+      if (state.view === "marks") recount();
+    },
+    leave: () => front().focus(),
+    say: (text) => tell(text, false),
   });
-  page.root.append(picked.node);
+  const live = el("div", "zest-visually-hidden");
+  live.setAttribute("role", "status");
+  page.root.append(pool.node, live);
   const views = choice<View>(
     getString("synthesis-view"),
     VIEWS.map((value) => ({
@@ -113,7 +154,61 @@ export function mountSynthesis(
     run: () => void openPopup(win, exportLines(), { anchor: save }),
   });
   save.setAttribute("aria-haspopup", "menu");
-  page.end.append(save, marks.filter);
+  const toggle = action(getString("synthesis-pool"), {
+    name: "pool",
+    icon: "tray",
+    focus: "pool",
+    run() {
+      state.pool[layout()] = !isOpen();
+      placePool();
+    },
+  });
+  page.end.append(toggle, save, marks.filter);
+
+  /* ---- 未归类, and giving passages to questions ---- */
+
+  const isNarrow = () => (win.top ?? win).innerWidth < NARROW;
+  const layout = () =>
+    isNarrow() ? (`${state.view}-narrow` as const) : state.view;
+  const isOpen = () => state.pool[layout()] ?? layout() === "marks";
+
+  function placePool() {
+    page.root.classList.toggle("zest-page-stacked", isNarrow());
+    toggle.setAttribute("aria-pressed", String(isOpen()));
+    pool.show(isOpen());
+  }
+
+  /** Aloud for everyone, in sight only where the page doesn't show it. */
+  function tell(text: string, show: boolean) {
+    live.textContent = "";
+    if (!show) live.textContent = text;
+    else notices.show("sorted", { kind: "done", text, timeout: 5000 });
+  }
+
+  function file(one: Loose, side: Side) {
+    const question = sorting.target();
+    if (question) return tell(sorting.put(question, one, side), !isOpen());
+    // nothing can be given to a question before there is one
+    state.pool[layout()] = true;
+    placePool();
+    pool.ask(() => file(one, side));
+  }
+
+  function sort(side: Side) {
+    if (pool.holdsFocus) pool.file(side);
+    else if (state.view === "map") questions.move(side);
+    else if (marks.at) file(looseOf(pickIDOf(marks.at)), side);
+  }
+  const back = () => {
+    if (pool.holdsFocus) pool.remove();
+    else if (state.view === "map") questions.putBack();
+  };
+
+  function goTo(found: Placed) {
+    notices.hide("sorted");
+    turn("map");
+    questions.show(found);
+  }
 
   /** Another view comes to the front, and the last one rests. */
   function turn(view: View, focus = false) {
@@ -132,22 +227,17 @@ export function mountSynthesis(
     // each view has a search of its own
     (map ? marks : questions).find.node.remove();
     page.end.append(front().find.node);
-    for (const node of [
-      marks.layout,
-      marks.applied,
-      marks.filter,
-      save,
-      picked.node,
-    ])
+    for (const node of [marks.layout, marks.applied, marks.filter, save])
       node.hidden = map;
     if (map) marks.hide();
-    if (active && !map && stale) recount();
+    placePool();
+    if (active) recount();
     questions.setActive(active && map);
     marks.setActive(active && !map);
   }
 
   function exportLines(): MenuLines {
-    const all = picked.rows;
+    const all = pool.rows;
     // Fixed now: the menu may stay open while the list goes on changing.
     const { listed, partial } = marks;
     const lines = (from: MatrixRow[]): MenuLines =>
@@ -183,26 +273,40 @@ export function mountSynthesis(
 
   const syncSave = () => {
     save.disabled =
-      !picked.rows.length && (!marks.listed.length || marks.partial);
+      !picks.ids.length && (!marks.listed.length || marks.partial);
   };
   const recount = () => {
-    stale = false;
-    picked.refresh();
+    picked = new Set(picks.ids);
+    const count = picked.size;
+    const text = count
+      ? getString("synthesis-pool-count", { args: { count } })
+      : getString("synthesis-pool");
+    toggle.lastElementChild!.textContent = toggle.title = text;
+    pool.refresh();
+    if (state.view === "map") return;
+    placed = sorting.placed();
     marks.mark();
     syncSave();
   };
   const catchUp = () => {
-    if (active && state.view === "marks") recount();
-    else stale = true;
+    if (active) recount();
   };
   const stopPicks = onPicksChange(catchUp);
   const stopFile = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
     if (state.view === "map" && questions.concerns(ids)) questions.paint();
-    // a passage in 已选 may be from a paper that isn't in this list
-    if (!marks.changed(ids) && picked.concerns(ids)) catchUp();
+    // a passage in 未归类 may be from a paper that isn't in this list
+    if (!marks.changed(ids) && pool.concerns(ids)) catchUp();
   });
+  const resized = guard("synthesis resize", placePool);
+  win.addEventListener("resize", resized);
   const key = pageKeys(doc, {
+    ...Object.fromEntries(
+      Object.entries(SIDE_KEYS).map(([name, side]) => [name, () => sort(side)]),
+    ),
+    q: () => pool.choose(isOpen() ? undefined : toggle),
+    Delete: back,
+    Backspace: Zotero.isMac ? back : undefined,
     l: () => void reveal(),
     n: () => state.view === "map" && questions.ask(),
     "/": () => front().find.focus(),
@@ -241,7 +345,8 @@ export function mountSynthesis(
       stopPicks();
       stopFile();
       stopWatching();
-      picked.dispose();
+      win.removeEventListener("resize", resized);
+      pool.dispose();
       questions.dispose();
       marks.dispose();
       page.dispose();

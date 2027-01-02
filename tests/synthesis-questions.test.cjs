@@ -115,7 +115,7 @@ test("for and against stand apart, a paper once on a side, the earliest first, w
   );
   assert.equal(t.find(".zest-page-scope").textContent, "synthesis-holds[2, 4]");
   assert.equal(t.find(".zest-question-passages"), null, "closed at first");
-  assert.ok(t.find(".zest-picked").hidden);
+  assert.ok(t.find(".zest-pool").hidden);
   assert.deepEqual(t.did.logged, []);
 });
 
@@ -171,7 +171,7 @@ test("one tab stop; the arrow keys go through questions, cells and passages", as
     ],
   );
   assert.deepEqual(await walk("ArrowDown", "ArrowLeft", "End", "Home"), [
-    "gather",
+    "gather-q2",
     "question-q2",
     "new",
     "question-q1",
@@ -280,7 +280,7 @@ test("the first question is asked on the empty page, the next ones with N", asyn
   const t = setup({ empty: true });
   await t.show();
   assert.equal(t.focused(), "first");
-  assert.equal(t.field().placeholder, "synthesis-first");
+  assert.equal(t.field().placeholder, "synthesis-question-hint");
   await t.press("Escape");
   assert.ok(t.find(".zest-question-first") && !t.bench().closed);
   t.field().focus();

@@ -40,6 +40,8 @@ export interface PassageTarget {
 /** drawn at once; scrolling and the arrow keys bring more */
 const PAPERS = 25;
 const PASSAGES = 300;
+/** ms: a second click within them makes a double click */
+const DOUBLE = 300;
 
 /** Latin characters, two for a CJK one, that fill eight lines of a column */
 const LONG = 160;
@@ -86,9 +88,14 @@ export function createPassages(
   doc: Document,
   options: {
     label: string;
-    /** whether it is in 已选 */
+    /** whether it is in 未归类 */
     isPicked(id: string): boolean;
+    /** what a question has it for; "" when none has it */
+    filed(id: string): string;
+    /** put it in 未归类 or take it out */
     pick(row: MatrixRow): void;
+    /** say which question has it */
+    tell(row: MatrixRow): void;
     /** Enter or a double click */
     open(target: PassageTarget): void;
     /** the reader went to something of this paper */
@@ -100,6 +107,7 @@ export function createPassages(
     rename(group: ColorGroup, name: string): void;
   },
 ) {
+  const win = doc.defaultView!;
   const { el } = pageElements(doc);
   const node = el("div", "zest-evidence");
   node.setAttribute("role", "grid");
@@ -342,7 +350,7 @@ export function createPassages(
 
   const each = (from = 0) => keys.lines.slice(from).flat(2);
 
-  /** What is in 已选, the chosen paper and the way in with Tab. */
+  /** What is in 未归类 or filed, the chosen paper and the way in with Tab. */
   function mark(from = 0) {
     for (const { node: box, row, paper } of each(from)) {
       if (!row) {
@@ -350,7 +358,18 @@ export function createPassages(
         else box.removeAttribute("aria-current");
         continue;
       }
-      box.setAttribute("aria-checked", String(options.isPicked(pickIDOf(row))));
+      const id = pickIDOf(row);
+      box.setAttribute("aria-checked", String(options.isPicked(id)));
+      const filed = options.filed(id);
+      let label = box.querySelector(".zest-passage-filed");
+      if (!filed && label) {
+        (label.previousSibling as Text).remove();
+        label.remove();
+      } else if (filed && !label) {
+        label = el("span", "zest-passage-filed");
+        box.querySelector(".zest-annot-page")!.after(" ", label);
+      }
+      if (filed) label!.textContent = filed;
     }
     if (keys.tab) return;
     const line = keys.lines.find(([[first]]) => first.paper.item.id === chosen);
@@ -369,13 +388,16 @@ export function createPassages(
 
   /* ---- the keyboard ---- */
 
+  const press = (row: MatrixRow) =>
+    options.filed(pickIDOf(row)) ? options.tell(row) : options.pick(row);
+
   const pressed = guard("synthesis key", (event: KeyboardEvent) => {
     const stop = keys.of(event.target as Node);
     if (!stop || event.metaKey || event.ctrlKey || event.altKey) return;
     const { row, paper } = stop;
     if (event.key === "Enter") options.open({ row, item: paper.item });
     else if (event.key === " ") {
-      if (row) options.pick(row);
+      if (row) press(row);
     } else {
       const to = keys.next(stop.at, event.key);
       if (!to) return;
@@ -387,6 +409,7 @@ export function createPassages(
 
   /* ---- the mouse ---- */
 
+  let telling: number | undefined;
   const stopOf = (event: Event) => {
     const target = event.target as Element;
     const box = target.closest?.(".zest-passage, .zest-evidence-lead");
@@ -405,13 +428,19 @@ export function createPassages(
     guard("synthesis click", (event: Event) => {
       const { stop, page } = stopOf(event);
       if (!stop?.row) return;
-      if (page) options.open({ row: stop.row, item: stop.paper.item });
-      else options.pick(stop.row);
+      const { row } = stop;
+      win.clearTimeout(telling);
+      if (page) options.open({ row, item: stop.paper.item });
+      // what is said moves the list: not before a double click is over
+      else if (options.filed(pickIDOf(row)))
+        telling = win.setTimeout(() => options.tell(row), DOUBLE);
+      else options.pick(row);
     }),
   );
   node.addEventListener(
     "dblclick",
     guard("synthesis open", (event: Event) => {
+      win.clearTimeout(telling);
       const { stop, page } = stopOf(event);
       if (stop && !page) options.open({ row: stop.row, item: stop.paper.item });
     }),
@@ -431,7 +460,7 @@ export function createPassages(
   );
   const scrolled = guard("synthesis scroll", fill);
   node.addEventListener("scroll", scrolled);
-  doc.defaultView?.addEventListener("resize", scrolled);
+  win.addEventListener("resize", scrolled);
 
   return {
     node,
@@ -467,8 +496,12 @@ export function createPassages(
     get papers() {
       return papers.length;
     },
-    /** 已选 has changed */
+    /** what is picked or filed has changed */
     mark: () => mark(),
+    /** the passage that has the keyboard */
+    get at() {
+      return keys.of(doc.activeElement?.closest(".zest-passage"))?.row;
+    },
     /** Mark the paper that was chosen elsewhere and bring it into view. */
     choose(id: number | undefined) {
       if (id === chosen) return;
@@ -485,7 +518,8 @@ export function createPassages(
     },
     focus: () => keys.tab?.node.focus(),
     dispose() {
-      doc.defaultView?.removeEventListener("resize", scrolled);
+      win.removeEventListener("resize", scrolled);
+      win.clearTimeout(telling);
       naming = undefined;
       node.remove();
     },

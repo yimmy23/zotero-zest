@@ -380,7 +380,7 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
     if (/\.zest-annot-/.test(selector))
       for (const [, name] of body.matchAll(/var\((--zest-[a-z-]+)\)/g))
         used.add(name);
-    if (/(^|,)\s*(:root|\.zest-picked)\s*(,|$)/.test(selector))
+    if (/(^|,)\s*(:root|\.zest-pool)\s*(,|$)/.test(selector))
       for (const [, name] of body.matchAll(/(--zest-[a-z-]+):/g)) set.add(name);
   }
   assert.ok(used.has("--zest-pad"));

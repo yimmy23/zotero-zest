@@ -257,7 +257,7 @@ export function pageFrame(win: Window, id: PageID, title: string) {
   const notices = new NoticeStack(messages, () =>
     main
       .querySelector<HTMLElement>(
-        ':is(.zest-table-row, .zest-evidence *, .zest-questions *)[tabindex="0"]',
+        ':is(.zest-table-row, .zest-evidence:not([hidden]) *, .zest-questions:not([hidden]) *)[tabindex="0"]',
       )
       ?.focus(),
   );

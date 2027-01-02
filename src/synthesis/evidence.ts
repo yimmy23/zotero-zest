@@ -1,7 +1,9 @@
+import type { FluentMessageId } from "../../typings/i10n";
 import type { MatrixRow } from "../annots/matrixModel";
 import { collectMatrix } from "../annots/matrixSource";
+import { getString } from "../utils/locale";
 import { libraryAt } from "../views/places";
-import type { Evidence, Loose, Question, Side } from "./model";
+import type { Loose, Question, Side } from "./model";
 
 /** Why an annotation can't be shown. None of them means that it is forgotten. */
 export type Absence =
@@ -11,6 +13,19 @@ export type Absence =
   | "no-library"
   /** Zotero has not loaded its library yet */
   | "unread";
+
+const ABSENCE = {
+  trash: "synthesis-gone-trash",
+  deleted: "synthesis-gone-deleted",
+  "no-library": "synthesis-gone-no-library",
+  unread: undefined,
+} as const satisfies Record<Absence, FluentMessageId | undefined>;
+
+/** In the reader's words; nothing while it is only to be awaited. */
+export const absenceText = (why: Absence) => {
+  const id = ABSENCE[why];
+  return id ? getString(id) : "";
+};
 
 /** What was put aside, with the annotation as it is now, or why there is none. */
 export type Entry<T extends Loose = Loose> = { one: T } & (
@@ -40,18 +55,24 @@ export function look<T extends Loose>(one: T): Entry<T> {
  * they were put there within a year. What can't be shown is last.
  */
 export function papersOf({ evidence }: Question, side: Side) {
-  const papers = new Map<string, Entry<Evidence>[]>();
-  for (const one of evidence) {
-    if (one.side !== side) continue;
+  const year = ([{ row }]: Entry[]) =>
+    row ? Number(row.itemYear) || 9999 : 10_000;
+  return byPaper(evidence.filter((one) => one.side === side)).sort(
+    (a, b) => year(a) - year(b),
+  );
+}
+
+/** What is from the same paper stands together, in the order it was put there. */
+export function byPaper<T extends Loose>(list: readonly T[]): Entry<T>[][] {
+  const papers = new Map<string, Entry<T>[]>();
+  for (const one of list) {
     const entry = look(one);
     const id = entry.row?.itemIdentity ?? one.ref;
     const paper = papers.get(id);
     if (paper) paper.push(entry);
     else papers.set(id, [entry]);
   }
-  const year = ([{ row }]: Entry[]) =>
-    row ? Number(row.itemYear) || 9999 : 10_000;
-  return [...papers.values()].sort((a, b) => year(a) - year(b));
+  return [...papers.values()];
 }
 
 /**

@@ -458,7 +458,7 @@ try {
       if (root.scrollWidth > root.clientWidth + 1)
         found.push(`scrolls to ${root.scrollWidth}/${edge}`);
       for (const node of page.document.querySelectorAll(
-        ".zest-page-bar button, .zest-page-bar input, .zest-inspector button, .zest-picked button",
+        ".zest-page-bar button, .zest-page-bar input, .zest-inspector button, .zest-pool button",
       )) {
         if (!visible(node)) continue;
         const { left, right } = node.getBoundingClientRect();

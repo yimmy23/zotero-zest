@@ -324,7 +324,14 @@ if (evidence) {
     );
     const id = `${a.paper.libraryID}/${a.marks[0].key}`;
     const first = () => d.querySelector(`[data-focus="mark-${id}"]`);
-    const cards = () => all(".zest-picked .zest-annot-card").length;
+    const cards = () => all(".zest-pool .zest-annot-card").length;
+    // what the menu of 未归类 has to offer, by its place
+    const more = (place) => {
+      d.querySelector(".zest-pool-head button").click();
+      const popup = d.querySelector("popupset").lastChild;
+      [...popup.children].at(place).doCommand();
+      popup.hidePopup();
+    };
     const picked = () =>
       first()?.getAttribute("aria-checked") === "true" && cards() === 1;
     first().click();
@@ -383,7 +390,7 @@ if (evidence) {
       `${reads - seen} reads on return`,
     );
 
-    d.querySelector('[data-focus="picked-clear"]').click();
+    more(-1);
     // the first button with a menu exports; the funnel beside it has no words
     const save = d.querySelector(
       '.zest-page-bar .zest-btn[aria-haspopup="menu"]',

@@ -144,7 +144,10 @@ test("what is put aside shows in every pane, and is listed paper by paper", () =
       { title: "B", marks: [{ text: "b1" }] },
     ],
   });
-  const { picksOf, readPicks } = t.harness.load("src/annots/picks.ts");
+  const { picksOf } = t.harness.load("src/annots/picks.ts");
+  const { byPaper } = t.harness.load("src/synthesis/evidence.ts");
+  const { syntheses } = t.harness.load("src/synthesis/store.ts");
+  const read = () => byPaper(syntheses.of(t.main).loose).flat();
   const picks = picksOf(t.main);
   const pane = t.show(0);
   const twin = t.show(0);
@@ -161,17 +164,16 @@ test("what is put aside shows in every pane, and is listed paper by paper", () =
   assert.deepEqual(pressed(twin), ["true", "true"]);
   assert.equal(plus(twin).title, "anno-unpick");
   // b1 was the second one, but the papers stay together
-  const read = readPicks(picks.ids);
   assert.deepEqual(
-    [...read.rows].map((row) => row.text),
+    [...read()].map(({ row }) => row.text),
     ["a2", "a1", "b1"],
   );
-  assert.deepEqual([...read.gone], []);
 
   t.items.delete(t.marks(1)[0].id);
-  const later = readPicks(picks.ids);
-  assert.equal(later.rows.length, 2);
-  assert.equal(later.gone.length, 1, "it left the library");
+  assert.deepEqual(
+    [...read()].map(({ why }) => why),
+    [undefined, undefined, "deleted"],
+  );
   plus(twin, 1).click();
   assert.deepEqual(pressed(pane), ["true", "false"]);
   assert.equal(picks.ids.length, 2);

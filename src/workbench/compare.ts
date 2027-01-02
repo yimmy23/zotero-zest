@@ -8,7 +8,7 @@ import {
 import type { MatrixRow } from "../annots/matrixModel";
 import { getString } from "../utils/locale";
 
-/** 比较异同: only from the passages in 已选, every point with its sources. */
+/** 比较异同: only from the passages in 未归类, every point with its sources. */
 export interface Compared {
   /** the passages that were sent; source numbers refer to these */
   rows: MatrixRow[];
