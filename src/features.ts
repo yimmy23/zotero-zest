@@ -11,6 +11,11 @@ import {
   unregisterAll as unregisterColumns,
 } from "./columns";
 import { forgetRegistrations } from "./columns/registry";
+import {
+  installSorting,
+  uninstallAllSorting,
+  uninstallSorting,
+} from "./columns/sorting";
 import { zestConfig } from "./core/config";
 import { zestDB } from "./core/db";
 import { tidySecrets } from "./core/secrets";
@@ -456,6 +461,11 @@ export const features: readonly Feature[] = [
     id: "reveal guard",
     start: () => uninstallAllRevealGuards,
     window: inWindow(installRevealGuard, uninstallRevealGuard),
+  },
+  {
+    id: "sorting",
+    start: () => uninstallAllSorting,
+    window: inWindow(installSorting, uninstallSorting),
   },
   {
     // they are added as they load (views/libraryViews.ts)

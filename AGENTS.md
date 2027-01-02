@@ -26,7 +26,8 @@ src/
   host/library.ts              Zotero 10 window / Zotero 11 library views: lookup, active view, IDs
   columns/                     every item-tree column + registry helpers + title decoration. What a
                                cell looks like is in ui/marks.ts and ui/listStyles.ts, which the
-                               settings' sample uses too
+                               settings' sample uses too. sorting.ts keeps papers without a value last
+                               in either direction, for these columns only
   authors/                     pipeline.ts (resolveRoles → normalize → select → format → decorate),
                                authorIdentity (name clustering + cached OpenAlex ids),
                                authorFetch (bounded authorship top-up), authorMenu (library

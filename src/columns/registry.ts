@@ -1,4 +1,13 @@
-import { allHosts, drawingItemsView, itemsViewOf } from "../host/library";
+import {
+  allHosts,
+  drawingItemsView,
+  hostClosed,
+  isActiveHost,
+  itemsViewOf,
+  libraryInFront,
+  windowOf,
+  type LibraryHost,
+} from "../host/library";
 import { config } from "../../package.json";
 import { setTimeout, clearTimeout } from "../utils/timers";
 
@@ -40,6 +49,9 @@ export interface ColumnSpec {
    *  undocumented option for plugin columns: itemTree._getColumns reads it) */
   dependsOnChildren?: boolean;
   dataProvider: (item: Zotero.Item, dataKey: string) => string;
+  /** a sort key that lacks what the column mainly sorts by: such papers come
+   *  after all others, in either direction, and before those with no key */
+  lacking?: (sortKey: string) => boolean;
   renderCell?: (
     index: number,
     data: string,
@@ -50,6 +62,11 @@ export interface ColumnSpec {
 }
 
 const registered = new Map<string, string>(); // spec.key -> registered dataKey
+/** registered dataKey -> how empty a sort key is: 0 a value, 2 nothing */
+const emptiness = new Map<string, (sortKey: unknown) => 0 | 1 | 2>();
+
+/** For a column of ours that is there now; undefined for any other. */
+export const emptinessOf = (dataKey: string) => emptiness.get(dataKey);
 
 /**
  * Column dataKeys are the same string in every plugin instance
@@ -154,7 +171,14 @@ export function registerColumn(spec: ColumnSpec): boolean {
     return false;
   }
   registered.set(spec.key, key);
+  const { lacking } = spec;
+  emptiness.set(key, (sortKey) =>
+    !sortKey ? 2 : lacking?.(String(sortKey)) ? 1 : 0,
+  );
   claimColumns();
+  // Zotero shows the list before Zest is there, and keeps what it is ordered
+  // by: until now this column had no values
+  refreshAllRows(spec.key);
   return true;
 }
 
@@ -162,6 +186,7 @@ export function unregisterColumn(key: string) {
   const dataKey = registered.get(key);
   if (!dataKey) return;
   registered.delete(key);
+  emptiness.delete(dataKey);
   if (!ownsColumns()) {
     // a newer instance of the plugin has re-registered these dataKeys; taking
     // them out now would strip the columns from the running Zotero
@@ -192,6 +217,7 @@ export function unregisterAllColumns() {
  */
 export function forgetRegistrations() {
   registered.clear();
+  emptiness.clear();
 }
 
 export function registeredDataKey(key: string): string | undefined {
@@ -217,34 +243,35 @@ let fullRefreshTimer: number | undefined;
  * Notifier broadcast is needed — a global 'refresh' would re-render the
  * item pane and re-select the item on every reading tick.
  */
-let pendingResort = false;
+const pendingSortColumns = new Set<string>();
 
-export function refreshItems(ids: number[], options?: { resort?: boolean }) {
+/**
+ * `resort` names the columns whose order can be another one now. Without it
+ * the values change in place.
+ */
+export function refreshItems(ids: number[], options?: { resort?: string[] }) {
   for (const id of ids) if (id) pendingIDs.add(id);
-  if (options?.resort) pendingResort = true;
   if (!pendingIDs.size) return;
+  for (const column of options?.resort ?? []) pendingSortColumns.add(column);
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     const batch = [...pendingIDs];
-    const resort = pendingResort;
+    const columns = [...pendingSortColumns];
     pendingIDs.clear();
-    pendingResort = false;
+    pendingSortColumns.clear();
     for (const host of allHosts()) {
       try {
         const view = itemsViewOf(host);
         if (!view?.tree) continue;
         view.invalidateRowCache(batch);
+        const rows = batch
+          .map((id) => view.getRowIndexByID(id))
+          .filter((row) => typeof row === "number");
+        for (const row of rows) view.tree.invalidateRow(row);
         // a column filled in the background (ranks, annotation counts) was
-        // sorted while its values were still empty: re-sort once they land,
-        // but only when the tree is sorted by one of our columns
-        if (resort && isOurSortField(view)) {
-          void Promise.resolve(view.sort()).catch(() => undefined);
-          continue;
-        }
-        for (const id of batch) {
-          const row = view.getRowIndexByID(id);
-          if (typeof row === "number") view.tree.invalidateRow(row);
-        }
+        // sorted while its values were still empty
+        if (rows.length && sortedBy(view, columns))
+          sortAgain(host, view, batch.length === 1 ? batch : undefined);
       } catch (e) {
         ztoolkit.log("[columns] local refresh failed", e);
       }
@@ -252,32 +279,53 @@ export function refreshItems(ids: number[], options?: { resort?: boolean }) {
   }, 300);
 }
 
-function isOurSortField(view: any): boolean {
-  try {
-    const field = String(view.getSortField?.() || "");
-    if (!field) return false;
-    for (const dataKey of registered.values())
-      if (dataKey === field) return true;
-  } catch {
-    // ignore
-  }
-  return false;
+/** Whether the list is in the order of one of these, first or second. */
+function sortedBy(view: any, columns: string[]): boolean {
+  if (!columns.length || !ownsColumns()) return false;
+  const fields: string[] = view.getSortFields?.() ?? [view.getSortField?.()];
+  return columns.some((column) => {
+    const key = registered.get(column);
+    return !!key && fields.includes(key);
+  });
 }
 
-// A second, unrelated invalidation must not cancel a pending sort.
-const pendingSortColumns = new Set<string>();
+/** lists that nobody saw when their order changed */
+const late = new Set<LibraryHost>();
 
-/** Recompute all rows. Only re-sort windows using an affected column. */
-export function refreshAllRows(resortColumn?: string) {
-  if (resortColumn) pendingSortColumns.add(resortColumn);
+function sortAgain(host: LibraryHost, view: any, ids?: number[]) {
+  if (typeof view.sort !== "function") return;
+  if (!isActiveHost(host) || !libraryInFront(windowOf(host))) {
+    late.add(host);
+    return;
+  }
+  // one that has waited has more to sort than these
+  if (late.delete(host)) ids = undefined;
+  void Promise.resolve(view.sort(ids)).catch((e) =>
+    ztoolkit.log("[columns] the list could not be sorted", e),
+  );
+}
+
+/** Another tab was chosen: a list that waited is sorted when it is seen. */
+export function sortLate() {
+  for (const host of [...late]) {
+    if (hostClosed(host)) late.delete(host);
+    else {
+      const view = itemsViewOf(host);
+      if (view) sortAgain(host, view);
+    }
+  }
+}
+
+// A refresh of some rows must not cancel a sort that waits for all of them.
+const pendingFullSorts = new Set<string>();
+
+/** Recompute all rows, and sort the lists that are ordered by `resort`. */
+export function refreshAllRows(...resort: string[]) {
+  for (const column of resort) pendingFullSorts.add(column);
   clearTimeout(fullRefreshTimer);
   fullRefreshTimer = setTimeout(() => {
-    const sortKeys = new Set<string>();
-    for (const column of pendingSortColumns) {
-      const key = registered.get(column);
-      if (key) sortKeys.add(key);
-    }
-    pendingSortColumns.clear();
+    const columns = [...pendingFullSorts];
+    pendingFullSorts.clear();
     for (const host of allHosts()) {
       try {
         const view = itemsViewOf(host);
@@ -285,16 +333,7 @@ export function refreshAllRows(resortColumn?: string) {
         view.invalidateRowCache(true);
         view.tree?.invalidate?.();
         // Paint first so a missing or failed sort still shows current data.
-        if (
-          sortKeys.size &&
-          ownsColumns() &&
-          typeof view.sort === "function" &&
-          sortKeys.has(view.getSortField?.())
-        ) {
-          void Promise.resolve(view.sort()).catch((error) =>
-            ztoolkit.log("[columns] preference sort failed", error),
-          );
-        }
+        if (sortedBy(view, columns)) sortAgain(host, view);
       } catch (e) {
         ztoolkit.log("[columns] refreshAllRows failed", e);
       }

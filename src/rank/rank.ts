@@ -1,6 +1,6 @@
 import { getPref } from "../utils/prefs";
 import { hueOf, type Hue } from "../ui/hues";
-import { parseFigure, parseRankNumber } from "./types";
+import { parseFigure, parseRankNumber, type RankValue } from "./types";
 
 /**
  * Turning a rank VALUE ("1区", "Q2", "58.7") into a 1–5 grade and a hue.
@@ -126,8 +126,11 @@ export function validatedRank(
  * Sort key for a value: rank first (missing ALWAYS last, the original sorted
  * them first), then the numeric value descending inside the same rank.
  */
-export function sortKeyFor(field: string, value: string): string {
-  const rank = inferRank(field, value);
+export function sortKeyFor(
+  field: string,
+  value: string,
+  rank = inferRank(field, value),
+): string {
   const n = parseFigure(value)?.value;
   const rankPart = String(rank ?? 9);
   const numPart =
@@ -135,6 +138,30 @@ export function sortKeyFor(field: string, value: string): string {
       ? String(Math.max(0, 999999 - Math.round(n * 100))).padStart(7, "0")
       : "9999999";
   return `${rankPart}${numPart}`;
+}
+
+/**
+ * In place of a key where the journal has no value. It is one digit longer
+ * than all keys: Zotero compares digits as numbers, and puts signs like "~"
+ * before them.
+ */
+export const NO_VALUE = "999999999";
+
+/**
+ * Sort key for a field of the reader's own order: a number by its size, a
+ * grade from 1 down, and with a minus the other way round. What is neither
+ * comes behind, a journal without a value last, both in either direction.
+ */
+export function orderKeyFor(value: RankValue | undefined, desc: boolean) {
+  if (!value) return NO_VALUE;
+  const number = parseFigure(value.value)?.value;
+  const grade = value.rank ?? inferRank(value.field, value.value);
+  const place = number !== undefined ? Math.round(number * 1000) : grade;
+  if (place === undefined) return "39999999";
+  const size = Math.min(place, 9_999_999);
+  return `${number !== undefined ? 1 : 2}${String(
+    desc ? 9_999_999 - size : size,
+  ).padStart(7, "0")}`;
 }
 
 /** the fields the user wants to see, in their order */
@@ -147,7 +174,7 @@ export function displayFields(): string[] {
   return list;
 }
 
-/** sort spec: ["sci", "-sciif"] → by sci asc, then sciif desc */
+/** sort spec: ["sci", "-sciif"] → Q1 first, then the highest sciif */
 export function sortFields(): Array<{ field: string; desc: boolean }> {
   const raw = String(getPref("rank.sortBy") || "").trim();
   if (!raw) return [];
