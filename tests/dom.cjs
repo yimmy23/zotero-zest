@@ -390,6 +390,21 @@ class Node {
     for (let up = node; up; up = up.parentNode) if (up === this) return true;
     return false;
   }
+  isEqualNode(node) {
+    const said = ({ attributes }) =>
+      JSON.stringify([...(attributes ?? [])].sort());
+    return (
+      !!node &&
+      node.nodeName === this.nodeName &&
+      node.childNodes.length === this.childNodes.length &&
+      said(node) === said(this) &&
+      (this.childNodes.length
+        ? this.childNodes.every((one, at) =>
+            one.isEqualNode(node.childNodes[at]),
+          )
+        : node.textContent === this.textContent)
+    );
+  }
   hasChildNodes() {
     return !!this.childNodes.length;
   }

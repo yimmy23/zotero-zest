@@ -18,6 +18,7 @@ src/
                                adds to a window and how it ends, in the opposite order
   kit/                         shared with Refs and identical there: the feature list, palette, accent,
                                keys, request limits, names of works,
+                               translation (who is asked, progress, what is kept),
                                a small winter surprise, keeping the item pane still. The master is here: after a change
                                run `npm run kit:lock`, then `npm run kit:sync` in zotero-refs
   api.ts                       `Zotero.Zest.api` — read-only surface for Better Notes templates,
