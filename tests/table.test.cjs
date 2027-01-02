@@ -312,6 +312,8 @@ test("a name is as short as it can be and still say who", () => {
     ["김민수", "김민수"],
     ["WHO", "WHO"],
     ["F. Stephen Hodi Jr", "Hodi"],
+    ["F. Stephen Hodi, Jr.", "Hodi"],
+    ["Hodi, F. Stephen, Jr.", "Hodi"],
     ["Hodi FS Jr.", "Hodi"],
     ["John Smith III", "Smith"],
     ["Molina JR", "Molina"],

@@ -130,6 +130,8 @@ const INITIALS = /^(?:\p{Lu}[.-]*){1,3}$/u;
  * "de Boer". A name written in characters stays whole.
  */
 export function familyName(name: string): string {
+  // "F. Stephen Hodi, Jr.": what stands behind this comma is no given name
+  name = name.replace(/,\s*(?:[JS]r\.?|I{2,3}|IV)\s*$/, "");
   const [family, given] = name.split(",");
   if (given || CJK.test(name)) return family.trim();
   const words = name.trim().split(/\s+/);
