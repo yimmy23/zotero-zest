@@ -14,6 +14,9 @@ export interface AbstractRecord {
   pmid?: string;
 }
 
+/** `conflict`: to this source the DOI and the PMID are two different papers. */
+type Answer = AbstractResult & { conflict?: boolean };
+
 interface Identity {
   key: string;
   doi: string;
@@ -181,7 +184,7 @@ async function request(
 async function europePMC(
   identity: Identity,
   valid: () => boolean,
-): Promise<AbstractResult & { pmid?: string }> {
+): Promise<Answer & { pmid?: string }> {
   const query = identity.doi
     ? `DOI:"${identity.doi}"`
     : `EXT_ID:${identity.pmid} AND SRC:MED`;
@@ -211,7 +214,20 @@ async function europePMC(
       (!identity.doi || doiOf(row.doi) === identity.doi) &&
       (!identity.pmid || (row.source === "MED" && row.id === identity.pmid)),
   );
-  if (!matches.length) return { kind: "error" };
+  if (!matches.length) {
+    const conflict =
+      !!identity.doi &&
+      !!identity.pmid &&
+      rows.some((row: any) => {
+        const doi = doiOf(row?.doi);
+        return (
+          row?.source === "MED" &&
+          !!doi &&
+          (row.id === identity.pmid) !== (doi === identity.doi)
+        );
+      });
+    return { kind: "error", conflict };
+  }
   matches.sort(
     (a, b) => Number(b.source === "MED") - Number(a.source === "MED"),
   );
@@ -240,11 +256,7 @@ async function europePMC(
   return { kind: malformed ? "error" : "missing", pmid };
 }
 
-function parsePubmed(
-  xml: unknown,
-  identity: Identity,
-  pmid: string,
-): AbstractResult {
+function parsePubmed(xml: unknown, identity: Identity, pmid: string): Answer {
   if (typeof xml !== "string" || xml.length > 2_000_000)
     return { kind: "error" };
   // EFetch normally sends an external DTD. Remove that inert declaration,
@@ -269,16 +281,14 @@ function parsePubmed(
         node.querySelector("MedlineCitation > PMID")?.textContent === pmid,
     );
     if (!article) return { kind: "error" };
-    const doiNodes = Array.from(
+    const dois = Array.from(
       article.querySelectorAll(
         'PubmedData > ArticleIdList > ArticleId[IdType="doi"], MedlineCitation > Article > ELocationID[EIdType="doi"]',
       ),
-    ) as Element[];
-    if (
-      identity.doi &&
-      !doiNodes.some((node) => doiOf(node.textContent) === identity.doi)
-    )
-      return { kind: "error" };
+      (node: Element) => doiOf(node.textContent),
+    ).filter(Boolean);
+    if (identity.doi && !dois.includes(identity.doi))
+      return { kind: "error", conflict: dois.length > 0 };
     const sections = Array.from(
       article.querySelectorAll(
         "MedlineCitation > Article > Abstract > AbstractText",
@@ -316,7 +326,7 @@ async function pubmed(
   identity: Identity,
   pmid: string,
   valid: () => boolean,
-): Promise<AbstractResult> {
+): Promise<Answer> {
   // E-utilities allows only three starts/second without a key. Serialize this
   // feature's calls as well as spacing them, including concurrent windows.
   const previous = pubmedQueue;
@@ -391,9 +401,9 @@ async function openAlex(
   if (!OPENALEX_WORK.test(work.id)) return { kind: "error" };
   const its = pmidOf(String(work.ids?.pmid || "").replace(/^.*\//, ""));
   if (pmid && its && its !== pmid) return { kind: "error" };
-  // another version of the paper, or one that can't be told to be this one
-  if ((doi && doiOf(work.doi) !== doi) || (pmid && !its))
-    return { kind: "missing" };
+  // another version of the paper, or one that can't be told to be this one. It
+  // doesn't know every PMID, and the DOI alone is proof enough.
+  if (doi ? doiOf(work.doi) !== doi : !its) return { kind: "missing" };
   if (!work.abstract_inverted_index) return { kind: "missing" };
   const text = recordText(inOrder(work.abstract_inverted_index));
   if (!text) return { kind: "error" };
@@ -415,7 +425,7 @@ async function resolveAbstract(
   valid: () => boolean,
 ): Promise<AbstractResult> {
   if (!valid()) return { kind: "cancelled" };
-  const results: AbstractResult[] = [];
+  const results: Answer[] = [];
   const first = await europePMC(identity, valid);
   results.push(first);
   let result: AbstractResult = first;
@@ -432,9 +442,8 @@ async function resolveAbstract(
   }
   // OpenAlex comes last: its text has lost the paragraphs. It knows both
   // identifiers, but what was refused for a conflict above stays refused.
-  const refused =
-    identity.doi && identity.pmid && results.some((r) => r.kind === "error");
-  if (result.kind !== "ok" && valid() && !refused) {
+  const conflict = identity.pmid && results.some((answer) => answer.conflict);
+  if (result.kind !== "ok" && valid() && !conflict) {
     result = await openAlex(identity, valid);
     results.push(result);
   }

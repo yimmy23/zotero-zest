@@ -323,12 +323,19 @@ const last = (answer) => (method, url) =>
         : ok({ message: { DOI } });
 
 test("OpenAlex is asked last, and its words are put back in order", async () => {
-  for (const [fields, id, rest] of [
+  for (const [fields, id, rest, known] of [
     [{}, `doi:${encodeURIComponent(DOI)}`, { doi: DOI }],
     [{ PMID }, `doi:${encodeURIComponent(DOI)}`, { doi: DOI, pmid: PMID }],
     [{ DOI: "", PMID }, `pmid:${PMID}`, { pmid: PMID }],
+    // it doesn't know the PMID of every paper, and the DOI is proof enough
+    [
+      { PMID },
+      `doi:${encodeURIComponent(DOI)}`,
+      { doi: DOI, pmid: PMID },
+      { ids: {} },
+    ],
   ]) {
-    const h = harness(last(work()));
+    const h = harness(last(work(known)));
     const paper = item(fields);
     const { kind, record } = await h.api.fetchAbstract(paper);
     assert.equal(kind, "ok");
@@ -362,7 +369,7 @@ test("what OpenAlex has is taken only when it is this paper, and whole", async (
       "missing",
     ],
     ["another PMID", { PMID }, work({ ids: { pmid: "12345" } }), "error"],
-    ["no PMID to compare", { PMID }, work({ ids: {} }), "missing"],
+    ["no PMID to compare", { DOI: "", PMID }, work({ ids: {} }), "missing"],
     ["no work", {}, work({ id: undefined }), "error"],
     ["not there", {}, { kind: "not-found", value: null }, "missing"],
     ["busy", {}, { kind: "throttled", value: null }, "throttled"],
@@ -533,6 +540,62 @@ test("conflicting DOI and PMID cannot be accepted through an unverified Crossref
   assert.equal(h.entries.size, 0);
   assert.equal(h.calls.length, 2);
   assert.ok(h.calls.every(([, url]) => !/crossref|openalex/.test(url)));
+});
+
+test("for a paper with both identifiers only a conflict between them keeps OpenAlex from being asked", async () => {
+  const blocked = { kind: "error", value: null, status: 403 };
+  const gone = { kind: "not-found", value: null, status: 404 };
+  for (const [what, europe, pubmed, xml, asked] of [
+    ["both are blocked", blocked, blocked, {}, true],
+    ["Europe PMC is blocked", blocked, gone, {}, true],
+    ["PubMed is blocked", miss(), blocked, {}, true],
+    [
+      "the abstract is damaged",
+      epmc({ abstractText: "short" }),
+      gone,
+      {},
+      true,
+    ],
+    ["a preprint server has the DOI", epmc({ source: "PPR" }), gone, {}, true],
+    ["the record is not XML", miss(), ok(XML), { malformed: true }, true],
+    ["another PMID has the DOI", epmc({ id: "12345" }), gone, {}, false],
+    ["the PMID has another DOI", epmc({ doi: "10.1234/b" }), gone, {}, false],
+    ["PubMed has another DOI", miss(), ok(XML), { doi: "10.1234/b" }, false],
+    // a later source that can't be reached doesn't undo the conflict
+    ["a conflict, then blocked", epmc({ id: "12345" }), blocked, {}, false],
+  ]) {
+    const h = harness(
+      (method, url) =>
+        url.includes("europepmc")
+          ? europe
+          : url.includes("eutils")
+            ? pubmed
+            : url.includes("openalex")
+              ? work()
+              : assert.fail(url),
+      xml,
+    );
+    const { kind, record } = await h.api.fetchAbstract(item({ PMID }));
+    assert.equal(kind, asked ? "ok" : "error", what);
+    assert.equal(record?.source, asked ? "OpenAlex" : undefined, what);
+    assert.equal(h.entries.size, asked ? 1 : 0, what);
+  }
+});
+
+test("a PMID that the reader never gave can't be in conflict with the DOI", async () => {
+  const h = harness(
+    (method, url) =>
+      url.includes("europepmc")
+        ? epmc({ abstractText: "" })
+        : url.includes("eutils")
+          ? ok(XML)
+          : url.includes("openalex")
+            ? work()
+            : ok({ message: { DOI } }),
+    { doi: "10.1234/another" },
+  );
+  const { record } = await h.api.fetchAbstract(item());
+  assert.equal(record?.source, "OpenAlex");
 });
 
 test("cached Crossref records cannot claim an unverified PMID", async () => {
