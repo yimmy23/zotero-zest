@@ -74,7 +74,9 @@ export function looseOf(id: string): Loose {
     .join(" · ");
   return {
     ref,
-    was: `${source}: ${(text || comment).slice(0, WAS)}`,
+    was: getString("synthesis-colon", {
+      args: { before: source, after: (text || comment).slice(0, WAS) },
+    }),
   };
 }
 

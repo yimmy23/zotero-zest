@@ -187,6 +187,24 @@ test("what is put aside shows in every pane, and is listed paper by paper", () =
   assert.deepEqual(pressed(pane), ["false", "false"]);
 });
 
+test("“+” says so when what it puts aside can't be saved", async () => {
+  const t = setup({ papers: [{ marks: [{ text: "a" }] }] });
+  const { syntheses } = t.harness.load("src/synthesis/store.ts");
+  const pane = t.show(0);
+  const [plus] = pane.all(".zest-annot-pick");
+  const said = () => pane.all(".zest-annot-action-status")[0].textContent;
+  plus.click();
+  assert.equal(said(), "");
+  plus.click();
+  syntheses.trouble = "synthesis-file-unread";
+  plus.click();
+  assert.equal(said(), "anno-pick-unsaved");
+  assert.equal(
+    pane.all(".zest-annot-action-status")[0].title,
+    "synthesis-file-unread",
+  );
+});
+
 test("all main windows share one list, until one looks at another synthesis", () => {
   const t = setup({ papers: [{ marks: [{ text: "a" }, { text: "b" }] }] });
   const { picksOf } = t.harness.load("src/annots/picks.ts");
@@ -196,6 +214,8 @@ test("all main windows share one list, until one looks at another synthesis", ()
   const lists = () => [t.main, second.win].map((win) => [...picksOf(win).ids]);
   assert.equal(picksOf(t.main).toggle(first), true);
   assert.deepEqual(lists(), [[first], [first]]);
+  // one window's page is open; the other one only draws its item pane
+  syntheses.stay(t.main);
   syntheses.add(second.win, "Another");
   picksOf(second.win).toggle(next);
   assert.deepEqual(lists(), [[first], [next]]);
@@ -233,11 +253,11 @@ test("what is saved is the same on every computer, and one that a question has s
     [
       {
         ref: `user/${mine.key}`,
-        was: `Ames 2018 · synthesis-page[4]: ${"a".repeat(200)}`,
+        was: `synthesis-colon[Ames 2018 · synthesis-page[4], ${"a".repeat(200)}]`,
       },
       {
         ref: `group-99/${theirs.key}`,
-        was: "In the group · synthesis-page[1]: c",
+        was: "synthesis-colon[In the group · synthesis-page[1], c]",
       },
     ],
   );

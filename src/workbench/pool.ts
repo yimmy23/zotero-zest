@@ -73,6 +73,8 @@ export function createPool(
     file,
     aimed,
     leave,
+    unfold,
+    written,
     act,
   }: {
     notices: NoticeStack;
@@ -85,6 +87,10 @@ export function createPool(
     aimed(): void;
     /** the keyboard has nothing left to stand on here */
     leave(): void;
+    /** bring it in sight, as something is to be written here */
+    unfold(): void;
+    /** a question is no longer being written here */
+    written(): void;
     /** changes something, and tells what it answers; `show`: in sight too */
     act(change: () => string, show: boolean): void;
   },
@@ -98,6 +104,8 @@ export function createPool(
   let stale = true;
   let disposed = false;
   let field: ReturnType<typeof editLine> | undefined;
+  /** what waits for the question that is written there */
+  let after: (() => void) | undefined;
   const awaitLibrary = libraryWaiter(() => {
     if (!disposed) refresh();
   });
@@ -310,7 +318,8 @@ export function createPool(
     }),
   );
   /** To any question, without making it the one the buttons are for. */
-  function menuOf({ entry: { one, row } }: Place): MenuLines {
+  function menuOf(stop: Place): MenuLines {
+    const { one, row } = stop.entry;
     const { questions } = sorting.now();
     return [
       ...passageLines(row, deeds),
@@ -326,7 +335,7 @@ export function createPool(
       {
         label: getString("synthesis-unpick"),
         key: removalKey(),
-        run: () => remove(),
+        run: () => remove(stop),
       },
     ];
   }
@@ -394,7 +403,12 @@ export function createPool(
     aim.title = `${getString("synthesis-target")} (Q)${text ? `\n${text}` : ""}`;
     aim.setAttribute(
       "aria-label",
-      `${getString("synthesis-target")}: ${asked.textContent}`,
+      getString("synthesis-colon", {
+        args: {
+          before: getString("synthesis-target"),
+          after: asked.textContent!,
+        },
+      }),
     );
   }
 
@@ -431,23 +445,28 @@ export function createPool(
 
   /** `then` is what waits for the question; it is off when none is written. */
   function ask(then?: () => void) {
+    // out of sight, the field would be there without the keyboard
+    unfold();
+    after = then ?? (field && after);
     if (field) return field.focus();
     const before = doc.activeElement as HTMLElement | null;
     const step = Symbol("question");
     const { id, save } = newQuestion();
-    const write = (text: string) => {
-      sorting.change((one) => save(one, text), step);
-      sorting.aim(id);
-    };
     const line = (field = editLine(doc, {
       value: "",
       label: getString("synthesis-question"),
       hint: getString("synthesis-question-hint"),
-      typed: write,
-      cancel: () => write(""),
+      typed(text) {
+        sorting.change((one) => save(one, text), step);
+        sorting.aim(id);
+      },
+      // a step of its own: what was typed can be had back
+      cancel: () => sorting.change((one) => save(one, "")),
       done(here, text) {
         if (disposed) return;
         field = undefined;
+        const next = after;
+        after = undefined;
         line.node.replaceWith(aim);
         aimed();
         if (here) {
@@ -455,7 +474,8 @@ export function createPool(
           else if (keys.tab) keys.tab.node.focus();
           else leave();
         }
-        if (text) then?.();
+        written();
+        if (text) next?.();
       },
     }));
     aim.replaceWith(line.node);
@@ -564,6 +584,10 @@ export function createPool(
     chosen() {
       const row = keys.tab?.entry.row;
       return row && (Zotero.Items.get(row.itemID) as Zotero.Item | undefined);
+    },
+    /** the keyboard is in the field for a question */
+    get writing() {
+      return !!field && doc.activeElement === field.input;
     },
     get holdsFocus() {
       return node.contains(doc.activeElement);

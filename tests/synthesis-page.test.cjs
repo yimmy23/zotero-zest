@@ -588,7 +588,7 @@ test("a passage that can't be found is still named, and is itself again once it 
   await t.pass(1500);
   const gone = () => t.all(".zest-pool-gone").map((node) => node.textContent);
   assert.deepEqual(gone(), [
-    "Boone 2020 · synthesis-page[3]: Survival was longersynthesis-gone-trash",
+    "synthesis-colon[Boone 2020 · synthesis-page[3], Survival was longer]synthesis-gone-trash",
   ]);
   assert.equal(t.picked().length, 3);
   assert.deepEqual([...t.picks.ids], ids, "it stays in the list");
@@ -655,7 +655,7 @@ test("what was picked is there again after a restart, also from a group that is 
   await t.show();
   const shown = () => t.picked().map((text) => text.split("] ").at(-1));
   assert.equal(shown()[0], "Survival was longer");
-  assert.match(shown()[1], /: elsewhere$/, "as it was when it was saved");
+  assert.match(shown()[1], /, elsewhere\]$/, "as it was when it was saved");
   assert.equal(t.all(".zest-pool-gone").length, 1);
   assert.deepEqual(t.said(), [], "it has not gone");
   loaded = true;

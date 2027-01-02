@@ -503,7 +503,7 @@ against or limits, and write a conclusion.
    right-click and choose **Zest → Compare their annotations…**.
 3. Click an annotation to add it to **Unsorted** on the right, and again to remove it.
    Double-click it, or click the page number, to open it in the paper.
-4. At the bottom of Unsorted choose the question, then **For**, **Against** or **Limits**.
+4. At the bottom of Unsorted choose the target question, then **For**, **Against** or **Limits**.
 5. Go back to **Evidence map** and click **Add a conclusion**.
 
 Unsorted is closed in Evidence map at first; open it with **Unsorted** in the top bar. An
@@ -517,7 +517,7 @@ Everything works from the keyboard too:
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Arrow keys                                                      | Move between questions, conclusions and evidence                                               |
 | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>                          | Sort as for, against or limits; sorted evidence changes to that side                           |
-| <kbd>Q</kbd>                                                    | Choose the question to sort into                                                               |
+| <kbd>Q</kbd>                                                    | Choose the target question                                                                     |
 | <kbd>N</kbd>                                                    | New question, in Evidence map and Evidence details                                             |
 | <kbd>F2</kbd>                                                   | Edit the question, conclusion or key figure                                                    |
 | <kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd>                      | Move the question up or down                                                                   |

@@ -144,6 +144,21 @@ export function mountSynthesis(
       turn("marks", true);
     },
     act,
+    lost(text) {
+      notices.show("lost", {
+        kind: "error",
+        text: getString("synthesis-lost", { args: { text } }),
+        action: {
+          label: getString("synthesis-lost-copy"),
+          icon: "copy",
+          run() {
+            Zotero.Utilities.Internal.copyTextToClipboard(text);
+            notices.hide("lost");
+          },
+        },
+      });
+    },
+    elsewhere: () => pool.writing || chooser.writing,
     note: canCreateNote()
       ? (question) =>
           notes.fromQuestions({ ...sorting.now(), questions: [question] })
@@ -162,6 +177,8 @@ export function mountSynthesis(
       if (state.view === "marks") recount();
     },
     leave: () => front().focus(),
+    unfold,
+    written: questions.paint,
     act,
   });
   const chooser = createChooser(
@@ -177,6 +194,7 @@ export function mountSynthesis(
         notices.hide("sorted");
         live.textContent = sorting.now().name;
       },
+      written: questions.paint,
       removed(name, restore) {
         tell(getString("synthesis-deleted", { args: { name } }), true, restore);
       },
@@ -219,10 +237,17 @@ export function mountSynthesis(
     focus: "note",
     async run() {
       const now = sorting.now();
+      const { rows } = pool;
+      if (!now.questions.length && !rows.length)
+        return notices.show("note", {
+          kind: "info",
+          text: getString("synthesis-note-nothing"),
+          timeout: 8000,
+        });
       note.setAttribute("aria-busy", "true");
       await (now.questions.length
         ? notes.fromQuestions(now, now.loose.length)
-        : pool.rows.length && notes.fromRows(pool.rows));
+        : notes.fromRows(rows));
       note.removeAttribute("aria-busy");
     },
   });
@@ -241,6 +266,10 @@ export function mountSynthesis(
     page.root.classList.toggle("zest-page-stacked", isNarrow());
     toggle.setAttribute("aria-pressed", String(isOpen()));
     pool.show(isOpen());
+  }
+  function unfold() {
+    state.pool[layout()] = true;
+    placePool();
   }
 
   /** what the notice that offers to take it back is about */
@@ -289,16 +318,18 @@ export function mountSynthesis(
   }
 
   function turnBack(which: "undo" | "redo") {
+    // what it changes is beside 标注, or in another view
+    const show = state.view === "marks";
     const restore = which === "undo" && restoring;
     if (restore) {
       restore();
-      tell(getString("notice-undone"), false);
+      tell(getString("notice-undone"), show);
       return;
     }
     if (syntheses[which](sorting.now().id))
       tell(
         getString(which === "undo" ? "notice-undone" : "synthesis-redone"),
-        false,
+        show,
       );
   }
 
@@ -306,8 +337,6 @@ export function mountSynthesis(
     const question = sorting.target();
     if (question) return act(() => sorting.put(question, one, side), !isOpen());
     // nothing can be given to a question before there is one
-    state.pool[layout()] = true;
-    placePool();
     pool.ask(() => file(one, side));
   }
 
@@ -419,16 +448,20 @@ export function mountSynthesis(
   syncNote();
   const stopSteps = syntheses.onChange((change) => {
     if (change === "file") return;
+    syntheses.stay(context.host);
     syncNote();
     // what the button takes back is the last change, and that is another now
     if (!offered || sorting.now() === offered) return;
     withdraw();
   });
-  const stopFile = followFile(notices);
+  syntheses.stay(context.host);
+  const trouble = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
     if (state.view !== "marks" && questions.concerns(ids)) questions.paint();
-    // a passage in 未归类 may be from a paper that isn't in this list
-    if (!marks.changed(ids) && pool.concerns(ids)) catchUp();
+    marks.changed(ids);
+    // whatever 标注 does with it: that may be out of sight, and a passage in
+    // 未归类 may be from a paper that isn't in its list
+    if (pool.concerns(ids)) catchUp();
   });
   const resized = guard("synthesis resize", placePool);
   win.addEventListener("resize", resized);
@@ -457,17 +490,16 @@ export function mountSynthesis(
     scoped: () => turn("marks"),
     returned: () => {
       // a group can have gone, and nobody says so
+      recount();
       if (state.view !== "marks") questions.paint();
       else if (marks.dirty || context.scope.live()) marks.load();
-      else {
-        // the settings may have been open: names of colours, the AI
-        marks.renamed();
-        recount();
-      }
+      // the settings may have been open: names of colours, the AI
+      else marks.renamed();
     },
     focus: () => front().focus(),
     chosen: marks.choose,
     setActive(value) {
+      if (value) trouble.shown();
       if (active === value) return;
       active = value;
       arrange();
@@ -479,7 +511,7 @@ export function mountSynthesis(
       chooser.dispose();
       stopPicks();
       stopSteps();
-      stopFile();
+      trouble.stop();
       stopWatching();
       win.removeEventListener("resize", resized);
       pool.dispose();
@@ -491,15 +523,14 @@ export function mountSynthesis(
 }
 
 /** Says what is wrong with the file of the syntheses, as long as it is. */
-function followFile(notices: NoticeStack): () => void {
+function followFile(notices: NoticeStack) {
   const { news } = syntheses;
   if (news) {
     const { id, name } = news;
     notices.show("news", {
       kind: "error",
-      text: getString(id, { args: { name } }),
+      text: getString(id, { args: { name, kept: String(!!name) } }),
     });
-    syntheses.news = undefined;
   }
   const tell = () => {
     const { trouble } = syntheses;
@@ -517,7 +548,13 @@ function followFile(notices: NoticeStack): () => void {
     });
   };
   tell();
-  return syntheses.onChange((change) => {
-    if (change === "file") tell();
-  });
+  return {
+    /** The page is in front: what it says of the reading needs no other. */
+    shown() {
+      if (news && syntheses.news === news) syntheses.news = undefined;
+    },
+    stop: syntheses.onChange((change) => {
+      if (change === "file") tell();
+    }),
+  };
 }

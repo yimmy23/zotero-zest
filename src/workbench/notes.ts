@@ -2,7 +2,7 @@ import type { MatrixRow } from "../annots/matrixModel";
 import { createNoteFrom, sameLibrary } from "../annots/toNote";
 import { selectedCollectionOf } from "../host/library";
 import type { Synthesis } from "../synthesis/model";
-import { createSynthesisNote } from "../synthesis/note";
+import { createSynthesisNote, giveUpNotes } from "../synthesis/note";
 import type { NoticeStack } from "../ui/notices";
 import { getString } from "../utils/locale";
 import { clearTimeout, setTimeout } from "../utils/timers";
@@ -11,6 +11,22 @@ import type { WorkbenchContext } from "./page";
 
 /** ms: a note that is there sooner needs no word before */
 const SLOW = 400;
+
+/** ms: how long Zotero waits for a note when it closes; then it takes it away */
+const PATIENCE = 8000;
+const LAST = 2000;
+
+/** the notes that are being made, in any window */
+const making = new Set<Promise<unknown>>();
+
+/** Zotero is closing, or the plugin: no note is left with half its pictures. */
+export async function finishNotes() {
+  const done = () => Promise.allSettled(making);
+  if (!making.size) return;
+  await Promise.race([done(), Zotero.Promise.delay(PATIENCE)]);
+  giveUpNotes();
+  await Promise.race([done(), Zotero.Promise.delay(LAST)]);
+}
 
 /** Zotero notes made on this page: one at a time, and what became of it. */
 export function createNotes(context: WorkbenchContext, notices: NoticeStack) {
@@ -33,11 +49,14 @@ export function createNotes(context: WorkbenchContext, notices: NoticeStack) {
         });
     }, SLOW);
     let made: Awaited<ReturnType<typeof create>> | undefined;
+    const work = create();
+    making.add(work);
     try {
-      made = await create();
+      made = await work;
     } catch (e) {
       ztoolkit.log("[synthesis] note failed", e);
     }
+    making.delete(work);
     clearTimeout(slow);
     busy = false;
     if (notices.gone) return;

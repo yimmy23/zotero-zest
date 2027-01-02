@@ -18,10 +18,13 @@ export function createChooser(
   title: HTMLElement,
   {
     switched,
+    written,
     removed,
   }: {
     /** another one is looked at now */
     switched(): void;
+    /** its name is no longer being written */
+    written(): void;
     /** it is gone, and `restore` brings it back */
     removed(name: string, restore: () => void): void;
   },
@@ -30,6 +33,7 @@ export function createChooser(
   const { el } = pageElements(doc);
   const now = () => syntheses.of(main);
   const called = (name = now().name) => name || getString("matrix-title");
+  let field: HTMLElement | undefined;
 
   const button = el("button", "zest-synthesis-name");
   button.type = "button";
@@ -90,19 +94,23 @@ export function createChooser(
     if (!button.isConnected) return;
     const { id, name } = now();
     const step = Symbol("name");
-    const save = (text: string) =>
-      syntheses.change(id, (one) => rename(one, text.trim() || name), step);
+    const save = (text: string, as?: symbol) =>
+      syntheses.change(id, (one) => rename(one, text.trim() || name), as);
     const line = editLine(doc, {
       value: called(name),
       label: getString("synthesis-name"),
-      typed: save,
+      typed: (text) => save(text, step),
+      // a step of its own: what was typed can be had back
       cancel: () => save(name),
       done(here) {
+        field = undefined;
         line.node.replaceWith(button);
         update();
         if (here) button.focus();
+        written();
       },
     });
+    field = line.input;
     button.replaceWith(line.node);
     line.focus();
     line.input.select?.();
@@ -135,5 +143,11 @@ export function createChooser(
   const stop = syntheses.onChange((change) => {
     if (change !== "file") update();
   });
-  return { dispose: stop };
+  return {
+    /** the keyboard is in the name */
+    get writing() {
+      return !!field && doc.activeElement === field;
+    },
+    dispose: stop,
+  };
 }

@@ -21,6 +21,7 @@ import { hueOf, setHue } from "../ui/hues";
 import { iconButton } from "../ui/icons";
 import { badge, badgeButton } from "../ui/marks";
 import { say } from "../ui/say";
+import { syntheses } from "../synthesis/store";
 import { guard } from "../utils/guard";
 import { openAttachmentAt } from "../utils/items";
 import { getString } from "../utils/locale";
@@ -392,7 +393,12 @@ function cardActions(
   pick.addEventListener(
     "click",
     guard("annot pick", () => {
-      if (current() && pick.isConnected) picksOf(main).toggle(id);
+      if (!current() || !pick.isConnected) return;
+      const { trouble } = syntheses;
+      if (!picksOf(main).toggle(id) || !trouble) return;
+      status.textContent = getString("anno-pick-unsaved");
+      status.title = getString(trouble);
+      setTimeout(() => (status.textContent = ""), 4000);
     }),
   );
   const status = doc.createElement("span");

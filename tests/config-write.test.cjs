@@ -3,20 +3,23 @@ const assert = require("node:assert/strict");
 const { setImmediate } = require("node:timers/promises");
 const { createHarness } = require("./helpers.cjs");
 
-function setup({ damaged = false } = {}) {
+function setup({ damaged = false, unread = false } = {}) {
   const timers = new Map();
   const writes = [];
   let nextTimer = 0;
   let active = 0;
   let maxActive = 0;
   let stored = null;
+  let moves = 0;
   const harness = createHarness({
     mocks: {
       "src/utils/locale.ts": { getString: (id) => id },
       "src/utils/timers.ts": {
         setTimeout(fn) {
           const id = ++nextTimer;
-          timers.set(id, fn);
+          // nobody waits between two tries
+          if (unread) void Promise.resolve().then(fn);
+          else timers.set(id, fn);
           return id;
         },
         clearTimeout(id) {
@@ -28,9 +31,13 @@ function setup({ damaged = false } = {}) {
       PathUtils: { join: (...parts) => parts.join("/") },
       IOUtils: {
         async exists() {
-          return damaged;
+          return damaged || unread;
+        },
+        async read() {
+          throw new Error("held by another program");
         },
         async move() {
+          moves++;
           throw new Error("cannot back up damaged file");
         },
       },
@@ -38,6 +45,7 @@ function setup({ damaged = false } = {}) {
         DataDirectory: { dir: "/test" },
         File: {
           async getContentsAsync() {
+            if (unread) throw new Error("held by another program");
             return "invalid JSON";
           },
           putContentsAsync(path, contents) {
@@ -67,6 +75,9 @@ function setup({ damaged = false } = {}) {
   return {
     store: new ConfigStore(),
     writes,
+    get moves() {
+      return moves;
+    },
     get stored() {
       return stored;
     },
@@ -146,6 +157,15 @@ test("flush does not write before configuration initialization", async () => {
   const env = setup();
   updateDataset(env.store, "Uninitialized dataset");
   env.runTimers();
+  await env.store.flush();
+  assert.equal(env.writes.length, 0);
+});
+
+test("a configuration that only can't be read just now stays where it is, unwritten", async () => {
+  const env = setup({ unread: true });
+  await env.store.init();
+  assert.equal(env.moves, 0);
+  updateDataset(env.store, "Must not replace it");
   await env.store.flush();
   assert.equal(env.writes.length, 0);
 });

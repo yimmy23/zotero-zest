@@ -13,6 +13,10 @@ const NOTE =
 /** a picture that is not a file yet */
 const PICTURE = /(<img [^>]*?)src="(data:[^"]*)"/g;
 
+let giveUp = false;
+/** Zotero won't wait any longer: one that is half done goes again. */
+export const giveUpNotes = () => void (giveUp = true);
+
 /** The bytes that a data: URL of Zotero holds. */
 function pictureOf(url: string): Blob {
   const [, type, data] = /^data:([^;,]*);base64,(.*)$/.exec(url) ?? [];
@@ -66,6 +70,7 @@ async function save(
     const files = new Map<string, string>();
     for (const [, , data] of html.matchAll(PICTURE)) {
       if (files.has(data)) continue;
+      if (giveUp) throw new Error("no time left");
       if (!note.id) await note.saveTx(options);
       const file = await (Zotero.Attachments as any).importEmbeddedImage({
         blob: pictureOf(data),

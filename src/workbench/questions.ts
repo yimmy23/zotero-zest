@@ -119,6 +119,8 @@ export function createQuestions(
     aim,
     gather,
     act,
+    lost,
+    elsewhere,
     note,
   }: {
     /** 证据详情 is in front, not 证据分布 */
@@ -133,6 +135,10 @@ export function createQuestions(
     gather(question?: Question): void;
     /** changes something, and tells what it answers; `show`: in sight too */
     act(change: () => string, show: boolean): void;
+    /** what was written there is gone: these words were not kept */
+    lost(text: string): void;
+    /** another field of the page is being written in, and tells when it's over */
+    elsewhere(): boolean;
     /** makes a note of this question alone; none where Zotero can't */
     note?(question: Question): void;
   },
@@ -146,8 +152,18 @@ export function createQuestions(
   const awaitLibrary = libraryWaiter(() => changed());
   let active = false;
   let disposed = false;
-  /** something is being written: nothing is drawn until that is over */
-  let writing = false;
+  /** the field that was opened last */
+  let field: HTMLTextAreaElement | undefined;
+  /** the change is a letter in it, or the last of it as it is left */
+  let typing = false;
+  /**
+   * Nothing is drawn while something is being written. The keyboard says so:
+   * a field that never got it, or lost it unheard, holds nothing up.
+   */
+  const writing = () =>
+    !!field?.isConnected &&
+    doc.activeElement === field &&
+    field.dataset.untouched === undefined;
   /** the view that is drawn */
   let drawn: boolean | undefined;
   let query = "";
@@ -180,7 +196,7 @@ export function createQuestions(
   }
 
   function draw() {
-    if (writing || disposed) return;
+    if (writing() || disposed) return;
     const { questions, loose } = now();
     const all = questions.map((question): Shown => {
       const of = (side: Side) => papersOf(question, side);
@@ -383,6 +399,7 @@ export function createQuestions(
         hint: "synthesis-question-hint",
         // a question can't go by being emptied
         save: (one, next) => write(one, id, { text: next.trim() || text }),
+        gone: without(id),
       });
     const turn = () => {
       // all of it is open there
@@ -421,6 +438,7 @@ export function createQuestions(
         label: "synthesis-conclusion",
         hint: "synthesis-conclusion-hint",
         save: (one, next) => write(one, id, { conclusion: next }),
+        gone: without(id),
       });
     stop(
       stops,
@@ -494,8 +512,8 @@ export function createQuestions(
       line.title = parts.filter(Boolean).join("\n");
     };
     if (!row) {
-      // "Forde 2022 · 1973 页: Median…"
-      const [name] = one.was.split(/ · |: /);
+      // "Forde 2022 · 1973 页：Median…"
+      const [name] = one.was.split(/ · |: |：/);
       const reason = absenceText(why);
       line.classList.add("zest-proof-gone");
       line.append(
@@ -546,6 +564,7 @@ export function createQuestions(
       // what the passage says itself goes on following it
       save: (all, next) =>
         setFigure(all, id, one.ref, next.trim() === found ? undefined : next),
+      gone: without(id, one.ref),
     };
   }
 
@@ -670,15 +689,24 @@ export function createQuestions(
     label: FluentMessageId;
     hint?: FluentMessageId;
     save(one: Synthesis, text: string): Synthesis;
+    /** what is written about can have gone, in another window */
+    gone?(one: Synthesis): boolean;
     /** there is nothing that Escape could take back */
     empty?(): boolean;
     /** where the keys go afterwards, if not to where they came from */
     name?(): string;
   }
 
+  const without = (id: string, ref?: string) => (all: Synthesis) =>
+    !all.questions.some(
+      (one) =>
+        one.id === id &&
+        (!ref || one.evidence.some((each) => each.ref === ref)),
+    );
+
   /** Every letter is kept at once; all of it is one step to take back. */
-  function field(
-    { value, label, hint, save, empty, name }: Edit,
+  function writer(
+    { value, label, hint, save, gone, empty, name }: Edit,
     /** what stands here when nobody writes */
     words: HTMLElement = el("span"),
   ) {
@@ -689,31 +717,35 @@ export function createQuestions(
       hint: hint && getString(hint),
       typed(text) {
         delete line.input.dataset.untouched;
-        writing = true;
+        field = line.input;
+        typing = true;
         change((one) => save(one, text), step);
+        typing = false;
       },
       cancel: () => !empty?.() && change((one) => save(one, value)),
       done(here, text) {
         if (disposed) return;
-        writing = false;
+        field = undefined;
+        if (text !== value && gone?.(now())) lost(text);
         if (here && name) line.input.dataset.focus = name();
         if (!here) {
           // left for something else that may begin before all is drawn anew
           words.textContent = text || words.textContent;
           line.node.replaceWith(words);
-        }
-        paint();
+          // what the keyboard goes to has to be there until it has arrived
+          win.setTimeout(paint);
+        } else paint();
       },
     });
     return line;
   }
 
   function edit(words: HTMLElement, options: Edit) {
-    if (writing) return;
-    const line = field(options, words);
-    const place = words.closest("[data-focus]") as HTMLElement;
+    const place = words.closest("[data-focus]") as HTMLElement | null;
+    if (writing() || !place?.isConnected) return;
+    const line = writer(options, words);
     line.input.dataset.focus = place.dataset.focus;
-    writing = true;
+    field = line.input;
     words.replaceWith(line.node);
     line.focus();
   }
@@ -722,7 +754,7 @@ export function createQuestions(
   function asking(name: "first" | "new") {
     const { id, save } = newQuestion();
     const there = (one: Synthesis) => one.questions.some((q) => q.id === id);
-    const line = field({
+    const line = writer({
       value: "",
       label: "synthesis-question",
       hint: "synthesis-question-hint",
@@ -741,8 +773,8 @@ export function createQuestions(
   }
 
   function adding() {
-    const line = el("div", "zest-question-add");
-    line.setAttribute("role", "row");
+    const row = el("div", "zest-question-add");
+    row.setAttribute("role", "row");
     const button = el("button", "zest-btn");
     button.type = "button";
     button.title = `${getString("synthesis-question-new")} (N)`;
@@ -753,19 +785,19 @@ export function createQuestions(
     const cell = el("div");
     cell.setAttribute("role", "gridcell");
     cell.append(button);
-    line.append(cell);
+    row.append(cell);
     const ask = () => {
-      if (writing) return;
-      const field = asking("new");
-      writing = true;
-      cell.replaceChildren(field.node);
-      field.focus();
-      line.scrollIntoView?.({ block: "nearest" });
+      if (writing()) return;
+      const line = asking("new");
+      field = line.input;
+      cell.replaceChildren(line.node);
+      line.focus();
+      row.scrollIntoView?.({ block: "nearest" });
     };
     const stops: Place[][] = [[]];
     stop(stops, 0, { node: button, enter: ask, press: ask }, "new");
     keys.lines.push(stops);
-    return line;
+    return row;
   }
 
   /** Nothing is asked yet: the page is one field to do so. */
@@ -788,9 +820,9 @@ export function createQuestions(
   /* ---- keys and the mouse ---- */
 
   /** The reader went there: its paper is the chosen one everywhere. */
-  function go(stop: Place) {
+  function go(stop: Place, preventScroll = false) {
     keys.enter(stop);
-    stop.node.focus();
+    stop.node.focus({ preventScroll });
     if (stop.question) aim(stop.question.id);
     const item = stop.row && Zotero.Items.get(stop.row.itemID);
     if (item) context.paper.choose(item);
@@ -830,10 +862,31 @@ export function createQuestions(
   const stopOf = ({ target }: Event) =>
     keys.of((target as Element).closest?.("button, textarea, [data-focus]"));
   node.addEventListener("keydown", pressed as EventListener);
+  /**
+   * What the first press of a double click was on. The first click opens the
+   * passages and brings one in sight, so the second may be over something else.
+   */
+  let began: Place | undefined;
+  const moved = (event: Event) =>
+    (event as MouseEvent).detail > 1 &&
+    !!began?.row &&
+    !(event.target as Element).closest("textarea") &&
+    stopOf(event)?.node.dataset.focus !== began.node.dataset.focus;
   node.addEventListener("mousedown", (event) => {
+    if (moved(event)) return event.preventDefault();
     const stop = stopOf(event);
-    if (stop) go(stop);
+    if ((event as MouseEvent).detail < 2) began = stop;
+    // what moved under the pointer would not get the click
+    if (stop) go(stop, true);
   });
+  node.addEventListener(
+    "click",
+    (event) => {
+      // nor does a button there do what it says
+      if (moved(event)) event.stopPropagation();
+    },
+    true,
+  );
   node.addEventListener(
     "click",
     guard("question click", (event: Event) => {
@@ -844,7 +897,7 @@ export function createQuestions(
   node.addEventListener(
     "dblclick",
     guard("question open", (event: Event) => {
-      const { row } = stopOf(event) ?? {};
+      const { row } = began ?? stopOf(event) ?? {};
       if (row) open(row);
     }),
   );
@@ -870,7 +923,9 @@ export function createQuestions(
     }),
   );
   const stopFollowing = syntheses.onChange((news) => {
-    if (news !== "file") changed();
+    // all of it for every letter would be felt; it is drawn when that is over
+    if (news === "file" || typing || (news === "typing" && elsewhere())) return;
+    changed();
   });
 
   /* ---- what can be done with a question and its evidence ---- */
@@ -936,6 +991,9 @@ export function createQuestions(
     if (!node.contains(doc.activeElement)) focus();
   }
 
+  /** All may have been drawn anew under the menu: what stands there now. */
+  const again = ({ node: { dataset } }: Place) => named(dataset.focus!);
+
   const menuOf = (stop: Place): MenuLines =>
     isHeld(stop)
       ? evidenceLines(stop)
@@ -989,7 +1047,7 @@ export function createQuestions(
       lines.push("separator", {
         label: getString("synthesis-figure-edit"),
         key: "F2",
-        run: () => stop.edit?.(),
+        run: () => again(stop)?.edit?.(),
       });
       if (one.figure !== undefined)
         lines.push({
@@ -1006,12 +1064,12 @@ export function createQuestions(
 
   function linesOf(stop: Place, question: Question): MenuLines {
     const alt = Zotero.isMac ? "⌥" : "Alt+";
-    const title = named(`question-${question.id}`);
+    const title = `question-${question.id}`;
     const lines: MenuLines = [
       {
         label: getString("synthesis-question-edit"),
-        key: stop === title ? "F2" : undefined,
-        run: () => title?.edit?.(),
+        key: stop.node.dataset.focus === title ? "F2" : undefined,
+        run: () => named(title)?.edit?.(),
       },
       {
         label: getString("synthesis-question-up"),
@@ -1029,7 +1087,10 @@ export function createQuestions(
     if (note)
       lines.push("separator", {
         label: getString("synthesis-question-note"),
-        run: () => note(question),
+        run() {
+          const as = now().questions.find(({ id }) => id === question.id);
+          if (as) note(as);
+        },
       });
     lines.push("separator", {
       label: getString("synthesis-question-delete"),
@@ -1062,7 +1123,9 @@ export function createQuestions(
       keys.tab?.row &&
       (Zotero.Items.get(keys.tab.row.itemID) as Zotero.Item | undefined),
     focus,
+    /** A new question, which the search would hide. */
     ask() {
+      find.clear();
       const last = keys.lines.at(-1)?.[0][0];
       (last?.node.dataset.focus === "new" ? last.press : focus)?.();
     },

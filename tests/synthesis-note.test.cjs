@@ -2,14 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
 const { Blob, Buffer } = require("node:buffer");
-const { zoteroHost } = require("./zotero-fixture.cjs");
+const { clock, zoteroHost } = require("./zotero-fixture.cjs");
 
 const PNG = (name) =>
   `data:image/png;base64,${Buffer.from(name).toString("base64")}`;
 
 /** A library, a group, and the way Zotero 10 and 11 write an annotation. */
-function setup() {
-  const host = zoteroHost();
+function setup(options) {
+  const host = zoteroHost(options);
   const { Zotero, paper, items } = host;
   /** everything that happens, in its order */
   const log = [];
@@ -90,6 +90,7 @@ function setup() {
     group,
     ref,
     create: createSynthesisNote,
+    load: harness.load,
     /** the marks of a paper that was published then */
     marks: (year, marks, data) => {
       const item = paper({ title: `T${year}`, year, marks, ...data });
@@ -310,6 +311,40 @@ test("nothing is left of a note that fails halfway", async () => {
   t.editor.saves = false;
   t.editor.createNoteFromAnnotations = async () => ({ getNote: () => "<p/>" });
   await assert.rejects(t.create(one), /another way/);
+});
+
+test("Zotero waits for a note when it closes, and takes away one that takes too long", async () => {
+  for (const slow of [1000, 9000]) {
+    const time = clock();
+    const t = setup({ time });
+    const marks = t.marks(2020, [{ type: "image" }, { type: "image" }]);
+    marks.forEach((mark, i) => (mark.picture = `N${i}`));
+    const { importEmbeddedImage } = t.Zotero.Attachments;
+    t.Zotero.Attachments.importEmbeddedImage = async (options) => {
+      await new Promise((done) => time.setTimeout(done, slow));
+      return importEmbeddedImage(options);
+    };
+    const { createNotes } = t.load("src/workbench/notes.ts");
+    const { features } = t.load("src/features.ts");
+    const at = (id) => features.findIndex((one) => one.id === id);
+    // they end in the opposite order
+    assert.ok(at("notes") > at("syntheses"));
+    const notes = createNotes(
+      { library: () => undefined, scope: { collection: () => undefined } },
+      { show() {}, gone: false },
+    );
+    void notes.fromQuestions(synthesis(t.question("q1", { for: marks })));
+    await time.pass(500);
+    assert.equal(t.items.get(9000).html, "", "half of it");
+    let over = false;
+    void features[at("notes")].quit().then(() => (over = true));
+    await time.pass(slow === 1000 ? 1000 : 7900);
+    assert.equal(over, false);
+    await time.pass(slow === 1000 ? 600 : 2200);
+    assert.ok(over, "and not for ever");
+    if (slow === 1000) assert.match(t.items.get(9000).html, /FILEN1/);
+    else assert.equal(t.items.has(9000), false);
+  }
 });
 
 test("a note that is too long to be synced says so", async () => {

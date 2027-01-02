@@ -5,6 +5,7 @@ const { clock } = require("./zotero-fixture.cjs");
 
 const FILE = "/data/zest-synthesis.json";
 const BAK = `${FILE}.bak`;
+const BYTES = "no text at all";
 const main = {};
 const other = {};
 
@@ -29,6 +30,10 @@ function disk(contents = {}) {
     },
     IOUtils: {
       exists: async (path) => files.has(path),
+      async read(path) {
+        await call("read", path);
+        return files.get(path);
+      },
       async copy(from, to) {
         await call("copy", from, to);
         files.set(to, files.get(from));
@@ -44,6 +49,8 @@ function disk(contents = {}) {
       File: {
         async getContentsAsync(path) {
           await call("read", path);
+          // it can be read, and is no text
+          if (files.get(path) === BYTES) throw new Error("not UTF-8");
           return files.get(path);
         },
         async putContentsAsync(path, text) {
@@ -238,6 +245,46 @@ test("a file that can't be set aside is never written over", async () => {
   assert.equal(d.count("write"), 0);
 });
 
+test("a file that only can't be read just now is not damaged: it is tried again, then left alone", async () => {
+  for (const where of [FILE, BAK]) {
+    const files = { [where]: saying("good") };
+    if (where === FILE) files[BAK] = saying("old");
+    const d = disk(files);
+    d.broken.add("read");
+    let started = d.start(false);
+    await d.time.pass(300);
+    d.broken.clear();
+    await d.time.pass(5000);
+    let store = await started;
+    await store.init();
+    assert.equal(store.trouble, undefined);
+    assert.equal(store.of(main).name, "good");
+    await store.end();
+    assert.equal(d.files.size, 2, "nothing was set aside");
+    const before = Object.fromEntries(d.files);
+
+    d.broken.add("read");
+    started = d.start(false);
+    await d.time.pass(5000);
+    store = await started;
+    await store.init();
+    assert.equal(store.trouble, "synthesis-file-unread");
+    assert.equal(store.news, undefined);
+    d.broken.clear();
+    store.called("new");
+    await store.end();
+    assert.deepEqual(Object.fromEntries(d.files), before, "as they were");
+  }
+  // one whose bytes can be had is damaged
+  const d = disk({ [FILE]: BYTES, [BAK]: saying("old") });
+  const started = d.start(false);
+  await d.time.pass(5000);
+  const store = await started;
+  await store.init();
+  assert.equal(store.news.id, "synthesis-file-restored");
+  assert.equal(d.files.get(`/data/${store.news.name}`), BYTES);
+});
+
 test("what had to be left out is in a copy, and is said only once", async () => {
   const odd = JSON.parse(saying("a"));
   odd.list[0].loose.push({ ref: "nowhere" });
@@ -323,6 +370,7 @@ test("each window remembers which one it looks at", async () => {
   const d = disk({ [FILE]: saying("a", "b") });
   const store = await d.start();
   assert.deepEqual([store.of(main).name, store.of(other).name], ["a", "a"]);
+  store.stay(other);
   const mine = store.add(main, "c");
   assert.deepEqual([store.of(main).name, store.of(other).name], ["c", "a"]);
   store.view(other, "s2");

@@ -1,5 +1,6 @@
 import { config } from "../../package.json";
 import { newId } from "../core/config";
+import { textOf, UNREAD } from "../core/files";
 import { getString } from "../utils/locale";
 import { clearTimeout, setTimeout } from "../utils/timers";
 import {
@@ -12,8 +13,9 @@ import {
 /**
  * `<dataDir>/zest-synthesis.json`: what the reader has put together in 证据综合,
  * one copy for all windows. Nothing here can be fetched again, so the file is
- * never given up: one that can't be read is set aside, and `.bak` is what was
- * read when Zotero last started.
+ * never given up: one that is damaged is set aside, and `.bak` is what was
+ * read when Zotero last started. One that the disk doesn't hand out is not
+ * damaged: it stays where it is, and nothing is written over it.
  */
 
 /** nothing new for so long, and it is written */
@@ -25,14 +27,16 @@ export type Trouble =
   | "synthesis-unsaved"
   /** a later Zest wrote it: neither read nor written */
   | "synthesis-file-newer"
-  /** it can't be read and can't be set aside: not written either */
+  /** the disk doesn't hand it out: it may be whole, and isn't written */
+  | "synthesis-file-unread"
+  /** it is damaged and can't be set aside: not written either */
   | "synthesis-file-stuck";
 
-/** what happened while it was read; said once */
+/** what happened while it was read; kept until a page has shown it */
 export interface News {
   id:
     "synthesis-file-restored" | "synthesis-file-empty" | "synthesis-file-lost";
-  /** the file as it was is here */
+  /** the file as it was is here; "" when there was none */
   name: string;
 }
 
@@ -96,27 +100,28 @@ export class SynthesisStore {
       }
     };
     const read = async (from: string) => {
+      const text = await textOf(from);
+      if (text === undefined || text === UNREAD) return text;
       try {
-        if (!(await IOUtils.exists(from))) return undefined;
-        const text = (await Zotero.File.getContentsAsync(from)) as string;
         return readFile(JSON.parse(text));
       } catch (e) {
-        ztoolkit.log(`[synthesis] unreadable: ${from}`, e);
+        ztoolkit.log(`[synthesis] damaged: ${from}`, e);
         await keep(from, "move");
         return undefined;
       }
     };
     const own = await read(path);
-    this.sound = !!own;
+    this.sound = !!own && own !== UNREAD;
     const found = own ?? (await read(`${path}.bak`));
-    if (found === "newer") this.trouble = "synthesis-file-newer";
+    if (found === UNREAD) this.trouble = "synthesis-file-unread";
+    else if (found === "newer") this.trouble = "synthesis-file-newer";
     else if (found) {
       this.data = found.file;
       if (found.lost) await keep(own ? path : `${path}.bak`, "copy");
     }
     this.path = path;
     const [name = ""] = aside;
-    if (this.trouble || found === "newer") return;
+    if (this.trouble || found === "newer" || found === UNREAD) return;
     if (!found) {
       if (name) this.news = { id: "synthesis-file-empty", name };
       return;
@@ -133,14 +138,16 @@ export class SynthesisStore {
     return this.data.list;
   }
 
-  /** The one that a main window looks at, whatever the others do. */
+  /**
+   * The one that a main window looks at. One that has looked at none yet
+   * follows the others, also when something of it is drawn in its item pane.
+   */
   of(main: Window): Synthesis {
     const { list, last } = this.data;
-    const one =
-      this.find(this.viewed.get(main)) ?? this.find(last) ?? list.at(0);
-    if (one) this.viewed.set(main, one.id);
     return (
-      one ??
+      this.find(this.viewed.get(main)) ??
+      this.find(last) ??
+      list.at(0) ??
       (this.blank ??= {
         id: newId("s"),
         name: getString("matrix-title"),
@@ -148,6 +155,12 @@ export class SynthesisStore {
         loose: [],
       })
     );
+  }
+
+  /** Its page is open there: it stays with this one, whatever the others do. */
+  stay(main: Window) {
+    const { id } = this.of(main);
+    if (this.find(id)) this.viewed.set(main, id);
   }
 
   view(main: Window, id: string) {

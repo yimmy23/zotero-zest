@@ -44,6 +44,8 @@ export interface AISession<T> {
   setting?: boolean;
   pasted?: string;
   controller?: AbortController;
+  /** the asking whose material is being collected */
+  asking?: object;
   /** every card showing this session: the library pane and a reader's pane */
   cards?: Map<HTMLElement, () => void>;
 }
@@ -141,9 +143,19 @@ function explain(e: unknown): { message: string; setting?: boolean } {
   };
 }
 
-/** The result is no longer wanted. */
-export const dropResult = (session: AISession<any>) =>
-  move(session, { phase: "idle", result: undefined, message: "" });
+/** The result is no longer wanted, nor one that is still to come. */
+export function dropResult(session: AISession<any>) {
+  session.controller?.abort();
+  move(session, {
+    phase: "idle",
+    asking: undefined,
+    controller: undefined,
+    prepared: undefined,
+    pasted: "",
+    result: undefined,
+    message: "",
+  });
+}
 
 /** Something the result refers to has changed: draw it again. */
 export function redrawResult(session: AISession<any>) {
@@ -157,11 +169,15 @@ export async function askAI<T>(
 ) {
   if (session.phase !== "idle" && session.phase !== "done") return;
   const before = session.result === undefined ? "idle" : "done";
-  move(session, { phase: "preparing", message: "", pasted: "" });
+  const asking = {};
+  const wanted = () => session.asking === asking;
+  move(session, { phase: "preparing", asking, message: "", pasted: "" });
   try {
     const service = currentService();
     // Said at once, not after the reader has read what would be sent.
-    if (await lacksKey(service))
+    const keyless = await lacksKey(service);
+    if (!wanted()) return;
+    if (keyless)
       return move(session, {
         phase: before,
         message: getString("ai-need-key", {
@@ -170,13 +186,10 @@ export async function askAI<T>(
         setting: true,
       });
     const prepared = await prepare();
-    move(session, {
-      phase: "confirm",
-      prepared,
-      target: await target(service),
-    });
+    const where = await target(service);
+    if (wanted()) move(session, { phase: "confirm", prepared, target: where });
   } catch (e) {
-    move(session, { phase: before, ...explain(e) });
+    if (wanted()) move(session, { phase: before, ...explain(e) });
   }
 }
 

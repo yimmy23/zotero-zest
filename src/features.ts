@@ -94,6 +94,7 @@ import {
   installViewShortcuts,
   uninstallViewShortcuts,
 } from "./views/viewShortcuts";
+import { finishNotes } from "./workbench/notes";
 import { closeWorkbenches } from "./workbench/window";
 
 /**
@@ -552,6 +553,7 @@ export const features: readonly Feature[] = [
         screenY,
       }),
   }),
+  { id: "notes", start: () => finishNotes, quit: finishNotes },
   { id: "workbench", start: () => closeWorkbenches },
   {
     id: "rating import",
