@@ -10,6 +10,7 @@ import {
   windowOf,
   type LibraryHost,
 } from "../host/library";
+import { offerTables } from "../modules/journalTables";
 import { clearLabelFilter } from "../tags/labelFilter";
 import { installTagTree, uninstallTagTree } from "../tags/nestedTree";
 import { removeNotices } from "../ui/notices";
@@ -51,6 +52,7 @@ export async function bindLibraryView(host: LibraryHost): Promise<void> {
   installSorting(windowOf(host));
   installTagTree(host);
   installToolbarMenu(host);
+  offerTables([host]);
   await useColumnSets(host);
 }
 

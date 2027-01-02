@@ -185,3 +185,24 @@ test("on the selected row the colours of tags and annotations stay, with a line 
       cell,
     );
 });
+
+test("without a count, a paper that can be looked up says how that is done", () => {
+  const { draw, library, Item } = list(
+    "src/columns/citations.ts",
+    "citationsColumn",
+    {
+      papers: [
+        { doi: "10.1234/a" },
+        {},
+        { doi: "10.1234/b", readOnly: true },
+        { doi: "10.1234/c", extra: "Citations: 1234 (Crossref) [2026-08-18]" },
+      ],
+    },
+  );
+  const [open, nameless, fixed, counted] = library.map((item) => draw(item));
+  assert.equal(open.title, "citations-empty-tip");
+  assert.equal(open.getAttribute("aria-label"), "citations-empty-tip");
+  for (const cell of [nameless, fixed, draw(new Item("note"), "")])
+    assert.ok(!cell.title);
+  assert.match(counted.title, /^citations-cell-tip/);
+});

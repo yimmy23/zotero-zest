@@ -77,7 +77,7 @@ pref("statusAuto.markEmpty", false);
 pref("extra.stripOnExport", true);
 
 // Who translates abstracts: auto (the service chosen in Translate for Zotero,
-// else Microsoft's), plugin or microsoft
+// else Microsoft's, else Google in Translate for Zotero), plugin or microsoft
 pref("translate.service", "auto");
 
 // Nested tag tree
@@ -88,7 +88,9 @@ pref("nestedTags.sort", "az");
 pref("nestedTags.matchChildTags", true);
 
 // Journal rank / impact factor
-// off by default: enabling it starts journal lookups for every visible row
+// Off here, and switched on once in a new profile (src/features.ts). Shipping
+// them switched on would also bring them back for whoever switched them off:
+// Zotero doesn't keep a choice that is the same as what ships.
 pref("column.pubtags.enable", false);
 pref("column.if.enable", false);
 pref("column.venue.enable", false);
@@ -104,6 +106,9 @@ pref("rank.useOpenAlex", true);
 // off by default: fetching journal ranks talks to third-party APIs, so the
 // user opts in (local datasets and the cache work without it)
 pref("rank.autoFetch", false);
+// a line above the list while the journal tables are missing, until it is
+// answered with no
+pref("rank.offerTables", true);
 // IF column
 pref("if.field", "sciif");
 pref("if.standardOnly", false);
@@ -128,6 +133,7 @@ pref("authors.etAl", "");
 pref("authors.omitted", "");
 
 // Citation counts (fetched on request only, never automatically)
+// off here for the same reason as column.pubtags.enable
 pref("column.citations.enable", false);
 // only while the plugin Refs is there to count
 pref("column.within.enable", true);

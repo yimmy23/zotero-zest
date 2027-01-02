@@ -235,6 +235,18 @@
 - 发布前看：更新一批论文的被引和期刊数据，途中断网，再恢复：其余来源继续，提示写明是谁并能关掉。逐个来源看有没有回应；一直不回应的，查它是不是已经停用。
 - 相关：`src/core/http.ts`、`src/core/secrets.ts`、`src/cite`、`src/rank`、`src/authors`、`src/modules/bulk.ts`、`src/works`
 
+### 停刊或两年没有文章的期刊，影响因子显示 0.00
+
+- 原因：OpenAlex 没有数据时也返回 0。0 不再当作数值，旧缓存里的也不显示。
+- 发现：2.1.0 之后，用真实文献逐页检查时发现。
+- 测试：`tests/rank.test.cjs › a journal without papers of the last two years has no figure, rather than 0.00`
+
+### 利益冲突声明被列为作者机构
+
+- 原因：出版社把声明写在了地址栏里，来源照样返回。认出这类声明并去掉，旧缓存里的也不显示。
+- 发现：2.1.0 之后，用真实文献逐页检查时发现。
+- 测试：`tests/authorship-details.test.cjs › a declaration in the place of an address is no institution, not even from the cache`
+
 ### 更新上千篇的被引时，一个来源连不上，后面的文献全部搁下，红色提示关不掉
 
 - 原因：一个来源不回应就停下整批，提示也不写是谁。现在只避开没有回应的来源，一分钟后再问；提示写明来源，并能关掉。
@@ -468,6 +480,12 @@
 - 发布前看：在 Zotero 11 的一个窗口里开两个文库标签页，再开第二个窗口：筛选、标签树和工作台各管各的，关掉一个不影响另一个。
 - 相关：`src/host`、`src/views`、`src/tags`、`src/workbench/window.ts`
 
+### 只读群组的标签菜单里，还能点重命名和删除
+
+- 原因：菜单没有看文库能不能改。只读的文库里这两项停用。
+- 发现：2.1.0 之后，逐页检查时发现。要有一个只读的群组文库。
+- 测试：`tests/tag-rename.test.cjs › the tags of a group that may only be read can't be renamed or deleted`
+
 ### Zotero 11 同一窗口的第二个文库标签页，筛选和标签树只认第一个
 
 - 原因：状态按窗口保存。改为按文库视图保存，后台标签页不计算，选中时补算。
@@ -503,6 +521,24 @@
 - 都查：`tests/workbench-pages.test.cjs › the last list never stands under the name of the next one`、`tests/workbench-pages.test.cjs › a repaint waits while the button is down, so the click finds its row`
 - 发布前看：每一页都开一次：空的、几篇的、几百篇的各看一遍；和 Refs 一起装时，先选论文再开、开着再换、从别的页切来，“引文脉络”都跟着变。
 - 相关：`src/workbench`、`src/works`、`src/annots`、`src/kit/messages.ts`
+
+### 每年一月，“在读”里去年的日期都被截成“2026-…”
+
+- 原因：日期只要不在今年就写上年份，列宽放不下。不足 11 个月的不写年份，列也加宽。
+- 发现：2.1.0 之后，一月里逐页检查时发现。别的月份看不出来。
+- 测试：`tests/table.test.cjs › a day is named no longer than it needs to be`
+
+### 一篇超高被引的论文，让其他横条都缩成一个点
+
+- 原因：横条以最大的数为满格。改为以九成文献以内的数为满格。
+- 发现：2.1.0 之后，用真实文献逐页检查时发现。示例数据差距小，看不出来。
+- 测试：`tests/table.test.cjs › one work that everybody cites leaves the other bars their length`
+
+### 名字带 Jr. 或 III 的作者，只显示“Jr”
+
+- 原因：把最后一个词当成姓。姓名后缀不算姓；全大写的 JR 仍当作名字的缩写。
+- 发现：2.1.0 之后，用真实文献逐页检查时发现。
+- 测试：`tests/table.test.cjs › a name is as short as it can be and still say who`
 
 ### 文库里选了论文，“引文脉络”页仍空白或写还没有选
 

@@ -4,6 +4,7 @@ import { zestDB } from "../core/db";
 import { http } from "../core/http";
 import {
   amount,
+  declineTables,
   downloadTables,
   journalsChanged,
   tableName,
@@ -265,13 +266,17 @@ function journalTables(form: Form, tell: Tell) {
   const get = button(getString("set-tables-get"), "download tables", () =>
     downloadTables(win),
   );
-  const drop = trash(form, getString("set-table-remove"), () =>
-    remove(
+  const drop = trash(form, getString("set-table-remove"), () => {
+    const removed = remove(
       form,
       datasets().flatMap(({ id }) => (showJCRTableOf(id) ? id : [])),
       getString("set-tables"),
-    )?.catch((e) => tell({ kind: "error", text: String(e) })),
-  );
+    );
+    if (!removed) return undefined;
+    // whoever takes them away doesn't want to be offered them again
+    declineTables();
+    return removed.catch((e) => tell({ kind: "error", text: String(e) }));
+  });
   const draw = () => {
     const wanted = tablesToGet();
     const missing = wanted.filter((table) => !tableInfo(table));

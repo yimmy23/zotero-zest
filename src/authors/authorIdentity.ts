@@ -88,6 +88,10 @@ function text(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+/** Publishers print these where the address of an author belongs. */
+const NO_PLACE =
+  /^(?:disclosures?|(?:conflicts?|declarations?) of interests?|competing interests?|funding)\b|\bnothing to disclose\b/i;
+
 function institutions(raw: unknown): NonNullable<CachedAuthorship["af"]> {
   if (!Array.isArray(raw)) return [];
   const out: NonNullable<CachedAuthorship["af"]> = [];
@@ -96,7 +100,7 @@ function institutions(raw: unknown): NonNullable<CachedAuthorship["af"]> {
     const n = text(value?.n, 2000);
     const i = text(value?.i, 100).split("/").pop();
     const key = i || n.normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
-    if (!n || seen.has(key)) continue;
+    if (!n || seen.has(key) || (!i && NO_PLACE.test(n))) continue;
     seen.add(key);
     out.push(i ? { i, n } : { n });
   }
@@ -155,7 +159,7 @@ function sanitizeRows(raw: unknown): CachedAuthorship[] | null {
     if (!i || !n) continue;
     const row: CachedAuthorship = { i, n };
     const a = text(r.a, 2000);
-    if (a) row.a = a;
+    if (a && !NO_PLACE.test(a)) row.a = a;
     if (r.v === 2) {
       row.v = 2;
       if (["first", "middle", "last"].includes(r.p)) row.p = r.p;

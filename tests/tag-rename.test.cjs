@@ -264,3 +264,17 @@ test("a branch is deleted only after a yes, and clearing the colour keeps its em
   f.open().choose("tags-menu-color-clear");
   assert.deepEqual(f.rules(), [{ prefix: "A", emoji: "🧪" }]);
 });
+
+test("the tags of a group that may only be read can't be renamed or deleted", () => {
+  const f = fixture({ "#A": [1] });
+  const disabled = () =>
+    f
+      .open()
+      .querySelectorAll("menuitem")
+      .filter((item) => item.getAttribute("disabled") === "true")
+      .map((item) => item.getAttribute("label"));
+  assert.deepEqual(disabled(), []);
+  const { get } = f.Zotero.Libraries;
+  f.Zotero.Libraries.get = (id) => ({ ...get(id), editable: false });
+  assert.deepEqual(disabled(), ["tags-menu-rename", "tags-menu-delete"]);
+});

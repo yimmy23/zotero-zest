@@ -202,7 +202,10 @@ function zotero(options = {}) {
         "src/core/db.ts": {
           zestDB: {
             ...zestDB,
-            init: async () => did.push([name, "database opened"]),
+            async init() {
+              did.push([name, "database opened"]);
+              host.files.set("/data/zest.sqlite", "");
+            },
             close: async () => did.push([name, "database closed"]),
           },
         },
@@ -282,7 +285,7 @@ test("it starts in every window, and when it is switched off nothing is left", a
   }
   assert.deepEqual(
     [...z.columns.values()].map(({ dataKey }) => dataKey),
-    ["reading", "status", "texttags", "rating"],
+    ["reading", "status", "texttags", "pubtags", "citations", "rating"],
     "the rest is off until it is chosen",
   );
   assert.equal(z.sections.size, 3);
@@ -323,7 +326,7 @@ test("switched off in the middle of everything, it still leaves nothing", async 
   document.querySelector(".zest-tagtree-row").click();
   await z.time.pass(500);
   assert.notEqual(z.look().list, before.list);
-  assert.equal(z.notices().length, 1);
+  assert.equal(z.notices().length, 2, "beside the offer of the tables");
   // a menu is open, and so are the workbench and a message
   const { openWorkbench } = zest.harness.load("src/workbench/window.ts");
   const opened = [];
@@ -415,7 +418,7 @@ test("a new copy takes over from the old one, and the old one takes nothing of i
     "never two copies in one file",
   );
   assert.equal(z.Zotero[config.addonInstance], next.addon);
-  assert.equal(z.columns.size, 4, "registered again after Zotero's sweep");
+  assert.equal(z.columns.size, 6, "registered again after Zotero's sweep");
   assert.equal(z.sections.size, 3);
   const now = z.look();
   for (const [name, value] of Object.entries(running)) {
@@ -673,4 +676,182 @@ test("an older version's list with CAS goes once; the same list written later is
   const own = zotero({ prefs: { migrated: 1, "rank.fields": "sciUp, sci" } });
   await own.load("zest").start();
   assert.equal(own.pref("rank.fields"), "sciUp, sci");
+});
+
+/* ---- the first start, and journal data that is missing ---- */
+
+const OFFER = "tables-offer";
+const lines = (win) =>
+  win.document
+    .querySelectorAll(".zest-notice-text")
+    .map((line) => line.textContent);
+const pressIn = (win, label) =>
+  win.document
+    .querySelectorAll(".zest-notice-action")
+    .find((button) => button.textContent === label)
+    .click();
+const SHEETS = {
+  xr: "Journal,年份,ISSN,EISSN,大类中文名,大类新锐分区,Top\nA,2026,0340-7004,1432-0851,医学,2 区,Top",
+  cas: "Journal,年份,ISSN/EISSN,大类,大类分区,Top\nA,2025,0340-7004/1432-0851,医学,3 [9/20],否",
+  jcr: "Journal,ISSN,eISSN,IF(2025),Category_1,IF Quartile(2025)_1,IF Rank(2025)_1\nA,0340-7004,1432-0851,5.8,IMMUNOLOGY,Q1,40/183",
+};
+
+/** A copy whose requests are answered here; `lost` can't be fetched. */
+function offline(z, name = "zest") {
+  const zest = z.load(name);
+  const asked = [];
+  const lost = new Set();
+  const { SHOWJCR_SOURCES, showJCRURL } = zest.harness.load(
+    "src/rank/sources/showjcrDownload.ts",
+  );
+  for (const source of Object.values(SHOWJCR_SOURCES)) source.rows = 1;
+  zest.harness.load("src/core/http.ts").http.requestResult = async (
+    _method,
+    url,
+  ) => {
+    const table = Object.keys(SHEETS).find((one) => showJCRURL(one) === url);
+    asked.push(table ?? url);
+    return lost.has(table)
+      ? { kind: "unreachable", status: 0, value: null }
+      : { kind: "ok", status: 200, value: SHEETS[table] };
+  };
+  return Object.assign(zest, { asked, lost });
+}
+
+test("a new profile has the columns with journal ranks and citations; nobody else gets them", async () => {
+  const shown = (z) =>
+    ["pubtags", "citations"].filter((key) =>
+      [...z.columns.values()].some(({ dataKey }) => dataKey === key),
+    );
+  const fresh = zotero();
+  const first = offline(fresh, "first");
+  await first.start();
+  assert.deepEqual(shown(fresh), ["pubtags", "citations"]);
+  // one of them switched off stays off
+  fresh.setPref("column.citations.enable", false);
+  await first.stop();
+  await offline(fresh, "second").start();
+  assert.deepEqual(shown(fresh), ["pubtags"]);
+
+  for (const { prefs, file } of [
+    { file: true },
+    { prefs: { migrated: 1 } },
+    { prefs: { migrated: 2 } },
+  ]) {
+    const z = zotero({ prefs });
+    if (file) z.files.set("/data/zest.sqlite", "");
+    await offline(z).start();
+    assert.deepEqual(shown(z), []);
+    assert.deepEqual(lines(z.main), [], "and nothing is missing");
+  }
+});
+
+test("missing journal tables are offered above every list, until somebody says no", async () => {
+  const z = zotero();
+  const second = z.openMain();
+  const zest = offline(z);
+  await zest.start();
+  const third = z.openMain();
+  await zest.hooks.onMainWindowLoad(third);
+  await z.time.pass(1000);
+  for (const win of [z.main, second, third])
+    assert.deepEqual(lines(win), [OFFER]);
+  assert.deepEqual(zest.asked, [], "nothing is asked for by itself");
+
+  pressIn(second, "tables-offer-no");
+  for (const win of [z.main, second, third]) assert.deepEqual(lines(win), []);
+  z.setPref("column.if.enable", true);
+  await z.time.pass(500);
+  assert.deepEqual(lines(z.main), []);
+  await zest.stop();
+  await offline(z, "next").start();
+  assert.deepEqual(lines(z.main), []);
+  assert.deepEqual(zest.asked, []);
+  assert.deepEqual(z.did.logged, []);
+});
+
+test("only a table that a column in use reads is missed, also in a profile that isn't new", async () => {
+  const z = zotero({ prefs: { migrated: 2 } });
+  const zest = offline(z);
+  await zest.start();
+  assert.deepEqual(lines(z.main), []);
+  z.setPref("column.if.enable", true);
+  assert.deepEqual(lines(z.main), [OFFER]);
+  z.setPref("column.if.enable", false);
+  assert.deepEqual(lines(z.main), []);
+  z.setPref("column.pubtags.enable", true);
+  assert.deepEqual(lines(z.main), [OFFER]);
+  // only CAS can't be fetched, and that one isn't shown
+  zest.lost.add("cas");
+  pressIn(z.main, "set-tables-get");
+  await z.time.pass(2000);
+  await zest.stop();
+  const again = offline(z, "again");
+  await again.start();
+  assert.deepEqual(lines(z.main), []);
+  z.setPref("rank.fields", "xr, sciUp");
+  assert.deepEqual(lines(z.main), ["tables-offer-partly"]);
+  pressIn(z.main, "set-tables-complete");
+  await z.time.pass(2000);
+  assert.deepEqual(again.asked, ["cas"]);
+  assert.ok(!lines(z.main).includes("tables-offer-partly"));
+});
+
+test("what the reader's own table answers isn't missed, and the impact factor always leans on JCR", async () => {
+  const z = zotero({ prefs: { migrated: 2, "if.field": "sciif5" } });
+  const zest = offline(z);
+  await zest.start();
+  z.setPref("column.if.enable", true);
+  assert.deepEqual(lines(z.main), [OFFER]);
+  const own = zest.harness.load("src/rank/sources/localDataset.ts");
+  await own.saveDataset(
+    "Our list",
+    own.parseDataset("name,sciif\nA,5.8", "csv"),
+  );
+  await z.time.pass(1000);
+  assert.deepEqual(lines(z.main), []);
+  z.setPref("column.pubtags.enable", true);
+  assert.deepEqual(lines(z.main), [OFFER]);
+});
+
+test("one press brings the tables and says how the citations come; a failure is offered again at the next start", async () => {
+  const z = zotero();
+  const second = z.openMain();
+  const zest = offline(z);
+  await zest.start();
+  for (const table of Object.keys(SHEETS)) zest.lost.add(table);
+  pressIn(z.main, "set-tables-get");
+  assert.ok(!lines(z.main).includes(OFFER), "gone at once");
+  assert.deepEqual(lines(second), []);
+  await z.time.pass(2000);
+  assert.deepEqual(zest.asked, ["xr"], "the rest of an unreachable host");
+  assert.equal(lines(z.main).length, 1);
+  assert.match(lines(z.main)[0], /^set-tables-unreachable/);
+  await zest.stop();
+
+  const next = offline(z, "next");
+  await next.start();
+  assert.deepEqual(lines(z.main), [OFFER]);
+  pressIn(z.main, "set-tables-get");
+  await z.time.pass(2000);
+  assert.deepEqual(next.asked, ["xr", "jcr", "cas"]);
+  assert.deepEqual(lines(z.main), ["tables-offer-done"]);
+  await z.time.pass(20_000);
+  assert.deepEqual(lines(z.main), []);
+  await next.stop();
+
+  const last = offline(z, "last");
+  await last.start();
+  assert.deepEqual(lines(z.main), []);
+  assert.deepEqual(last.asked, []);
+});
+
+test("with a PDF in front the offer waits above the list", async () => {
+  const z = zotero();
+  z.main.Zotero_Tabs = { selectedType: "reader", selectedID: "tab-1" };
+  const zest = offline(z);
+  await zest.start();
+  // a small window of its own would have been logged: this host has none
+  assert.deepEqual(z.did.logged, []);
+  assert.deepEqual(lines(z.main), [OFFER]);
 });

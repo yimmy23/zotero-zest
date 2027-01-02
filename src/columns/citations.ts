@@ -1,8 +1,19 @@
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { citationOf, isStale } from "../cite";
+import { hasIdentifier } from "../cite/sources";
+import { itemIsEditable } from "../utils/items";
 import { makeCell, numKey, rowItem, type ColumnSpec } from "./registry";
 import { linkToCitations } from "./within";
+
+/** Nobody has been asked about this paper yet: say how that is done. */
+function emptyCell(cell: HTMLElement, item: Zotero.Item | null): HTMLElement {
+  if (!item?.isRegularItem() || !hasIdentifier(item) || !itemIsEditable(item))
+    return cell;
+  cell.title = getString("citations-empty-tip");
+  cell.setAttribute("aria-label", cell.title);
+  return cell;
+}
 
 /**
  * "Citations" column — reads the count straight out of Extra, so it is exact,
@@ -24,7 +35,7 @@ export function citationsColumn(): ColumnSpec {
     },
     renderCell: (index, data, column, _first, doc) => {
       const { cell, textSpan } = makeCell(doc, column, "citations");
-      if (!data) return cell;
+      if (!data) return emptyCell(cell, rowItem(doc, index));
       const item = rowItem(doc, index);
       const info = item ? citationOf(item) : undefined;
       if (!info) return cell;

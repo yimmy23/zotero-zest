@@ -311,6 +311,10 @@ test("a name is as short as it can be and still say who", () => {
     ["李 雷", "李 雷"],
     ["김민수", "김민수"],
     ["WHO", "WHO"],
+    ["F. Stephen Hodi Jr", "Hodi"],
+    ["Hodi FS Jr.", "Hodi"],
+    ["John Smith III", "Smith"],
+    ["Molina JR", "Molina"],
     ["  ", ""],
   ])
     assert.equal(familyName(name), expected, name);
@@ -330,6 +334,17 @@ test("a name is as short as it can be and still say who", () => {
   assert.equal(authorYear(book), "Author 2020");
 });
 
+test("one work that everybody cites leaves the other bars their length", () => {
+  const { fullBar } = createHarness(zoteroHost().options).load(
+    "src/workbench/cells.ts",
+  );
+  const usual = Array.from({ length: 29 }, (_, i) => 100 + i * 10);
+  assert.ok(fullBar([22100, ...usual]) <= 380);
+  assert.equal(fullBar([3, 40]), 40, "a few are measured against the largest");
+  assert.equal(fullBar([0, 0]), 1);
+  assert.equal(fullBar([]), 1);
+});
+
 test("a day is named no longer than it needs to be", () => {
   const host = zoteroHost();
   const { dayText } = createHarness(host.options).load(
@@ -339,7 +354,11 @@ test("a day is named no longer than it needs to be", () => {
   const at = (...parts) => new Date(...parts).getTime() / 1000;
   assert.equal(dayText(at(2026, 0, 2, 0, 1), now), "day-today");
   assert.equal(dayText(at(2026, 0, 1, 23, 59), now), "day-yesterday");
-  assert.equal(dayText(at(2025, 11, 31), now), "2025-12-31");
+  // January must not push every date of last year into a narrow column
+  assert.equal(dayText(at(2025, 11, 31), now), "12-31");
+  assert.equal(dayText(at(2025, 2, 1), now), "03-01");
+  assert.equal(dayText(at(2025, 0, 20), now), "2025-01-20");
+  assert.equal(dayText(at(2024, 11, 31), now), "2024-12-31");
   assert.equal(dayText(at(2026, 0, 1), new Date(2026, 5, 1)), "01-01");
   assert.equal(dayText(0, now), "");
   assert.equal(dayText(NaN, now), "");

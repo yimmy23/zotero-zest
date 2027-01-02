@@ -134,7 +134,7 @@ test("Zotero's search leaves the lines with the word, and unfolds those that hav
     ["服务"],
   );
   // behind an arrow
-  s.search("层级之间");
+  s.search("层级分隔");
   assert.deepEqual(found(s), { list: ["标签树*"] });
   const more = s.row("标签树").querySelector(".zest-set-more");
   assert.equal(more.getAttribute("aria-expanded"), "false");
@@ -255,6 +255,8 @@ const ELSEWHERE = [
   // once, by Zest itself
   "layout.seeded",
   "migrated",
+  // answered where it is asked, above the list
+  "rank.offerTables",
   // where they are used: the tag pane, the tag tree, the notes page
   "nestedTags.tab",
   "tags.hues",

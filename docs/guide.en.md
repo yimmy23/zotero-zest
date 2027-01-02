@@ -265,6 +265,9 @@ If GitHub can’t be reached, **Open in browser** lets you download the CSV file
 them as **Your own table**; the columns need no changes. The button beside it removes the
 tables. What was looked up online before stays.
 
+While data is missing, a line above the item list offers the same **Download**.
+**No thanks**, or removing the tables, ends it for good.
+
 The button fetches one checked version, commit `c8da202c`. Zest does not look for updates
 in the background. When a plugin update knows a newer year, the button says **Update**.
 
@@ -323,6 +326,8 @@ For a journal in several categories use JSON instead of repeating CSV rows:
 
 ### Citations
 
+The column starts out empty: select papers, right-click and choose
+**Zest → Update citations and journal data**.
 Citations are looked up only when you update them, and need a DOI or PMID. Choose the
 sources at **Settings → List → Citations**: Crossref and OpenAlex are on, and Semantic
 Scholar can be added. Sources differ in their counts. Point at a number to see its
@@ -370,12 +375,13 @@ select and copy its text, or right-click to copy a whole field.
   PMC, PubMed or Crossref by DOI or PMID. It is only shown, never written to the item.
 - **Translate** shows a translation, and **Original** goes back. Zest first uses the
   service and target language you chose in the Translate for Zotero plugin. Without the
-  plugin, or when its service fails, Microsoft Translator takes over and Zest says so.
+  plugin, or when its service fails, Microsoft Translator takes over, which is free, and
+  then Google in Translate for Zotero. Zest says so.
   Hover over **Translate** to see which one comes first.
   - **Progress**: while you wait, Zest names the service and shows the seconds and how
     many characters have arrived. Services that send their text bit by bit, as language
     models do, are shown as they write; the others appear once they are done. **Stop** ends
-    the wait at any time. After 8 seconds without an answer Zest says so and offers
+    the wait at any time. After 8 seconds without anything new Zest says so and offers
     Microsoft instead; after 30 silent seconds it gives that service up.
   - **How long a translation is kept**: on this computer, in the Zotero data folder, and
     never written to the item. The next time you open the paper it is there at once.
