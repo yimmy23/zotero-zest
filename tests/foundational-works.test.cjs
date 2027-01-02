@@ -65,7 +65,8 @@ function data(service, Zotero = {}) {
   const harness = createHarness({
     globals: { Zotero },
     mocks: {
-      "src/core/http.ts": { http: service.http, politeParam: () => "" },
+      "src/core/http.ts": { http: service.http },
+      "src/core/secrets.ts": { getSecret: async () => "" },
       "src/core/storage.ts": {
         cache: {
           configure() {},

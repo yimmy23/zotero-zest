@@ -1,6 +1,6 @@
 import { getNumPref, getPref } from "../utils/prefs";
 import { setTimeout, clearTimeout } from "../utils/timers";
-import { enter, keepQuiet, limitOf } from "../kit/limits";
+import { enter, keepQuiet, limitOf, type Limit } from "../kit/limits";
 
 /**
  * HTTP layer shared by all metadata sources.
@@ -28,11 +28,12 @@ export interface RequestOptions {
    */
   displayURL?: string;
   /**
-   * The URL carries a credential. Such a request is sent with a bare
-   * XMLHttpRequest instead of `Zotero.HTTP.request`, because Zotero logs every
-   * request URL to the debug console and its redaction only covers `key=`.
+   * The request carries a credential. It is sent with a bare XMLHttpRequest
+   * instead of `Zotero.HTTP.request`, because Zotero logs every request URL to
+   * the debug console and its redaction only covers `key=`. "header": it is in
+   * a header and nowhere else, so the answer may be cached under the URL.
    */
-  secret?: boolean;
+  secret?: boolean | "header";
   /** Rechecked when a queued request is about to run and after every await. */
   shouldContinue?: () => boolean;
   /** Record service-wide signals even when this consumer was cancelled. */
@@ -119,10 +120,9 @@ class Http {
    * the places are counted for both (kit/limits). Undefined: not any more.
    */
   private async place(
-    url: string,
+    limit: Limit,
     wanted: () => boolean,
   ): Promise<(() => void) | undefined> {
-    const limit = limitOf(url);
     const line = `${limit.host || "default"} ${limit.kind}`;
     const before = this.lines.get(line);
     const turn = (async () => {
@@ -217,8 +217,8 @@ class Http {
   }
 
   /** ms until `url`'s host may be asked again; 0 when it is fine */
-  throttledFor(url: string): number {
-    const until = this.throttledUntil.get(hostOf(url)) || 0;
+  throttledFor(url: string, { host } = limitOf(url)): number {
+    const until = this.throttledUntil.get(host) || 0;
     return Math.max(0, until - Date.now());
   }
 
@@ -277,9 +277,9 @@ class Http {
     if (!permitted(options))
       return { kind: "cancelled", value: null, status: 0 };
     const key = `${method} ${redactURL(url)} ${options.body || ""}`;
-    // a secret-bearing response must never sit in the shared cache — today's
+    // a URL with a secret must never be a key of the shared cache — today's
     // call sites also pass noCache, but the flag alone has to be enough
-    if (options.noCache || options.displayURL || options.secret) {
+    if (options.noCache || options.displayURL || options.secret === true) {
       return this.doRequest(method, url, options);
     }
     const cached = this.cacheGet(key);
@@ -310,22 +310,23 @@ class Http {
     url: string,
     options: RequestOptions,
   ): Promise<HttpResult> {
+    const limit = limitOf(url, !!options.secret);
     const maxRetries = options.retries ?? 2;
     for (let attempt = 0; ; attempt++) {
       if (!permitted(options))
         return { kind: "cancelled", value: null, status: 0 };
-      if (this.throttledFor(url))
+      if (this.throttledFor(url, limit))
         return { kind: "throttled", value: null, status: 429 };
       const leave = await this.place(
-        url,
-        () => permitted(options) && !this.throttledFor(url),
+        limit,
+        () => permitted(options) && !this.throttledFor(url, limit),
       );
       // every path that falls through to the delay assigns retryWait first
       let retryWait!: number;
       try {
         if (!permitted(options))
           return { kind: "cancelled", value: null, status: 0 };
-        if (this.throttledFor(url))
+        if (this.throttledFor(url, limit))
           return { kind: "throttled", value: null, status: 429 };
         const out = options.secret
           ? await rawRequest(method, url, options)
@@ -341,8 +342,8 @@ class Http {
             (cancelled || attempt >= maxRetries || asked > MAX_RETRY_WAIT))
         ) {
           const until = Date.now() + Math.max(asked, 30_000);
-          this.throttledUntil.set(hostOf(url), until);
-          keepQuiet(hostOf(url), until);
+          this.throttledUntil.set(limit.host, until);
+          keepQuiet(limit.host, until);
         }
         if (status !== 0) {
           // it answers again: nobody has to wait for the minute to pass
@@ -363,8 +364,9 @@ class Http {
           };
         }
         if (status === 429 || status >= 500 || status === 0) {
-          // A rate limit applies to the whole host, not just this DOI. Return
-          // immediately so the batch stops and queued requests see the block.
+          // A rate limit applies to all that is counted together (kit/limits),
+          // not just this DOI. Return immediately so the batch stops and queued
+          // requests see the block.
           if (
             status !== 429 &&
             (status === 0
@@ -554,10 +556,10 @@ export async function sendPrivately(
 export const http = new Http();
 
 /**
- * Polite-pool email for Crossref / OpenAlex / Unpaywall — empty when the user
- * has not given one. Callers must then omit the parameter entirely: sending a
- * constant fake address is not what the polite pool asks for, and it would
- * make every Zest user look like one client.
+ * Polite-pool email for Crossref — empty when the user has not given one.
+ * Callers must then omit the parameter entirely: sending a constant fake
+ * address is not what the polite pool asks for, and it would make every Zest
+ * user look like one client.
  */
 export function politeEmail(): string {
   return ((getPref("network.email") as string) || "").trim();

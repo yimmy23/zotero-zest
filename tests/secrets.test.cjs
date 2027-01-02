@@ -63,6 +63,32 @@ for (const version of [10, 11]) {
     test(`Zotero ${version}: ${name}`, () => run(fixture(version)));
 
   on(
+    "the key for OpenAlex is the one Refs has, and there is one",
+    async (h) => {
+      const all = () =>
+        h.manager.all.map(({ origin, httpRealm, username, password }) =>
+          [origin, httpRealm, username, password].join(" "),
+        );
+      const name = "openAlexApiKey";
+      h.manager.all.push({
+        origin: "chrome://refs",
+        httpRealm: name,
+        username: name,
+        password: "from-refs",
+      });
+      assert.equal(await h.getSecret(name), "from-refs");
+      await h.setSecret("openai", "only-zest");
+      await h.setSecret(name, "from-zest");
+      assert.deepEqual(all(), [
+        "chrome://zest openai openai only-zest",
+        `chrome://refs ${name} ${name} from-zest`,
+      ]);
+      assert.equal(await h.setSecret(name, ""), "removed");
+      assert.deepEqual(all(), ["chrome://zest openai openai only-zest"]);
+    },
+  );
+
+  on(
     "a key is saved, replaced and removed, and is in no preference",
     async (h) => {
       assert.equal(await h.getSecret("openai"), "");
@@ -134,6 +160,39 @@ for (const version of [10, 11]) {
       assert.equal(h.secretClearPending("easyscholar"), false);
       assert.deepEqual(h.prefs(), {});
       assert.deepEqual(h.logs, []);
+    },
+  );
+
+  on(
+    "a removal still owed takes the old key, not one saved in Refs since",
+    async (h) => {
+      const name = "openAlexApiKey";
+      const save = (password, timePasswordChanged) =>
+        (h.manager.all = [
+          {
+            origin: "chrome://refs",
+            httpRealm: name,
+            username: name,
+            password,
+            timePasswordChanged,
+          },
+        ]);
+      for (const [since, left] of [
+        [-60_000, []],
+        [60_000, ["fixture-from-refs"]],
+      ]) {
+        save("fixture-old", Date.now() - 120_000);
+        h.manager.locked = true;
+        assert.equal(await h.setSecret(name, ""), "clear-pending");
+        assert.doesNotMatch(JSON.stringify(h.prefs()), /fixture/);
+        h.manager.locked = false;
+        save("fixture-from-refs", Date.now() + since);
+        // also after a restart
+        assert.equal(await h.again().getSecret(name), left[0] ?? "");
+        assert.deepEqual(h.keys(name), left);
+        assert.equal(h.secretClearPending(name), false);
+        assert.deepEqual(h.prefs(), {});
+      }
     },
   );
 

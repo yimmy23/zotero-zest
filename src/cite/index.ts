@@ -90,10 +90,10 @@ type AskSource = (
 
 function sourceChain(): [CiteSource, AskSource][] {
   const chain: [CiteSource, AskSource][] = [];
-  if (getPref("cite.useCrossref") !== false)
-    chain.push(["Crossref", fetchCrossref]);
   if (getPref("cite.useOpenAlex") !== false)
     chain.push(["OpenAlex", fetchOpenAlexCitations]);
+  if (getPref("cite.useCrossref") !== false)
+    chain.push(["Crossref", fetchCrossref]);
   if (getPref("cite.useSemanticScholar"))
     chain.push(["Semantic Scholar", fetchSemanticScholar]);
   return chain;

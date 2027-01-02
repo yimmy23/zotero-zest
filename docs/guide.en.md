@@ -193,10 +193,16 @@ has an answer is used:
 | Your own table | A CSV or JSON file | Any column of your table, before every other source                 |
 | Journal tables | One **Download**   | XinRui, CAS and JCR, offline once downloaded                        |
 | easyScholar    | A free key         | What the tables lack, such as the PKU core list and CSSCI           |
-| OpenAlex       | Nothing            | Two-year mean citedness, which is **not** the Journal Impact Factor |
+| OpenAlex       | No key             | Two-year mean citedness, which is **not** the Journal Impact Factor |
 
 One **Download** is enough, and needs no key. Add an easyScholar key for the other
 Chinese lists.
+
+OpenAlex can be asked about single papers without limit. Looking up many at once, as
+**Foundational Works** does, takes from a daily allowance, and without a key you share it
+with everyone on your network. If it runs out, get a free key at
+[openalex.org/settings/api-key](https://openalex.org/settings/api-key) and enter it in the
+OpenAlex row. Refs uses the same key: enter or remove it in either.
 
 ### When Zest goes online
 
@@ -329,9 +335,9 @@ For a journal in several categories use JSON instead of repeating CSV rows:
 The column starts out empty: select papers, right-click and choose
 **Zest → Update citations and journal data**.
 Citations are looked up only when you update them, and need a DOI or PMID. Choose the
-sources at **Settings → List → Citations**: Crossref and OpenAlex are on, and Semantic
-Scholar can be added. Sources differ in their counts. Point at a number to see its
-source and date.
+sources at **Settings → List → Citations**: OpenAlex is asked first, then Crossref for
+what it doesn't have, and Semantic Scholar can be added. Sources differ in their counts.
+Point at a number to see its source and date.
 
 The result goes into the `Citations` line of the Extra field. Counts written by other
 plugins stay as they are. Numbers older than 90 days are dimmed.
@@ -372,7 +378,8 @@ select and copy its text, or right-click to copy a whole field.
 - **Affiliations**: **Fetch affiliations** sends the DOI to OpenAlex. To have it done by
   itself, turn it on at **Settings → Side pane → Assessment**.
 - **Abstract**: if it is missing or incomplete, **Fetch abstract** looks it up in Europe
-  PMC, PubMed or Crossref by DOI or PMID. It is only shown, never written to the item.
+  PMC, PubMed, Crossref or OpenAlex by DOI or PMID. It is only shown, never written to the
+  item.
 - **Translate** shows a translation, and **Original** goes back. Zest first uses the
   service and target language you chose in the Translate for Zotero plugin. Without the
   plugin, or when its service fails, Microsoft Translator takes over, which is free, and

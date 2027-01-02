@@ -181,7 +181,8 @@ export async function refreshDataFor(
         if (names.size && (!record || record.partial || all)) {
           for (const [name, offline] of names) silent.named.set(name, offline);
           left.add(item);
-        } else if (record?.values.length) tally.journals++;
+        } else if (record?.partial) tally.failed++;
+        else if (record?.values.length) tally.journals++;
         return;
       }
       const { status } = await updateCitations(

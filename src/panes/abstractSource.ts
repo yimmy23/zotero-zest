@@ -1,4 +1,5 @@
 import { http, type HttpResult } from "../core/http";
+import { askOpenAlex } from "../core/openalex";
 import { cache } from "../core/storage";
 import { getExtraLine } from "../utils/extra";
 import { normalizeAbstractText } from "./abstractText";
@@ -6,12 +7,15 @@ import { normalizeAbstractText } from "./abstractText";
 /** Identifier-only, user-triggered lookups. Never writes a Zotero item. */
 export interface AbstractRecord {
   text: string;
-  source: "Europe PMC" | "PubMed" | "Crossref";
+  source: "Europe PMC" | "PubMed" | "Crossref" | "OpenAlex";
   url: string;
   fetchedAt: number;
   doi?: string;
   pmid?: string;
 }
+
+/** `conflict`: to this source the DOI and the PMID are two different papers. */
+type Answer = AbstractResult & { conflict?: boolean };
 
 interface Identity {
   key: string;
@@ -35,6 +39,7 @@ const NS = "abstracts";
 const POSITIVE_TTL = 30 * 24 * 60 * 60 * 1000;
 const MISS_TTL = 6 * 60 * 60 * 1000;
 const MAX_TEXT = 40_000;
+const OPENALEX_WORK = /^https:\/\/openalex\.org\/W\d+$/;
 cache.configure(NS, 500);
 
 let generation = 0;
@@ -110,7 +115,8 @@ function sanitizeRecord(raw: unknown): AbstractRecord | null {
     (r.source === "Crossref" &&
       !!doi &&
       !pmid &&
-      r.url === `https://doi.org/${encodeURIComponent(doi)}`);
+      r.url === `https://doi.org/${encodeURIComponent(doi)}`) ||
+    (r.source === "OpenAlex" && !!(doi || pmid) && OPENALEX_WORK.test(r.url));
   if (!validURL) return null;
   return {
     text,
@@ -148,6 +154,13 @@ function failure(result: HttpResult): AbstractResult | undefined {
   return { kind: result.kind === "not-found" ? "missing" : result.kind };
 }
 
+const ONCE = {
+  timeout: 12_000,
+  retries: 0,
+  // This module owns cache lifetime; cancelled/invalid bodies never persist.
+  noCache: true,
+};
+
 async function request(
   url: string,
   valid: () => boolean,
@@ -157,10 +170,7 @@ async function request(
     return await http.requestResult("GET", url, {
       responseType,
       shouldContinue: valid,
-      timeout: 12_000,
-      retries: 0,
-      // This module owns cache lifetime; cancelled/invalid bodies never persist.
-      noCache: true,
+      ...ONCE,
     });
   } catch {
     return {
@@ -174,7 +184,7 @@ async function request(
 async function europePMC(
   identity: Identity,
   valid: () => boolean,
-): Promise<AbstractResult & { pmid?: string }> {
+): Promise<Answer & { pmid?: string }> {
   const query = identity.doi
     ? `DOI:"${identity.doi}"`
     : `EXT_ID:${identity.pmid} AND SRC:MED`;
@@ -204,7 +214,20 @@ async function europePMC(
       (!identity.doi || doiOf(row.doi) === identity.doi) &&
       (!identity.pmid || (row.source === "MED" && row.id === identity.pmid)),
   );
-  if (!matches.length) return { kind: "error" };
+  if (!matches.length) {
+    const conflict =
+      !!identity.doi &&
+      !!identity.pmid &&
+      rows.some((row: any) => {
+        const doi = doiOf(row?.doi);
+        return (
+          row?.source === "MED" &&
+          !!doi &&
+          (row.id === identity.pmid) !== (doi === identity.doi)
+        );
+      });
+    return { kind: "error", conflict };
+  }
   matches.sort(
     (a, b) => Number(b.source === "MED") - Number(a.source === "MED"),
   );
@@ -233,11 +256,7 @@ async function europePMC(
   return { kind: malformed ? "error" : "missing", pmid };
 }
 
-function parsePubmed(
-  xml: unknown,
-  identity: Identity,
-  pmid: string,
-): AbstractResult {
+function parsePubmed(xml: unknown, identity: Identity, pmid: string): Answer {
   if (typeof xml !== "string" || xml.length > 2_000_000)
     return { kind: "error" };
   // EFetch normally sends an external DTD. Remove that inert declaration,
@@ -262,16 +281,14 @@ function parsePubmed(
         node.querySelector("MedlineCitation > PMID")?.textContent === pmid,
     );
     if (!article) return { kind: "error" };
-    const doiNodes = Array.from(
+    const dois = Array.from(
       article.querySelectorAll(
         'PubmedData > ArticleIdList > ArticleId[IdType="doi"], MedlineCitation > Article > ELocationID[EIdType="doi"]',
       ),
-    ) as Element[];
-    if (
-      identity.doi &&
-      !doiNodes.some((node) => doiOf(node.textContent) === identity.doi)
-    )
-      return { kind: "error" };
+      (node: Element) => doiOf(node.textContent),
+    ).filter(Boolean);
+    if (identity.doi && !dois.includes(identity.doi))
+      return { kind: "error", conflict: dois.length > 0 };
     const sections = Array.from(
       article.querySelectorAll(
         "MedlineCitation > Article > Abstract > AbstractText",
@@ -309,7 +326,7 @@ async function pubmed(
   identity: Identity,
   pmid: string,
   valid: () => boolean,
-): Promise<AbstractResult> {
+): Promise<Answer> {
   // E-utilities allows only three starts/second without a key. Serialize this
   // feature's calls as well as spacing them, including concurrent windows.
   const previous = pubmedQueue;
@@ -360,12 +377,55 @@ async function crossref(
   };
 }
 
+/** OpenAlex says of every word where it stands. Undefined if one got lost. */
+function inOrder(index: object): string | undefined {
+  const words = Object.entries(index)
+    .flatMap(([word, places]) => [places].flat().map((at) => ({ at, word })))
+    .sort((a, b) => a.at - b.at);
+  return words.every(({ at }, place) => at === place)
+    ? words.map(({ word }) => word).join(" ")
+    : undefined;
+}
+
+async function openAlex(
+  { doi, pmid }: Identity,
+  valid: () => boolean,
+): Promise<AbstractResult> {
+  const response = await askOpenAlex(
+    `works/${doi ? `doi:${encodeURIComponent(doi)}` : `pmid:${pmid}`}?select=id,doi,ids,abstract_inverted_index`,
+    { shouldContinue: valid, ...ONCE },
+  );
+  const failed = failure(response);
+  if (failed) return failed;
+  const work = response.value;
+  if (!OPENALEX_WORK.test(work.id)) return { kind: "error" };
+  const its = pmidOf(String(work.ids?.pmid || "").replace(/^.*\//, ""));
+  if (pmid && its && its !== pmid) return { kind: "error" };
+  // another version of the paper, or one that can't be told to be this one. It
+  // doesn't know every PMID, and the DOI alone is proof enough.
+  if (doi ? doiOf(work.doi) !== doi : !its) return { kind: "missing" };
+  if (!work.abstract_inverted_index) return { kind: "missing" };
+  const text = recordText(inOrder(work.abstract_inverted_index));
+  if (!text) return { kind: "error" };
+  return {
+    kind: "ok",
+    record: {
+      text,
+      source: "OpenAlex",
+      url: work.id,
+      fetchedAt: Date.now(),
+      ...(doi ? { doi } : {}),
+      ...(pmid ? { pmid } : {}),
+    },
+  };
+}
+
 async function resolveAbstract(
   identity: Identity,
   valid: () => boolean,
 ): Promise<AbstractResult> {
   if (!valid()) return { kind: "cancelled" };
-  const results: AbstractResult[] = [];
+  const results: Answer[] = [];
   const first = await europePMC(identity, valid);
   results.push(first);
   let result: AbstractResult = first;
@@ -378,6 +438,13 @@ async function resolveAbstract(
   // never let this fallback mask a DOI/PMID conflict rejected by the sources above.
   if (result.kind !== "ok" && valid() && identity.doi && !identity.pmid) {
     result = await crossref(identity, valid);
+    results.push(result);
+  }
+  // OpenAlex comes last: its text has lost the paragraphs. It knows both
+  // identifiers, but what was refused for a conflict above stays refused.
+  const conflict = identity.pmid && results.some((answer) => answer.conflict);
+  if (result.kind !== "ok" && valid() && !conflict) {
+    result = await openAlex(identity, valid);
     results.push(result);
   }
   if (!valid()) return { kind: "cancelled" };

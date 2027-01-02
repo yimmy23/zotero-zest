@@ -1,9 +1,10 @@
-import { http, politeParam, type RequestOptions } from "../../core/http";
+import type { RequestOptions } from "../../core/http";
+import { askOpenAlex } from "../../core/openalex";
 import { normalizeISSN, normalizeJournal } from "../normalize";
 import { parseRankNumber, type RankValue } from "../types";
 
 /**
- * OpenAlex — the keyless fallback. Since February 2026 OpenAlex bills by
+ * OpenAlex — the fallback that needs no key. Since February 2026 it bills by
  * credits, and the cost differs enormously per endpoint:
  *
  *   /sources/issn:XXXX-XXXX   singleton  0 credits
@@ -18,8 +19,6 @@ import { parseRankNumber, type RankValue } from "../types";
  * What OpenAlex gives is a citation average, not an impact factor; it is
  * surfaced under its own field name (`oa2yr`) and labelled as such.
  */
-
-const BASE = "https://api.openalex.org";
 
 interface OaSource {
   id?: string;
@@ -70,18 +69,31 @@ function valuesFrom(src: OaSource): RankValue[] {
   return out;
 }
 
+export interface LookupOptions extends RequestOptions {
+  /**
+   * OpenAlex gave no answer. Without this call, null means that it doesn't have
+   * the journal.
+   */
+  onFailure?: () => void;
+}
+
+async function ask<T = any>(
+  path: string,
+  { onFailure, ...options }: LookupOptions,
+): Promise<T | null> {
+  const { kind, value } = await askOpenAlex<T>(path, options);
+  if (kind !== "ok" && kind !== "not-found") onFailure?.();
+  return value;
+}
+
 /** free singleton lookup by ISSN; validates that the answer is that journal */
 export async function fetchOpenAlexByISSN(
   issn: string,
-  options: RequestOptions = {},
+  options: LookupOptions = {},
 ): Promise<OpenAlexJournal | null> {
   const clean = normalizeISSN(issn);
   if (!clean) return null;
-  const url = `${BASE}/sources/issn:${clean}${politeParam("?")}`;
-  const src = await http.request<OaSource>("GET", url, {
-    ...options,
-    responseType: "json",
-  });
+  const src = await ask<OaSource>(`sources/issn:${clean}`, options);
   if (!src || typeof src !== "object") return null;
   // a wrong ISSN still answers 200 with a junk record — check it is ours
   const known = sourceISSNs(src);
@@ -103,15 +115,14 @@ export async function fetchOpenAlexByISSN(
  */
 export async function fetchOpenAlexByName(
   name: string,
-  options: RequestOptions = {},
+  options: LookupOptions = {},
 ): Promise<OpenAlexJournal | null> {
   const wanted = normalizeJournal(name);
   if (!wanted || wanted.length < 4) return null;
-  const url = `${BASE}/autocomplete/sources?q=${encodeURIComponent(name)}${politeParam("&")}`;
-  const res = await http.request<any>("GET", url, {
-    ...options,
-    responseType: "json",
-  });
+  const res = await ask(
+    `autocomplete/sources?q=${encodeURIComponent(name)}`,
+    options,
+  );
   const hits = (Array.isArray(res?.results) ? res.results : []).filter(
     (r: any) => normalizeJournal(r?.display_name || "") === wanted,
   );
@@ -130,15 +141,14 @@ export async function fetchOpenAlexByName(
 /** free singleton lookup by DOI → the work's host source (journal) */
 export async function fetchOpenAlexByDOI(
   doi: string,
-  options: RequestOptions = {},
+  options: LookupOptions = {},
 ): Promise<OpenAlexJournal | null> {
   const clean = doi.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
   if (!/^10\.\d{4,9}\//.test(clean)) return null;
-  const url = `${BASE}/works/doi:${encodeURIComponent(clean)}?select=id,primary_location${politeParam("&")}`;
-  const work = await http.request<any>("GET", url, {
-    ...options,
-    responseType: "json",
-  });
+  const work = await ask(
+    `works/doi:${encodeURIComponent(clean)}?select=id,primary_location`,
+    options,
+  );
   const src: OaSource | undefined = work?.primary_location?.source;
   if (!src) return null;
   const issn = src.issn_l || src.issn?.[0];
