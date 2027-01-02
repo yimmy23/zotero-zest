@@ -1,9 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHarness } = require("./helpers.cjs");
+const { Blob, Buffer } = require("node:buffer");
 const { zoteroHost } = require("./zotero-fixture.cjs");
 
-const PNG = (name) => `data:image/png;base64,${name}`;
+const PNG = (name) =>
+  `data:image/png;base64,${Buffer.from(name).toString("base64")}`;
 
 /** A library, a group, and the way Zotero 10 and 11 write an annotation. */
 function setup() {
@@ -38,12 +40,15 @@ function setup() {
   Zotero.Item = Note;
   Zotero.Notifier.Queue = class {};
   Zotero.Notifier.commit = async () => does("tell");
-  host.main.fetch = async (url) => ({ blob: async () => url });
+  host.main.Blob = Blob;
+  host.main.atob = (data) => Buffer.from(data, "base64").toString("latin1");
   Zotero.Attachments = {
     async importEmbeddedImage({ blob, parentItemID, saveOptions }) {
       assert.ok(items.get(parentItemID) && saveOptions.notifierQueue);
-      does(`picture ${blob.split(",")[1]}`);
-      return { key: `FILE${blob.split(",")[1]}` };
+      assert.equal(blob.type, "image/png");
+      const name = Buffer.from(await blob.arrayBuffer()).toString();
+      does(`picture ${name}`);
+      return { key: `FILE${name}` };
     },
   };
   const [mine, group] = Zotero.Libraries.getAll();

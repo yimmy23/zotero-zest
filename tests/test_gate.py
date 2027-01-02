@@ -130,3 +130,21 @@ class GateTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "Development content"):
                 gate.check_package(folder, "1.2.3")
+
+    def test_a_name_that_got_no_value_stops_the_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for name, stops in (("content/scripts/zest.js", False), ("content/a.xhtml", True)):
+                with zipfile.ZipFile(folder / "zest.xpi", "w") as z:
+                    for other in (
+                        "bootstrap.js",
+                        "manifest.json",
+                        "content/scripts/zest.js",
+                        "locale/en-US/zest-addon.ftl",
+                        "locale/zh-CN/zest-addon.ftl",
+                        "content/a.xhtml",
+                    ):
+                        z.writestr(other, "built on __buildTime__" if other == name else "{}")
+                with self.assertRaises((ValueError, KeyError)) as found:
+                    gate.check_package(folder, "1.2.3")
+                self.assertEqual("No value for" in str(found.exception), stops, name)

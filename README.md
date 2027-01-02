@@ -108,7 +108,7 @@ npm start
 ```
 
 `npm run gate` 用 Node.js 和 Python 3.9 以上版本执行与 CI 相同的回归和安装包检查。
-修改前可按症状查阅[历史故障、解决方法与测试入口](docs/zest-core-review.zh-CN.md)。
+修改前可按症状查阅[历史故障、解决方法与测试入口](docs/failures.zh-CN.md)。
 `npm start` 用于配置好的开发实例；开发和原生验证仅使用 `.scaffold/dev-profile`，
 不要指向日常文库。具体环境配置与检查流程见[开发约定](AGENTS.md)。
 

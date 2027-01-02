@@ -3,10 +3,10 @@
 Zest is a Zotero 10 and 11 plugin (TypeScript, esbuild, zotero-plugin-scaffold). This file is the contract:
 what the pieces are, what must stay true, and how to prove a change works. The README is for users.
 
-Read the [failure history and regression tests](docs/zest-core-review.zh-CN.md)
-before changing the affected subsystem. Reproduce the failure on the old code, add a
-behavioral test, then check the fix and sibling call sites with the same input. Add a
-short entry with cause, remedy and the executable test for a new failure class.
+Read the kind you are about to touch in the [record of failures](docs/failures.zh-CN.md):
+what each looked like, why, how it was noticed and which test holds it. `npm run failures`,
+part of the gate, refuses a case without a test that exists and runs. What to do when
+something was wrong is under [A failure and the next one](#a-failure-and-the-next-one).
 Every contributor and assistant uses the same gates below.
 
 ## Layout
@@ -118,8 +118,8 @@ These are not style preferences. Breaking one is a bug even if everything still 
    removes a login with `removeLogin`, Zotero 11 with `removeLoginAsync`, and neither has both.
    Secret-bearing requests go through `core/http.ts` with `secret: true`, which bypasses Zotero's HTTP
    logging.
-4. **Nothing hits the network unless the user asked.** Auto-fetch is a preference; a batch stops when a
-   source throttles; back-off is never cleared by a "force" flag.
+4. **Nothing hits the network unless the user asked.** Auto-fetch is a preference; a batch goes on without
+   a source that throttles or doesn't answer; back-off is never cleared by a "force" flag.
 5. **Full teardown restores Zotero exactly — and nothing else.** And the other way round: Zotero
    strips every registration under our plugin ID when a copy finishes shutting down (item-tree
    columns, item-pane sections, menus, reader listeners, the settings pane — `PluginAPIBase`'s
@@ -243,7 +243,21 @@ WAL in a disposable reading database after the main window has unlocked. Verify 
 `lifecycle.wal*` checks: the native integrity check passed, the reading time survived and the
 library pane unlocked. For lifecycle changes, repeat with the installed build across a cold
 start and disable/enable. Verify item selection and a clean subsequent restart. See the
-[reproduction and acceptance criteria](docs/zest-core-review.zh-CN.md).
+[reproduction and acceptance criteria](docs/failures.zh-CN.md).
+
+### A failure and the next one
+
+1. Write the test first and see it fail on the old code by an **assertion**. A missing file or
+   export proves nothing. For code that is already fixed: `git worktree add /tmp/old <commit>^`,
+   link `node_modules`, copy today's `tests/` over it and run that one file.
+2. Look for the same mistake elsewhere, in this plugin and in Refs. If the check of its kind (都查)
+   would not have caught it, widen that check: it should go through all columns, sections, views or
+   sources, not through the one that failed.
+3. Add the case. What only eyes can judge goes into 发布前看 of its kind, in one line. What a test
+   holds does not.
+
+A new feature is looked at by itself, in a library of some thousand papers with real answers from the
+sources.
 
 ## Releasing
 
@@ -256,11 +270,14 @@ start and disable/enable. Verify item selection and a clean subsequent restart. 
    This runs CI checks locally and installs the exact built XPI in fresh temporary
    profiles for cold start, WAL replay, disable, enable and restart. Evidence lives
    under `.scaffold/gate/`. A missing, stale or failed result blocks verification.
-3. With maintainer authorization, push the reviewed source and wait for GitHub CI
+3. `npm run eyes` writes the short list of what has to be looked at in this version. Go through it in
+   Zotero 10 and 11 and tick it off. `npm run release` refuses while something on it is open, or
+   after `src` or `addon` changed.
+4. With maintainer authorization, push the reviewed source and wait for GitHub CI
    on that commit. Run `npm run release` immediately before using the GitHub CLI.
    It verifies the tested XPI, feed and both hosts without rebuilding or uploading.
    Use those exact files in `.scaffold/build/`. Any new build needs fresh package checks.
-4. Publish the versioned `zest.xpi` first. Download it anonymously and compare bytes
+5. Publish the versioned `zest.xpi` first. Download it anonymously and compare bytes
    before replacing the rolling `release/update.json`. Fetch the public feed again,
    verify its version, URL and hash, then exercise the previous release's native
    updater on Zotero 10 and 11 in isolation. Verify the installed XPI after restart.

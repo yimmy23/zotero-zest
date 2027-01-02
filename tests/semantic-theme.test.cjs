@@ -295,6 +295,13 @@ test("small print is dark enough, and the side pane follows Zotero's density", (
   );
   for (const [, size] of PANE_CSS.matchAll(/--zest-text\) \* (\.\d+)/g))
     assert.ok(Number(size) >= 0.885, size);
+  const { NOTE } = load("src/kit/palette.ts");
+  const share = NOTE.match(/--fill-primary, CanvasText\) (\d+)%/)[1] / 100;
+  for (const [text, ground] of [
+    ["#222222", "#e6e6e6"],
+    ["#d8d8d8", "#3a3a3a"],
+  ])
+    assert.ok(contrast(mix(text, share, ground), channels(ground)) >= 4.5);
   assert.match(PANE_CSS, /:root\[zoteroUIDensity="compact"\] \.zest-info \{/);
 });
 
@@ -389,6 +396,24 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
     [...used].filter((name) => !set.has(name)),
     [],
   );
+});
+
+test("the buttons of 未归类 stand at the very bottom: no line of text shows below them", () => {
+  const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const of = (selector) =>
+    rules
+      .filter(([, all]) =>
+        all.split(/,(?![^(]*\))/).some((one) => one.trim() === selector),
+      )
+      .map(([, , body]) => body)
+      .join("");
+  // only the list scrolls, and the buttons are beside it, not over it
+  assert.match(of(".zest-pool"), /flex-direction: column/);
+  assert.match(of(".zest-pool"), /[\s;]padding: 0;.*overflow: hidden/);
+  assert.match(of(".zest-pool-body"), /flex: 1;.*overflow-y: auto/);
+  assert.match(of(".zest-pool-foot"), /flex: none/);
+  assert.doesNotMatch(of(".zest-pool-foot"), /margin|position/);
 });
 
 test("a passage has its colour in the words of its source, in no bar, dot or disc", () => {

@@ -13,6 +13,17 @@ const NOTE =
 /** a picture that is not a file yet */
 const PICTURE = /(<img [^>]*?)src="(data:[^"]*)"/g;
 
+/** The bytes that a data: URL of Zotero holds. */
+function pictureOf(url: string): Blob {
+  const [, type, data] = /^data:([^;,]*);base64,(.*)$/.exec(url) ?? [];
+  if (!data) throw new Error("Zotero writes its pictures in another way");
+  const win = Zotero.getMainWindow() as any;
+  const bytes = Uint8Array.from(win.atob(data) as string, (c) =>
+    c.charCodeAt(0),
+  );
+  return new win.Blob([bytes], { type });
+}
+
 /** An annotation as Zotero writes it: "" when it has nothing to write. */
 async function quote(annotation: Zotero.Item) {
   const create = noteCreator();
@@ -56,9 +67,8 @@ async function save(
     for (const [, , data] of html.matchAll(PICTURE)) {
       if (files.has(data)) continue;
       if (!note.id) await note.saveTx(options);
-      const answer = await (Zotero.getMainWindow() as any).fetch(data);
       const file = await (Zotero.Attachments as any).importEmbeddedImage({
-        blob: await answer.blob(),
+        blob: pictureOf(data),
         parentItemID: note.id,
         saveOptions: options,
       });

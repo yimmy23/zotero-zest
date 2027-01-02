@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 import zipfile
@@ -57,6 +58,12 @@ PROBES = {
         "native SQLite quick_check passes",
     },
 }
+# and every check that the record of failures counts on
+for _probe, _check in re.findall(
+    r"`scripts/([\w-]+)-probe\.js › ([^`]+)`",
+    (ROOT / "docs" / "failures.zh-CN.md").read_text(encoding="utf-8"),
+):
+    PROBES.setdefault(_probe, set()).add(_check)
 
 
 def require(ok, reason):
@@ -126,6 +133,9 @@ def check_package(folder, version):
                 ),
                 f"Development content in {name}",
             )
+            # the scripts have names of their own that look like this
+            left = re.findall(rb"__\w+?__", content) if not name.startswith("content/scripts/") else []
+            require(not left, f"No value for {left} in {name}")
         manifest = json.loads(archive.read("manifest.json"))
     require(
         manifest["version"] == version

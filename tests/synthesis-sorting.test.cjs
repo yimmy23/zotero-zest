@@ -132,6 +132,10 @@ function setup({ questions = ["Does it help?", "Is it safe?"], picked } = {}) {
 test("it is there beside 标注 and put away beside 证据分布, until the reader says otherwise", async () => {
   const t = setup({ picked: [0, 2] });
   await t.show();
+  assert.ok(
+    t.pool().lastElementChild.contains(t.at("pool-target")),
+    "nothing is below the buttons",
+  );
   assert.ok(t.pool().hidden);
   assert.equal(t.toggle().textContent, "synthesis-pool-count[2]");
   assert.equal(t.all(".zest-pool .zest-annot-card").length, 0, "not read yet");
