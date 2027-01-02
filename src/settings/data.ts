@@ -28,6 +28,7 @@ import {
   importReadingDataUI,
 } from "../reading/exportImport";
 import { migrateLegacyUI } from "../reading/migrate";
+import { syntheses } from "../synthesis/store";
 import { confirmAction } from "../ui/confirm";
 import { iconButton } from "../ui/icons";
 import type { Notice } from "../ui/notices";
@@ -78,6 +79,16 @@ export function dataRows(form: Form): HTMLElement[] {
             migrateLegacyUI(win),
           ),
         ),
+      ],
+    }),
+    row({
+      name: getString("matrix-title"),
+      about: getString("set-synthesis-about"),
+      details: [
+        hint(
+          getString("set-record-place", { args: { path: syntheses.place } }),
+        ),
+        hint(getString("set-synthesis-move")),
       ],
     }),
     row({

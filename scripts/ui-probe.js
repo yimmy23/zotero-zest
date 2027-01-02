@@ -482,14 +482,27 @@ try {
           found.push(`"${name.textContent}" cut`);
       return found;
     };
+    const views =
+      id === "synthesis"
+        ? [
+            ...page.document.querySelectorAll(
+              ':is([data-value="map"], [data-value="detail"], [data-value="marks"])',
+            ),
+          ]
+        : [undefined];
     for (const width of [1280, 1100, 900, 700, 560]) {
       bench.resizeTo(width, 760);
-      await delay(180);
-      // a bar makes room for itself in the next frame, which can take a while
-      // in a window that is behind others
-      await until(() => !troubles().length, 2500);
-      for (const trouble of troubles())
-        problems.push(`${id} at ${width}: ${trouble}`);
+      for (const shown of views) {
+        shown?.click();
+        await delay(180);
+        // a bar makes room for itself in the next frame, which can take a while
+        // in a window that is behind others
+        await until(() => !troubles().length, 2500);
+        for (const trouble of troubles())
+          problems.push(
+            `${id} ${shown?.dataset.value ?? ""} at ${width}: ${trouble}`,
+          );
+      }
     }
   }
   for (const text of nameless(bench.document.body)) missing.add(text);

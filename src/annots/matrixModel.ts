@@ -148,24 +148,32 @@ export function filterRows(
   return result;
 }
 
+/** `more`: columns after those that every export has. */
+export const csvHead = (...more: string[]) =>
+  [
+    "item,page,text,comment,color,tags,type,attachment,sourceURL,itemIdentity,key",
+    ...more,
+  ].join(",");
+export const csvLine = (row: MatrixRow, ...more: string[]) =>
+  csvRow([
+    row.itemTitle,
+    row.page,
+    row.text,
+    row.comment,
+    row.color,
+    row.tags.join("; "),
+    row.type,
+    row.attachmentTitle,
+    row.sourceURL,
+    row.itemIdentity,
+    row.key,
+    ...more,
+  ]);
+
 function* csvLines(rows: MatrixRow[]) {
   // Keep the original six columns first for existing spreadsheet workflows.
-  yield "item,page,text,comment,color,tags,type,attachment,sourceURL,itemIdentity,key";
-  for (const row of rows) {
-    yield csvRow([
-      row.itemTitle,
-      row.page,
-      row.text,
-      row.comment,
-      row.color,
-      row.tags.join("; "),
-      row.type,
-      row.attachmentTitle,
-      row.sourceURL,
-      row.itemIdentity,
-      row.key,
-    ]);
-  }
+  yield csvHead();
+  for (const row of rows) yield csvLine(row);
 }
 
 export function toCSV(rows: MatrixRow[]): string {
@@ -188,7 +196,7 @@ function markdownText(value: string): string {
     .replace(/[\\`*_{}[\]()#+.!|~-]/g, "\\$&");
 }
 
-function inlineText(value: string): string {
+export function inlineText(value: string): string {
   return markdownText(value).replace(/\r\n?|\n/g, " ");
 }
 
@@ -207,6 +215,40 @@ function safeSourceURL(url: string): string {
     : "";
 }
 
+/** One passage and where it is from; `lead` names its paper, where no heading does. */
+export function passageBlock(
+  row: MatrixRow,
+  labels: MarkdownLabels,
+  lead: string[] = [],
+): string {
+  const source = [
+    ...lead,
+    row.attachmentTitle,
+    row.page ? `${labels.page || "§"} ${row.page}` : "",
+    row.type,
+  ]
+    .filter(Boolean)
+    .map(inlineText)
+    .join(" · ");
+  const url = safeSourceURL(row.sourceURL);
+  const link = url ? ` · [${inlineText(labels.source || "↗")}](${url})` : "";
+  const out = [`- ${source}${link}`, ""];
+  if (row.text) out.push(quote(row.text), "");
+  if (row.comment)
+    out.push(
+      `${inlineText(labels.comment || "↳")}:`,
+      "",
+      quote(row.comment),
+      "",
+    );
+  if (row.tags.length)
+    out.push(
+      `${inlineText(labels.tags || "#")}: ${row.tags.map(inlineText).join(" · ")}`,
+      "",
+    );
+  return out.join("\n");
+}
+
 /** Null marks a grouping checkpoint. Each output block ends with a newline. */
 function* markdownBlocks(
   rows: MatrixRow[],
@@ -220,31 +262,9 @@ function* markdownBlocks(
     else groups.set(key, [row]);
     yield null;
   }
-  const linkLabel = inlineText(labels.source || "↗");
-  const commentLabel = inlineText(labels.comment || "↳");
-  const tagsLabel = inlineText(labels.tags || "#");
   for (const group of groups.values()) {
     yield `## ${inlineText(group[0].itemTitle)}\n`;
-    for (const row of group) {
-      const source = [
-        row.attachmentTitle,
-        row.page ? `${labels.page || "§"} ${row.page}` : "",
-        row.type,
-      ]
-        .filter(Boolean)
-        .map(inlineText)
-        .join(" · ");
-      const url = safeSourceURL(row.sourceURL);
-      const out = [`- ${source}${url ? ` · [${linkLabel}](${url})` : ""}`, ""];
-      if (row.text) out.push(quote(row.text), "");
-      if (row.comment) {
-        out.push(`${commentLabel}:`, "", quote(row.comment), "");
-      }
-      if (row.tags.length) {
-        out.push(`${tagsLabel}: ${row.tags.map(inlineText).join(" · ")}`, "");
-      }
-      yield out.join("\n");
-    }
+    for (const row of group) yield passageBlock(row, labels);
   }
 }
 
@@ -259,15 +279,23 @@ export function toMarkdown(
   return out.join("\n");
 }
 
-/** Finish the whole snapshot before the caller writes a file or clipboard. */
-export async function formatExport(
+export const formatExport = (
   rows: MatrixRow[],
   kind: "md" | "csv",
   labels: MarkdownLabels,
   cancelled: () => boolean,
+) =>
+  assemble(
+    kind === "md" ? markdownBlocks(rows, labels) : csvLines(rows),
+    cancelled,
+  );
+
+/** Finish the whole snapshot before the caller writes a file or clipboard. */
+export async function assemble(
+  blocks: Iterable<string | null>,
+  cancelled: () => boolean,
 ): Promise<string | undefined> {
   if (cancelled()) return undefined;
-  const blocks = kind === "md" ? markdownBlocks(rows, labels) : csvLines(rows);
   const out: string[] = [];
   const sliceMs = 8;
   let deadline = Date.now() + sliceMs;

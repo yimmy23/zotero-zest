@@ -302,6 +302,23 @@ test("steps are taken back and done again; one piece of typing is one step", asy
   assert.equal(steps, 50);
 });
 
+test("one that was deleted can be had back where it was, with its steps", async () => {
+  const d = disk({ [FILE]: saying("a", "b", "c") });
+  const store = await d.start();
+  const names = () => store.list.map(({ name }) => name).join("");
+  store.view(main, "s2");
+  store.called("B");
+  const putBack = store.remove("s2");
+  assert.equal(names(), "ac");
+  store.add(main, "d");
+  putBack();
+  putBack();
+  assert.equal(names(), "aBcd");
+  assert.equal(store.undo("s2"), true);
+  assert.equal(names(), "abcd");
+  assert.equal(store.remove("gone"), undefined);
+});
+
 test("each window remembers which one it looks at", async () => {
   const d = disk({ [FILE]: saying("a", "b") });
   const store = await d.start();

@@ -589,6 +589,11 @@ export function createPool(
     /** The list, or something in it, has changed. */
     refresh,
     paintFoot,
+    /** These are of another synthesis: what was compared is not. */
+    renew() {
+      dropResult(session);
+      paintFoot();
+    },
     choose: (anchor?: HTMLElement) => choose(anchor ?? aim),
     ask,
     file: fileThis,

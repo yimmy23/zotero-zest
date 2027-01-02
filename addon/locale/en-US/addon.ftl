@@ -815,8 +815,20 @@ synthesis-note-result = Note created with { $used ->
 synthesis-go-to = Go to
 synthesis-clear = Clear Unsorted
 synthesis-cleared = Cleared { $count } from Unsorted
-synthesis-export-picked = Unsorted ({ $count })
+synthesis-export-all = This synthesis ({ $count })
 synthesis-export-listed = Listed ({ $count })
+synthesis-export-missing = { $done }. { $missing ->
+    [one] 1 unavailable annotation is not included.
+   *[other] { $missing } unavailable annotations are not included.
+    }
+synthesis-name = Synthesis name
+synthesis-new = New synthesis
+synthesis-name-edit = Rename
+synthesis-delete = Delete synthesis…
+synthesis-delete-title = Delete “{ $name }”?
+synthesis-delete-text = Its questions, conclusions and sorting will be deleted. Annotations are not affected.
+synthesis-delete-button = Delete
+synthesis-deleted = “{ $name }” deleted
 synthesis-sort-year = By year, newest first
 synthesis-no-query = “{ $query }” not found in { $count } annotations.
 synthesis-no-match = No matching annotations
@@ -1307,6 +1319,8 @@ set-export-json = JSON, to import again
 set-export-csv = CSV, for spreadsheets
 set-record-place = Where it is: { $path }
 set-record-migrate = Import from Zotero Style…
+set-synthesis-about = Stays on this computer, not synced. Notes created from it are
+set-synthesis-move = To use it on another computer, copy this file to the Zotero data directory there.
 set-config = All settings
 set-config-about = Without keys
 set-config-export-title = Export Zest settings

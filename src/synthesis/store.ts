@@ -64,6 +64,14 @@ export class SynthesisStore {
   trouble?: Trouble;
   news?: News;
 
+  /** where the file is, or will be */
+  get place() {
+    return PathUtils.join(
+      Zotero.DataDirectory.dir,
+      `${config.addonRef}-synthesis.json`,
+    );
+  }
+
   /** Called again, it is the same reading. */
   init(): Promise<void> {
     if (!this.ending) this.ready ??= this.load();
@@ -73,10 +81,7 @@ export class SynthesisStore {
   /* ---- reading ---- */
 
   private async load() {
-    const path = PathUtils.join(
-      Zotero.DataDirectory.dir,
-      `${config.addonRef}-synthesis.json`,
-    );
+    const path = this.place;
     /** where the unreadable ones went */
     const aside: string[] = [];
     const keep = async (from: string, how: "move" | "copy") => {
@@ -238,12 +243,23 @@ export class SynthesisStore {
     return one;
   }
 
-  remove(id: string) {
-    const list = this.data.list.filter((one) => one.id !== id);
-    if (list.length === this.data.list.length) return;
+  /** Answers with what brings it back, and its steps with it. */
+  remove(id: string): (() => void) | undefined {
+    const one = this.find(id);
+    if (!one) return undefined;
+    const at = this.data.list.indexOf(one);
+    const history = this.histories.get(id);
+    const list = this.data.list.filter((other) => other !== one);
     this.histories.delete(id);
     const last = this.data.last === id ? list.at(-1)?.id : this.data.last;
     this.put({ ...this.data, last, list });
+    return () => {
+      if (this.find(id)) return;
+      if (history) this.histories.set(id, history);
+      const now = [...this.data.list];
+      now.splice(at, 0, one);
+      this.put({ ...this.data, list: now });
+    };
   }
 
   /* ---- writing ---- */

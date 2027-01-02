@@ -728,14 +728,14 @@ test("what is saved or copied is what was listed when the menu opened", async ()
   await t.click(t.button(B));
   await t.click(t.button("matrix-export"));
   assert.deepEqual(t.menu(), [
-    "synthesis-export-picked[2]",
+    "synthesis-export-all[2]",
     "synthesis-export-listed[1]",
   ]);
   const [picked, listed] = t.popup().childNodes;
   picked.querySelector('[label="matrix-export-csv"]').dispatch("command");
   await t.pass(100);
   assert.equal(t.files.get("/tmp/out").split("\n").length, 3);
-  assert.equal(t.did.picked[0].name, "annotations.csv");
+  assert.equal(t.did.picked[0].name, "matrix-title.csv");
   listed.querySelector('[label="matrix-export-md"]').dispatch("command");
   await t.pass(100);
   assert.match(t.files.get("/tmp/out"), /Dose was reduced/);

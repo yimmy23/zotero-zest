@@ -119,7 +119,7 @@ export function createSorting(main: Window, aimed: { target?: string }) {
     now,
     change,
     target,
-    aim: (id: string) => void (aimed.target = id),
+    aim: (id: string | undefined) => void (aimed.target = id),
     /** On that side of a question, from wherever it is; answers what to say. */
     put(question: Question, one: Loose, side: Side) {
       change((all) => place(all, question.id, one, side));

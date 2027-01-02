@@ -65,6 +65,7 @@ export function pageCSS(): string {
     .zest-tight-2 .zest-page-tools > .zest-page-note, .zest-tight-3 > .zest-page-scope { display: none; }
     .zest-tight-3 .zest-page-search { width: 6.5rem; }
     .zest-page-bar.zest-tight-4 { flex-wrap: wrap; padding-block: 4px; }
+    .zest-tight-4 > .zest-page-tools { flex: 0 1 auto; flex-wrap: wrap; row-gap: 3px; min-width: 0; }
     .zest-page-main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .zest-page-main > .zest-notices { padding: 5px 9px; border-bottom: 1px solid var(--zest-line); }
     .zest-page-empty { display: grid; gap: 3px; justify-items: start; margin: 0; padding: 14px; color: var(--zest-note); }
@@ -187,6 +188,12 @@ export function pageCSS(): string {
     .zest-evidence-list .zest-annot-tags { margin-block: 2px; }
 
     /* 证据分布: against and for on either side of the middle, the reader's words at the start, the limits at the end */
+    .zest-synthesis-name { appearance: none; display: flex; align-items: center; gap: 2px; max-width: 16rem; min-height: 26px; margin: 0 -2px 0 -6px; padding: 0 3px 0 6px; border: 0; border-radius: 7px; background-color: transparent; color: inherit; font: inherit; }
+    .zest-synthesis-name:is(:hover, :focus-visible) { background-color: var(--fill-quinary); }
+    .zest-synthesis-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .zest-synthesis-name > .zest-icon { flex: none; transform: rotate(90deg); color: var(--zest-note); }
+    h1 > .zest-edit { width: 16rem; margin-inline-start: -6px; padding: 2px 6px; border-radius: 7px; background-color: var(--fill-quinary); }
+    h1 > .zest-edit > .zest-info-input { background-color: transparent; }
     .zest-questions { flex: 1; min-height: 0; overflow: auto; scroll-padding: 32px 0 8px; line-height: 1.42; -moz-user-select: none; user-select: none; }
     .zest-page-tools > .zest-seg + .zest-seg { margin-inline-start: 6px; }
     .zest-question-row { display: grid; grid-template-columns: minmax(14rem, 1.25fr) 19.6rem 19.6rem minmax(11rem, 1fr); }
@@ -391,6 +398,7 @@ export function pageCSS(): string {
       .zest-question-side:empty:is(.zest-question-limits), .zest-question.open .zest-question-limits { display: none; }
     }
     @media (max-width: 860px) {
+      .zest-synthesis-name { max-width: 9rem; }
       .zest-page { grid-template-columns: minmax(0, 1fr) 21.5rem; }
       .zest-page-stats { grid-template-columns: minmax(0, 1fr); }
       .zest-stats { grid-template-columns: minmax(0, 1fr) 15rem; }

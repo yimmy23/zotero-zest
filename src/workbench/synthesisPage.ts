@@ -13,6 +13,7 @@ import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { continuePaper, copyPassage, revealPaper } from "./actions";
 import { pageElements, pageFrame } from "./dom";
+import { createChooser } from "./chooser";
 import { createExporter, type ExportKind } from "./exporter";
 import { pageKeys } from "./keys";
 import { createMarks } from "./marksView";
@@ -43,6 +44,14 @@ interface Seen {
 }
 /** What a main window was looking at, for when it opens the workbench again. */
 const seen = new WeakMap<Window, Seen>();
+
+/** how many annotations it has, each of them once */
+const heldBy = ({ questions, loose }: Synthesis) =>
+  new Set(
+    [...questions.flatMap(({ evidence }) => evidence), ...loose].map(
+      ({ ref }) => ref,
+    ),
+  ).size;
 
 /** px: in a narrower window 未归类 is below, and only when asked for */
 const NARROW = 760;
@@ -155,6 +164,24 @@ export function mountSynthesis(
     leave: () => front().focus(),
     act,
   });
+  const chooser = createChooser(
+    win,
+    context.host,
+    page.bar.querySelector("h1")!,
+    {
+      switched() {
+        sorting.aim(undefined);
+        questions.find.clear();
+        questions.node.scrollTop = 0;
+        pool.renew();
+        notices.hide("sorted");
+        live.textContent = sorting.now().name;
+      },
+      removed(name, restore) {
+        tell(getString("synthesis-deleted", { args: { name } }), true, restore);
+      },
+    },
+  );
   const live = el("div", "zest-visually-hidden");
   live.setAttribute("role", "status");
   page.root.append(pool.node, live);
@@ -218,17 +245,23 @@ export function mountSynthesis(
 
   /** what the notice that offers to take it back is about */
   let offered: Synthesis | undefined;
+  /** what brings back a synthesis that has just been deleted */
+  let restoring: (() => void) | undefined;
 
   /** Aloud for everyone, in sight only where the page doesn't show it. */
-  function tell(text: string, show: boolean, undo = false) {
+  function tell(
+    text: string,
+    show: boolean,
+    undo: boolean | (() => void) = false,
+  ) {
     live.textContent = "";
-    offered = undefined;
-    notices.hide("sorted");
+    withdraw();
     if (!show) {
       live.textContent = text;
       return;
     }
     if (undo) offered = sorting.now();
+    if (typeof undo === "function") restoring = undo;
     notices.show("sorted", {
       kind: "done",
       text,
@@ -243,6 +276,11 @@ export function mountSynthesis(
     });
   }
 
+  const withdraw = () => {
+    offered = restoring = undefined;
+    notices.hide("sorted");
+  };
+
   /** One change, and what it answers is told. Shown, it can be taken back. */
   function act(change: () => string, show: boolean) {
     const before = sorting.now();
@@ -251,6 +289,12 @@ export function mountSynthesis(
   }
 
   function turnBack(which: "undo" | "redo") {
+    const restore = which === "undo" && restoring;
+    if (restore) {
+      restore();
+      tell(getString("notice-undone"), false);
+      return;
+    }
     if (syntheses[which](sorting.now().id))
       tell(
         getString(which === "undo" ? "notice-undone" : "synthesis-redone"),
@@ -300,7 +344,7 @@ export function mountSynthesis(
     // each view has a search of its own
     (asked ? marks : questions).find.node.remove();
     page.end.append(front().find.node);
-    for (const node of [marks.layout, marks.applied, marks.filter, save])
+    for (const node of [marks.layout, marks.applied, marks.filter])
       node.hidden = asked;
     if (asked) marks.hide();
     placePool();
@@ -310,10 +354,10 @@ export function mountSynthesis(
   }
 
   function exportLines(): MenuLines {
-    const all = pool.rows;
     // Fixed now: the menu may stay open while the list goes on changing.
     const { listed, partial } = marks;
-    const lines = (from: MatrixRow[]): MenuLines =>
+    const all = sorting.now();
+    const lines = (what: MatrixRow[] | Synthesis): MenuLines =>
       (
         [
           ["copy", "matrix-copy-md"],
@@ -322,14 +366,14 @@ export function mountSynthesis(
         ] as const satisfies Array<[ExportKind, FluentMessageId]>
       ).map(([kind, label]) => ({
         label: getString(label),
-        run: () => exporter.run(kind, from),
+        run: () => exporter.run(kind, what),
       }));
-    if (!all.length) return lines(listed);
+    if (state.view !== "marks") return lines(all);
+    const count = heldBy(all);
+    if (!count) return lines(listed);
     return [
       {
-        label: getString("synthesis-export-picked", {
-          args: { count: all.length },
-        }),
+        label: getString("synthesis-export-all", { args: { count } }),
         menu: lines(all),
       },
       {
@@ -346,7 +390,8 @@ export function mountSynthesis(
 
   const syncSave = () => {
     save.disabled =
-      !picks.ids.length && (!marks.listed.length || marks.partial);
+      !heldBy(sorting.now()) &&
+      (state.view !== "marks" || !marks.listed.length || marks.partial);
   };
   const recount = () => {
     picked = new Set(picks.ids);
@@ -356,10 +401,10 @@ export function mountSynthesis(
       : getString("synthesis-pool");
     toggle.lastElementChild!.textContent = toggle.title = text;
     pool.refresh();
+    syncSave();
     if (state.view !== "marks") return;
     placed = sorting.placed();
     marks.mark();
-    syncSave();
   };
   const catchUp = () => {
     if (active) recount();
@@ -369,6 +414,7 @@ export function mountSynthesis(
   const syncNote = () => {
     const { questions, loose } = sorting.now();
     note.disabled = !questions.length && !loose.length;
+    syncSave();
   };
   syncNote();
   const stopSteps = syntheses.onChange((change) => {
@@ -376,8 +422,7 @@ export function mountSynthesis(
     syncNote();
     // what the button takes back is the last change, and that is another now
     if (!offered || sorting.now() === offered) return;
-    offered = undefined;
-    notices.hide("sorted");
+    withdraw();
   });
   const stopFile = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
@@ -431,6 +476,7 @@ export function mountSynthesis(
       if (disposed) return;
       disposed = true;
       exporter.stop();
+      chooser.dispose();
       stopPicks();
       stopSteps();
       stopFile();
