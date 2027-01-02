@@ -1424,7 +1424,8 @@ check(
     const room = tree.domEl.clientWidth;
     check(
       "columns.titleKeepsItsShareInANewProfile",
-      width() >= Math.min(200, room * 0.2),
+      // 18% with the six columns in the narrowest window; squeezed it was under 7%
+      width() >= Math.min(200, room * 0.15),
       `${width()} of ${room}px`,
     );
   } finally {

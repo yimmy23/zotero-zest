@@ -930,8 +930,8 @@ refresh-show-missing = Show { $count ->
     [one] it
    *[other] these { $count }
     }
-refresh-silent = { $sources } isn’t answering for now. Citations updated: { $papers }; papers still to update: { $count }
-refresh-unreachable = Could not reach { $sources }. Check the network. Citations updated: { $papers }; papers still to update: { $count }
+refresh-silent = { $sources } isn’t answering for now. Citations updated: { $papers }; papers with data still to update: { $count }
+refresh-unreachable = Could not reach { $sources }. Check the network. Citations updated: { $papers }; papers with data still to update: { $count }
 clear-reading-title = Clear the reading record of { $count ->
     [one] 1 paper
    *[other] { $count } papers
