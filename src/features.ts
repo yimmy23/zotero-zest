@@ -140,6 +140,31 @@ const RETIRED_PREFS = [
 /** The journal column of 1.0.9 and older, and of 1.4.5 and older. */
 const OLD_RANK_FIELDS = ["sciup,sciif,sci", "sciup,sci,sciif"];
 
+/** Of the columns that come switched on, those a small list has no room for. */
+const ROOM_TAKERS = ["column.textTags.enable", "column.within.enable"] as const;
+
+/**
+ * Zotero opens its first window so small that five columns of Zest left no
+ * readable title. Who starts with Zest now gets three, and the others in the
+ * settings; who had it before keeps all that there were. The reading record
+ * is there since the first start of any version.
+ */
+async function firstColumns() {
+  if (getPref("migrated")) return;
+  const record = PathUtils.join(Zotero.DataDirectory.dir, "zest.sqlite");
+  if (await IOUtils.exists(record)) return;
+  for (const name of ROOM_TAKERS) setPref(name, false);
+}
+
+async function bringPrefsUpToDate() {
+  try {
+    await firstColumns();
+  } catch (e) {
+    ztoolkit.log("[startup] the first columns could not be chosen", e);
+  }
+  migratePrefs();
+}
+
 /** Preferences that changed meaning between releases, each moved over once. */
 function migratePrefs() {
   for (const name of RETIRED_PREFS)
@@ -357,7 +382,7 @@ export const features: readonly Feature[] = [
       unlinkMessages(win);
     }),
   },
-  { id: "old settings", start: () => migratePrefs() },
+  { id: "old settings", start: bringPrefsUpToDate },
   { id: "keys", start: () => void tidySecrets() },
   {
     id: "settings and cache files",

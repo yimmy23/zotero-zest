@@ -281,7 +281,7 @@ test("it starts in every window, and when it is switched off nothing is left", a
   }
   assert.deepEqual(
     [...z.columns.values()].map(({ dataKey }) => dataKey),
-    ["reading", "status", "texttags", "rating"],
+    ["reading", "status", "rating"],
     "the rest is off until it is chosen",
   );
   assert.equal(z.sections.size, 3);
@@ -414,7 +414,7 @@ test("a new copy takes over from the old one, and the old one takes nothing of i
     "never two copies in one file",
   );
   assert.equal(z.Zotero[config.addonInstance], next.addon);
-  assert.equal(z.columns.size, 4, "registered again after Zotero's sweep");
+  assert.equal(z.columns.size, 3, "registered again after Zotero's sweep");
   assert.equal(z.sections.size, 3);
   const now = z.look();
   for (const [name, value] of Object.entries(running)) {
@@ -631,6 +631,28 @@ test("settings that have gone are cleared; the one that was split is carried ove
   await start(fresh);
   assert.equal(fresh.pref("reading.section"), true);
   assert.equal(fresh.pref("info.enable"), true);
+});
+
+test("who starts with Zest gets few columns, who had it before keeps them", async () => {
+  const ROOM = ["column.textTags.enable", "column.within.enable"];
+  const choose = async (prefs, record) => {
+    const z = zotero({ prefs });
+    if (record)
+      z.files.set(`${z.Zotero.DataDirectory.dir}/zest.sqlite`, "a record");
+    const zest = z.load("zest");
+    await zest.start();
+    return Object.assign(z, { zest });
+  };
+  const shown = (z) => ROOM.map((name) => z.pref(name) !== false);
+  const fresh = await choose({});
+  assert.deepEqual(shown(fresh), [false, false]);
+  // what is switched on then stays on
+  fresh.setPref(ROOM[0], true);
+  await fresh.zest.stop();
+  await fresh.load("zest").start();
+  assert.deepEqual(shown(fresh), [true, false]);
+  assert.deepEqual(shown(await choose({}, true)), [true, true], "1.x");
+  assert.deepEqual(shown(await choose({ migrated: 2 })), [true, true], "2.x");
 });
 
 test("an older version's list with CAS goes once; the same list written later is the reader's", async () => {
