@@ -458,6 +458,49 @@ if (evidence) {
   }
 }
 
+/* ---------- missing journal tables: offered above the list, never fetched ---------- */
+{
+  const { http } = dev.httpMod;
+  const request = http.requestResult;
+  const offers = () =>
+    [...doc.querySelectorAll(".zest-notice-info")].filter((line) =>
+      line.textContent.includes("6 MB"),
+    );
+  let asked = 0;
+  try {
+    http.requestResult = async () => {
+      asked++;
+      return { kind: "unreachable", status: 0, value: null };
+    };
+    setPref("column.pubtags.enable", true);
+    setPref("rank.offerTables", false);
+    dev.journalTables.dropAllTables();
+    setPref("rank.fields", "xr");
+    setPref("rank.offerTables", true);
+    await delay(200);
+    const lines = offers();
+    const text = lines[0]?.querySelector(".zest-notice-text");
+    check(
+      "tables.offeredAboveEveryList",
+      lines.length === dev.library.hostsOf(win).length &&
+        visible(lines[0]) &&
+        text.scrollWidth <= text.clientWidth,
+      `${text?.scrollWidth} of ${text?.clientWidth}px`,
+    );
+    check("tables.nothingIsFetchedUnasked", asked === 0);
+    const [, no] = lines[0]?.querySelectorAll(".zest-notice-action") ?? [];
+    no?.click();
+    check(
+      "tables.noThanksEndsItEverywhere",
+      !offers().length &&
+        Zotero.Prefs.get(prefKey("rank.offerTables"), true) === false,
+    );
+  } finally {
+    http.requestResult = request;
+    await dev.dataset.loadDatasets();
+  }
+}
+
 /* ---------- the texts that Zotero looks up are those of this copy ---------- */
 {
   // an update used to leave the link of the copy before, and the old texts
@@ -1356,7 +1399,14 @@ check(
     );
   try {
     // the columns a new profile has, none of them with a width of its own
-    const first = ["reading", "status", "texttags", "rating"]
+    const first = [
+      "reading",
+      "status",
+      "texttags",
+      "pubtags",
+      "citations",
+      "rating",
+    ]
       .map((key) => dev.registry.registeredDataKey(key))
       .concat("title", "firstCreator", "hasAttachment");
     tree._storeColumnPrefs(

@@ -255,6 +255,8 @@ const ELSEWHERE = [
   // once, by Zest itself
   "layout.seeded",
   "migrated",
+  // answered where it is asked, above the list
+  "rank.offerTables",
   // where they are used: the tag pane, the tag tree, the notes page
   "nestedTags.tab",
   "tags.hues",

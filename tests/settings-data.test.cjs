@@ -280,17 +280,20 @@ test("the file brings them to another computer, and the controls show it", async
 
 test("what comes once by itself isn't switched on by a file that only held the default", async () => {
   const s = setup();
-  const SNOW = `${config.prefsPrefix}.snow`;
   const { importBundle } = s.harness.load("src/core/config.ts");
-  for (const [now, held, then] of [
-    [false, true, false],
-    [true, false, false],
-    [true, true, true],
-  ]) {
-    s.Zotero.Prefs.set(SNOW, now, true);
-    importBundle({ kind: "zest-config", prefs: { snow: held } }, false);
-    assert.equal(s.Zotero.Prefs.get(SNOW, true), then);
-  }
+  for (const name of ["snow", "rank.offerTables"])
+    for (const [now, held, then] of [
+      [false, true, false],
+      [true, false, false],
+      [true, true, true],
+    ]) {
+      s.Zotero.Prefs.set(`${config.prefsPrefix}.${name}`, now, true);
+      importBundle({ kind: "zest-config", prefs: { [name]: held } }, false);
+      assert.equal(
+        s.Zotero.Prefs.get(`${config.prefsPrefix}.${name}`, true),
+        then,
+      );
+    }
 });
 
 test("a file of another kind changes nothing and is named as such", async () => {
@@ -398,6 +401,7 @@ test("one press brings three tables, one after the other, each of use at once", 
   // they have a line of their own and aren't listed with the reader's tables
   assert.equal(s.row("set-table").querySelector(".zest-set-entry"), null);
 
+  assert.equal(s.pref("rank.offerTables"), true);
   s.answers.confirm = true;
   s.trash().click();
   await s.pass();
@@ -410,6 +414,7 @@ test("one press brings three tables, one after the other, each of use at once", 
   ]);
   assert.equal(s.about(), "set-tables-about[2026, 2025, 2025]");
   assert.equal(s.trash().hidden, true);
+  assert.equal(s.pref("rank.offerTables"), false, "not offered again");
   assert.equal(s.lookupDataset("journal 2").length, 0);
   assert.equal(s.files.has(`/data/zest-datasets/${SHOWJCR}.json`), false);
   assert.deepEqual(s.did.logged, []);

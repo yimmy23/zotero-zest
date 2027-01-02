@@ -370,6 +370,7 @@ authors-import-done = Took over { $applied } settings from Better Authors{ $skip
 # ---- citation counts ----
 column-citations = Citations
 citations-cell-tip = { $count } citations · { $source } · { $date }
+citations-empty-tip = No citation count yet. Right-click and choose “Zest → Update citations and journal data” to look it up.
 
 # ---- finding ----
 column-within = Cited here
@@ -1249,6 +1250,10 @@ set-tables-jcr = JCR
 set-tables-get = Download
 set-tables-complete = Get the rest
 set-tables-update = Update
+tables-offer = Journal tables not downloaded, 6 MB
+tables-offer-partly = Some journal tables are missing
+tables-offer-no = No thanks
+tables-offer-done = Downloaded. Citations: right-click → Zest → Update citations…
 set-tables-busy = Downloading { $name } ({ $at } of { $total })
 set-tables-done = Downloaded: { $tables }
 set-tables-failed = Not downloaded: { $tables }. What you had is unchanged.

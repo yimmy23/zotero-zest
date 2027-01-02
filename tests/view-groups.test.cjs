@@ -500,7 +500,15 @@ const ZOTERO_COLUMNS = [
   { dataKey: "firstCreator", flex: 1 },
   { dataKey: "hasAttachment", fixedWidth: true, width: 32 },
 ];
-const FIRST_COLUMNS = ["reading", "status", "texttags", "rating", "within"];
+const FIRST_COLUMNS = [
+  "reading",
+  "status",
+  "texttags",
+  "pubtags",
+  "citations",
+  "rating",
+  "within",
+];
 
 test("in a new profile the title keeps its share beside the columns of Zest", () => {
   const all = registrations();
@@ -508,9 +516,9 @@ test("in a new profile the title keeps its share beside the columns of Zest", ()
   assert.equal(first.length, FIRST_COLUMNS.length);
   const title = (ours, ...room) =>
     shares([...ZOTERO_COLUMNS, ...ours], ...room).title;
-  assert.ok(title(first, 943) >= 350, "an ordinary window");
-  assert.ok(title(first, 443) >= 100, "the narrowest window");
-  assert.ok(title(first, 943, 443) >= 200, "one made wider after the start");
+  assert.ok(title(first, 943) >= 300, "an ordinary window");
+  assert.ok(title(first, 443) >= 80, "the narrowest window");
+  assert.ok(title(first, 943, 443) >= 175, "one made wider after the start");
   assert.ok(title(all, 1140) >= 110, "every column there is");
 });
 
