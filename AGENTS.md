@@ -43,7 +43,13 @@ src/
                                Extra + the automatic layer derived from the record and Zotero's own
                                last-read stamp), the status picker popup, automation, import/export
   annots/                      annotation summaries for the column and the panel cards (density),
-                               and what 证据综合 shows (matrixSource, matrixModel, picks)
+                               what 标注 in 证据综合 lists (matrixSource, matrixModel), and picks.ts,
+                               which puts annotations into 未归类 from anywhere
+  synthesis/                   证据综合 without its page: model.ts (questions, sides, and every change as
+                               a pure function), store.ts (zest-synthesis.json, its backup, undo, one
+                               copy for all windows), evidence.ts (what a reference stands for now, or
+                               why it can't be shown), figure.ts (key figures, copied from the text),
+                               note.ts (a Zotero note by question), export.ts (Markdown, CSV)
   works/                       奠基文献: which works the papers of a list have in common.
                                foundational.ts asks and describes, tally.ts counts (one work under
                                several names, one paper counted once), holdings.ts knows which of
@@ -69,7 +75,13 @@ src/
                                panel.xhtml iframe, loaded when its tab is first shown; the pages
                                (worksPage, readingPage, synthesisPage, statsPage), the list of
                                scopes, and the right-hand column that embeds the item-pane sections;
-                               guestPage.ts shows a page of Refs in a frame
+                               guestPage.ts shows a page of Refs in a frame.
+                               证据综合 is in parts: synthesisPage (the bar, the three views, keys,
+                               undo), chooser (several syntheses, by name), questions (证据分布 and
+                               证据详情), marksView with passages (标注), pool (未归类, with compare),
+                               sorting (giving annotations to questions, 1/2/3 and the menus), notes
+                               and exporter, gridKeys (arrow keys, one Tab stop), editLine (writing
+                               in place)
   settings/                    the pane in Zotero's settings: pane.ts (six groups behind tabs), one
                                file per group, form.ts (rows and controls), preview.ts (the sample),
                                keys.ts (API keys). preferences.xhtml only holds the six boxes
@@ -178,10 +190,12 @@ These are not style preferences. Breaking one is a bug even if everything still 
 - A section's icon has a hue of its own, the same beside the item pane, in its heading and in the
   workbench: `SECTION_HUES` in `kit/palette.ts`. None comes near a colour Zotero gives its own sections.
 - A passage shows its colour in the words that say where it is from (author, year, page): they stand
-  before its first line, in the ink of its hue (`.zest-annot-source`). Under a heading of that colour
-  the page stays gray at the end. What is in 未归类 has the wash of its hue as ground. No dots, no
-  numbers in discs and no coloured bar along an edge: the maintainer turned those looks down
-  (2027-01-01 and 2027-01-02).
+  before its first line, in the ink of its hue (`.zest-annot-source`). In 标注, 未归类 and the side pane
+  that is the hue of the annotation; under a heading of that colour the page stays gray at the end, and
+  what is in 未归类 has the wash of its hue as ground in 标注. In 证据分布 and 证据详情 it follows the side,
+  ground and source alike: blue for 支持, orange for 不支持, none for 条件与局限. No dots, no numbers in
+  discs and no coloured bar along an edge: the maintainer turned those looks down (2027-01-01 and
+  2027-01-02).
 - Settings are built from `settings/form.ts`: a line per subject with the choice that matters most,
   the rest behind its arrow. Every control follows its preference, whoever changes it.
 - Strings live in `addon/locale/*/addon.ftl`. XUL elements need Fluent **attribute** form

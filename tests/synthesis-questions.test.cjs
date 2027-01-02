@@ -403,6 +403,20 @@ test("annotations are read when they are looked at; asking for papers leads ther
   assert.deepEqual(t.did.logged, []);
 });
 
+test("the last characters of a question in Chinese stay on one line", async () => {
+  const t = setup({ empty: true });
+  const text = "新辅助免疫治疗能否改善可切除肺癌的生存吗？";
+  t.change((all) => t.model.addQuestion(all, "q1", text));
+  t.change((all) => t.model.addQuestion(all, "q2", FIRST));
+  await t.show();
+  assert.deepEqual(t.asked(), [text, FIRST]);
+  assert.deepEqual(t.texts(".zest-question-tail"), ["的生存吗？"]);
+  const { pageCSS } = t.harness.load("src/workbench/styles.ts");
+  assert.match(pageCSS(), /\.zest-question-tail \{ white-space: nowrap; \}/);
+  // Gecko knows no such value, and says nothing
+  assert.doesNotMatch(pageCSS(), /text-wrap: pretty/);
+});
+
 /* ------------------------------------------------------------------ */
 /* 证据详情                                                            */
 

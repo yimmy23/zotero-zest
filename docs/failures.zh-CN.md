@@ -163,9 +163,9 @@
 - 发布前看：改过的页面在深色、浅色、宽窗口和窄窗口里各截一张：没有重叠、半行字、看不清的字和彩色长竖条；空隙不过大。
 - 相关：`src/ui`、`src/kit/palette.ts`、`src/kit/accent.ts`、`src/workbench`、`src/settings`、`addon/content`
 
-### “已选”栏的彩色竖线压在文字上
+### “已选”栏（现在的“未归类”）的彩色竖线压在文字上
 
-- 原因：标注卡片用的 `--zest-pad` 只在侧栏定义，缺了它整条内边距失效。在“已选”栏补上定义。
+- 原因：标注卡片用的 `--zest-pad` 只在侧栏定义，缺了它整条内边距失效。在这一栏补上定义。
 - 发现：2.0.0，用户截图。
 - 测试：`tests/semantic-theme.test.cjs › the cards of 标注 have every measure they use in the workbench, too`
 
@@ -198,6 +198,18 @@
 - 原因：按窗口宽度猜哪些字放得下，而英文比中文长。改为量过再让位。
 - 发现：1.7.4 之后的开发分支。用英文界面和窄窗口。
 - 测试：`tests/workbench-pages.test.cjs › a bar without room gives way step by step and gets everything back`、`scripts/ui-probe.js › workbench.everyPageFitsANarrowWindow`、`scripts/phase-e-probe.js › workbench.theFullestBarFitsEveryWindow`
+
+### 英文界面里，“证据综合”的工具栏在 560 像素宽的窗口里超出右边
+
+- 原因：三个视图和“对照、逐条”两组切换的英文名较长，又没有图标可以让位，排在一起不能换行。放不下时，每一组工具也可以换行。
+- 发现：证据综合重做时，没有发布过，Zotero 11。要用英文界面，并切到“标注”；只看中文界面发现不了。
+- 测试：`scripts/ui-probe.js › workbench.everyPageFitsANarrowWindow`
+
+### 中文问题换行后，最后一行只剩“吗？”
+
+- 原因：Zotero 所用的 Gecko 不支持 `text-wrap: pretty`，写了也不起作用。改为把最后五个字放在一起，不在其中换行。
+- 发现：证据综合重做时，没有发布过。问题要长到换行才看得出。
+- 测试：`tests/synthesis-questions.test.cjs › the last characters of a question in Chinese stay on one line`
 
 ### 设置页里的链接与说明文字同色，看不出能点
 
