@@ -306,6 +306,10 @@ test("a name is as short as it can be and still say who", () => {
   for (const [name, expected] of [
     ["Roy S. Herbst", "Herbst"],
     ["Herbst, Roy S.", "Herbst"],
+    ["F. Stephen Hodi Jr", "Hodi"],
+    ["F. Stephen Hodi, Jr.", "Hodi"],
+    ["Hodi, F. Stephen, Jr.", "Hodi"],
+    ["Molina JR", "Molina"],
     ["van der Waals, Johannes", "van der Waals"],
     ["王伟", "王伟"],
     ["李 雷", "李 雷"],

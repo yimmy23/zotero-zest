@@ -107,12 +107,15 @@ export function dayText(seconds: number, now = new Date()): string {
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
 
 const INITIALS = /^(?:\p{Lu}[.-]*){1,3}$/u;
+/** what follows a family name and is none: "F. Stephen Hodi Jr". "JR" is initials */
+const SUFFIX = /(?:,\s*|\s+)(?:Jr|Sr|II|III|IV)\.?$/;
 
 /**
  * "Roy S. Herbst" → "Herbst", and as references print it: "de Boer RA" →
  * "de Boer". A name written in characters stays whole.
  */
 export function familyName(name: string): string {
+  name = name.trim().replace(SUFFIX, "");
   const [family, given] = name.split(",");
   if (given || CJK.test(name)) return family.trim();
   const words = name.trim().split(/\s+/);
