@@ -43,7 +43,14 @@ import {
 } from "../works/holdings";
 import { continuePaper, revealPaper } from "./actions";
 import { listArrival } from "./arrival";
-import { authorYear, barCell, dayText, familyName, statusCell } from "./cells";
+import {
+  authorYear,
+  barCell,
+  dayText,
+  familyName,
+  fullBar,
+  statusCell,
+} from "./cells";
 import { pageElements, pageFrame } from "./dom";
 import { createInspector } from "./inspector";
 import { pageKeys } from "./keys";
@@ -309,7 +316,7 @@ export function mountWorksPage(
 
   /* ---- contents ---- */
 
-  /** the most citations a work had lately, for the bars */
+  /** how many citations of late fill a bar */
   let most = 1;
   const commands = paperCommands({
     notes: () => inspector.press("notes"),
@@ -357,7 +364,7 @@ export function mountWorksPage(
         id: "recent",
         title: getString("works-col-recent"),
         tip: getString("works-col-recent-tip"),
-        width: "10.6rem",
+        width: "11.6rem",
         largest: true,
         yields: 1,
         sort: ({ work }) => work.recent,
@@ -613,7 +620,7 @@ export function mountWorksPage(
     const rows = (shown = works
       .map((work): Row => ({ work, item: owned.copyOf(work) }))
       .filter(matches));
-    most = Math.max(1, ...works.map(({ recent = 0 }) => recent));
+    most = fullBar(works.flatMap(({ recent }) => recent ?? []));
     page.note.textContent = getString(
       answer ? "works-about" : "workbench-about",
       {

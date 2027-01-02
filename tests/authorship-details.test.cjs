@@ -95,6 +95,32 @@ test("detailed authorship cache round-trips strict roles and complete multiple a
   assert.equal(result[0].d, "10.1234/paper");
 });
 
+test("a declaration in the place of an address is no institution, not even from the cache", () => {
+  const h = fixture();
+  const nothing =
+    "Disclosure: The authors declare that they have nothing to disclose";
+  const where = (...strings) =>
+    h.api.compactAuthorships([
+      raw({ institutions: [], raw_affiliation_strings: strings }),
+    ])[0];
+  assert.equal(where(nothing).af, undefined);
+  assert.equal(where(nothing).a, undefined);
+  for (const kept of [
+    "Mayo Clinic, Rochester, MN",
+    "Center for Conflict Studies, Marburg",
+  ])
+    assert.deepEqual(plain(where("Conflict of interest: none", kept).af), [
+      { n: kept },
+    ]);
+
+  h.cache.set("oaAuthors", "1/ITEM", [
+    { i: "A1", n: "Alice First", v: 2, a: nothing, af: [{ n: nothing }] },
+  ]);
+  const [row] = h.api.cachedAuthorships(h.item);
+  assert.equal(row.a, undefined);
+  assert.equal(row.af, undefined);
+});
+
 test("legacy arrays survive unchanged while new unknown roles are marked detailed", () => {
   const h = fixture();
   h.cache.set("oaAuthors", "1/ITEM", legacy);
