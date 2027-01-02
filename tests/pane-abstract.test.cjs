@@ -674,3 +674,35 @@ test("Microsoft is never asked silently", async () => {
     /translate-microsoft/,
   );
 });
+
+test("what ended while another tab was in front is there when the paper is back", async () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  const tasks = streaming(s);
+  await s.press(".zest-abstract-translate");
+  const section = { _syncRenderPending: false };
+  const { body } = s.pane;
+  const closest = body.closest.bind(body);
+  body.closest = (selector) =>
+    selector === "item-pane-custom-section" ? section : closest(selector);
+  s.pane.hide();
+  tasks[0].end("译文");
+  await s.pass();
+  s.pane.reveal();
+  await s.notify("select", "tab", ["zotero-pane"]);
+  await s.pass();
+  assert.notEqual(s.text(), "译文", "nothing was put off");
+  // Zotero notes it and then shows the same paper without drawing it.
+  section._syncRenderPending = true;
+  await s.notify("select", "tab", ["zotero-pane"]);
+  await s.pass();
+  assert.equal(s.text(), "译文");
+  assert.equal(s.said(), "");
+});
+
+test("the button says into which language, and who will do it", () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  assert.match(
+    s.translateButton().title,
+    /^info-abstract-translate-tip\[.+, Translate for Zotero\]$/,
+  );
+});

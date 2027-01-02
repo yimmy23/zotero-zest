@@ -11,10 +11,11 @@ import {
   abstractParagraphs,
   normalizeAbstractText,
 } from "./abstractText";
-import { isRunning } from "../kit/translate";
+import { isRunning, needsTranslation } from "../kit/translate";
 import type { Job } from "../kit/translate";
 import {
   endingText,
+  languageName,
   progressText,
   serviceName,
   translator,
@@ -73,6 +74,7 @@ export function renderAbstract({ doc, body, item, state }: PaneContext) {
       )
     : undefined;
   const translated = job?.state === "done" && job.shown;
+  const useful = job && needsTranslation(job) !== "no";
   const actions = doc.createElement("div");
   actions.className = "zest-info-abstract-actions";
   const source = doc.createElement("span");
@@ -160,7 +162,7 @@ export function renderAbstract({ doc, body, item, state }: PaneContext) {
     actions.appendChild(button);
   }
   const first = translator.firstName("abstract");
-  if (job && first !== undefined) {
+  if (job && useful && first !== undefined) {
     if (translated)
       actions.appendChild(
         textButton(
@@ -191,7 +193,10 @@ export function renderAbstract({ doc, body, item, state }: PaneContext) {
     button.setAttribute("aria-pressed", String(!!translated));
     if (!running)
       button.title = getString("info-abstract-translate-tip", {
-        args: { source: serviceName(first) },
+        args: {
+          language: languageName(job.direction.to),
+          source: serviceName(first),
+        },
       });
     actions.appendChild(button);
   }
@@ -203,8 +208,6 @@ export function renderAbstract({ doc, body, item, state }: PaneContext) {
   const content = abstractText(doc);
   fillAbstract(content, translated ? job.text : primary, !!translated);
   if (primary) details.appendChild(content);
-  if (job)
-    followTranslation({ job, state, body, item, primary }, message, content);
   // A count that changes every second is not read out each time.
   if (!job || !isRunning(job)) {
     message.setAttribute("role", "status");
@@ -235,6 +238,9 @@ export function renderAbstract({ doc, body, item, state }: PaneContext) {
     }
   }
   body.appendChild(details);
+  // It measures the text, which has no height before this.
+  if (job)
+    followTranslation({ job, state, body, item, primary }, message, content);
 }
 
 /** One source of display text; neither retrieval nor translation rewrites fields. */

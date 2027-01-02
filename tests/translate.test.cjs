@@ -26,6 +26,7 @@ function setup({
   api,
   files = new Map(),
   slowFile,
+  others = [],
 } = {}) {
   const time = clock("2027-01-02T00:00:00Z");
   const sent = [];
@@ -125,6 +126,7 @@ function setup({
       setTimeout: time.setTimeout,
       clearTimeout: time.clearTimeout,
       choice: () => choice,
+      others,
       log: (...args) => logged.push(args),
     });
   };
@@ -625,4 +627,144 @@ test("closing ends everything that is under way", async () => {
   await s.pass(60_000);
   assert.equal(seen.length, before);
   assert.equal(s.sent[0].aborted, true);
+});
+
+test("nobody gets a language they did not choose", async () => {
+  const english = setup({ locale: "en-US" }).translator;
+  const abstract = english.job(ABSTRACT, "abstract");
+  const kit = createHarness({ globals: {} }).load("src/kit/translate.ts");
+  assert.equal(kit.needsTranslation(abstract), "no");
+  assert.equal(kit.needsTranslation(english.job(TITLE, "title")), "no");
+  // Zest names the language, so there it can go on to Chinese.
+  const zest = setup({ locale: "en-US", others: ["zh-CN"] }).translator;
+  assert.equal(zest.job(ABSTRACT, "abstract").direction.to, "zh-CN");
+  const japanese = setup({ locale: "ja-JP", others: ["zh-CN"] }).translator;
+  assert.equal(
+    japanese.job("この試験では薬の効果を調べた。", "abstract").direction.to,
+    "en-US",
+  );
+  // It can be Japanese without kana: nothing happens unasked.
+  const title = japanese.job("進行胃癌長期生存例", "title");
+  assert.equal(title.direction.from, undefined);
+  assert.equal(kit.needsTranslation(title), "maybe");
+  // "for" and "of" are no proof of English.
+  assert.equal(
+    english.job("Behandling for hjertesvikt", "title").direction.from,
+    undefined,
+  );
+});
+
+test("a stream that stops on its way is called slow, and can be left", async () => {
+  let task;
+  const s = setup({
+    service: (one) => {
+      task = one;
+      return new Promise(() => {});
+    },
+  });
+  const job = s.translator.job(ABSTRACT, "abstract");
+  void s.translator.start(job);
+  await s.pass(5_000);
+  task.result = "背景";
+  await s.pass(7_000);
+  assert.equal(job.slow, false);
+  await s.pass(2_000);
+  assert.deepEqual([job.state, job.slow, job.still], ["receiving", true, 9]);
+  task.result = "背景：对照";
+  await s.pass(1_000);
+  assert.equal(job.slow, false);
+});
+
+test("waiting for the other titles has its seconds, and an end", async () => {
+  const s = setup({ edge: () => new Promise(() => {}) });
+  const first = s.translator.job(TITLE, "title");
+  s.follow(first);
+  void s.translator.startAlone(first, NEXT);
+  await s.pass();
+  const second = s.translator.job(NEXT[0], "title");
+  const seen = s.follow(second);
+  void s.translator.start(second);
+  await s.pass(3_000);
+  assert.deepEqual(seen.at(-1), ["waiting", "", 3]);
+  assert.equal(s.sent.length, 2);
+  await s.pass(3_000);
+  assert.equal(s.sent.length, 3, "now by itself");
+  assert.equal(s.sent.filter(({ aborted }) => aborted).length, 1);
+});
+
+test("when Microsoft is out of reach, titles nobody asked for leave room as well", async () => {
+  const s = setup({ edge: () => 500, service: () => new Promise(() => {}) });
+  const jobs = [];
+  for (let i = 0; i < 5; i++) {
+    const job = s.translator.job(`${TITLE} ${i}`, "title");
+    jobs.push(job);
+    s.follow(job);
+    void s.translator.startAlone(job);
+    await s.pass(300);
+  }
+  assert.equal(s.tasks.length, 2);
+  assert.deepEqual([jobs[4].state, jobs[4].via], ["waiting", "plugin"]);
+  s.translator.stop(jobs[4]);
+  assert.equal(jobs[4].state, "stopped");
+  // One that nobody looks at any more gives up by itself.
+  jobs[3].watchers.clear();
+  await s.pass(600);
+  assert.equal(jobs[3].state, "idle");
+  const abstract = s.translator.job(ABSTRACT, "abstract");
+  void s.translator.start(abstract);
+  await s.pass();
+  assert.equal(s.tasks.length, 3);
+  assert.equal(abstract.via, "plugin");
+});
+
+test("a file that can't be read for a moment loses nothing, a broken entry only itself", async () => {
+  const files = new Map();
+  const s = setup({ files });
+  for (const title of [TITLE, NEXT[0]]) {
+    void s.translator.start(s.translator.job(title, "title"));
+    await s.pass();
+  }
+  await s.translator.close();
+  const file = JSON.parse(files.get(PATH));
+  file.texts.splice(1, 0, null, ["t1", null], [3, {}], "x");
+  let held = true;
+  const text = JSON.stringify(file);
+  const busy = new Map([[PATH, text]]);
+  busy.get = () => {
+    if (held) throw new Error("locked");
+    return Map.prototype.get.call(busy, PATH);
+  };
+  const t = setup({ files: busy });
+  void t.translator.start(t.translator.job(NEXT[1], "title"));
+  await t.pass(1_000);
+  held = false;
+  await t.translator.close();
+  assert.equal(JSON.parse(busy.get()).texts.length, 3);
+});
+
+test("a translation is kept under the name of who made it, and made anew when asked", async () => {
+  let finish;
+  const s = setup({
+    service: (task) =>
+      new Promise((resolve) => {
+        finish = () => resolve(success("译文")(task));
+      }),
+  });
+  const services = s.Zotero.PDFTranslate.data.translate.services;
+  services.getServiceNameByID = (id) => id;
+  const job = s.translator.job(ABSTRACT, "abstract");
+  void s.translator.start(job);
+  await s.pass();
+  s.prefs[`${ROOT}translateSource`] = "google";
+  finish();
+  await s.pass();
+  void s.translator.start(job, { again: true });
+  await s.pass();
+  assert.deepEqual(
+    s.tasks.map(({ options }) => !!options.noCache),
+    [false, true],
+  );
+  await s.translator.close();
+  const [[, kept]] = JSON.parse(s.files.get(PATH)).texts;
+  assert.deepEqual([kept.service, kept.first], ["gpt", "plugin gpt"]);
 });

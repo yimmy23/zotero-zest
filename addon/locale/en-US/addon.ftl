@@ -434,7 +434,7 @@ info-abstract-error = The source abstract could not be verified or read. Please 
 info-abstract-translate = Translate
 info-abstract-original = Original
 info-abstract-translation-source = Translation · { $source }
-info-abstract-translate-tip = Translate · { $source }
+info-abstract-translate-tip = Translate into { $language } · { $source }
 info-abstract-translation-throttled = Too many translation requests. Please try again later.
 info-abstract-translation-error = Translation unavailable. Please try again.
 # how a translation gets on
@@ -447,6 +447,11 @@ translate-receiving =
        *[other] { $source } is translating: { $count } characters, { $seconds } s
     }
 translate-slow = { $source } has sent nothing yet, { $seconds } s so far
+translate-stalled =
+    { $count ->
+        [1] { $source } sent nothing new for { $seconds } s, one character so far
+       *[other] { $source } sent nothing new for { $seconds } s, { $count } characters so far
+    }
 translate-swapped = Your translation service gave no translation, so Microsoft Translator was asked.
 translate-same = The text is in this language already.
 translate-stopped = Translation stopped.
@@ -1177,7 +1182,7 @@ set-side-annots-about = Annotations by color; click one to open it
 set-side-info-about = Ranks, impact factor, citations, abstract
 set-side-abstract = Show the abstract
 set-side-translate = Abstracts are translated by
-set-side-translate-hint = Translations are kept on this computer, so none is asked for twice. Automatic: first the service you chose in Translate for Zotero; Microsoft Translator if that is missing or fails.
+set-side-translate-hint = Translations are kept on this computer, so none is asked for twice, except those where Microsoft had to stand in. Automatic: first the service you chose in Translate for Zotero; Microsoft Translator if that is missing or fails.
 set-side-translate-auto = Automatic
 set-side-translate-plugin = Translate for Zotero only
 set-side-translate-microsoft = Microsoft Translator only

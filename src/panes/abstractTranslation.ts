@@ -9,6 +9,8 @@ export const translator = new Translator({
   setTimeout,
   clearTimeout,
   choice: () => getPref("translate.service"),
+  // Many who read Chinese run Zotero in English.
+  others: ["zh-CN"],
   log: (message, error) => ztoolkit.log(message, error),
 });
 
@@ -20,16 +22,28 @@ export const serviceName = (name: string) =>
 const tidy = (text: string) =>
   text.replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, "");
 
+/** "Chinese", as Zotero's own language calls it. */
+export function languageName(language: string): string {
+  try {
+    const names = new Intl.DisplayNames([Zotero.locale], { type: "language" });
+    return names.of(language.split("-")[0]) ?? language;
+  } catch {
+    return language;
+  }
+}
+
 /** What is going on, with the seconds: a wait that moves isn't stuck. */
 export function progressText(job: Job): string {
   const args = {
     source: serviceName(job.service),
-    seconds: job.seconds,
+    seconds: job.slow ? job.still : job.seconds,
     count: job.partial.length,
   };
   const words = getString(
     job.state === "receiving"
-      ? "translate-receiving"
+      ? job.slow
+        ? "translate-stalled"
+        : "translate-receiving"
       : job.slow
         ? "translate-slow"
         : job.state === "thinking"
