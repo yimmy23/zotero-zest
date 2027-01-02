@@ -27,6 +27,8 @@ test("requests leave only from the files that keep the limits and the secrets", 
     ),
     ["src/core/http.ts", "src/kit/translate.ts"],
   );
+  // the plugin's own scope has none
+  assert.deepEqual(where(/new AbortController/), []);
 });
 
 test("nothing that has to outlive a window is made by one", () => {

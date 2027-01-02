@@ -215,6 +215,8 @@ export function pageCSS(): string {
     .zest-question-more { position: absolute; inset-block-start: 3px; inset-inline-end: 9px; background: linear-gradient(var(--zest-over, transparent) 0 0), var(--material-background) !important; }
     .zest-question-more:hover, .zest-question-text:hover + .zest-question-more { --zest-over: var(--fill-quinary); }
     .zest-question:not(:hover, :focus-within) .zest-question-more, .zest-question-text:has(> .zest-edit) + .zest-question-more { visibility: hidden; }
+    /* not under the menu at the end of the line above */
+    .zest-question-conclusion:focus-visible { position: relative; z-index: 1; }
     .zest-question-blank { color: var(--fill-tertiary); }
     .zest-question-side { display: grid; align-content: start; gap: 2px; padding: 5px 7px; }
     .zest-question-limits { gap: 1px; padding-inline-end: 12px; }
@@ -267,9 +269,59 @@ export function pageCSS(): string {
     .zest-question-first { display: grid; gap: 8px; justify-items: start; padding: 16px 14px; }
     .zest-question-first > .zest-edit { box-sizing: border-box; width: 100%; padding: 9px 13px; border-radius: 11px; }
 
+    /* what a model suggests: a quiet gray ground until the reader says yes, and only who says it in the colour of its side */
+    .zest-suggestions { flex: none; padding: 5px 9px; border-bottom: 1px solid var(--zest-line); }
+    .zest-suggestions[hidden] { display: none; }
+    .zest-hint { position: relative; border-radius: 7px; background-color: var(--fill-quinary); }
+    .zest-hint-acts { display: flex; flex: none; }
+    .zest-hint-acts > .zest-btn { min-width: 20px; min-height: 20px; padding: 0 2px !important; border-radius: 6px; }
+    .zest-hint-acts > .zest-hint-accept { color: var(--zest-ink, var(--zest-note)); }
+    .zest-proof.zest-hint > .zest-hint-acts { position: absolute; inset-block-start: 1px; inset-inline-end: 3px; }
+    .zest-hint > .zest-proof-line { padding-inline-end: 52px; }
+    .zest-hint > .zest-proof-line:hover { background-color: var(--fill-quinary); }
+    .zest-question-limits > .zest-hint { margin-inline: -6px; background-color: var(--fill-quinary); }
+    .zest-question-limits > .zest-hint + .zest-hint { margin-top: 2px; }
+    .zest-question-limits > .zest-hint > .zest-proof-line { display: block; margin: 0; padding: 2px 8px; }
+    .zest-question-limits > .zest-hint > .zest-proof-line > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-line-clamp: none; }
+    .zest-question-limits > .zest-hint > .zest-proof-line > b { margin-inline-end: 46px; }
+    .zest-question-part { display: grid; gap: 4px; align-content: start; }
+    .zest-hint-passage { display: flex; align-items: start; justify-self: start; gap: 4px; padding: 2px 4px 2px 2px; }
+    .zest-hint-passage b { margin-inline-end: 4px; color: var(--zest-ink, var(--zest-note)); font-size: .923rem; font-weight: 600; }
+    .zest-hint-passage > .zest-question-passage { flex: 0 1 auto; min-width: 0; }
+    .zest-hint-passage > .zest-question-passage:focus { background-color: var(--fill-quinary); }
+    /* what it wrote: a conclusion in the place of one, or what one lacks below it */
+    .zest-suggestions-drafts > .zest-ai-actions { display: none; }
+    .zest-question-answer { display: flex; align-items: baseline; gap: 4px; }
+    .zest-question-answer > .zest-question-conclusion:has(> .zest-edit) { flex: 1; }
+    .zest-question-answer:has(.zest-edit) > .zest-link { display: none; }
+    .zest-question-write { flex: none; padding: 0 4px; border-radius: 7px; white-space: nowrap; }
+    .zest-question-write[aria-disabled="true"] { color: var(--fill-tertiary); text-decoration: none; }
+    .zest-draft { margin-top: 3px; padding: 3px 0; }
+    .zest-draft-text { padding: 0 6px; border-radius: 7px; }
+    .zest-draft-source { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+    .zest-draft-source > span { color: var(--fill-primary); }
+    .zest-draft-text .zest-link { color: inherit; }
+    .zest-draft-unused { padding: 1px 6px 0; }
+    .zest-draft-acts { display: flex; gap: 2px; }
+    .zest-draft-acts > .zest-btn { min-height: 22px; padding: 0 6px !important; border-radius: 7px; }
+    .zest-draft-acts > .zest-draft-accept { color: var(--zest-accent-strong) !important; }
+    .zest-question .zest-draft-text:has(> .zest-edit) { background-color: transparent; }
+    .zest-draft-text > .zest-edit { display: inline-grid; width: calc(100% - 3rem); vertical-align: top; }
+    .zest-draft:has(.zest-edit) > :not(.zest-draft-text) { display: none; }
+    .zest-draft-gap { display: flex; align-items: start; gap: 2px; padding-inline-end: 3px; }
+    .zest-draft-gap > .zest-draft-text { flex: 1; min-width: 0; }
+    .zest-pool-sort { margin: 2px 10px 6px; }
+    .zest-pool-sort[hidden] { display: none; }
+    .zest-pool-hint { display: flex; align-items: center; gap: 2px; margin-top: 3px; padding: 2px 3px 2px 8px; font-size: .923rem; line-height: 1.4; }
+    .zest-pool-hint > p { display: -webkit-box; flex: 1; min-width: 0; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    /* not in the colour of the annotation around it */
+    .zest-pool-hint:not([class*="zest-hue-"]) { --zest-ink: var(--zest-note); }
+    .zest-pool-hint b { color: var(--zest-ink, inherit); font-weight: 600; }
+    .zest-pool-none { margin: 2px 0 0; color: var(--zest-note); font-size: .923rem; }
+    .zest-annot-card:is([aria-current="true"], :hover, :focus-within) > .zest-pool-hint { background-color: var(--fill-quarternary); }
+
     /* 未归类, beside every view. Its cards are those of 标注, which take these from .zest-info there */
     .zest-page.zest-page-synthesis { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 15rem; }
-    .zest-page.zest-page-synthesis:has(.zest-compare > .zest-ai:not([hidden])) { grid-template-columns: minmax(0, 1fr) 24.3rem; }
     .zest-page.zest-page-synthesis:has(> .zest-pool[hidden]) { grid-template-columns: minmax(0, 1fr); }
     .zest-page.zest-page-stacked:has(> .zest-pool:not([hidden])) { grid-template: auto minmax(0, 1fr) fit-content(42%) / minmax(0, 1fr); }
     .zest-page-tools > .zest-btn-primary { margin-inline: 4px; }
@@ -302,15 +354,6 @@ export function pageCSS(): string {
     .zest-pool-sides > .zest-btn { flex: 1 1 auto; padding-inline: 6px; border-radius: 7px; }
     .zest-page-stacked .zest-pool-foot { grid-template-columns: minmax(0, 1fr) auto; }
     .zest-passage-filed { color: var(--zest-note); font-size: .923rem; white-space: nowrap; }
-    .zest-pool .zest-compare { padding: 7px 0 6px 8px; border-top: 1px solid var(--zest-line); }
-    .zest-compare:has(> .zest-ai[hidden]) { display: none; }
-    .zest-compare > .zest-ai { margin-inline-end: 7px; }
-    .zest-compare .zest-ai-result { align-items: stretch; }
-    .zest-compare .zest-pane-head { margin-inline-end: -7px; }
-    .zest-compare-points { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; margin-block: 2px 8px; }
-    .zest-compare-points > span { color: var(--zest-note); font-size: .923rem; line-height: 1.57; }
-    .zest-compare-points > p { margin: 0; overflow-wrap: anywhere; }
-    .zest-compare-points .zest-annot-source { margin-inline-end: 4px; }
 
     /* 阅读统计 */
     .zest-page-stats { grid-template-columns: minmax(0, 1fr); outline: 0; }
@@ -395,6 +438,8 @@ export function pageCSS(): string {
       .zest-question-asked { padding-bottom: 1px; }
       .zest-question:not(.open) .zest-question-limits { padding: 0 14px 4px; }
       .zest-question-facing { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+      .zest-question-limits > .zest-hint > .zest-proof-line { display: flex; justify-content: flex-start; gap: 5px; padding-inline-end: 52px; }
+      .zest-question-limits > .zest-hint > .zest-proof-line > b { margin: 0; }
       .zest-question-side:empty:is(.zest-question-limits), .zest-question.open .zest-question-limits { display: none; }
     }
     @media (max-width: 860px) {

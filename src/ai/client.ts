@@ -1,91 +1,107 @@
-import { sendPrivately } from "../core/http";
+import { sendPrivately, type PrivateReply } from "../core/http";
 import { getSecret } from "../core/secrets";
-import { lasting } from "../kit/lasting";
-import { clearTimeout, setTimeout } from "../utils/timers";
 import {
   isLocal,
   KEYED,
   localURL,
-  modelOf,
   type RemoteService,
   type Service,
 } from "./service";
+import {
+  AIError,
+  Answer,
+  coded,
+  READERS,
+  saysTooLong,
+  type Reader,
+} from "./stream";
+
+export { AIError, type AIErrorKind } from "./stream";
 
 /**
  * One question, one JSON answer. The model gets no tools and no way back into
  * Zotero; whatever it returns is checked by the task that asked.
  */
 
-export type AIErrorKind =
-  | "address"
-  | "cancelled"
-  | "format"
-  | "key"
-  | "model"
-  | "network"
-  | "quota"
-  | "rate"
-  | "refused"
-  | "request"
-  | "server"
-  | "toolong"
-  | "truncated";
-
-export class AIError extends Error {
-  constructor(
-    readonly kind: AIErrorKind,
-    /** the service's own words, for a request it rejected */
-    readonly detail = "",
-  ) {
-    super(kind);
-  }
-}
-
 export interface Prompt {
   /** names the schema for services that want a name */
   name: string;
   system: string;
   input: string;
-  schema: Record<string, unknown>;
+  schema: { properties?: object; [key: string]: unknown };
 }
 
-const TIMEOUT = 5 * 60_000;
 const MAX_OUTPUT = 16_000;
+/** a small model has less room, and without a limit it may never end */
+const MAX_LOCAL_OUTPUT = 4096;
+/** with less room than that an answer is likely to be cut off */
+const LEAST_ANSWER = 1024;
+/** a list of models comes at once or not at all */
+const LIST_SILENCE = 5_000;
 
-/** Rough on purpose: a CJK character is about one token, other text a quarter. */
+/**
+ * Rough on purpose: a digit is about one token, and so is a character that is
+ * neither Latin nor ASCII; of other text it takes about four.
+ */
 export function estimateTokens(text: string): number {
-  const wide = text.match(/[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/g);
-  const count = wide?.length ?? 0;
-  return Math.ceil(count + (text.length - count) / 3.5);
+  const rest = text.replace(/\d|[^\p{Script=Latin}\p{ASCII}]/gu, "");
+  return Math.ceil(text.length - rest.length + rest.length / 3.5);
 }
 
+export interface AskOptions {
+  /** the one that the reader was told */
+  model: string;
+  signal?: AbortSignal;
+  /**
+   * new words of the answer, unchecked until it has ended well; `anew`: it
+   * begins again with them
+   */
+  onText?: (piece: string, anew?: boolean) => void;
+}
+
+/**
+ * The whole answer as text. Ends badly with an AIError, whatever arrived. It
+ * chooses no model: what nobody has named to the reader is not asked.
+ */
 export async function ask(
   service: RemoteService,
   prompt: Prompt,
-  signal?: AbortSignal,
-): Promise<unknown> {
-  const controller = new (lasting().AbortController)();
-  const abort = () => controller.abort();
-  if (signal?.aborted) throw new AIError("cancelled");
-  signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(abort, TIMEOUT);
+  { signal, model, onText }: AskOptions,
+): Promise<string> {
+  const stopped = () => {
+    if (signal?.aborted) throw new AIError("cancelled");
+  };
   try {
-    const model = modelOf(service) || (await firstModel(service));
-    const request = await REQUESTS[service](model, prompt, controller.signal);
+    stopped();
+    if (!model) throw new AIError("model");
+    const request = await REQUESTS[service](model, prompt, signal);
+    stopped();
+    const answer = new Answer(request.reader, onText);
+    let heard = false;
+    let wrong: unknown;
     const reply = await sendPrivately("POST", request.url, {
       headers: { "Content-Type": "application/json", ...request.headers },
-      body: JSON.stringify(request.body),
-      signal: controller.signal,
+      body: JSON.stringify({ ...request.body, stream: true }),
+      signal,
+      onText: (piece) => {
+        heard = true;
+        try {
+          answer.add(piece);
+        } catch (e) {
+          wrong = e;
+        }
+        return !!wrong || answer.ended;
+      },
     });
-    if (signal?.aborted) throw new AIError("cancelled");
-    if (reply.status !== 200) throw failure(reply.status, reply.text);
-    return parseJSON(request.read(reply.text));
+    stopped();
+    if (wrong) throw wrong;
+    if (reply.status === 200) answer.close();
+    if (answer.ended) return answer.text;
+    if (heard || reply.status === 200) throw new AIError("cut");
+    throw failure(reply);
   } catch (e) {
     if (signal?.aborted) throw new AIError("cancelled");
     throw e instanceof AIError ? e : new AIError("format");
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -105,33 +121,37 @@ interface Request {
   url: string;
   headers?: Record<string, string>;
   body: Record<string, unknown>;
-  /** the answer's text, or an AIError when the reply is not a finished one */
-  read(text: string): string;
+  reader: Reader;
 }
+
+/** What OpenAI and DeepSeek, which has a copy of that interface, both take. */
+const responsesBody = (model: string, prompt: Prompt, more = {}) => ({
+  model,
+  instructions: prompt.system,
+  input: [{ role: "user", content: prompt.input }],
+  text: {
+    format: {
+      type: "json_schema",
+      name: prompt.name,
+      schema: prompt.schema,
+      ...more,
+    },
+  },
+  max_output_tokens: MAX_OUTPUT,
+});
 
 const REQUESTS: Record<
   RemoteService,
-  (model: string, prompt: Prompt, signal: AbortSignal) => Promise<Request>
+  (model: string, prompt: Prompt, signal?: AbortSignal) => Promise<Request>
 > = {
   openai: async (model, prompt) => ({
     url: "https://api.openai.com/v1/responses",
     headers: await headersFor("openai"),
     body: {
-      model,
-      instructions: prompt.system,
-      input: [{ role: "user", content: prompt.input }],
-      text: {
-        format: {
-          type: "json_schema",
-          name: prompt.name,
-          strict: true,
-          schema: prompt.schema,
-        },
-      },
+      ...responsesBody(model, prompt, { strict: true }),
       store: false,
-      max_output_tokens: MAX_OUTPUT,
     },
-    read: (text) => readResponse(JSON.parse(text)),
+    reader: READERS.responses,
   }),
 
   claude: async (model, prompt) => {
@@ -157,59 +177,52 @@ const REQUESTS: Record<
         },
         ...(fallback && { fallbacks: "default" }),
       },
-      read: (text) => {
-        const data = JSON.parse(text);
-        if (data.stop_reason === "refusal") throw new AIError("refused");
-        if (data.stop_reason === "max_tokens") throw new AIError("truncated");
-        if (data.stop_reason === "model_context_window_exceeded")
-          throw new AIError("toolong");
-        if (data.stop_reason !== "end_turn") throw new AIError("format");
-        return joined(data.content, "text");
-      },
+      reader: READERS.messages,
     };
   },
 
   deepseek: async (model, prompt) => ({
-    url: "https://api.deepseek.com/chat/completions",
+    url: "https://api.deepseek.com/responses",
     headers: await headersFor("deepseek"),
-    body: {
-      model,
-      messages: [
-        // It only promises JSON, not this shape, so the shape is spelled out.
-        { role: "system", content: withSchema(prompt) },
-        { role: "user", content: prompt.input },
-      ],
-      response_format: { type: "json_object" },
-      stream: false,
-    },
-    read: readChat,
+    body: responsesBody(model, prompt),
+    reader: READERS.responses,
   }),
 
-  lmstudio: async (model, prompt) => ({
-    url: `${address("lmstudio")}/v1/chat/completions`,
-    body: {
-      model,
-      messages: [
-        { role: "system", content: prompt.system },
-        { role: "user", content: prompt.input },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: prompt.name, strict: true, schema: prompt.schema },
+  lmstudio: async (model, prompt, signal) => {
+    const base = address("lmstudio");
+    const size = sizeOf(prompt);
+    const limit = await loadedContext(base, model, signal);
+    if (limit && size + LEAST_ANSWER > limit) throw new AIError("nofit");
+    return {
+      url: `${base}/v1/chat/completions`,
+      body: {
+        model,
+        messages: [
+          { role: "system", content: prompt.system },
+          { role: "user", content: prompt.input },
+        ],
+        max_tokens: limit
+          ? Math.min(MAX_LOCAL_OUTPUT, limit - size)
+          : MAX_LOCAL_OUTPUT,
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: prompt.name,
+            strict: true,
+            schema: prompt.schema,
+          },
+        },
       },
-      stream: false,
-    },
-    read: readChat,
-  }),
+      reader: READERS.chat,
+    };
+  },
 
   ollama: async (model, prompt, signal) => {
     const base = address("ollama");
-    // Ollama drops what does not fit without saying so. Ask for enough room,
-    // and refuse when the model itself has less.
-    const needed =
-      Math.ceil(estimateTokens(prompt.system + prompt.input) * 1.2) + 4096;
+    // Ask for enough room, and refuse when the model itself has less.
+    const needed = sizeOf(prompt) + MAX_LOCAL_OUTPUT;
     const limit = await contextLimit(base, model, signal);
-    if (limit && needed > limit) throw new AIError("toolong");
+    if (limit && needed > limit) throw new AIError("nofit");
     return {
       url: `${base}/api/chat`,
       body: {
@@ -219,65 +232,30 @@ const REQUESTS: Record<
           { role: "user", content: prompt.input },
         ],
         format: prompt.schema,
-        options: { num_ctx: Math.ceil(needed / 1024) * 1024 },
-        stream: false,
+        // Thinking took a small model ten times as long for the same answer.
+        think: false,
+        // Left to itself it drops what does not fit without saying so.
+        truncate: false,
+        shift: false,
+        options: {
+          num_ctx: Math.ceil(needed / 1024) * 1024,
+          num_predict: MAX_LOCAL_OUTPUT,
+        },
       },
-      read: (text) => {
-        const data = JSON.parse(text);
-        if (data.done_reason === "length") throw new AIError("truncated");
-        if (!data.done) throw new AIError("format");
-        return String(data.message?.content || "");
-      },
+      reader: READERS.ollama,
     };
   },
 };
 
+/** what a model on this computer has to read, and some room for the guess */
+const sizeOf = (prompt: Prompt) =>
+  Math.ceil(estimateTokens(withSchema(prompt) + prompt.input) * 1.2);
+
 export const withSchema = (prompt: Prompt) =>
   `${prompt.system}\n\nReply with one JSON object and nothing else. It must follow this JSON schema:\n${JSON.stringify(prompt.schema)}`;
 
-function readResponse(data: any): string {
-  if (data?.status === "incomplete")
-    throw new AIError(
-      data.incomplete_details?.reason === "content_filter"
-        ? "refused"
-        : "truncated",
-    );
-  if (data?.status !== "completed") throw coded(data?.error?.code, "server");
-  const parts = (data.output || []).flatMap((entry: any) =>
-    entry?.type === "message" ? entry.content || [] : [],
-  );
-  if (parts.some((part: any) => part?.type === "refusal"))
-    throw new AIError("refused");
-  return joined(parts, "output_text");
-}
-
-function readChat(text: string): string {
-  const [choice] = JSON.parse(text).choices || [];
-  if (choice?.message?.refusal || choice?.finish_reason === "content_filter")
-    throw new AIError("refused");
-  if (choice?.finish_reason === "length") throw new AIError("truncated");
-  if (choice?.finish_reason === "insufficient_system_resource")
-    throw new AIError("server");
-  if (choice?.finish_reason !== "stop") throw new AIError("format");
-  return String(choice.message?.content || "");
-}
-
-const joined = (parts: any[], type: string) =>
-  (parts || [])
-    .filter((part) => part?.type === type)
-    .map((part) => String(part.text || ""))
-    .join("");
-
-function coded(code: unknown, otherwise: AIErrorKind): AIError {
-  const name = String(code || "");
-  if (/insufficient_quota/.test(name)) return new AIError("quota");
-  if (/rate_limit/.test(name)) return new AIError("rate");
-  if (/context_length/.test(name)) return new AIError("toolong");
-  return new AIError(otherwise);
-}
-
 /** What went wrong, in terms the reader can act on. */
-function failure(status: number, text: string): AIError {
+function failure({ status, text, wait }: PrivateReply): AIError {
   let error: any;
   try {
     const data = JSON.parse(text);
@@ -285,19 +263,21 @@ function failure(status: number, text: string): AIError {
   } catch {
     // not JSON; the status says enough
   }
-  const known = coded(error?.code ?? error?.type, "server");
+  const words =
+    typeof error === "string" ? error : String(error?.message || "");
+  const known = coded(error, "server", wait);
   if (known.kind !== "server") return known;
   if (status === 0) return new AIError("network");
   if (status === 401 || status === 403) return new AIError("key");
-  if (status === 402) return new AIError("quota");
+  if (status === 402 || /reached your specified/.test(words))
+    return new AIError("quota");
   if (status === 404) return new AIError("model");
-  if (status === 429) return new AIError("rate");
+  if (status === 429) return new AIError("rate", "", wait);
   if (status === 413) return new AIError("toolong");
-  if (status >= 500) return new AIError("server");
-  const words =
-    typeof error === "string" ? error : String(error?.message || "");
-  return /context|too long|maximum.*tokens/i.test(words)
-    ? new AIError("toolong")
+  // Ollama says it with a 500
+  if (saysTooLong(words)) return new AIError("toolong");
+  return status >= 500
+    ? new AIError("server")
     : new AIError("request", words.slice(0, 200));
 }
 
@@ -330,24 +310,54 @@ function address(service: "ollama" | "lmstudio"): string {
 async function contextLimit(
   base: string,
   model: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<number> {
   const reply = await sendPrivately("POST", `${base}/api/show`, {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model }),
     signal,
   });
-  if (reply.status !== 200) throw failure(reply.status, reply.text);
+  if (reply.status !== 200) throw failure(reply);
   const info = JSON.parse(reply.text).model_info || {};
   const key = Object.keys(info).find((name) => /\.context_length$/.test(name));
   return key ? Number(info[key]) || 0 : 0;
 }
 
-async function firstModel(service: RemoteService): Promise<string> {
+/**
+ * How much the model reads as it is loaded now, or at most when it isn't; 0
+ * where LM Studio doesn't say, as versions before 0.4.
+ */
+async function loadedContext(
+  base: string,
+  model: string,
+  signal?: AbortSignal,
+): Promise<number> {
+  const reply = await sendPrivately("GET", `${base}/api/v1/models`, {
+    silence: LIST_SILENCE,
+    signal,
+  });
+  try {
+    for (const one of JSON.parse(reply.text).models) {
+      const loaded: any[] = one.loaded_instances ?? [];
+      const mine = loaded.find(({ id }) => id === model);
+      if (!mine && one.key !== model) continue;
+      const { context_length } = (mine ?? loaded[0])?.config ?? {};
+      return Number(context_length ?? one.max_context_length) || 0;
+    }
+  } catch {
+    // another version: LM Studio itself says when it is too much
+  }
+  return 0;
+}
+
+/** What is offered when the settings name no model. */
+export async function firstModel(service: RemoteService): Promise<string> {
   const [first] = isLocal(service) ? await listModels(service) : [];
   if (!first) throw new AIError("model");
   return first;
 }
+
+const isCloudName = (name: string) => /[:-]cloud$/i.test(name);
 
 /**
  * Whether Ollama hands this model's questions on to its cloud: that one has
@@ -356,14 +366,11 @@ async function firstModel(service: RemoteService): Promise<string> {
 export async function inOllamaCloud(
   model: string,
 ): Promise<boolean | undefined> {
-  const named = (name: string) => /[:-]cloud$/i.test(name);
-  if (named(model)) return true;
+  if (isCloudName(model)) return true;
   try {
-    const models = await modelsOf("ollama");
-    const one = model
-      ? models.find(({ id }) => id === model || id === `${model}:latest`)
-      : models[0];
-    return one && (one.away || named(one.id));
+    return (await modelsOf("ollama")).find(
+      ({ id }) => id === model || id === `${model}:latest`,
+    )?.away;
   } catch {
     return undefined;
   }
@@ -373,9 +380,14 @@ export async function inOllamaCloud(
 export const listModels = async (service: RemoteService) =>
   (await modelsOf(service)).map(({ id }) => id);
 
-async function modelsOf(
-  service: RemoteService,
-): Promise<Array<{ id: string; away: boolean }>> {
+export interface Model {
+  id: string;
+  /** Ollama hands its questions on to its cloud */
+  away: boolean;
+}
+
+/** The newest first where the service says how old they are. */
+export async function modelsOf(service: RemoteService): Promise<Model[]> {
   const url =
     service === "ollama"
       ? `${address("ollama")}/api/tags`
@@ -387,19 +399,23 @@ async function modelsOf(
             ? "https://api.deepseek.com/models"
             : "https://api.openai.com/v1/models";
   const reply = await sendPrivately("GET", url, {
+    silence: LIST_SILENCE,
     headers:
       service === "ollama" || service === "lmstudio"
         ? undefined
         : await headersFor(service),
   });
-  if (reply.status !== 200) throw failure(reply.status, reply.text);
+  if (reply.status !== 200) throw failure(reply);
   try {
     const data = JSON.parse(reply.text);
     const entries: any[] = data.models ?? data.data ?? [];
     return entries
+      .sort((a, b) => (Number(b.created) || 0) - (Number(a.created) || 0))
       .map((entry) => ({
         id: String(entry.id ?? entry.name ?? ""),
-        away: !!entry.remote_host,
+        away:
+          service === "ollama" &&
+          (!!entry.remote_host || isCloudName(String(entry.name))),
       }))
       .filter(({ id }) => id && !/embed/i.test(id));
   } catch {

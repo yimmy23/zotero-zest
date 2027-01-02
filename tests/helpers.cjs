@@ -2,7 +2,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const console = require("node:console");
-const { AbortController } = globalThis;
 const process = require("node:process");
 const { URL } = require("node:url");
 const {
@@ -12,6 +11,7 @@ const {
   clearInterval,
 } = require("node:timers");
 const ts = require("typescript");
+const { AbortController } = globalThis;
 
 const root = path.resolve(path.dirname(module.filename), "..");
 const compiled = new Map();
@@ -46,6 +46,22 @@ function createHarness({ mocks = {}, globals = {}, lasting } = {}) {
       },
     },
     addon: { data: { alive: true } },
+    // what belongs to the process and to no window (kit/lasting.ts)
+    Services: {},
+    ...globals,
+    Components: {
+      ...globals.Components,
+      utils: {
+        getGlobalForObject: () => ({
+          AbortController,
+          // a fixture has one network, whoever asks
+          XMLHttpRequest:
+            globals.XMLHttpRequest ??
+            context.Zotero?.getMainWindow?.()?.XMLHttpRequest,
+          ...lasting,
+        }),
+      },
+    },
     // Timer.sys.mjs, the only module Zest takes this way (utils/timers.ts)
     ChromeUtils: {
       importESModule: () => ({
@@ -54,12 +70,7 @@ function createHarness({ mocks = {}, globals = {}, lasting } = {}) {
         setInterval: patient(context, "setInterval"),
         clearInterval: (id) => context.clearInterval(id),
       }),
-    },
-    Services: {},
-    ...globals,
-    Components: {
-      utils: { getGlobalForObject: () => lasting ?? { AbortController } },
-      ...globals.Components,
+      ...globals.ChromeUtils,
     },
   });
 

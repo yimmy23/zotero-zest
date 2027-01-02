@@ -52,7 +52,7 @@ test("an annotation is in one list or in questions, in each of them once", () =>
   assert.deepEqual(look(once), ["q1: B for, A against", "q2: ", ""]);
   const back = model.putBack(once, "q1", A);
   assert.deepEqual(look(back), ["q1: B for", "q2: ", "A"]);
-  assert.deepEqual(plain(back.loose), [loose(A)]);
+  assert.deepEqual(plain(back.loose), [{ ...loose(A), asked: ["q1"] }]);
   assert.deepEqual(look(model.dropLoose(back, A)), ["q1: B for", "q2: ", ""]);
   assert.deepEqual(look(one), ["q1: A for", "q2: ", "B"], "nothing is altered");
 });

@@ -7,7 +7,7 @@ const { windowFixture } = require("./dialog-fixture.cjs");
 const { shippedWords } = require("./strings.cjs");
 const { clock, zoteroHost } = require("./zotero-fixture.cjs");
 
-const { AbortController } = globalThis;
+const { AbortController, Response, TextDecoder } = globalThis;
 
 const HOST_FILE = fs.readFileSync(
   path.resolve(
@@ -65,9 +65,11 @@ function settings({
     time,
     globals: {
       AbortController,
+      TextDecoder,
       async fetch(url, { method = "GET", headers } = {}) {
         const { status, text } = await answer(method, url, headers);
-        return { status, headers: { get: () => null }, text: async () => text };
+        if (!status) throw new TypeError("NetworkError");
+        return new Response(text, { status });
       },
       ...options.globals,
     },

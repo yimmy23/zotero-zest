@@ -13,6 +13,12 @@ export const getPref = <N extends Name>(name: N) =>
 export const setPref = <N extends Name>(name: N, value: Values[N]) =>
   Zotero.Prefs.set(full(name), value, true);
 
+/** Tells of every change, whoever makes it. Returns what stops it. */
+export function onPref(name: Name, run: () => void): () => void {
+  const observer = Zotero.Prefs.registerObserver(full(name), run, true);
+  return () => Zotero.Prefs.unregisterObserver(observer);
+}
+
 /**
  * Numeric pref with explicit-zero support: `Number(v) || dflt` treats a
  * deliberate 0 as "unset", which silently re-enables delays the user

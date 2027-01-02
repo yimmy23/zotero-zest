@@ -29,7 +29,7 @@ layout. Menus and appearance may differ in the current version.
 | Evidence Synthesis | Sort annotations from several papers by research question, as for, against or limits, and write a conclusion; create a Zotero note with citations, or export Markdown or CSV                        |
 | Assessment         | Journal rankings, impact factor, citations, affiliations, abstracts and translation, from XinRui, CAS and JCR tables downloaded with one press and no key, your own table, easyScholar and OpenAlex |
 | Columns            | Three layouts for choosing, reading and looking back, layouts of your own, a layout per collection, and an optional nested tag tree                                                                 |
-| AI assistance      | Optional, off by default. Locate evidence, check notes, compare papers; with your own OpenAI, Claude or DeepSeek API key, or a local model                                                          |
+| AI assistance      | Optional, off by default. Locate evidence, check notes, and in Evidence Synthesis sort annotations, draft and check conclusions; with your own OpenAI, Claude or DeepSeek API key, or a local model |
 
 Features can be enabled as needed. AI, nested tags and automatic
 journal lookups are off by default. Reading tracking and the Zest item-pane

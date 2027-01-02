@@ -576,3 +576,42 @@ test("malformed responses stop at the author error limit rather than becoming du
   assert.equal(h.calls(), 3);
   assert.equal(h.cache.entries.size, 0);
 });
+
+test("a request outlives the window that was the main one", async () => {
+  const Silent = class {
+    open() {}
+    setRequestHeader() {}
+    send() {}
+  };
+  const Answers = class extends Silent {
+    status = 200;
+    responseText = '{"a":1}';
+    send() {
+      this.onload();
+    }
+  };
+  const { http } = createHarness({
+    mocks: {
+      "src/utils/prefs.ts": { getPref: () => "", getNumPref: (_, n) => n },
+    },
+    globals: {
+      XMLHttpRequest: Answers,
+      Zotero: {
+        // one that has closed: what it began never says a word
+        getMainWindow: () => ({ XMLHttpRequest: Silent }),
+        Promise: { delay: async () => {} },
+      },
+    },
+  }).load("src/core/http.ts");
+  const soon = (asked) =>
+    Promise.race([
+      asked,
+      new Promise((done) => setTimeout(done, 300, "nothing")),
+    ]);
+  const url = "https://example.org/x";
+  assert.deepEqual(
+    { ...(await soon(http.request("GET", url, { secret: true }))) },
+    { a: 1 },
+  );
+  assert.equal(await soon(http.probe(url)), 200);
+});

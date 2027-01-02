@@ -213,9 +213,15 @@ export class SynthesisStore {
 
   /**
    * `step` is one piece of editing, from its first letter to its end: it is
-   * undone as a whole, and the page isn't drawn anew for it.
+   * undone as a whole, and the page isn't drawn anew for it. The answers of a
+   * model to several requests are one step as well, and are "data".
    */
-  change(id: string, edit: (one: Synthesis) => Synthesis, step?: symbol) {
+  change(
+    id: string,
+    edit: (one: Synthesis) => Synthesis,
+    step?: symbol,
+    news: Change = step ? "typing" : "data",
+  ) {
     const before =
       this.find(id) ?? (this.blank?.id === id ? this.blank : undefined);
     const after = before && edit(before);
@@ -229,7 +235,7 @@ export class SynthesisStore {
     }
     history.future = [];
     history.step = step;
-    this.replace(after, step && "typing");
+    this.replace(after, news);
   }
 
   /** false when there is nothing to take back */

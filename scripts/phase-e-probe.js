@@ -449,21 +449,29 @@ if (evidence) {
     Services.prefs.getDefaultBranch(root).getBoolPref("enable") === false,
   );
   const address = Zotero.Prefs.get(root + "url.lmstudio", true);
-  const model = Zotero.Prefs.get(root + "model.lmstudio", true);
   try {
     // Nothing listens on the discard port: this checks fetch and abort only.
     Zotero.Prefs.set(root + "url.lmstudio", "http://127.0.0.1:9", true);
-    Zotero.Prefs.set(root + "model.lmstudio", "none", true);
     const kind = await dev.aiClient
-      .ask("lmstudio", { name: "x", system: "s", input: "i", schema: {} })
+      .ask(
+        "lmstudio",
+        { name: "x", system: "s", input: "i", schema: {} },
+        { model: "none" },
+      )
       .then(
         () => "answered",
         (e) => e.kind,
       );
     check("ai.transportFailsCleanly", kind === "network", kind);
+    // what sends a key belongs to no window; Zotero itself answers, with a refusal
+    const port = Zotero.Prefs.get("httpServer.port");
+    const status = await dev.httpMod.http.probe(
+      `http://127.0.0.1:${port}/zest-dev/eval`,
+      { "X-Zest-Test": "1" },
+    );
+    check("network.requestsWithoutWindow", status === 400, status);
   } finally {
     Zotero.Prefs.set(root + "url.lmstudio", address, true);
-    Zotero.Prefs.set(root + "model.lmstudio", model, true);
   }
 }
 

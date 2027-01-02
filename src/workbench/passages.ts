@@ -11,13 +11,20 @@ import { badge, badgeButton } from "../ui/marks";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { authorYear } from "./cells";
-import { sourceName } from "./compare";
 import { pageElements } from "./dom";
 import { GridKeys, type Stop } from "./gridKeys";
 import { afterPress } from "../ui/press";
 
 /** side by side under their colours, or one below the other */
 export type PassageLayout = "papers" | "list";
+
+const sourceName = ({ itemTitle, page }: MatrixRow) =>
+  [
+    itemTitle || getString("matrix-untitled"),
+    page && getString("matrix-page", { args: { page } }),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 interface Paper {
   id: string;

@@ -844,6 +844,7 @@ synthesis-note-nothing = No annotation in Unsorted is available, so no note can 
 synthesis-note-failed = Could not create the note. Please try again.
 synthesis-note-libraries = A note can only include annotations from one library.
 synthesis-note-figure = Key figure: { $figure }
+synthesis-note-ai = Some of the sorting or conclusions are based on AI suggestions ({ $names }), each confirmed by the reader.
 synthesis-no-conclusion = No conclusion yet.
 synthesis-view = View
 synthesis-view-map = Evidence map
@@ -886,6 +887,79 @@ synthesis-file-restored = The Evidence Synthesis file { $kept ->
 synthesis-file-empty = The Evidence Synthesis file is damaged. It was saved as { $name }, and a new one was started.
 synthesis-file-lost = Parts of the Evidence Synthesis file couldn’t be read and were skipped. The original was saved as { $name }.
 
+# ---- evidence synthesis: sorting with AI ----
+synthesis-ai-sort = Sort with AI
+synthesis-ai-sort-tip = Suggest a question and a side for each unsorted annotation. Nothing is sorted until you accept it
+synthesis-ai-again = Sort again with AI
+synthesis-ai-doing = Sorting
+synthesis-ai-what = { $questions ->
+    [one] 1 question
+   *[other] { $questions } questions
+    }, { $count ->
+    [one] 1 annotation
+   *[other] { $count } annotations
+    }{ $left ->
+    [0] { "" }
+   *[other] { " " }({ $left } without text not sent)
+    }
+synthesis-ai-rest = { $what }, the other { $count } next time
+synthesis-ai-holds = questions, annotation text and comments, authors and years
+synthesis-ai-suggested = AI suggestion
+synthesis-ai-pending = { $count ->
+    [one] 1 AI suggestion to review
+   *[other] { $count } AI suggestions to review
+    }
+synthesis-ai-accept = Accept
+synthesis-ai-ignore = Ignore
+synthesis-ai-accept-all = Accept all
+synthesis-ai-ignore-all = Ignore all
+synthesis-ai-accepted = { $count ->
+    [one] 1 suggestion accepted
+   *[other] { $count } suggestions accepted
+    }
+synthesis-ai-ignored = { $count ->
+    [one] 1 suggestion ignored
+   *[other] { $count } suggestions ignored
+    }
+synthesis-ai-limits = Limits
+synthesis-ai-none = No matching question
+synthesis-ai-nothing = No matching question found. Add a question, then sort again.
+synthesis-ai-draft = Draft with AI
+synthesis-ai-draft-tip = Draft a conclusion from the sorted annotations. Nothing is written until you accept it
+synthesis-ai-check = Check with AI
+synthesis-ai-doing-draft = Drafting a conclusion
+synthesis-ai-doing-check = Checking the conclusion
+synthesis-ai-what-check = { $questions ->
+    [one] 1 question with its conclusion
+   *[other] { $questions } questions with their conclusions
+    }, { $count ->
+    [one] 1 annotation
+   *[other] { $count } annotations
+    }{ $left ->
+    [0] { "" }
+   *[other] { " " }({ $left } without text not sent)
+    }
+synthesis-ai-holds-check = the question and its conclusion, annotation text and comments, authors and years
+synthesis-ai-pending-drafts = { $count ->
+    [one] 1 AI suggestion to review.
+   *[other] { $count } AI suggestions to review.
+    } Numbers and quotes were checked. Please check the meaning.
+synthesis-ai-draft-label = Draft
+synthesis-ai-gap-label = May be missing
+synthesis-ai-sources = { " " }(|; |)
+synthesis-ai-source = Show annotation
+synthesis-ai-unused = Not cited: { $names }
+synthesis-ai-edit = Edit
+synthesis-ai-written = Added to the conclusion
+synthesis-ai-wordless = The annotations of this question have no text.
+synthesis-ai-held = A number or quote in the draft doesn’t match the annotations. The draft is not shown.
+synthesis-ai-bare = The draft doesn’t name the annotations it is based on and is not shown.
+synthesis-ai-held-gaps = { $count ->
+    [one] 1 point couldn’t be matched to the annotations and is not shown.
+   *[other] { $count } points couldn’t be matched to the annotations and are not shown.
+    }
+synthesis-ai-complete = No missing conditions found. This is for reference only.
+
 # ---- AI ----
 ai-service-paste = Copy and paste
 ai-service-openai = OpenAI API
@@ -896,20 +970,47 @@ ai-service-lmstudio = LM Studio
 ai-label = { $action } (AI)
 ai-again = { $action } again (AI)
 ai-preparing = Preparing…
-ai-busy = Waiting for the answer…
 ai-cancel = Cancel
 ai-send = Send
-ai-confirm-lead = Send to { $service }?
-ai-confirm-local = A model on this computer handles it. Nothing leaves your computer.
-ai-confirm-cloud = It goes through Ollama on this computer to its cloud, and may use your quota.
-ai-confirm-remote = The content goes to this service and may use your quota.
-ai-size = Content: { $what }, about { $count } characters.
-ai-preview = See everything that will be sent
-ai-paste-lead = Have it answered in an AI chat of your own
+ai-stop = Stop
+ai-resume = Continue
+ai-retry = Try again
+ai-model-change = Change service and model
+ai-stays-here = On this computer, not uploaded
+ai-local = Local server
+ai-goes-away = Sent to the cloud
+ai-elsewhere = Paste into another AI
+ai-settings = AI settings…
+ai-sends-out = Sends { $what }
+ai-sends-here = Processed on this computer, not uploaded. Includes { $what }
+ai-sends-local = Sent to LM Studio on this computer. Includes { $what }
+ai-sends-cloud = Sent to the cloud through Ollama. Includes { $what }
+ai-sends-relay = Sent to the cloud through Ollama on { $host }. Includes { $what }
+ai-sends-host = Sent to { $host }. Includes { $what }
+ai-sends-chat = Copy the prompt, then paste the answer. Includes { $what }
+ai-in-batches = { $what }, in { $count } requests
+ai-preview = View content
+ai-preview-lead = The full text to be sent: { $what }, about { $tokens } tokens, plus the answer.
+ai-changed = The service or model has changed. Confirm before sending.
+ai-waiting = Waiting for a response, { $seconds } s
+ai-waiting-of = Waiting for a response, { $seconds } s, { $count }/{ $total } done
+ai-doing = { $doing }, { $seconds } s
+ai-doing-of = { $doing } { $count }/{ $total }, { $seconds } s
+ai-doing-written = { $doing }, { $count } characters, { $seconds } s
+ai-stalled = No response for { $seconds } s
+ai-stalled-of = No response for { $seconds } s, { $count }/{ $total } done
+ai-stopped = Stopped.
+ai-stopped-of = Stopped, { $count }/{ $total } done.
+ai-done-of = { $count }/{ $total } done.
+ai-done-wait = { $count }/{ $total } done. You can continue in { $seconds } s.
+ai-wait = You can try again in { $seconds } s.
+ai-sentences = { $first } { $second }
+ai-doing-locate = Locating evidence
+ai-doing-omissions = Checking against annotations
 ai-paste-copy = Copy prompt
-ai-paste-copied = Copied. Paste it into your AI chat
-ai-paste-reply = Paste the AI’s complete reply here
-ai-paste-use = Check and show
+ai-paste-copied = Copied
+ai-paste-take = Paste answer
+ai-paste-none = The clipboard has no usable answer. Copy the AI’s complete answer first.
 ai-locate = Locate evidence
 ai-locate-tip = Find passages in this PDF that bear on your research question, each checked against the page
 ai-locate-found = Passages AI found possibly relevant. Every quote was checked against the PDF.
@@ -921,23 +1022,11 @@ ai-omissions-tip = Reads only your own annotations of this paper to see what the
 ai-omissions-found = Points AI sees in your annotations but not in your notes:
 ai-omissions-none = AI found no important omission.
 ai-omissions-add = Add to core finding
-ai-compare = Compare
-ai-compare-title = Comparison
-ai-compare-copy = Copy comparison
-ai-compare-note = Save the comparison and its sources as a Zotero note
-ai-compare-close = Close comparison
-ai-compare-draft = Comparison (AI draft, not verified)
-ai-compare-found = AI draft, based on these { $count } annotations only. Points without a source were removed. Check the rest against the papers.
-ai-compare-none = No point with a source came out of these annotations.
-ai-compare-agree = Agree
-ai-compare-differ = Differ
-ai-compare-open = Open
 ai-what-pages = the research question and { $pages } pages of text
 ai-what-marks = { $count } annotations and related text
 ai-need-question = Write down the research question above first.
 ai-need-notes = Write the core finding or research value first.
 ai-need-marks = This paper has no annotations with text yet.
-ai-need-papers = Select annotations from at least two papers first.
 ai-need-key = There is no key for the { $service } yet. Add one in Settings first.
 ai-no-pdf = This item has no PDF to read.
 ai-pdf-not-ready = The PDF is not ready yet. Try again in a moment.
@@ -945,17 +1034,19 @@ ai-no-text = This PDF has no selectable text. It may be a scan.
 ai-error-prepare = Could not prepare the content. Please try again.
 ai-error-address = The address is not valid. Use this computer or your local network, or https for anything else.
 ai-error-cancelled = Canceled.
-ai-error-format = The reply was incomplete or malformed and was not used. Please try again.
+ai-error-cut = The connection broke off before the answer was complete.
+ai-error-format = The answer was incomplete or malformed.
 ai-error-key = The key is missing or was rejected. Check it in Settings.
 ai-error-model = This model was not found. Check its name in Settings.
 ai-error-network = Could not reach the service, or it took too long.
+ai-error-nofit = The content is longer than this model can read and was not sent. Choose a model with a longer context, or reduce the content.
 ai-error-quota = The quota or balance is used up.
-ai-error-rate = Too many requests. Try again in a while.
+ai-error-rate = Too many requests.
 ai-error-refused = The model declined to answer this.
 ai-error-request = The service did not accept the request.
-ai-error-server = The service has a problem. Try again later.
-ai-error-toolong = The content is longer than this model can read. Nothing was cut or sent. Choose a model with a longer context.
-ai-error-truncated = The reply was cut off and was not used. Please try again.
+ai-error-server = The service has a problem.
+ai-error-toolong = The content is longer than this model can read. Choose a model with a longer context.
+ai-error-truncated = The answer reached its length limit and was not completed.
 ai-open-settings = Open Settings
 
 # ---- color names ----
@@ -1414,13 +1505,14 @@ set-ai-service-about = With your own API key. Local models and copy and paste ne
 set-ai-sends = What is sent
 set-ai-sends-about = Locate evidence: your question and the PDF’s text
     Check against annotations: your notes and this paper’s annotations
-    Compare: the unsorted annotations
+    Sort with AI: the questions and the unsorted annotations of a synthesis
+    Draft and Check with AI: one question with its annotations and conclusion
 set-ai-paste-hint = Connects to nothing. Zest writes the prompt; paste it into ChatGPT, Claude, DeepSeek or another chat, then paste the answer back to have it checked.
 set-ai-openai-hint = From platform.openai.com. Billed by use, not part of a ChatGPT plan.
 set-ai-claude-hint = From platform.claude.com. Billed by use, not part of a Claude plan. The default model keeps requests for 30 days.
 set-ai-deepseek-hint = From platform.deepseek.com. Paid in advance.
 set-ai-ollama-hint = The model runs on this computer or your network, and nothing leaves it. Models with “cloud” in their names run in Ollama’s cloud; Zest tells you before sending.
-set-ai-lmstudio-hint = The model runs on this computer or your network, and nothing leaves it.
+set-ai-lmstudio-hint = The model runs on this computer or your network. With LM Link, content may be sent to another of your devices.
 set-ai-address = Address
 set-ai-model = Model
 set-ai-model-first = Empty: the first one

@@ -671,6 +671,7 @@ function zoteroHost({
       cleanDOI: (text) => String(text).match(/10\.\d{4,9}\/\S+/)?.[0] ?? "",
       Internal: {
         copyTextToClipboard: (text) => did.copied.push(text),
+        getClipboard: () => did.clipboard ?? did.copied.at(-1) ?? "",
         openPreferences: (pane) => did.opened.push(["settings", pane]),
       },
     },

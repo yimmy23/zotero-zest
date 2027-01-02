@@ -1,14 +1,4 @@
-import {
-  aiCard,
-  askAI,
-  dropResult,
-  newSession,
-  redrawResult,
-  stopSession,
-} from "../ai/card";
 import { aiEnabled } from "../ai/service";
-import { GROUPS } from "../ai/tasks";
-import type { MatrixRow } from "../annots/matrixModel";
 import { picksOf } from "../annots/picks";
 import { canCreateNote } from "../annots/toNote";
 import { annotationCard, openAnnotation } from "../panes/annotSection";
@@ -18,32 +8,26 @@ import {
   libraryWaiter,
   type Entry,
 } from "../synthesis/evidence";
-import { dropLoose, type Loose, type Side } from "../synthesis/model";
+import { dropLoose, fitsNone, type Loose, type Side } from "../synthesis/model";
 import { syntheses } from "../synthesis/store";
-import { hueOf, setHue } from "../ui/hues";
+import { setHue } from "../ui/hues";
 import { icon, iconButton, menuIcon } from "../ui/icons";
-import type { NoticeStack } from "../ui/notices";
 import { openPopup, type MenuLines } from "../ui/popup";
 import { afterPress } from "../ui/press";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { libraryAt } from "../views/places";
-import {
-  citedRows,
-  comparisonText,
-  prepareComparison,
-  type Compared,
-} from "./compare";
 import { pageElements } from "./dom";
 import { editLine } from "./editLine";
 import type { createExporter } from "./exporter";
 import { GridKeys, type Stop } from "./gridKeys";
 import type { Notes } from "./notes";
 import type { WorkbenchContext } from "./page";
-import { sourceButton } from "./passages";
+import { paperName, sourceButton } from "./passages";
 import {
   newQuestion,
   passageLines,
+  shownHint,
   questionLines,
   removalKey,
   shortQuestion,
@@ -52,6 +36,7 @@ import {
   type PassageDeeds,
   type Sorting,
 } from "./sorting";
+import { nextHint, SIDE_HUES, verdict } from "./suggestions";
 
 interface Place extends Stop {
   entry: Entry;
@@ -65,7 +50,6 @@ export function createPool(
   win: Window,
   context: WorkbenchContext,
   {
-    notices,
     exporter,
     notes,
     sorting,
@@ -76,8 +60,8 @@ export function createPool(
     unfold,
     written,
     act,
+    suggest,
   }: {
-    notices: NoticeStack;
     exporter: ReturnType<typeof createExporter>;
     notes: Notes;
     sorting: Sorting;
@@ -93,13 +77,20 @@ export function createPool(
     written(): void;
     /** changes something, and tells what it answers; `show`: in sight too */
     act(change: () => string, show: boolean): void;
+    /** AI 归类, above the lists */
+    suggest: {
+      canAsk(list: readonly Entry[], anew?: boolean): boolean;
+      readonly busy: boolean;
+      ask(anew?: boolean): void;
+    };
   },
 ) {
   const doc = win.document;
   const { el, action } = pageElements(doc);
   const picks = picksOf(context.host);
-  const session = newSession<Compared>();
   let entries: Entry[] = [];
+  /** the papers as they stand in the list */
+  let order: string[] = [];
   /** it is out of sight, and not read again until it is needed */
   let stale = true;
   let disposed = false;
@@ -124,6 +115,17 @@ export function createPool(
   more.setAttribute("aria-haspopup", "menu");
   const head = el("div", "zest-pool-head");
   head.append(title, more);
+  const sort = action(getString("synthesis-ai-sort"), {
+    name: "suggest",
+    focus: "suggest",
+    run: () => suggest.ask(),
+  });
+  sort.classList.add("zest-btn-fill", "zest-pool-sort");
+  sort.title = getString("synthesis-ai-sort-tip");
+  function paintSort() {
+    sort.hidden = !suggest.canAsk(entries);
+    sort.disabled = suggest.busy;
+  }
   const body = el("div", "zest-pool-body");
   // what scrolls would be a Tab stop of its own
   body.tabIndex = -1;
@@ -131,11 +133,9 @@ export function createPool(
   const list = el("div", "zest-pool-list");
   list.setAttribute("role", "list");
   list.setAttribute("aria-label", getString("synthesis-pool"));
-  const comparison = el("section", "zest-compare");
-  comparison.setAttribute("aria-label", getString("ai-compare-title"));
-  body.append(empty, list, comparison);
+  body.append(empty, list);
   const foot = el("div", "zest-pool-foot");
-  node.append(head, body, foot);
+  node.append(head, sort, body, foot);
   const keys = new GridKeys<Place>(list);
   const paint = afterPress(list, draw);
 
@@ -175,10 +175,10 @@ export function createPool(
       });
     if (aiEnabled())
       lines.push({
-        label: getString("ai-compare"),
+        label: getString("synthesis-ai-again"),
         image: menuIcon("ai"),
-        disabled,
-        run: () => askAI(session, () => prepareComparison(rows())),
+        disabled: suggest.busy || !suggest.canAsk(entries, true),
+        run: () => suggest.ask(true),
       });
     lines.push("separator", {
       label: getString("synthesis-clear"),
@@ -200,7 +200,22 @@ export function createPool(
 
   function read() {
     stale = false;
-    entries = byPaper(sorting.now().loose).flat();
+    const papers = new Map(
+      byPaper(sorting.now().loose).map((paper) => [
+        paper[0].row?.itemIdentity ?? paper[0].one.ref,
+        paper,
+      ]),
+    );
+    // A paper stays where it was when its first annotation has gone: the
+    // reader is going down the list. A new one takes its place among them.
+    const names = [...papers.keys()];
+    order = order.filter((name) => papers.has(name));
+    names.reduceRight((after: string | undefined, name) => {
+      if (!order.includes(name))
+        order.splice(after ? order.indexOf(after) : order.length, 0, name);
+      return name;
+    }, undefined);
+    entries = order.flatMap((name) => papers.get(name)!);
     for (const { one, why } of entries)
       if (why === "unread") void awaitLibrary(libraryAt(one.ref));
   }
@@ -212,7 +227,6 @@ export function createPool(
     }
     read();
     paint();
-    redrawResult(session);
   }
 
   function draw() {
@@ -232,6 +246,7 @@ export function createPool(
     enter(keys.tab ?? keys.lines[0]?.[0][0]);
     focus();
     if (held) keys.tab?.node.scrollIntoView?.({ block: "nearest" });
+    paintSort();
     paintFoot();
     if (held && !entries.length) leave();
   }
@@ -246,6 +261,30 @@ export function createPool(
       const reason = absenceText(why);
       if (reason) box.append(el("div", "zest-annot-comment", reason));
     }
+    const now = sorting.now();
+    const hint = shownHint(now, one);
+    const question = now.questions.find(({ id }) => id === hint?.question);
+    if (hint && question) {
+      const tip = el("div", "zest-hint zest-pool-hint");
+      setHue(tip, SIDE_HUES[hint.side]);
+      const side = getString(`synthesis-side-${hint.side}`);
+      const line = el("p");
+      line.title = question.text;
+      line.append(el("b", "", side), " ", question.text);
+      tip.append(
+        line,
+        verdict(doc, (accepted) => decide(accepted, keys.of(box))),
+      );
+      box.setAttribute(
+        "aria-label",
+        [getString("synthesis-ai-suggested"), side, question.text]
+          .concat(row ? [paperName(row), row.text, row.comment] : one.was)
+          .filter(Boolean)
+          .join(", "),
+      );
+      box.append(tip);
+    } else if (aiEnabled() && fitsNone(now, one))
+      box.append(el("p", "zest-pool-none", getString("synthesis-ai-none")));
     const actions = el("div", "zest-annot-actions");
     actions.append(
       iconButton(
@@ -272,6 +311,52 @@ export function createPool(
     keys.tab?.node.removeAttribute("aria-current");
     keys.enter(stop);
     stop?.node.setAttribute("aria-current", "true");
+    const one = stop?.entry.one;
+    const question = one && shownHint(sorting.now(), one)?.question;
+    const now = question && `${one!.ref} ${question}`;
+    if (now === followed) return;
+    followed = now;
+    if (!question) return;
+    sorting.aim(question);
+    aimed();
+  }
+
+  /** the suggestion whose question is the one to give to, unless another is chosen */
+  let followed: string | undefined;
+  const hintOn = ({ entry: { one } }: Place) => shownHint(sorting.now(), one);
+
+  /** After a suggestion the next one is at hand, wherever it stands. */
+  function goOn(stop: Place, change: () => void) {
+    const hinted = keys.lines.flat(2).filter(hintOn);
+    const refOf = ({ entry }: Place) => entry.one.ref;
+    const next = hinted.includes(stop) && nextHint(hinted, stop, refOf);
+    const held = list.contains(doc.activeElement);
+    change();
+    const to =
+      next && keys.lines.flat(2).find((one) => refOf(one) === refOf(next));
+    if (!to) return;
+    if (!held) return enter(to);
+    go(to);
+    to.node.focus();
+  }
+
+  /** Where a model would put it: yes or no. */
+  function decide(accepted: boolean, stop = keys.tab) {
+    const { one } = stop?.entry ?? {};
+    const hint = one && shownHint(sorting.now(), one);
+    const question = sorting
+      .now()
+      .questions.find(({ id }) => id === hint?.question);
+    if (!stop || !one || !hint || !question) return;
+    goOn(stop, () =>
+      act(
+        () =>
+          accepted
+            ? sorting.put(question, one, hint.side)
+            : sorting.ignore(one.ref),
+        false,
+      ),
+    );
   }
 
   function go(stop: Place) {
@@ -317,12 +402,30 @@ export function createPool(
       if (stop && !(event.target as Element).closest("button")) open(stop);
     }),
   );
+  /** All may have been drawn anew under the menu. */
+  const again = ({ entry: { one } }: Place) =>
+    keys.lines.flat(2).find(({ entry }) => entry.one.ref === one.ref);
   /** To any question, without making it the one the buttons are for. */
   function menuOf(stop: Place): MenuLines {
     const { one, row } = stop.entry;
     const { questions } = sorting.now();
     return [
       ...passageLines(row, deeds),
+      ...(hintOn(stop)
+        ? [
+            {
+              label: getString("synthesis-ai-accept"),
+              key: "A",
+              run: () => decide(true, again(stop)),
+            },
+            {
+              label: getString("synthesis-ai-ignore"),
+              key: "X",
+              run: () => decide(false, again(stop)),
+            },
+            "separator" as const,
+          ]
+        : []),
       {
         label: getString("synthesis-file-in"),
         menu: questions.length
@@ -415,7 +518,7 @@ export function createPool(
   function fileThis(side: Side) {
     const stop = keys.tab;
     if (!stop) return;
-    file(stop.entry.one, side);
+    goOn(stop, () => file(stop.entry.one, side));
     if (!keys.tab && node.contains(doc.activeElement)) leave();
   }
 
@@ -482,94 +585,6 @@ export function createPool(
     line.focus();
   }
 
-  /* ---- 异同 ---- */
-
-  function points(result: Compared, box: HTMLElement) {
-    const { rows: sent, comparison: found } = result;
-    const line = el("div", "zest-pane-head");
-    line.append(
-      el("h2", "", getString("ai-compare-title")),
-      el("span", "zest-pane-count"),
-    );
-    const cited = citedRows(result);
-    const quiet = (
-      text: string,
-      name: "copy" | "note" | "close",
-      run: () => unknown,
-    ) =>
-      action(text, {
-        name: `compare ${name}`,
-        icon: name,
-        quiet: true,
-        focus: `compare-${name}`,
-        run,
-      });
-    if (cited.length) {
-      if (canCreateNote())
-        line.append(
-          quiet(getString("ai-compare-note"), "note", () =>
-            notes.fromRows(cited, comparisonText(result)),
-          ),
-        );
-      line.append(
-        quiet(getString("ai-compare-copy"), "copy", () => {
-          Zotero.Utilities.Internal.copyTextToClipboard(comparisonText(result));
-          notices.show("copy", {
-            kind: "done",
-            text: getString("matrix-copied"),
-            timeout: 3000,
-          });
-        }),
-      );
-    }
-    line.append(
-      quiet(getString("ai-compare-close"), "close", () => {
-        dropResult(session);
-        more.focus();
-      }),
-    );
-    box.append(line);
-    if (cited.length) {
-      const table = el("div", "zest-compare-points");
-      for (const group of GROUPS)
-        found[group].forEach(({ point, sources }, i) => {
-          const text = el("p", "zest-info-copyable", `${point} `);
-          for (const source of sources) text.append(sourceLink(sent[source]));
-          table.append(
-            el("span", "", i ? "" : getString(`ai-compare-${group}`)),
-            text,
-          );
-        });
-      box.append(table);
-    }
-    box.append(
-      el(
-        "p",
-        "zest-page-note",
-        cited.length
-          ? getString("ai-compare-found", { args: { count: sent.length } })
-          : getString("ai-compare-none"),
-      ),
-    );
-  }
-
-  /** Written as at the head of its passage above, in the same colour. */
-  function sourceLink(row: MatrixRow) {
-    const link = sourceButton(doc, row);
-    link.classList.add("zest-annot-source");
-    setHue(link, hueOf(row.color));
-    return link;
-  }
-
-  comparison.append(
-    aiCard(doc, session, {
-      button: getString("ai-compare"),
-      headless: "bare",
-      prepare: () => prepareComparison(rows()),
-      show: points,
-    }),
-  );
-
   // a question is being reworded somewhere: its name here goes along
   const stopFollowing = syntheses.onChange((change) => {
     if (change === "typing" && !node.hidden) paintFoot();
@@ -613,20 +628,29 @@ export function createPool(
     /** The list, or something in it, has changed. */
     refresh,
     paintFoot,
-    /** These are of another synthesis: what was compared is not. */
+    /** These are of another synthesis. */
     renew() {
-      dropResult(session);
+      order = [];
       paintFoot();
     },
     choose: (anchor?: HTMLElement) => choose(anchor ?? aim),
     ask,
     file: fileThis,
+    decide: (accepted: boolean) => decide(accepted),
+    paintSort,
+    /** To the first suggestion; false when there is none. */
+    toHint() {
+      const first = keys.lines.flat(2).find(hintOn);
+      if (!first || node.hidden) return false;
+      go(first);
+      first.node.focus();
+      return true;
+    },
     remove: () => remove(),
     dispose() {
       disposed = true;
       stopFollowing();
       paint.dispose();
-      stopSession(session);
       node.remove();
     },
   };

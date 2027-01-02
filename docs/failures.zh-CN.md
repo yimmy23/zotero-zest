@@ -301,6 +301,24 @@
 - 发现：2.1.0 及更早。选一个云端模型，看发送前的说明。
 - 测试：`tests/ai.test.cjs › a cloud model of Ollama is not said to stay on this computer`
 
+### 没有问到本机的模型，发送时却自己选了一个
+
+- 原因：模型名为空时，真正发送的那一步会再查一次，取列表里的第一个。发送前没有写明是哪个，选中的若是云端模型，内容就离开了本机。改为查不到就写明原因；按“发送”只再查一次，查到后写出模型和去向，再按一次才发。发送的那一步不再选模型。
+- 发现：2.2.0 及更早，由读代码发现。确认时 Ollama 没有运行，随后才启动，就会遇到。
+- 测试：`tests/ai-bar.test.cjs › where no model is known, Send looks again and asks again, and chooses none`、`tests/ai.test.cjs › without the name of a model nobody is asked`
+
+### 草稿里没有出处的数字通过了核对，写得对的句子反而不显示
+
+- 原因：核对只看数字在不在原文里，不看单位、倍数和“多数”“三项中的两项”这类说法，中文数字和英文数词也没有换算；撇号被当成引号。现在数字连同单位核对，数词和倍数先换算，篇数按文献数，引号要成对。用一组写对的和写错的句子逐句对照。
+- 发现：接入 AI 起草时，用六十个句子对照，没有发布过。含义写反，核对不出来，界面上会提醒。
+- 测试：`tests/ai-claims.test.cjs › numbers, names and quotes have to be in the passages; what they mean isn't seen`
+
+### 复制提示词后直接粘贴，提示词被当成“没有发现遗漏”的回答
+
+- 原因：提示词里带着格式说明，也是一段 JSON，读得出对象，只是没有要的字段，于是当成空的结果。改为缺少要求的字段就不算回答。
+- 发现：2.2.0 及更早。边写边收时在 Zotero 里实测发现。
+- 测试：`tests/ai.test.cjs › the question on the clipboard is not taken for an answer that found nothing`、`tests/synthesis-suggestions.test.cjs › by copy and paste it is forty at a time, and the line names what is really sent`
+
 ### 本机已有分区，仍去问 easyScholar
 
 - 原因：下载过的表没有算作已回答。没有空缺就不联网，缓存只存联网查到的。
@@ -550,7 +568,7 @@
 
 - 原因：请求用的 `XMLHttpRequest` 和 `AbortController` 取自最近用过的主窗口。这个窗口关掉后，它的请求收不到结果、错误和超时，也停不下来。译文要等约 30 秒才报失败，这次请求占着的名额也不还。改从 Zotero 运行期间一直在的全局对象取（`src/kit/lasting.ts`）。用密钥的查询、密钥检查和 AI 请求里同样的写法一起改了。
 - 发现：2.2.0，由读代码发现，再在 Zotero 10 和 11 里重现。要在译文回来之前关掉后开的那个主窗口。
-- 测试：`tests/boundaries.test.cjs › nothing that has to outlive a window is made by one`、`tests/translate.test.cjs › the window that was in front may close: the answer comes, and stopping stops`、`tests/ai.test.cjs › a question can be stopped though the window that was in front has closed`
+- 测试：`tests/boundaries.test.cjs › nothing that has to outlive a window is made by one`、`tests/translate.test.cjs › the window that was in front may close: the answer comes, and stopping stops`、`tests/ai.test.cjs › a question can be stopped though the window that was in front has closed`、`tests/network.test.cjs › a request outlives the window that was the main one`
 
 ### 只读群组的标签菜单里，还能点重命名和删除
 
@@ -681,7 +699,7 @@
 ## 点击和键盘
 
 - 都查：`tests/workbench-pages.test.cjs › a repaint waits while the button is down, so the click finds its row`、`tests/pane-reading.test.cjs › no repaint cuts off a character that is being composed`
-- 发布前看：只用键盘走一遍改过的界面；再用拼音在输入框里打字，打到一半时让列表刷新。
+- 发布前看：只用键盘走一遍改过的界面，焦点的外框完整，没有被旁边的按钮盖住；再用拼音在输入框里打字，打到一半时让列表刷新。
 - 相关：`src/tags`、`src/panes`、`src/workbench`、`src/ui/controls.ts`
 
 ### 刚打完字就点按钮，第一下没有反应；拼音打到一半被打断
@@ -725,6 +743,24 @@
 - 原因：读取期间不记点选。照常记下，读完后按全部已选的标签筛选。
 - 发现：2.0.0 重新设计时，由测试发现。
 - 测试：`tests/tags-tree-ui.test.cjs › a second tag picked while the first one is still being read counts too`
+
+### 接受一条归类建议后，同篇的其他标注移到了列表下方
+
+- 原因：“未归类”按每篇最先加入的那条标注排序，那条归类以后，整篇的位置就变了。现在已在列表里的文献保持原来的先后，撤销后也回到原位。
+- 发现：接入 AI 归类时，在真实的 Zotero 里看到，没有发布过。加入时几篇文献的标注要交错。
+- 测试：`tests/synthesis-suggestions.test.cjs › a paper keeps its place in 未归类 while its suggestions are decided`
+
+### 关掉 AI 以后，正在进行的请求继续发送，A 和 X 仍会改动归类
+
+- 原因：只在画页面时看一次开关。现在每次发送前和收到回答时都看；页面跟随开关，关掉就中断请求、收起建议和草稿，A 和 X 不起作用，打开后按钮立即出现。
+- 发现：接入 AI 归类时，由读代码发现；归类没有发布过，定位证据在 2.2.0 里也会继续发送。
+- 测试：`tests/synthesis-suggestions.test.cjs › switched off, the AI stops at once and its keys do nothing; switched on, it is there at once`、`tests/ai-bar.test.cjs › with the AI switched off, nothing more is sent`、`tests/synthesis-drafts.test.cjs › with the AI off a draft isn't there, and its keys do nothing`
+
+### “未归类”换了目标问题，标注视图仍按原来的问题写“已归入”
+
+- 原因：焦点移到另一条建议时，只更新了面板底部的目标问题，没有通知标注视图。
+- 发现：接入 AI 归类时，没有发布过。
+- 测试：`tests/synthesis-suggestions.test.cjs › 标注 says at once what an annotation is for the question at hand`
 
 ### 双击打开论文，却按标签筛选了列表
 
