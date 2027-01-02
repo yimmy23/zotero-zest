@@ -11,7 +11,10 @@ import {
 } from "../synthesis/evidence";
 import { keyFigure } from "../synthesis/figure";
 import {
+  moveQuestion,
+  removeQuestion,
   setFigure,
+  SIDES,
   write,
   type Evidence,
   type Question,
@@ -20,7 +23,8 @@ import {
 } from "../synthesis/model";
 import { syntheses } from "../synthesis/store";
 import { hueOf, setHue, type Hue } from "../ui/hues";
-import { icon } from "../ui/icons";
+import { icon, iconButton } from "../ui/icons";
+import { openPopup, type MenuLines } from "../ui/popup";
 import { afterPress } from "../ui/press";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
@@ -30,7 +34,16 @@ import { editLine } from "./editLine";
 import { GridKeys, type Stop } from "./gridKeys";
 import type { WorkbenchContext } from "./page";
 import { paperName, shortPage, sourceButton } from "./passages";
-import { newQuestion, type Placed, type Sorting } from "./sorting";
+import {
+  newQuestion,
+  passageLines,
+  questionLines,
+  removalKey,
+  sideLines,
+  type PassageDeeds,
+  type Placed,
+  type Sorting,
+} from "./sorting";
 
 /** as they stand from left to right, and below a question that is open */
 const COLUMNS: readonly Side[] = ["against", "for", "limits"];
@@ -74,21 +87,24 @@ export function createQuestions(
   {
     opened,
     sorting,
+    deeds,
     aim,
-    open,
     gather,
-    sorted,
+    act,
+    note,
   }: {
     /** the questions whose passages are in sight */
     opened: Set<string>;
     sorting: Sorting;
+    deeds: PassageDeeds;
     /** the reader is at this question: what comes next is for it */
     aim(id: string): void;
-    open(row: MatrixRow): void;
     /** go and pick passages, for this question */
     gather(question?: Question): void;
-    /** what has happened to a passage; `away`: it can't be seen here now */
-    sorted(text: string, away: boolean): void;
+    /** changes something, and tells what it answers; `show`: in sight too */
+    act(change: () => string, show: boolean): void;
+    /** makes a note of this question alone; none where Zotero can't */
+    note?(question: Question): void;
   },
 ) {
   const doc = win.document;
@@ -122,6 +138,9 @@ export function createQuestions(
   page.main.append(node);
 
   const { now, change } = sorting;
+  const { open } = deeds;
+  /** the questions in sight, from the top */
+  let order: string[] = [];
 
   /* ---- drawing ---- */
 
@@ -144,6 +163,7 @@ export function createQuestions(
       ...loose.map(look),
     ]);
     const shown = all.filter((each) => matchesText(wordsOf(each), query));
+    order = shown.map(({ question }) => question.id);
     const { scrollTop } = node;
     const { again, focus } = keys.reset();
     node.textContent = "";
@@ -355,7 +375,26 @@ export function createQuestions(
       },
       `conclusion-${id}`,
     );
-    box.append(title, answer);
+    const more = iconButton(
+      doc,
+      "more",
+      getString("synthesis-more"),
+      "zest-btn zest-question-more",
+      15,
+    );
+    // the keyboard has the menu key for it
+    more.tabIndex = -1;
+    more.setAttribute("aria-haspopup", "menu");
+    more.addEventListener(
+      "click",
+      guard("question menu", () => {
+        const at = keys.of(title);
+        if (!at) return;
+        go(at);
+        openPopup(win, menuOf(at), { anchor: more });
+      }),
+    );
+    box.append(title, more, answer);
     return box;
   }
 
@@ -502,7 +541,15 @@ export function createQuestions(
         stop(
           stops,
           0,
-          { node: box, row, question, one, enter: () => row && open(row) },
+          {
+            node: box,
+            row,
+            question,
+            one,
+            enter: () => row && open(row),
+            // it stands in the cell above
+            edit: () => named(`proof-${id}-${one.ref}`)?.edit?.(),
+          },
           `passage-${id}-${one.ref}`,
         );
       });
@@ -534,6 +581,7 @@ export function createQuestions(
       label: getString(label),
       hint: hint && getString(hint),
       typed(text) {
+        delete line.input.dataset.untouched;
         writing = true;
         change((one) => save(one, text), step);
       },
@@ -580,6 +628,8 @@ export function createQuestions(
       name: () => (there(now()) ? `question-${id}` : name),
     });
     line.input.dataset.focus = name;
+    // as long as it is, there is nothing in it to take back
+    if (name === "first") line.input.dataset.untouched = "";
     return line;
   }
 
@@ -644,7 +694,14 @@ export function createQuestions(
   const pressed = guard("question key", (event: KeyboardEvent) => {
     const stop = keys.of(event.target as Node);
     const { key, metaKey, ctrlKey, altKey, shiftKey } = event;
-    if (!stop || metaKey || ctrlKey || altKey || shiftKey) return;
+    if (!stop || metaKey || ctrlKey || shiftKey) return;
+    if (altKey) {
+      const by = { ArrowUp: -1, ArrowDown: 1 }[key];
+      if (!by || !stop.question) return;
+      event.preventDefault();
+      shift(stop.question, by);
+      return;
+    }
     if (key === "Enter") stop.enter();
     else if (key === " ") (stop.press ?? stop.enter)();
     else if (key === "F2") stop.edit?.();
@@ -679,20 +736,199 @@ export function createQuestions(
       if (row) open(row);
     }),
   );
+  node.addEventListener(
+    "contextmenu",
+    guard("question menu", (event: Event) => {
+      const target = event.target as Element;
+      if (target.closest("textarea")) return;
+      const at =
+        keys.of(target.closest("[data-focus]")) ??
+        // beside everything the question itself is meant
+        keys.of(
+          target
+            .closest(".zest-question")
+            ?.querySelector(".zest-question-text"),
+        );
+      const lines = at ? menuOf(at) : [];
+      if (!lines.length) return;
+      event.preventDefault();
+      go(at!);
+      const { screenX, screenY } = event as MouseEvent;
+      openPopup(win, lines, { screenX, screenY });
+    }),
+  );
   const stopFollowing = syntheses.onChange((news) => {
     if (news !== "file") changed();
   });
 
+  /* ---- what can be done with a question and its evidence ---- */
+
+  type Held = Place & { question: Question; one: Evidence };
+  const isHeld = (stop: Place | undefined): stop is Held =>
+    !!stop?.question && !!stop.one;
+
   /** the evidence that has the keyboard */
   function held() {
     const stop = keys.of(doc.activeElement);
-    return stop?.question && stop.one
-      ? {
-          question: stop.question,
-          one: stop.one,
-          name: stop.node.dataset.focus,
-        }
-      : undefined;
+    return isHeld(stop) ? stop : undefined;
+  }
+
+  /** To another side of its question; the keyboard goes along. */
+  function move(side: Side, at = held()) {
+    if (!at || at.one.side === side) return;
+    const name = at.node.dataset.focus!;
+    act(() => sorting.put(at.question, at.one, side), false);
+    const now = named(name);
+    if (now) go(now);
+  }
+
+  function putBack(at = held()) {
+    if (!at) return;
+    const { ref } = at.one;
+    act(() => {
+      const other = sorting.putBack(at.question, ref);
+      const one = other?.evidence.find((each) => each.ref === ref);
+      return other && one
+        ? filedText(other, one.side)
+        : getString("synthesis-put-back");
+    }, true);
+  }
+
+  /** the one that a question would change places with */
+  const beside = ({ id }: Question, by: number): string | undefined =>
+    order[order.indexOf(id) + by];
+
+  /** Past the next question in sight; the search may hide some between. */
+  function shift(question: Question, by: number) {
+    const next = beside(question, by);
+    if (!next) return;
+    const at = (id: string) => now().questions.findIndex((q) => q.id === id);
+    const to = at(next);
+    act(() => {
+      change((one) => moveQuestion(one, question.id, to - at(question.id)));
+      return getString("synthesis-question-moved", { args: { at: to + 1 } });
+    }, false);
+    doc.activeElement
+      ?.closest(".zest-question")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  function remove({ id }: Question) {
+    const before = now().loose.length;
+    act(() => {
+      change((one) => removeQuestion(one, id));
+      return getString("synthesis-question-deleted", {
+        args: { count: now().loose.length - before },
+      });
+    }, true);
+    if (!node.contains(doc.activeElement)) focus();
+  }
+
+  const menuOf = (stop: Place): MenuLines =>
+    isHeld(stop)
+      ? evidenceLines(stop)
+      : stop.question
+        ? linesOf(stop, stop.question)
+        : [];
+
+  function evidenceLines(stop: Held): MenuLines {
+    const { question, one, row } = stop;
+    const { id } = question;
+    const { ref, side: here } = one;
+    const { questions } = now();
+    const others = questions.filter((each) => each.id !== id);
+    const without = others.filter(
+      ({ evidence }) => !evidence.some((each) => each.ref === ref),
+    );
+    const to = (
+      label: FluentMessageId,
+      list: Question[],
+      run: (question: Question, side: Side) => string,
+    ) => ({
+      label: getString(label),
+      disabled: !list.length,
+      menu: questionLines(list, (other, side) =>
+        act(() => run(other, side), true),
+      ),
+    });
+    const lines: MenuLines = [
+      ...passageLines(row, deeds),
+      ...sideLines(
+        (side) => move(side, stop),
+        (side) =>
+          getString("synthesis-to-side", {
+            args: { side: getString(`synthesis-side-${side}`) },
+          }),
+        true,
+      ).filter((_, i) => SIDES[i] !== here),
+      to("synthesis-to-question", others, (other, side) =>
+        sorting.move(question, ref, other, side),
+      ),
+      to("synthesis-also-in", without, (other, side) =>
+        sorting.put(other, { ref, was: one.was }, side),
+      ),
+      {
+        label: getString("synthesis-to-pool"),
+        key: removalKey(),
+        run: () => putBack(stop),
+      },
+    ];
+    if (row && here !== "limits") {
+      lines.push("separator", {
+        label: getString("synthesis-figure-edit"),
+        key: "F2",
+        run: () => stop.edit?.(),
+      });
+      if (one.figure !== undefined)
+        lines.push({
+          label: getString("synthesis-figure-own"),
+          run: () =>
+            act(() => {
+              change((all) => setFigure(all, id, ref, undefined));
+              return keyFigure(row.text, row.comment);
+            }, false),
+        });
+    }
+    return lines;
+  }
+
+  function linesOf(stop: Place, question: Question): MenuLines {
+    const alt = Zotero.isMac ? "⌥" : "Alt+";
+    const title = named(`question-${question.id}`);
+    const lines: MenuLines = [
+      {
+        label: getString("synthesis-question-edit"),
+        key: stop === title ? "F2" : undefined,
+        run: () => title?.edit?.(),
+      },
+      {
+        label: getString("synthesis-question-up"),
+        key: `${alt}↑`,
+        disabled: !beside(question, -1),
+        run: () => shift(question, -1),
+      },
+      {
+        label: getString("synthesis-question-down"),
+        key: `${alt}↓`,
+        disabled: !beside(question, 1),
+        run: () => shift(question, 1),
+      },
+    ];
+    if (note)
+      lines.push("separator", {
+        label: getString("synthesis-question-note"),
+        run: () => note(question),
+      });
+    lines.push("separator", {
+      label: getString("synthesis-question-delete"),
+      run: () => remove(question),
+    });
+    return lines;
+  }
+
+  function focus() {
+    const field = node.querySelector<HTMLElement>('[data-focus="first"]');
+    (field ?? keys.tab?.node)?.focus();
   }
 
   return {
@@ -703,27 +939,8 @@ export function createQuestions(
       wanted = `proof-${question.id}-${ref}`;
       changed();
     },
-    /** To another side of its question; the keyboard goes along. */
-    move(side: Side) {
-      const at = held();
-      if (!at || at.one.side === side) return;
-      const text = sorting.put(at.question, at.one, side);
-      const now = named(at.name!);
-      if (now) go(now);
-      sorted(text, false);
-    },
-    putBack() {
-      const at = held();
-      if (!at) return;
-      const other = sorting.putBack(at.question, at.one.ref);
-      const one = other?.evidence.find(({ ref }) => ref === at.one.ref);
-      sorted(
-        other && one
-          ? filedText(other, one.side)
-          : getString("synthesis-put-back"),
-        true,
-      );
-    },
+    move: (side: Side) => move(side),
+    putBack: () => putBack(),
     paint: changed,
     /** false while what is asked for can be seen from here */
     concerns: (ids: Set<number>) =>
@@ -732,13 +949,10 @@ export function createQuestions(
     chosen: () =>
       keys.tab?.row &&
       (Zotero.Items.get(keys.tab.row.itemID) as Zotero.Item | undefined),
-    focus() {
-      const field = node.querySelector<HTMLElement>('[data-focus="first"]');
-      (field ?? keys.tab?.node)?.focus();
-    },
+    focus,
     ask() {
       const last = keys.lines.at(-1)?.[0][0];
-      (last?.node.dataset.focus === "new" ? last.press : this.focus)?.();
+      (last?.node.dataset.focus === "new" ? last.press : focus)?.();
     },
     setActive(value: boolean) {
       active = value;

@@ -198,9 +198,14 @@ export function pageCSS(): string {
     .zest-questions-head > :nth-child(3), .zest-question-for { border-inline-start: 1px solid var(--fill-tertiary); }
     .zest-question { border-bottom: 1px solid var(--zest-line); overflow-wrap: anywhere; }
     .zest-question-asked { padding: 4px 8px 5px; }
+    .zest-question-asked { position: relative; }
     .zest-question-text, .zest-question-conclusion { margin: 0; padding: 0 6px; border-radius: 7px; }
     .zest-question-text { padding-block: 1px; font-size: 1.04rem; font-weight: 600; }
     :is(.zest-question-text[aria-expanded], .zest-question-conclusion):hover { background-color: var(--fill-quinary); }
+    /* room for what can be done with it, which shows when the reader is there */
+    .zest-question-text { padding-inline-end: 28px; text-wrap: balance; }
+    .zest-question-more { position: absolute; inset-block-start: 3px; inset-inline-end: 9px; }
+    .zest-question:not(:hover, :focus-within) .zest-question-more { opacity: 0; }
     .zest-question-blank { color: var(--fill-tertiary); }
     .zest-question-side { display: grid; align-content: start; gap: 2px; padding: 5px 7px; }
     .zest-question-limits { gap: 1px; padding-inline-end: 12px; }
@@ -243,7 +248,11 @@ export function pageCSS(): string {
     .zest-page.zest-page-synthesis { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 15rem; }
     .zest-page.zest-page-synthesis:has(.zest-compare > .zest-ai:not([hidden])) { grid-template-columns: minmax(0, 1fr) 24.3rem; }
     .zest-page.zest-page-synthesis:has(> .zest-pool[hidden]) { grid-template-columns: minmax(0, 1fr); }
-    .zest-page.zest-page-stacked:has(> .zest-pool:not([hidden])) { grid-template: auto minmax(0, 1fr) minmax(0, 42%) / minmax(0, 1fr); }
+    .zest-page.zest-page-stacked:has(> .zest-pool:not([hidden])) { grid-template: auto minmax(0, 1fr) fit-content(42%) / minmax(0, 1fr); }
+    .zest-page-tools > .zest-btn-primary { margin-inline: 4px; }
+    .zest-page-tools > [aria-busy="true"] { opacity: .6; }
+    /* the result of a note has more than one thing to say */
+    .zest-page-synthesis .zest-notice-text { display: -webkit-box; padding-block: 4px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     .zest-pool { --zest-text: 1rem; --zest-small: .923rem; --zest-pad: 2px; display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; border-top: 0; border-inline-start: 1px solid var(--zest-line); }
     :root[zoteroUIDensity="compact"] .zest-pool { --zest-pad: 1px; }
     .zest-pool[hidden] { display: none; }

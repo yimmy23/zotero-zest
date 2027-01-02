@@ -775,6 +775,43 @@ synthesis-target = Question to sort into
 synthesis-filed = Sorted into “{ $question }” · { $side }
 synthesis-filed-elsewhere = Sorted
 synthesis-put-back = Moved back to Unsorted
+synthesis-unpicked = Removed from Unsorted
+synthesis-file-in = Sort into
+synthesis-to-side = Change to “{ $side }”
+synthesis-to-question = Move to another question
+synthesis-also-in = Also sort into
+synthesis-to-pool = Move back to Unsorted
+synthesis-figure-edit = Edit key figure
+synthesis-figure-own = Use figure from the text
+synthesis-question-edit = Edit question
+synthesis-question-up = Move up
+synthesis-question-down = Move down
+synthesis-question-note = Create note from this question only
+synthesis-question-delete = Delete question
+synthesis-question-moved = Moved to position { $at }
+synthesis-question-deleted = { $count ->
+    [0] Question deleted
+    [one] Question deleted, 1 annotation moved back to Unsorted
+   *[other] Question deleted, { $count } annotations moved back to Unsorted
+}
+synthesis-redone = Redone
+synthesis-note-make = Create note
+synthesis-note-making = Creating note…
+synthesis-note-result = Note created with { $used ->
+    [one] 1 annotation
+   *[other] { $used } annotations
+    }.{ $left ->
+    [0] { "" }
+    [one] { " " }1 unsorted annotation is not included.
+   *[other] { " " }{ $left } unsorted annotations are not included.
+    }{ $missing ->
+    [0] { "" }
+    [one] { " " }1 unavailable annotation is not included.
+   *[other] { " " }{ $missing } unavailable annotations are not included.
+    }{ $long ->
+    [true] { " " }The note is too long to sync.
+   *[other] { "" }
+    }
 synthesis-go-to = Go to
 synthesis-clear = Clear Unsorted
 synthesis-cleared = Cleared { $count } from Unsorted

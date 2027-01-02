@@ -542,7 +542,7 @@ matrix-page = 第 { $page } 页
 matrix-comment = 批注
 matrix-expand = 展开
 matrix-collapse = 收起
-matrix-open = 回到原文
+matrix-open = 打开原文
 matrix-copied = 已复制
 matrix-copy-failed = 复制失败，请重试。
 matrix-open-failed = 无法打开原文，请检查附件是否可用。
@@ -697,6 +697,37 @@ synthesis-target = 归入的问题
 synthesis-filed = 已归入“{ $question }” · { $side }
 synthesis-filed-elsewhere = 已归入
 synthesis-put-back = 已移回“未归类”
+synthesis-unpicked = 已移出“未归类”
+synthesis-file-in = 归入
+synthesis-to-side = 改为“{ $side }”
+synthesis-to-question = 移到其他问题
+synthesis-also-in = 同时归入
+synthesis-to-pool = 移回“未归类”
+synthesis-figure-edit = 编辑关键数字
+synthesis-figure-own = 使用原文中的数字
+synthesis-question-edit = 编辑问题
+synthesis-question-up = 上移
+synthesis-question-down = 下移
+synthesis-question-note = 仅用此问题生成笔记
+synthesis-question-delete = 删除问题
+synthesis-question-moved = 已移至第 { $at } 位
+synthesis-question-deleted = { $count ->
+    [0] 已删除问题
+   *[other] 已删除问题，{ $count } 条证据已移回“未归类”
+}
+synthesis-redone = 已重做
+synthesis-note-make = 生成笔记
+synthesis-note-making = 正在生成笔记…
+synthesis-note-result = 已生成笔记，包含 { $used } 条标注。{ $left ->
+    [0] { "" }
+   *[other] { $left } 条未归类的标注未包含在内。
+    }{ $missing ->
+    [0] { "" }
+   *[other] { $missing } 条标注不可用，未包含在内。
+    }{ $long ->
+    [true] 笔记过长，无法同步。
+   *[other] { "" }
+    }
 synthesis-go-to = 前往
 synthesis-clear = 清空“未归类”
 synthesis-cleared = 已清空 { $count } 条未归类标注

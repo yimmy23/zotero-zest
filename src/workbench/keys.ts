@@ -18,18 +18,29 @@ export function pageKeys(doc: Document, keys: PageKeys) {
   const press = guard("workbench key", (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.repeat) return;
     if (event.altKey) return;
+    const field = (event.target as Element | null)?.closest?.(TYPING) as
+      HTMLElement | null | undefined;
     if (event.metaKey || event.ctrlKey) {
-      // what finds things everywhere else finds them here
-      if (event.key.toLowerCase() !== "f" || event.shiftKey) return;
+      // what finds things everywhere else finds them here, and so on
+      const letter = event.key.toLowerCase();
+      const run =
+        letter === "z"
+          ? keys[event.shiftKey ? "Redo" : "Undo"]
+          : letter === "f" && !event.shiftKey
+            ? keys["/"]
+            : undefined;
+      if (!run) return;
+      // a field takes back its own letters, if it ever had any
+      if (letter === "z" && field && field.dataset.untouched === undefined)
+        return;
       event.preventDefault();
-      keys["/"]?.();
+      run();
       return;
     }
-    const field = (event.target as Element | null)?.closest?.(TYPING);
     if (field) {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      (field as HTMLElement).blur();
+      field.blur();
       return;
     }
     const run =

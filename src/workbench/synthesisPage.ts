@@ -4,22 +4,29 @@ import { looseOf, onPicksChange, pickIDOf, picksOf } from "../annots/picks";
 import { paperCommands } from "../modules/paperMenu";
 import { openAnnotation } from "../panes/annotSection";
 import { openNotesFor } from "../panes/notesForm";
-import type { Loose, Side } from "../synthesis/model";
+import { canCreateNote } from "../annots/toNote";
+import type { Loose, Side, Synthesis } from "../synthesis/model";
 import { syntheses } from "../synthesis/store";
 import type { NoticeStack } from "../ui/notices";
 import { openPopup, type MenuLines } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
-import { continuePaper, revealPaper } from "./actions";
+import { continuePaper, copyPassage, revealPaper } from "./actions";
 import { pageElements, pageFrame } from "./dom";
 import { createExporter, type ExportKind } from "./exporter";
 import { pageKeys } from "./keys";
 import { createMarks } from "./marksView";
+import { createNotes } from "./notes";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
 import type { PassageTarget } from "./passages";
 import { createPool } from "./pool";
 import { createQuestions } from "./questions";
-import { createSorting, SIDE_KEYS, type Placed } from "./sorting";
+import {
+  createSorting,
+  SIDE_KEYS,
+  type PassageDeeds,
+  type Placed,
+} from "./sorting";
 import { watchPapers } from "./watch";
 
 type View = "map" | "marks";
@@ -55,6 +62,7 @@ export function mountSynthesis(
   const { notices } = page;
   const picks = picksOf(context.host);
   const exporter = createExporter(win, notices);
+  const notes = createNotes(context, notices);
   const state: Seen = seen.get(context.host) ?? {
     view: "map",
     opened: new Set(),
@@ -89,6 +97,12 @@ export function mountSynthesis(
     reveal,
   });
 
+  const deeds: PassageDeeds = {
+    open: (row) => openAnnotation(row),
+    reveal: ({ itemID }) => reveal(Zotero.Items.get(itemID) as Zotero.Item),
+    copy: (row) => copyPassage(notices, row),
+  };
+
   /* ---- the parts ---- */
 
   const marks = createMarks(win, context, page, {
@@ -114,25 +128,31 @@ export function mountSynthesis(
       sorting.aim(id);
       pool.paintFoot();
     },
-    open: (row) => void openAnnotation(row),
+    deeds,
     gather(question) {
       if (question) sorting.aim(question.id);
       turn("marks", true);
     },
-    sorted: (text, away) => tell(text, away && !isOpen()),
+    act,
+    note: canCreateNote()
+      ? (question) =>
+          notes.fromQuestions({ ...sorting.now(), questions: [question] })
+      : undefined,
   });
   const front = () => (state.view === "map" ? questions : marks);
   const pool = createPool(win, context, {
     notices,
     exporter,
+    notes,
     sorting,
+    deeds,
     file,
     aimed() {
       pool.paintFoot();
       if (state.view === "marks") recount();
     },
     leave: () => front().focus(),
-    say: (text) => tell(text, false),
+    act,
   });
   const live = el("div", "zest-visually-hidden");
   live.setAttribute("role", "status");
@@ -163,7 +183,23 @@ export function mountSynthesis(
       placePool();
     },
   });
-  page.end.append(toggle, save, marks.filter);
+  /** Of the questions, or without any, of what is in 未归类. */
+  const note = action(getString("synthesis-note-make"), {
+    name: "note",
+    icon: "note",
+    primary: true,
+    focus: "note",
+    async run() {
+      const now = sorting.now();
+      note.setAttribute("aria-busy", "true");
+      await (now.questions.length
+        ? notes.fromQuestions(now, now.loose.length)
+        : pool.rows.length && notes.fromRows(pool.rows));
+      note.removeAttribute("aria-busy");
+    },
+  });
+  note.hidden = !canCreateNote();
+  page.end.append(toggle, save, note, marks.filter);
 
   /* ---- 未归类, and giving passages to questions ---- */
 
@@ -178,16 +214,51 @@ export function mountSynthesis(
     pool.show(isOpen());
   }
 
+  /** what the notice that offers to take it back is about */
+  let offered: Synthesis | undefined;
+
   /** Aloud for everyone, in sight only where the page doesn't show it. */
-  function tell(text: string, show: boolean) {
+  function tell(text: string, show: boolean, undo = false) {
     live.textContent = "";
-    if (!show) live.textContent = text;
-    else notices.show("sorted", { kind: "done", text, timeout: 5000 });
+    offered = undefined;
+    notices.hide("sorted");
+    if (!show) {
+      live.textContent = text;
+      return;
+    }
+    if (undo) offered = sorting.now();
+    notices.show("sorted", {
+      kind: "done",
+      text,
+      timeout: undo ? 10_000 : 5000,
+      action: undo
+        ? {
+            label: getString("notice-undo"),
+            icon: "undo",
+            run: () => turnBack("undo"),
+          }
+        : undefined,
+    });
+  }
+
+  /** One change, and what it answers is told. Shown, it can be taken back. */
+  function act(change: () => string, show: boolean) {
+    const before = sorting.now();
+    const text = change();
+    tell(text, show, sorting.now() !== before);
+  }
+
+  function turnBack(which: "undo" | "redo") {
+    if (syntheses[which](sorting.now().id))
+      tell(
+        getString(which === "undo" ? "notice-undone" : "synthesis-redone"),
+        false,
+      );
   }
 
   function file(one: Loose, side: Side) {
     const question = sorting.target();
-    if (question) return tell(sorting.put(question, one, side), !isOpen());
+    if (question) return act(() => sorting.put(question, one, side), !isOpen());
     // nothing can be given to a question before there is one
     state.pool[layout()] = true;
     placePool();
@@ -292,6 +363,20 @@ export function mountSynthesis(
     if (active) recount();
   };
   const stopPicks = onPicksChange(catchUp);
+  /** Also while a question is typed: the first letter makes one. */
+  const syncNote = () => {
+    const { questions, loose } = sorting.now();
+    note.disabled = !questions.length && !loose.length;
+  };
+  syncNote();
+  const stopSteps = syntheses.onChange((change) => {
+    if (change === "file") return;
+    syncNote();
+    // what the button takes back is the last change, and that is another now
+    if (!offered || sorting.now() === offered) return;
+    offered = undefined;
+    notices.hide("sorted");
+  });
   const stopFile = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
     if (state.view === "map" && questions.concerns(ids)) questions.paint();
@@ -304,6 +389,8 @@ export function mountSynthesis(
     ...Object.fromEntries(
       Object.entries(SIDE_KEYS).map(([name, side]) => [name, () => sort(side)]),
     ),
+    Undo: () => turnBack("undo"),
+    Redo: () => turnBack("redo"),
     q: () => pool.choose(isOpen() ? undefined : toggle),
     Delete: back,
     Backspace: Zotero.isMac ? back : undefined,
@@ -343,6 +430,7 @@ export function mountSynthesis(
       disposed = true;
       exporter.stop();
       stopPicks();
+      stopSteps();
       stopFile();
       stopWatching();
       win.removeEventListener("resize", resized);

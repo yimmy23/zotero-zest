@@ -34,8 +34,7 @@ export interface Picks {
   toggle(id: string): boolean;
   /** replace the whole list */
   set(ids: Iterable<string>): void;
-  /** empty the list; what it answers brings all of them back */
-  clear(): () => void;
+  clear(): void;
 }
 
 /** An annotation key is unique within one library only. */
@@ -116,12 +115,7 @@ export function picksOf(main: Window): Picks {
       const next = [...ids].map((id) => known.get(refOf(id)) ?? looseOf(id));
       change((one) => setLoose(one, next));
     },
-    clear() {
-      const { id, loose } = now();
-      change((one) => setLoose(one, []));
-      return () =>
-        syntheses.change(id, (one) => setLoose(one, [...loose, ...one.loose]));
-    },
+    clear: () => change((one) => setLoose(one, [])),
   };
 }
 

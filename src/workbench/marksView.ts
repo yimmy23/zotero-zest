@@ -18,6 +18,7 @@ import { openPopup, type MenuLine, type MenuLines } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
+import { copyPassage } from "./actions";
 import { listArrival } from "./arrival";
 import { keepFocus, pageElements, type pageFrame } from "./dom";
 import type { WorkbenchContext } from "./page";
@@ -341,14 +342,6 @@ export function createMarks(
     },
   });
   page.main.append(list.node);
-  const copy = (row: MatrixRow) => {
-    Zotero.Utilities.Internal.copyTextToClipboard(annotationCopyText(row));
-    notices.show("copy", {
-      kind: "done",
-      text: getString("matrix-copied"),
-      timeout: 3000,
-    });
-  };
 
   /** In or out of 未归类, or to the question that has it. */
   function pickLine(row: MatrixRow): MenuLine {
@@ -379,7 +372,7 @@ export function createMarks(
       label: getString("anno-copy"),
       image: menuIcon("copy"),
       disabled: !annotationCopyText(row),
-      run: () => copy(row),
+      run: () => copyPassage(notices, row),
     },
     "separator",
     {

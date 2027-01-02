@@ -10,8 +10,7 @@ import { aiEnabled } from "../ai/service";
 import { GROUPS } from "../ai/tasks";
 import type { MatrixRow } from "../annots/matrixModel";
 import { picksOf } from "../annots/picks";
-import { canCreateNote, createNoteFrom, sameLibrary } from "../annots/toNote";
-import { selectedCollectionOf } from "../host/library";
+import { canCreateNote } from "../annots/toNote";
 import { annotationCard, openAnnotation } from "../panes/annotSection";
 import {
   absenceText,
@@ -29,7 +28,6 @@ import { afterPress } from "../ui/press";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { libraryAt } from "../views/places";
-import { revealPaper } from "./actions";
 import {
   citedRows,
   comparisonText,
@@ -40,16 +38,24 @@ import { pageElements } from "./dom";
 import { editLine } from "./editLine";
 import type { createExporter } from "./exporter";
 import { GridKeys, type Stop } from "./gridKeys";
+import type { Notes } from "./notes";
 import type { WorkbenchContext } from "./page";
 import { sourceButton } from "./passages";
-import { newQuestion, SIDE_KEYS, type Sorting } from "./sorting";
+import {
+  newQuestion,
+  passageLines,
+  questionLines,
+  removalKey,
+  shortQuestion,
+  SIDE_KEYS,
+  sideLines,
+  type PassageDeeds,
+  type Sorting,
+} from "./sorting";
 
 interface Place extends Stop {
   entry: Entry;
 }
-
-/** in a menu; the page has the whole question */
-const SHORT = 60;
 
 /**
  * 未归类: the annotations that no question has yet, beside every view, and the
@@ -61,22 +67,26 @@ export function createPool(
   {
     notices,
     exporter,
+    notes,
     sorting,
+    deeds,
     file,
     aimed,
     leave,
-    say,
+    act,
   }: {
     notices: NoticeStack;
     exporter: ReturnType<typeof createExporter>;
+    notes: Notes;
     sorting: Sorting;
+    deeds: PassageDeeds;
     file(one: Loose, side: Side): void;
     /** another question is the one they are given to */
     aimed(): void;
     /** the keyboard has nothing left to stand on here */
     leave(): void;
-    /** for those who can't see it */
-    say(text: string): void;
+    /** changes something, and tells what it answers; `show`: in sight too */
+    act(change: () => string, show: boolean): void;
   },
 ) {
   const doc = win.document;
@@ -128,60 +138,12 @@ export function createPool(
 
   /* ---- what can be done with all of them ---- */
 
-  const failed = (name: string, text: string) =>
-    notices.show(name, { kind: "error", text, timeout: 8000 });
-
-  async function makeNote(from: MatrixRow[], lead?: string) {
-    if (!sameLibrary(from)) {
-      failed("note", getString("synthesis-note-libraries"));
-      return;
-    }
-    const collection =
-      context.scope.collection() ?? selectedCollectionOf(context.library());
-    let note: Zotero.Item;
-    try {
-      note = await createNoteFrom(from, collection, lead);
-    } catch (e) {
-      ztoolkit.log("[synthesis] note failed", e);
-      if (!disposed) failed("note", getString("synthesis-note-failed"));
-      return;
-    }
-    if (disposed) return;
-    notices.show("note", {
-      kind: "done",
-      text: getString("synthesis-note-made", { args: { count: from.length } }),
-      timeout: 12_000,
-      action: {
-        label: getString("workbench-reveal"),
-        icon: "reveal",
-        run: () => {
-          revealPaper(context, note).then(
-            (shown) => {
-              if (!shown) failed("note", getString("reading-not-shown"));
-            },
-            (e) => ztoolkit.log("[synthesis] note not shown", e),
-          );
-        },
-      },
-    });
-  }
-
   function clear() {
     const count = picks.ids.length;
-    const back = picks.clear();
-    notices.show("picks", {
-      kind: "info",
-      text: getString("synthesis-cleared", { args: { count } }),
-      timeout: 10_000,
-      action: {
-        label: getString("notice-undo"),
-        icon: "undo",
-        run: () => {
-          notices.hide("picks");
-          back();
-        },
-      },
-    });
+    act(() => {
+      picks.clear();
+      return getString("synthesis-cleared", { args: { count } });
+    }, true);
     leave();
   }
 
@@ -201,7 +163,7 @@ export function createPool(
         label: getString("synthesis-note"),
         image: menuIcon("note"),
         disabled,
-        run: () => makeNote(from),
+        run: () => notes.fromRows(from),
       });
     if (aiEnabled())
       lines.push({
@@ -312,8 +274,10 @@ export function createPool(
 
   function remove(stop = keys.tab) {
     if (!stop) return;
-    sorting.change((one) => dropLoose(one, stop.entry.one.ref));
-    say(getString("synthesis-unpick"));
+    act(() => {
+      sorting.change((one) => dropLoose(one, stop.entry.one.ref));
+      return getString("synthesis-unpicked");
+    }, false);
   }
 
   const stopOf = (event: Event) =>
@@ -343,6 +307,39 @@ export function createPool(
     guard("pool open", (event: Event) => {
       const stop = stopOf(event);
       if (stop && !(event.target as Element).closest("button")) open(stop);
+    }),
+  );
+  /** To any question, without making it the one the buttons are for. */
+  function menuOf({ entry: { one, row } }: Place): MenuLines {
+    const { questions } = sorting.now();
+    return [
+      ...passageLines(row, deeds),
+      {
+        label: getString("synthesis-file-in"),
+        menu: questions.length
+          ? questionLines(questions, (question, side) =>
+              act(() => sorting.put(question, one, side), true),
+            )
+          : // it is asked for first
+            sideLines((side) => file(one, side)),
+      },
+      {
+        label: getString("synthesis-unpick"),
+        key: removalKey(),
+        run: () => remove(),
+      },
+    ];
+  }
+  list.addEventListener(
+    "contextmenu",
+    guard("pool menu", (event: Event) => {
+      const stop = stopOf(event);
+      if (!stop) return;
+      event.preventDefault();
+      go(stop);
+      stop.node.focus();
+      const { screenX, screenY } = event as MouseEvent;
+      openPopup(win, menuOf(stop), { screenX, screenY });
     }),
   );
   list.addEventListener(
@@ -416,12 +413,12 @@ export function createPool(
     openPopup(
       win,
       [
-        ...questions.map(({ id, text }) => ({
-          label: text.length > SHORT ? `${text.slice(0, SHORT)}…` : text,
+        ...questions.map((question) => ({
+          label: shortQuestion(question),
           type: "radio" as const,
-          checked: id === current?.id,
+          checked: question.id === current?.id,
           run: () => {
-            sorting.aim(id);
+            sorting.aim(question.id);
             aimed();
           },
         })),
@@ -491,7 +488,7 @@ export function createPool(
       if (canCreateNote())
         line.append(
           quiet(getString("ai-compare-note"), "note", () =>
-            makeNote(cited, comparisonText(result)),
+            notes.fromRows(cited, comparisonText(result)),
           ),
         );
       line.append(
