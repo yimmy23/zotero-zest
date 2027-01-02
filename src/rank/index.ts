@@ -461,13 +461,29 @@ const openAlexPaused = () =>
   http.recentlyUnreachable("https://api.openalex.org/") ||
   http.throttledFor("https://api.openalex.org/") > 0;
 
-/** Manual network batches stop on refusals from enabled rank sources only. */
-export function rankSourceThrottled(): boolean {
-  return (
-    (!!getPref("rank.useEasyScholar") && easyScholarPaused()) ||
-    (!!getPref("rank.useOpenAlex") && openAlexPaused())
-  );
+/**
+ * The enabled sources that are not to be asked just now, each with whether it
+ * could not be reached at all.
+ */
+export function silentRankSources(): {
+  names: Map<string, boolean>;
+  /** nobody is left to ask */
+  all: boolean;
+} {
+  const names = new Map<string, boolean>();
+  const easyScholar = !!getPref("rank.useEasyScholar");
+  const openAlex = !!getPref("rank.useOpenAlex");
+  if (easyScholar && easyScholarPaused())
+    names.set("easyScholar", !easyScholarBlocked());
+  if (openAlex && openAlexPaused())
+    names.set("OpenAlex", !http.throttledFor("https://api.openalex.org/"));
+  return {
+    names,
+    all: names.size > 0 && names.size === +easyScholar + +openAlex,
+  };
 }
+
+export const rankSourceThrottled = () => silentRankSources().names.size > 0;
 
 export function clearRankCache() {
   // A request that started before an import/clear must not refill the cache

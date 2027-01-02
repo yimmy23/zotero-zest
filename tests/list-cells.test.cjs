@@ -138,3 +138,15 @@ test("on the selected row nothing keeps a gray, a gold or an accent of its own",
     assert.ok(selected.includes(name), `${name} on a selected row`);
   }
 });
+
+test("a status dot on the selected row is drawn in the colour of its text, on no ground of its own", () => {
+  const harness = createHarness(zoteroHost().options);
+  const { listCSS } = harness.load("src/ui/listStyles.ts");
+  const rules = [...listCSS("#list").matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+    ([, selector]) =>
+      /\.row\.selected .*\.zest-status-(dot|none)/.test(selector),
+  );
+  const bodies = rules.map(([, , body]) => body).join();
+  assert.match(bodies, /--zest-mark: currentColor/);
+  assert.doesNotMatch(bodies, /outline|background/);
+});
