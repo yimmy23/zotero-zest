@@ -131,7 +131,11 @@ export function registerColumn(spec: ColumnSpec): boolean {
     dataProvider,
   };
   if (spec.iconPath) opts.iconPath = spec.iconPath;
-  if (spec.flex !== undefined) opts.flex = spec.flex;
+  // Until a width is stored, Zotero gives its own columns (flex) what those
+  // without a flex leave over. A few of ours left nothing, or less than that,
+  // and the title shrank to 30px. With both, ours start at their width as
+  // before and count as one more to share with, so the title gets its part.
+  opts.flex = spec.flex ?? 1;
   if (spec.width !== undefined) opts.width = String(spec.width);
   if (spec.fixedWidth) opts.fixedWidth = true;
   if (spec.staticWidth) opts.staticWidth = true;

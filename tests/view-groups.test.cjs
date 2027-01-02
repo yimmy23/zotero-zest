@@ -41,6 +41,7 @@ function fixture(
     },
   });
   const api = {
+    ...harness.load("src/views/columnPrefs.ts"),
     ...harness.load("src/views/layouts.ts"),
     ...harness.load("src/views/viewGroups.ts"),
     ...harness.load("src/views/viewShortcuts.ts"),
@@ -419,4 +420,149 @@ test("the recommended layout writes a width for every resizable column", async (
   assert.ok(prefs.title.width >= 180);
   assert.ok(prefs["zest-authors"].width > 0);
   assert.equal(prefs.hasAttachment.width, undefined);
+});
+
+/**
+ * How Zotero 10 and 11 size the columns that have no stored width, and what
+ * the browser makes of it: all of them grow alike, and shrink by their size.
+ */
+function shares(columns, available, measured = available) {
+  const stretchy = columns.filter((one) => one.flex && !one.fixedWidth);
+  const stiff = columns.filter((one) => !stretchy.includes(one));
+  const total = (list) =>
+    list.reduce((sum, { width }) => sum + Number(width || 0), 0);
+  const part = (measured - total(stiff)) / stretchy.length;
+  const sized = columns.map((one) => ({
+    ...one,
+    width: Number(one.width) || part * one.flex,
+  }));
+  const loose = sized.filter((one) => !one.fixedWidth);
+  const fixed = total(sized) - total(loose);
+  const free =
+    available - fixed - loose.reduce((n, c) => n + Math.max(0, c.width), 0);
+  return Object.fromEntries(
+    loose.map(({ dataKey, width }) => {
+      const base = Math.max(0, width);
+      const own =
+        free > 0
+          ? base + free / loose.length
+          : (base * (available - fixed)) / (available - fixed - free);
+      return [dataKey, Math.max(30, Math.round(own))];
+    }),
+  );
+}
+
+/** every column of Zest as it is registered with Zotero */
+function registrations() {
+  const seen = [];
+  const { load } = createHarness({
+    globals: {
+      Zotero: {
+        Prefs: { get: () => true },
+        getMainWindows: () => [],
+        ItemTreeManager: {
+          registerColumn: (options) => (seen.push(options), options.dataKey),
+        },
+      },
+    },
+    mocks: { "src/utils/locale.ts": words },
+  });
+  const { registerColumn } = load("src/columns/registry.ts");
+  const specs = {
+    reading: "readingColumn",
+    status: "statusColumn",
+    textTags: "textTagsColumn",
+    rating: "ratingColumn",
+    within: "withinColumn",
+    citations: "citationsColumn",
+    remark: "remarkColumn",
+    tags: "tagsColumn",
+    annotations: "annotationsColumn",
+  };
+  for (const [file, make] of Object.entries(specs))
+    registerColumn(load(`src/columns/${file}.ts`)[make]());
+  const ranks = load("src/columns/pubTags.ts");
+  const people = load("src/columns/authors.ts");
+  for (const make of [
+    ranks.publicationTagsColumn,
+    ranks.impactFactorColumn,
+    ranks.venueColumn,
+    people.authorsColumn,
+    people.firstAuthorColumn,
+    people.lastAuthorColumn,
+  ])
+    registerColumn(make());
+  return seen;
+}
+
+const ZOTERO_COLUMNS = [
+  { dataKey: "title", flex: 4 },
+  { dataKey: "firstCreator", flex: 1 },
+  { dataKey: "hasAttachment", fixedWidth: true, width: 32 },
+];
+const FIRST_COLUMNS = ["reading", "status", "texttags", "rating", "within"];
+
+test("in a new profile the title keeps its share beside the columns of Zest", () => {
+  const all = registrations();
+  const first = all.filter(({ dataKey }) => FIRST_COLUMNS.includes(dataKey));
+  assert.equal(first.length, FIRST_COLUMNS.length);
+  const title = (ours, ...room) =>
+    shares([...ZOTERO_COLUMNS, ...ours], ...room).title;
+  assert.ok(title(first, 943) >= 350, "an ordinary window");
+  assert.ok(title(first, 443) >= 100, "the narrowest window");
+  assert.ok(title(first, 943, 443) >= 200, "one made wider after the start");
+  assert.ok(title(all, 1140) >= 110, "every column there is");
+});
+
+test("the columns of Zest take no more room from stored widths than before", () => {
+  const first = registrations().filter(({ dataKey }) =>
+    FIRST_COLUMNS.includes(dataKey),
+  );
+  const stored = [
+    { dataKey: "title", flex: 4, width: 300 },
+    { dataKey: "firstCreator", flex: 1, width: 120 },
+    ZOTERO_COLUMNS[2],
+  ];
+  const before = first.map((one) => ({ ...one, flex: undefined }));
+  for (const available of [443, 643, 943, 1400])
+    assert.deepEqual(
+      shares([...stored, ...first], available),
+      shares([...stored, ...before], available),
+    );
+});
+
+test("a width below zero is neither kept nor stays in the preferences", async () => {
+  const f = fixture([]);
+  const narrow = view("narrow");
+  narrow.columns[0].width = -18;
+  const win = f.window(narrow);
+  const { itemsView } = win.ZoteroPane;
+  const captured = f.api.captureView(win, "mine");
+  assert.equal(captured.columns[0].width, undefined);
+  assert.equal(captured.columns[1].width, 80);
+  assert.equal(f.api.copyColumns(itemsView).title.width, undefined);
+  // what 2.1.0 and older could leave behind
+  itemsView._storeColumnPrefs({ title: { width: -18 }, year: { width: 64 } });
+  assert.equal(f.api.dropImpossibleWidths(itemsView), true);
+  assert.deepEqual(itemsView._getColumnPrefs(), {
+    title: {},
+    year: { width: 64 },
+  });
+  assert.equal(f.api.dropImpossibleWidths(itemsView), false);
+});
+
+test("what a list takes beyond the window is not there for a layout", () => {
+  const { api } = fixture([]);
+  const list = (clientWidth, right, left = 0) => ({
+    domEl: {
+      clientWidth,
+      ownerDocument: { defaultView: { innerWidth: 1000 } },
+      closest: () => ({ getBoundingClientRect: () => ({ left, right }) }),
+    },
+  });
+  assert.equal(api.listWidth(list(443, 1000)), 443);
+  assert.equal(api.listWidth(list(756, 1313)), 443, "pushed wider");
+  assert.equal(api.listWidth(list(756, 1000, -313)), 443, "right to left");
+  assert.equal(api.listWidth(list(0, 1313)), 0, "collapsed");
+  assert.equal(api.listWidth({ domEl: { clientWidth: 500 } }), 500);
 });
