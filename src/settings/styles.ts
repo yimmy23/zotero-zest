@@ -35,7 +35,7 @@ export const settingsCSS = () => `
     .zest-set-tabs > button { padding-inline: 11px; }
     .zest-set-head > .zest-notices { padding: 8px 0 0; }
 
-    .zest-set-preview { box-sizing: border-box; margin-block-start: 10px; padding: 0 0 3px; border: 1px solid var(--fill-quarternary); border-radius: 8px; overflow: auto hidden; scrollbar-width: thin; background-color: var(--material-background); }
+    .zest-set-preview { box-sizing: border-box; margin-block-start: 10px; padding: 0 0 3px; border: 1px solid var(--fill-quinary); border-radius: 10px; overflow: auto hidden; scrollbar-width: thin; background-color: var(--material-background); }
     .zest-set-table { display: grid; }
     .zest-set-table > .row { display: contents; }
     .zest-set-table > .row > .cell { box-sizing: border-box; min-width: 0; height: 28px; padding-inline: 7px; line-height: 28px; white-space: nowrap; background-color: var(--material-background); }
@@ -51,12 +51,15 @@ export const settingsCSS = () => `
     /* One line per subject; the names share a column. */
     .zest-set-list { display: grid; grid-template-columns: 22px max-content minmax(0, 1fr) auto 24px; column-gap: 8px; }
     .zest-set-row, .zest-set-line, .zest-set-title { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-    .zest-set-row { border-radius: 6px; }
-    .zest-set-row:nth-child(odd of .zest-set-row) { background-color: var(--fill-quinary); }
-    ${SEARCH} .zest-set-row { background-color: transparent; }
-    ${SEARCH} .zest-set-row:nth-child(odd of .zest-set-row:not(.${LOST})) { background-color: var(--fill-quinary); }
-    .zest-set-line { min-height: 30px; padding-inline: 8px 4px; }
-    .zest-set-title { grid-column: 1 / 4; min-height: 30px; }
+    /* Lines that follow each other share a card, with a hairline between two. */
+    .zest-set-row { border: 1px solid var(--fill-quinary); border-block-width: 0; background-color: var(--material-background); }
+    .zest-set-row:not(.zest-set-row + .zest-set-row) { border-block-start-width: 1px; border-start-start-radius: 10px; border-start-end-radius: 10px; }
+    .zest-set-row:not(:has(+ .zest-set-row)) { border-block-end-width: 1px; border-end-start-radius: 10px; border-end-end-radius: 10px; }
+    .zest-set-row + .zest-set-row { background-image: linear-gradient(var(--fill-quinary), var(--fill-quinary)); background-position: 37px 0; background-size: 100% 1px; background-repeat: no-repeat; }
+    /* with lines left out, the ends of a card are anywhere */
+    ${SEARCH} .zest-set-row { border-width: 1px; border-radius: 10px; margin-block-end: 4px; background-image: none; }
+    .zest-set-line { min-height: 34px; padding-inline: 8px 6px; }
+    .zest-set-title { grid-column: 1 / 4; min-height: 34px; }
     .zest-set-name { font-weight: 600; }
     label.zest-set-title:has(> .zest-set-box:not(:checked)) > .zest-set-name { font-weight: 400; }
     .zest-set-about { min-width: 0; padding-block: 5px; color: var(--zest-note); font-size: .923em; overflow-wrap: anywhere; white-space: pre-line; }
@@ -66,7 +69,7 @@ export const settingsCSS = () => `
     .zest-set-line > .zest-set-none { display: none; }
     .zest-set-line > .zest-set-wide { max-width: none; }
     .zest-set-row > .zest-set-line:has(> :nth-child(2):last-child) > :nth-child(2) { grid-column: 4 / 6; }
-    .zest-set-row .zest-select, .zest-set-row .zest-field, .zest-set-row .zest-btn-fill { background-color: var(--fill-quarternary); }
+    .zest-set-row :is(.zest-select, .zest-field, .zest-btn-fill) { background-color: var(--fill-quinary); }
     .zest-set-more { grid-column: 5; padding-inline: 4px; }
     .zest-set-line > .zest-set-more[aria-expanded="true"]:not(:hover) { background-color: transparent; }
     .zest-set-more[aria-expanded="true"] > .zest-icon { transform: rotate(90deg); }
@@ -94,7 +97,7 @@ export const settingsCSS = () => `
     .zest-set-hint.zest-set-wrong { color: var(--zest-error); }
     .zest-set-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
     .zest-set-buttons > .zest-set-hint { flex: 1 1 100%; }
-    .zest-set-caption { grid-column: 1 / -1; padding: 12px 8px 3px; color: var(--zest-note); font-size: .923em; }
+    .zest-set-caption { grid-column: 1 / -1; padding: 16px 13px 5px; color: var(--zest-note); font-size: .923em; }
     .zest-set-caption:first-child { padding-block-start: 2px; }
 
     /* Lists of what the reader made: layouts, tables of journals, colours */

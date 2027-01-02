@@ -48,6 +48,8 @@ function sanitizeRecord(raw: unknown): JournalRecord | null {
       if (v.field.length > 60 || v.value.length > 120) continue;
       // 2.0.0 kept what the tables said as well; they are asked every time
       if (!["easyscholar", "openalex"].includes(v.source)) continue;
+      // no papers of the last two years to count by, which 2.1.0 kept as 0.00
+      if (v.field === "oa2yr" && !Number(v.value)) continue;
       if (
         v.field.toLowerCase() === "sciif" &&
         !values.some((entry) => entry.field.toLowerCase() === "sciif")

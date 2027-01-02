@@ -152,7 +152,7 @@ test("rank cache repairs stale numeric grades without losing explicit custom gra
         values: [
           { field: "sciif", value: "N/A", rank: 5, source: "easyscholar" },
           { field: "sciif5", value: "-12", rank: 1, source: "easyscholar" },
-          { field: "oa2yr", value: "0", rank: 1, source: "openalex" },
+          { field: "oa2yr", value: "0.5", rank: 1, source: "openalex" },
           { field: "custom", value: "Premium", rank: 2, source: "easyscholar" },
         ],
       },
@@ -720,6 +720,42 @@ function actualOpenAlex(h, request) {
   Object.assign(module, result);
   return result;
 }
+
+test("a journal without papers of the last two years has no figure, rather than 0.00", async () => {
+  const h = rankHarness();
+  let figure = 0;
+  const oa = actualOpenAlex(h, async () => ({
+    display_name: ciiCanonical,
+    issn_l: ciiIDs[0],
+    issn: ciiIDs,
+    summary_stats: { "2yr_mean_citedness": figure, h_index: 12 },
+  }));
+  const fields = async () =>
+    Array.from(
+      (await oa.fetchOpenAlexByISSN(ciiIDs[0])).values,
+      ({ field, value }) => [field, value].join(" "),
+    );
+  assert.deepEqual(await fields(), ["oahindex 12"]);
+  figure = 0.4;
+  assert.deepEqual(await fields(), ["oa2yr 0.40", "oahindex 12"]);
+
+  // and what an earlier version kept is not shown either
+  const key = "issn:1234-5678";
+  const values = [
+    { field: "oa2yr", value: "0.00", source: "openalex" },
+    { field: "oahindex", value: "12", source: "openalex" },
+  ];
+  const old = rankHarness({
+    records: { [key]: { key, name: "Example", issn: "1234-5678", values } },
+  });
+  assert.deepEqual(
+    Array.from(
+      old.rank.getJournalRecord(item("Example", "1234-5678")).values,
+      ({ field }) => field,
+    ),
+    ["oahindex"],
+  );
+});
 
 test("OpenAlex exact-name resolution rejects fuzzy, ambiguous and contradictory full records", async () => {
   for (const kind of [

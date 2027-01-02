@@ -70,6 +70,10 @@ export function pageCSS(): string {
     .zest-page-empty { display: grid; gap: 3px; justify-items: start; margin: 0; padding: 14px; color: var(--zest-note); }
     .zest-page-empty > b { color: var(--fill-primary); font-weight: 600; }
     .zest-page-empty > .zest-btn { margin-top: 8px; }
+    /* instead of a list: in the middle, a little above it */
+    .zest-page-main > .zest-page-empty { justify-items: center; gap: 5px; max-width: 32rem; margin: auto; padding: 16px 24px 12vh; text-align: center; text-wrap: balance; }
+    .zest-page-main > .zest-page-empty > b { font-size: 1.154rem; }
+    .zest-page-main > .zest-page-empty > .zest-btn { margin-top: 9px; }
     .zest-inspector > .zest-page-empty { padding: 11px 12px; }
 
     /* one line of numbers above a list */
