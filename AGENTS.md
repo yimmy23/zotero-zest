@@ -230,6 +230,10 @@ These are not style preferences. Breaking one is a bug even if everything still 
 and Python 3.9+ with the standard library. Use the existing scripts below for
 targeted diagnosis. The native suites need a seeded, disposable development library.
 
+`tsc` is TypeScript 7 (`@typescript/native`). typescript-eslint and the tests still need the
+TypeScript 6 API, so the name `typescript` points to `@typescript/typescript6`. The tools have the
+same versions in zotero-refs: change them in both.
+
 ```bash
 npm start                                   # dev instance with an isolated profile
 npm run test:unit                            # persistence, lifecycle, cache and UI regressions
