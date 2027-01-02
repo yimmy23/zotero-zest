@@ -64,8 +64,8 @@ export function createPassages(
   doc: Document,
   options: {
     label: string;
-    /** its number in 已选; 0 when it isn't there */
-    numberOf(id: string): number;
+    /** whether it is in 已选 */
+    isPicked(id: string): boolean;
     pick(row: MatrixRow): void;
     /** Enter or a double click */
     open(target: PassageTarget): void;
@@ -305,8 +305,6 @@ export function createPassages(
     );
     card.dataset.focus = `mark-${pickIDOf(row)}`;
     card.setAttribute("role", "checkbox");
-    const number = el("span", "zest-passage-number");
-    number.hidden = true;
     // A note has no passage: what the reader wrote is what it says.
     const main = text || comment;
     const words = el("span", "zest-passage-text", main || wordless(type));
@@ -315,7 +313,11 @@ export function createPassages(
     link.type = "button";
     link.tabIndex = -1;
     link.title = getString("matrix-open");
-    card.append(number, words, " ", link);
+    // Under its colour a passage needs no more; in a list its page shows it.
+    if (layout === "list") {
+      link.classList.add("zest-annot-source");
+      card.append(link, " ", words);
+    } else card.append(words, " ", link);
     if (text && comment)
       card.append(el("span", "zest-passage-comment", comment));
     const labels = tags.length
@@ -344,7 +346,7 @@ export function createPassages(
 
   const each = (from = 0) => lines.slice(from).flat(2);
 
-  /** The numbers of 已选, the chosen paper and the way in with Tab. */
+  /** What is in 已选, the chosen paper and the way in with Tab. */
   function mark(from = 0) {
     for (const { node: box, row, paper } of each(from)) {
       if (!row) {
@@ -352,11 +354,7 @@ export function createPassages(
         else box.removeAttribute("aria-current");
         continue;
       }
-      const number = options.numberOf(pickIDOf(row));
-      box.setAttribute("aria-checked", String(!!number));
-      const circle = box.firstChild as HTMLElement;
-      circle.hidden = !number;
-      circle.textContent = number ? String(number) : "";
+      box.setAttribute("aria-checked", String(options.isPicked(pickIDOf(row))));
     }
     if (tab) return;
     const line = lines.find(([[first]]) => first.paper.item.id === chosen);

@@ -324,9 +324,7 @@ if (evidence) {
     const first = () => d.querySelector(`[data-focus="mark-${id}"]`);
     const cards = () => all(".zest-picked .zest-annot-card").length;
     const picked = () =>
-      first()?.getAttribute("aria-checked") === "true" &&
-      first().querySelector(".zest-passage-number")?.textContent === "1" &&
-      cards() === 1;
+      first()?.getAttribute("aria-checked") === "true" && cards() === 1;
     first().click();
     let seen = reads;
     await select(a, b, c);

@@ -354,10 +354,7 @@ try {
       passages()[0].click();
       check(
         "synthesis.clickPicks",
-        passages()[0].getAttribute("aria-checked") === "true" &&
-          passages()[0].querySelector(".zest-passage-number").textContent ===
-            "1" &&
-          picked() === 1,
+        passages()[0].getAttribute("aria-checked") === "true" && picked() === 1,
       );
       // Saving the note refreshes the list; the confirmation must outlive it.
       const library = Zotero.Libraries.userLibraryID;

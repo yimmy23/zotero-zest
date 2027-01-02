@@ -391,21 +391,15 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
   );
 });
 
-test("no passage has a coloured bar along its edge", () => {
+test("a passage has its colour in the words of its source, in no bar, dot or disc", () => {
   const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
   const marks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
     ([, selector, body]) =>
       /\.zest-(annot-card|passage)\S*::before/.test(selector) &&
       /background-color/.test(body),
   );
-  assert.ok(marks.length >= 2);
-  for (const [, selector, body] of marks) {
-    if (/var\(--zest-mark/.test(body))
-      assert.match(
-        body,
-        /width: 8px; height: 8px; border-radius: 50%/,
-        selector,
-      );
-    else assert.match(body, /height: 1px;.*var\(--zest-line\)/, selector);
-  }
+  assert.ok(marks.length >= 1);
+  for (const [, selector, body] of marks)
+    assert.match(body, /height: 1px;.*var\(--zest-line\)/, selector);
+  assert.match(css, /\.zest-annot-source[^{]*\{[^}]*var\(--zest-ink/);
 });
