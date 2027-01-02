@@ -687,6 +687,11 @@ function zoteroHost({
       write: async (path, bytes) => files.set(path, bytes),
       writeUTF8: async (path, text) => files.set(path, text),
       remove: async (path) => files.delete(path),
+      copy: async (from, to) => void files.set(to, files.get(from)),
+      async move(from, to) {
+        files.set(to, files.get(from));
+        files.delete(from);
+      },
     },
   };
   const ztoolkit = {
