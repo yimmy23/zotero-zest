@@ -547,6 +547,7 @@ test("the paper chosen on one page is the one the next page stands at", async ()
   await t.choose("Beta");
   t.tabTo("synthesis");
   await t.pass(1000);
+  await t.click('button[data-value="marks"]');
   const passage = () =>
     t.all(".zest-evidence .zest-passage").find((node) => node.tabIndex === 0);
   assert.match(passage().textContent, /three/, "Beta's first passage");

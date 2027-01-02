@@ -53,3 +53,21 @@ export function papersOf({ evidence }: Question, side: Side) {
     row ? Number(row.itemYear) || 9999 : 10_000;
   return [...papers.values()].sort((a, b) => year(a) - year(b));
 }
+
+/**
+ * Nothing of a group can be read before Zotero has loaded it. Answers with a
+ * function that waits for a library once, and then tells.
+ */
+export function libraryWaiter(loaded: () => void) {
+  const awaited = new Set<number>();
+  return async (libraryID: number | undefined) => {
+    if (!libraryID || awaited.has(libraryID)) return;
+    awaited.add(libraryID);
+    try {
+      await (Zotero.Libraries.get(libraryID) as any).waitForDataLoad("item");
+      loaded();
+    } catch (e) {
+      ztoolkit.log("[synthesis] library not loaded", e);
+    }
+  };
+}

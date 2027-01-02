@@ -787,6 +787,34 @@ synthesis-note-failed = Could not create the note. Please try again.
 synthesis-note-libraries = One note can only use annotations from the same library.
 synthesis-note-figure = Key figure: { $figure }
 synthesis-no-conclusion = No conclusion yet.
+synthesis-view = View
+synthesis-view-map = Evidence map
+synthesis-view-marks = Annotations
+synthesis-holds = { $papers ->
+        [one] 1 paper
+       *[other] { $papers } papers
+    }, { $count ->
+        [one] 1 annotation
+       *[other] { $count } annotations
+    }
+synthesis-col-question = Question and conclusion
+synthesis-question = Question
+synthesis-question-new = New question
+synthesis-question-tip = Click for the passages, F2 to reword
+synthesis-question-hint = Write a question to answer
+synthesis-question-none = No questions match
+synthesis-search-questions = Search
+synthesis-conclusion = Conclusion
+synthesis-conclusion-hint = None yet. Write one…
+synthesis-first = Start with a question to answer
+synthesis-first-how = Then sort annotations into what supports it, what doesn’t, and its conditions and limits, and write a conclusion.
+synthesis-first-marks = Pick passages first
+synthesis-gather = Pick from annotations
+synthesis-limits = Limits
+synthesis-figure = Key figure
+synthesis-gone-trash = In the trash
+synthesis-gone-deleted = Annotation deleted
+synthesis-gone-no-library = Group not on this computer
 synthesis-side-for = Supports
 synthesis-side-against = Does not support
 synthesis-side-limits = Conditions and limits

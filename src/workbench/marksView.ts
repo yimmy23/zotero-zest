@@ -78,7 +78,7 @@ export function createMarks(
   const doc = win.document;
   const { el, action, search, filter, choice } = pageElements(doc);
   const { notices } = page;
-  let active = true;
+  let active = false;
   let disposed = false;
   let dirty = false;
   /** the reading of the list that is under way */
@@ -506,6 +506,8 @@ export function createMarks(
       if (on) clearFilters();
       return on;
     },
+    /** Out of sight until it is drawn again. */
+    hide: () => void (list.node.hidden = true),
     /** the names of the colours may have changed in the settings */
     renamed() {
       if (names !== String(getPref("matrix.colorNames"))) paint();
@@ -532,6 +534,7 @@ export function createMarks(
       active = value;
       if (!active) {
         // what is being read is read again on return
+        if (request) arrival.end(false);
         dirty ||= !!request;
         request = undefined;
       } else if (dirty || !rows) void load();

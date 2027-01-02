@@ -325,6 +325,7 @@ try {
     const passages = () => all(".zest-evidence .zest-passage");
     const layout = (name) =>
       d.querySelector(`button[data-value="${name}"]`).click();
+    layout("marks");
     await until(() => passages().length);
     layout("papers");
     const papers = all(".zest-evidence-paper");

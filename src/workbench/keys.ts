@@ -6,7 +6,7 @@ const TYPING =
 
 export interface PageKeys {
   /** by `KeyboardEvent.key`, letters in lower case */
-  [key: string]: (() => void) | undefined;
+  [key: string]: (() => unknown) | undefined;
 }
 
 /**

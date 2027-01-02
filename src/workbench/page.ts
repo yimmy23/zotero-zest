@@ -37,6 +37,8 @@ export interface WorkbenchPage {
   key?(event: KeyboardEvent): void;
   /** take the keyboard when the window opens */
   focus?(): void;
+  /** the reader asked for the papers of a scope, not only for this page */
+  scoped?(): void;
   /** the reader is back from another window */
   returned?(): void;
   /** another paper was chosen in the library */

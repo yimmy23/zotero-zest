@@ -2,6 +2,7 @@ import { wordless } from "../annots/actions";
 import type { ColorGroup } from "../annots/colorNames";
 import type { MatrixRow } from "../annots/matrixModel";
 import { pickIDOf } from "../annots/picks";
+import { openAnnotation } from "../panes/annotSection";
 import { USE_LABELS } from "../panes/useLabels";
 import { labelsOf } from "../tags/labels";
 import { USE_HUES } from "../tags/uses";
@@ -10,6 +11,7 @@ import { badge, badgeButton } from "../ui/marks";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { authorYear } from "./cells";
+import { sourceName } from "./compare";
 import { pageElements } from "./dom";
 import { GridKeys, type Stop } from "./gridKeys";
 import { afterPress } from "../ui/press";
@@ -52,6 +54,28 @@ export const shortPage = (page: string) =>
   page
     ? getString("synthesis-page", { args: { page } })
     : getString("matrix-open");
+
+/** "Forde 2022", or the title when nobody is named. */
+export function paperName({ itemID, itemTitle }: MatrixRow): string {
+  const item = Zotero.Items.get(itemID) as Zotero.Item | false;
+  return (
+    (item && authorYear(item)) || itemTitle || getString("matrix-untitled")
+  );
+}
+
+/** "Forde 2022 · 1973 页", a button to that page. */
+export function sourceButton(doc: Document, row: MatrixRow) {
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.className = "zest-annot-page";
+  button.textContent = `${paperName(row)} · ${shortPage(row.page)}`;
+  button.title = `${sourceName(row)}\n${getString("matrix-open")}`;
+  button.addEventListener(
+    "click",
+    guard("synthesis source", () => openAnnotation(row)),
+  );
+  return button;
+}
 
 /**
  * The passages of 证据综合, paper by paper: in columns by what their colour

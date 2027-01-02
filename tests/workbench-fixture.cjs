@@ -28,7 +28,7 @@ function workbench({
       if (tag === "iframe") {
         const inner = windowFixture({ time, readyState: frames });
         inner.frameElement = node;
-        inner.parent = win;
+        inner.parent = inner.top = win;
         Object.defineProperty(node, "src", {
           get: () => inner.location.href,
           set(url) {

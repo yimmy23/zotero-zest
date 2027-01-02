@@ -114,6 +114,10 @@ function matchesCompiled(text: string, groups: Term[][]): boolean {
   );
 }
 
+/** The same way of asking, for a text of any kind. */
+export const matchesText = (text: string, query: string): boolean =>
+  matchesCompiled(text.toLowerCase(), compileQuery(query));
+
 /** Kept for scripts using the original matrix search API. */
 export function matchesQuery(row: SearchRow, query: string): boolean {
   return matchesCompiled(searchText(row), compileQuery(query));

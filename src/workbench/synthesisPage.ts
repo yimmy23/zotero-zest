@@ -16,33 +16,45 @@ import { createMarks } from "./marksView";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
 import type { PassageTarget } from "./passages";
 import { createPicked } from "./picked";
+import { createQuestions } from "./questions";
 import { watchPapers } from "./watch";
 
+type View = "map" | "marks";
+const VIEWS: readonly View[] = ["map", "marks"];
+
+/** What a main window was looking at, for when it opens the workbench again. */
+const seen = new WeakMap<Window, { view: View; opened: Set<string> }>();
+
 /**
- * 证据综合 / Evidence Synthesis: what several papers say, side by side under
- * what each colour stands for. A click puts a passage in 已选, and 已选 becomes
- * a Zotero note.
+ * 证据综合 / Evidence Synthesis: questions, and what several papers say for and
+ * against an answer. 证据分布 shows all of it at a glance; 标注 is where
+ * passages are found and picked. Only the view in front does anything.
  */
 export function mountSynthesis(
   win: Window,
   context: WorkbenchContext,
 ): WorkbenchPage {
   const doc = win.document;
-  const { action, separator } = pageElements(doc);
+  const { action, separator, choice } = pageElements(doc);
   const page = pageFrame(win, "synthesis", getString("matrix-title"));
   const { notices } = page;
   const picks = picksOf(context.host);
   const exporter = createExporter(win, notices);
+  const state = seen.get(context.host) ?? {
+    view: "map",
+    opened: new Set<string>(),
+  };
+  seen.set(context.host, state);
   let active = true;
   let disposed = false;
   /** 已选 changed while nobody was looking */
-  let stale = false;
+  let stale = true;
 
   /* ---- actions ---- */
 
   const failed = (name: string, text: FluentMessageId) =>
     notices.show(name, { kind: "error", text: getString(text), timeout: 8000 });
-  const reveal = async (item = marks.chosen()) => {
+  const reveal = async (item = front().chosen()) => {
     if (item && !(await revealPaper(context, item)))
       failed("reveal", "reading-not-shown");
   };
@@ -71,6 +83,12 @@ export function mountSynthesis(
     arrived: () => picked.refresh(),
     painted: () => syncSave(),
   });
+  const questions = createQuestions(win, context, page, {
+    opened: state.opened,
+    open: (row) => void openAnnotation(row),
+    gather: () => turn("marks", true),
+  });
+  const front = () => (state.view === "map" ? questions : marks);
   const picked = createPicked(win, context, {
     notices,
     exporter,
@@ -78,7 +96,16 @@ export function mountSynthesis(
     reread: () => catchUp(),
   });
   page.root.append(picked.node);
-  page.start.append(separator(), marks.layout);
+  const views = choice<View>(
+    getString("synthesis-view"),
+    VIEWS.map((value) => ({
+      value,
+      text: getString(`synthesis-view-${value}`),
+    })),
+    () => state.view,
+    (view) => turn(view),
+  );
+  page.start.append(separator(), views.node, marks.layout);
   page.end.before(marks.applied);
   const save = action(getString("matrix-export"), {
     name: "export",
@@ -86,7 +113,38 @@ export function mountSynthesis(
     run: () => void openPopup(win, exportLines(), { anchor: save }),
   });
   save.setAttribute("aria-haspopup", "menu");
-  page.end.append(save, marks.filter, marks.find.node);
+  page.end.append(save, marks.filter);
+
+  /** Another view comes to the front, and the last one rests. */
+  function turn(view: View, focus = false) {
+    if (view === state.view) return;
+    front().find.clear();
+    state.view = view;
+    views.update();
+    arrange();
+    if (focus) front().focus();
+  }
+
+  function arrange() {
+    const map = state.view === "map";
+    page.say();
+    questions.node.hidden = !map;
+    // each view has a search of its own
+    (map ? marks : questions).find.node.remove();
+    page.end.append(front().find.node);
+    for (const node of [
+      marks.layout,
+      marks.applied,
+      marks.filter,
+      save,
+      picked.node,
+    ])
+      node.hidden = map;
+    if (map) marks.hide();
+    if (active && !map && stale) recount();
+    questions.setActive(active && map);
+    marks.setActive(active && !map);
+  }
 
   function exportLines(): MenuLines {
     const all = picked.rows;
@@ -128,49 +186,53 @@ export function mountSynthesis(
       !picked.rows.length && (!marks.listed.length || marks.partial);
   };
   const recount = () => {
+    stale = false;
     picked.refresh();
     marks.mark();
     syncSave();
   };
   const catchUp = () => {
-    if (active) recount();
+    if (active && state.view === "marks") recount();
     else stale = true;
   };
   const stopPicks = onPicksChange(catchUp);
   const stopFile = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
+    if (state.view === "map" && questions.concerns(ids)) questions.paint();
     // a passage in 已选 may be from a paper that isn't in this list
     if (!marks.changed(ids) && picked.concerns(ids)) catchUp();
   });
   const key = pageKeys(doc, {
     l: () => void reveal(),
-    "/": marks.find.focus,
+    n: () => state.view === "map" && questions.ask(),
+    "/": () => front().find.focus(),
     Escape: () => {
-      if (!marks.find.clear() && !marks.widen()) context.close();
+      if (front().find.clear()) return;
+      if (state.view === "map" || !marks.widen()) context.close();
     },
   });
-  picked.refresh();
-  marks.load();
+  arrange();
   return {
     notices,
     key,
     refresh: marks.load,
+    scoped: () => turn("marks"),
     returned: () => {
-      if (marks.dirty || context.scope.live()) marks.load();
+      // a group can have gone, and nobody says so
+      if (state.view === "map") questions.paint();
+      else if (marks.dirty || context.scope.live()) marks.load();
       else {
         // the settings may have been open: names of colours, the AI
         marks.renamed();
         recount();
       }
     },
-    focus: marks.focus,
+    focus: () => front().focus(),
     chosen: marks.choose,
     setActive(value) {
       if (active === value) return;
       active = value;
-      if (active && stale) recount();
-      if (active) stale = false;
-      marks.setActive(value);
+      arrange();
     },
     dispose() {
       if (disposed) return;
@@ -180,6 +242,7 @@ export function mountSynthesis(
       stopFile();
       stopWatching();
       picked.dispose();
+      questions.dispose();
       marks.dispose();
       page.dispose();
     },

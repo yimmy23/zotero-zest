@@ -12,25 +12,24 @@ import type { MatrixRow } from "../annots/matrixModel";
 import { pickIDOf, picksOf, readPicks } from "../annots/picks";
 import { canCreateNote, createNoteFrom, sameLibrary } from "../annots/toNote";
 import { selectedCollectionOf } from "../host/library";
-import { annotationCard, openAnnotation } from "../panes/annotSection";
+import { annotationCard } from "../panes/annotSection";
+import { libraryWaiter } from "../synthesis/evidence";
 import { hueOf, setHue } from "../ui/hues";
 import { iconButton } from "../ui/icons";
 import type { NoticeStack } from "../ui/notices";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { revealPaper } from "./actions";
-import { authorYear } from "./cells";
 import {
   citedRows,
   comparisonText,
   prepareComparison,
-  sourceName,
   type Compared,
 } from "./compare";
 import { keepFocus, pageElements } from "./dom";
 import type { createExporter } from "./exporter";
 import type { WorkbenchContext } from "./page";
-import { shortPage } from "./passages";
+import { sourceButton } from "./passages";
 
 /**
  * The right-hand column of 证据综合: the passages in 已选 and what
@@ -61,7 +60,9 @@ export function createPicked(
   let ids = new Set<string>();
   /** how many are in the list, but not in the library */
   let missing = 0;
-  const awaited = new Set<number>();
+  const awaitLibrary = libraryWaiter(() => {
+    if (!disposed) reread();
+  });
   let disposed = false;
 
   const node = el("aside", "zest-inspector zest-picked");
@@ -70,29 +71,6 @@ export function createPicked(
   const comparison = el("section", "zest-inspector-section zest-compare");
   comparison.setAttribute("aria-label", getString("ai-compare-title"));
   node.append(list, comparison);
-
-  const itemOf = ({ itemID }: MatrixRow) =>
-    Zotero.Items.get(itemID) as Zotero.Item | false;
-  /** "Forde 2022 · 1973 页", a button to that page */
-  const sourceButton = (row: MatrixRow) => {
-    const item = itemOf(row);
-    const name =
-      (item && authorYear(item)) ||
-      row.itemTitle ||
-      getString("matrix-untitled");
-    const button = el(
-      "button",
-      "zest-annot-page",
-      `${name} · ${shortPage(row.page)}`,
-    );
-    button.type = "button";
-    button.title = `${sourceName(row)}\n${getString("matrix-open")}`;
-    button.addEventListener(
-      "click",
-      guard("picked source", () => openAnnotation(row)),
-    );
-    return button;
-  };
 
   /* ---- what can be done with them ---- */
 
@@ -218,7 +196,7 @@ export function createPicked(
   }
 
   function card(row: MatrixRow, at: number) {
-    const box = annotationCard(doc, row, sourceButton(row));
+    const box = annotationCard(doc, row, sourceButton(doc, row));
     const actions = el("div", "zest-annot-actions");
     const remove = iconButton(
       doc,
@@ -315,7 +293,7 @@ export function createPicked(
 
   /** Written as at the head of its passage above, in the same colour. */
   function sourceLink(row: MatrixRow) {
-    const link = sourceButton(row);
+    const link = sourceButton(doc, row);
     link.classList.add("zest-annot-source");
     setHue(link, hueOf(row.color));
     return link;
@@ -329,18 +307,6 @@ export function createPicked(
       show: points,
     }),
   );
-
-  /** Until it is loaded, nothing of a group can be read. */
-  async function awaitLibrary(libraryID: number) {
-    if (awaited.has(libraryID)) return;
-    awaited.add(libraryID);
-    try {
-      await (Zotero.Libraries.get(libraryID) as any).waitForDataLoad("item");
-      if (!disposed) reread();
-    } catch (e) {
-      ztoolkit.log("[synthesis] library not loaded", e);
-    }
-  }
 
   return {
     node,
