@@ -12,8 +12,8 @@ import {
 
 /**
  * Top-up for the per-item OpenAlex authorship cache author identities key
- * on. The citations pipeline saves authorships whenever its source chain
- * reaches OpenAlex; this fetches them for the scope items it never reached.
+ * on. The citations pipeline saves authorships whenever it asks OpenAlex;
+ * this fetches them for the scope items it was never asked about.
  * Bounded per call, misses backed off for six hours, and the loop stops
  * after repeated errors instead of hammering a dead network.
  */

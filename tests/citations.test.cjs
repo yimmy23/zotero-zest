@@ -231,6 +231,29 @@ test("shutdown and restart cannot revive a response from the previous citation l
   assert.match(h.saved(), /Citations: 77 /);
 });
 
+test("OpenAlex is asked first, and Crossref only for what it doesn't have", async () => {
+  for (const known of [true, false]) {
+    const h = fixture({ source: "OpenAlex" });
+    h.prefs.set("cite.useCrossref", true);
+    const running = h.cite.updateCitations(h.item);
+    await setImmediate();
+    assert.match(h.requests[0].url, /^https:\/\/api\.openalex\.org\//);
+    if (known) h.reply(0, 353);
+    else {
+      h.requests[0].response.resolve({ kind: "not-found", status: 404 });
+      await setImmediate();
+      assert.match(h.requests[1].url, /^https:\/\/api\.crossref\.org\//);
+      h.reply(1, 189);
+    }
+    assert.equal((await running).status, "updated");
+    assert.equal(h.requests.length, known ? 1 : 2);
+    assert.match(
+      h.saved(),
+      known ? /Citations: 353 \(OpenAlex\)/ : /Citations: 189 \(Crossref\)/,
+    );
+  }
+});
+
 test("two sources completing in reverse order retain the latest user request", async () => {
   const h = fixture();
   const older = h.cite.updateCitations(h.item, true);

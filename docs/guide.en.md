@@ -330,9 +330,9 @@ For a journal in several categories use JSON instead of repeating CSV rows:
 ### Citations
 
 Citations are looked up only when you update them, and need a DOI or PMID. Choose the
-sources at **Settings → List → Citations**: Crossref and OpenAlex are on, and Semantic
-Scholar can be added. Sources differ in their counts. Point at a number to see its
-source and date.
+sources at **Settings → List → Citations**: OpenAlex is asked first, then Crossref for
+what it doesn't have, and Semantic Scholar can be added. Sources differ in their counts.
+Point at a number to see its source and date.
 
 The result goes into the `Citations` line of the Extra field. Counts written by other
 plugins stay as they are. Numbers older than 90 days are dimmed.

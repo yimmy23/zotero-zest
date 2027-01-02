@@ -33,7 +33,7 @@ src/
                                authorIdentity (name clustering + cached OpenAlex ids),
                                authorFetch (bounded authorship top-up), authorMenu (library
                                filter + online search)
-  cite/                        citation counts: Extra format, sources (Crossref/OpenAlex/S2)
+  cite/                        citation counts: Extra format, sources (OpenAlex, Crossref, S2, in this order)
   rank/                        journal ranks. For each field: own table → downloaded tables
                                (sources/journalTables, one press, never in the repo) → easyScholar →
                                OpenAlex. open.ts says who is still to be asked: nobody, for a field that

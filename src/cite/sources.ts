@@ -9,11 +9,15 @@ import {
 import { getSecret } from "../core/secrets";
 
 /**
- * Citation-count sources, cheapest and most reliable first:
+ * Citation-count sources, in the order in which they are asked:
  *
- *   Crossref        DOI only, no key, polite pool          `is-referenced-by-count`
- *   OpenAlex        DOI/PMID singleton (free), no key      `cited_by_count`
- *   Semantic Scholar DOI/PMID, optional key                `citationCount`
+ *   OpenAlex        DOI/PMID singleton (free), optional key  `cited_by_count`
+ *   Crossref        DOI only, no key, polite pool            `is-referenced-by-count`
+ *   Semantic Scholar DOI/PMID, optional key                  `citationCount`
+ *
+ * OpenAlex counts the citations of papers whose publisher gives Crossref no
+ * references, so its number is the higher one, and it knows papers that have
+ * their DOI from somewhere else.
  *
  * Google Scholar is deliberately absent: scraping it gets the user's IP
  * throttled or CAPTCHA-walled, and every plugin that does it has open issues

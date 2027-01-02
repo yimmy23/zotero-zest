@@ -5,6 +5,7 @@ const { createHarness } = require("./helpers.cjs");
 const { clock, zoteroHost } = require("./zotero-fixture.cjs");
 
 const CROSSREF = "https://api.crossref.org/works/";
+const OPENALEX = "https://api.openalex.org/works/";
 const cited = (count) => ({ message: { "is-referenced-by-count": count } });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -111,35 +112,35 @@ test("one source falling silent leaves the papers to the other", async () => {
   const running = f.refreshDataFor(f.library);
   await f.pass(0);
   await answerAll(f, (n) =>
-    f.asked[n].url.startsWith(CROSSREF)
+    f.asked[n].url.startsWith(OPENALEX)
       ? [404]
       : n < 3
         ? [429]
-        : [200, { cited_by_count: 5 }],
+        : [200, cited(5)],
   );
-  // OpenAlex asked for a pause at the first paper, and Crossref didn't know it
+  // Crossref asked for a pause at the first paper, and OpenAlex didn't know it
   assert.equal((await running).left, 4);
   assert.deepEqual(
     f.asked.map(({ url }) => new URL(url).host),
     [
-      "api.crossref.org",
       "api.openalex.org",
-      ...Array(3).fill("api.crossref.org"),
+      "api.crossref.org",
+      ...Array(3).fill("api.openalex.org"),
     ],
     "the one that asked for a pause gets it, the other is asked for each",
   );
-  assert.deepEqual(f.notices(), ["refresh-silent[OpenAlex, 0, 4]"]);
+  assert.deepEqual(f.notices(), ["refresh-silent[Crossref, 0, 4]"]);
 
   const g = library({ papers: papers(4), prefs: { "cite.useOpenAlex": true } });
   const again = g.refreshDataFor(g.library);
   await g.pass(0);
   await answerAll(g, (n) =>
-    g.asked[n].url.startsWith(CROSSREF) ? [429] : [200, { cited_by_count: 5 }],
+    g.asked[n].url.startsWith(OPENALEX) ? [429] : [200, cited(5)],
   );
   const result = await again;
   assert.equal(result.papers, 4);
   assert.equal(result.left, 0);
-  assert.equal(g.asked.filter(({ url }) => url.startsWith(CROSSREF)).length, 1);
+  assert.equal(g.asked.filter(({ url }) => url.startsWith(OPENALEX)).length, 1);
   assert.deepEqual(g.notices(), ["refresh-done[4, 0, 0, 0, 0, false]"]);
 });
 
@@ -155,12 +156,12 @@ test("a source that can't be reached is asked again after a minute, in the same 
     await f.asked[n].answer(0);
     await f.pass(5000);
   }
-  await f.asked[3].answer(200, { cited_by_count: 5 });
-  assert.match(f.asked[4].url, /openalex/, "no wait for the one that is gone");
+  await f.asked[3].answer(200, cited(5));
+  assert.match(f.asked[4].url, /crossref/, "no wait for the one that is gone");
   await f.pass(61_000);
-  await f.asked[4].answer(200, { cited_by_count: 5 });
-  assert.ok(f.asked[5].url.startsWith(CROSSREF));
-  await f.asked[5].answer(200, cited(9));
+  await f.asked[4].answer(200, cited(5));
+  assert.ok(f.asked[5].url.startsWith(OPENALEX));
+  await f.asked[5].answer(200, { cited_by_count: 9 });
   assert.equal((await running).papers, 3);
 });
 

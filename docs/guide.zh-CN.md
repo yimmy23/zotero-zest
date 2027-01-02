@@ -272,7 +272,7 @@ Example Journal,1234-5678,8.1,2025,Oncology,91.2,20/222
 ### 被引数
 
 被引数只在你点更新时查，要有 DOI 或 PMID。查哪些来源在**设置 → 列表 → 被引数**里选：
-Crossref、OpenAlex 默认打开，Semantic Scholar 可以加上。几个来源的数字不同是正常的，鼠标停在数字上能看到来源和日期。
+默认先问 OpenAlex，它没有的再问 Crossref，也可以加上 Semantic Scholar。几个来源的数字不同是正常的，鼠标停在数字上能看到来源和日期。
 
 结果写在“其他”字段的 `Citations` 一行，其他插件写的被引数保持不变。超过 90 天的数字颜色变淡。
 
