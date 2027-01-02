@@ -2,6 +2,8 @@ import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { activeHost, type LibraryHost } from "../host/library";
 import { keepBelow, stayPut } from "../kit/sections";
+import { SECTION_HUES } from "../kit/palette";
+import { hueClass } from "../ui/hues";
 import { icon, iconButton, iconFile, type IconName } from "../ui/icons";
 import { afterPress, type Repaint } from "../ui/press";
 import { getLocaleID, getString } from "../utils/locale";
@@ -540,7 +542,9 @@ export function embedPane(paneID: PaneID, host: HTMLElement, home: PaneHome) {
     // A summary is for a section that is closed; only a number adds to one
     // that is always open.
     if (/^\d+$/.test(summary)) count.textContent = summary;
-    head.append(icon(doc, options.icon), name, count);
+    const image = icon(doc, options.icon);
+    image.classList.add(hueClass(SECTION_HUES[paneID]));
+    head.append(image, name, count);
     for (const action of options.actions) {
       if (action.shown?.(context) === false) continue;
       const button = iconButton(

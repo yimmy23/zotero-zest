@@ -169,7 +169,7 @@ export const PANE_CSS = `
     /* the same sections in the workbench, under a header like Zotero's */
     .zest-pane-head { display: flex; align-items: center; gap: 2px; min-height: 24px; padding-inline: 8px 3px; }
     .zest-pane-head:empty { display: none; }
-    .zest-pane-head > .zest-icon { margin-inline-end: 4px; color: var(--zest-note); }
+    .zest-pane-head > .zest-icon { margin-inline-end: 4px; color: var(--zest-mark); }
     .zest-pane-head > h2 { margin: 0; font-size: 1em; font-weight: 600; }
     .zest-pane-count { flex: 1; min-width: 0; padding-inline-start: 5px; overflow: hidden; color: var(--zest-note); font-size: calc(var(--zotero-font-size, 13px) * .923); text-overflow: ellipsis; white-space: nowrap; }
 `;

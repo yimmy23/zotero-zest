@@ -174,6 +174,8 @@ These are not style preferences. Breaking one is a bug even if everything still 
   `ui/hues.ts`, each with values for both themes. Do not hardcode a colour anywhere else, and in one
   column let a colour mean one thing. A colour saved in the library is drawn as the nearest hue and
   never rewritten.
+- A section's icon has a hue of its own, the same beside the item pane, in its heading and in the
+  workbench: `SECTION_HUES` in `kit/palette.ts`. None comes near a colour Zotero gives its own sections.
 - A passage shows its colour as a dot before its first line, and once it is in 已选 as its number in a
   disc, the same in every list. No coloured bar along the edge of a card or a row: the maintainer
   turned that look down (2027-01-01).
