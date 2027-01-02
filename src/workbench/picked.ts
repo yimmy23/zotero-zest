@@ -13,6 +13,7 @@ import { pickIDOf, picksOf, readPicks } from "../annots/picks";
 import { canCreateNote, createNoteFrom, sameLibrary } from "../annots/toNote";
 import { selectedCollectionOf } from "../host/library";
 import { annotationCard, openAnnotation } from "../panes/annotSection";
+import { hueOf, setHue } from "../ui/hues";
 import { iconButton } from "../ui/icons";
 import type { NoticeStack } from "../ui/notices";
 import { guard } from "../utils/guard";
@@ -32,7 +33,7 @@ import type { WorkbenchContext } from "./page";
 import { shortPage } from "./passages";
 
 /**
- * The right-hand column of 证据综合: the passages in 已选, numbered, and what
+ * The right-hand column of 证据综合: the passages in 已选 and what
  * can be made of them. They may be from papers outside the scope.
  */
 export function createPicked(
@@ -54,7 +55,7 @@ export function createPicked(
   const picks = picksOf(context.host);
   const session = newSession<Compared>();
   let rows: MatrixRow[] = [];
-  let numbers = new Map<string, number>();
+  let ids = new Set<string>();
   let disposed = false;
 
   const node = el("aside", "zest-inspector zest-picked");
@@ -66,9 +67,25 @@ export function createPicked(
 
   const itemOf = ({ itemID }: MatrixRow) =>
     Zotero.Items.get(itemID) as Zotero.Item | false;
-  const nameOf = (row: MatrixRow) => {
+  /** "Forde 2022 · 1973 页", a button to that page */
+  const sourceButton = (row: MatrixRow) => {
     const item = itemOf(row);
-    return (item && authorYear(item)) || row.itemTitle;
+    const name =
+      (item && authorYear(item)) ||
+      row.itemTitle ||
+      getString("matrix-untitled");
+    const button = el(
+      "button",
+      "zest-annot-page",
+      `${name} · ${shortPage(row.page)}`,
+    );
+    button.type = "button";
+    button.title = `${sourceName(row)}\n${getString("matrix-open")}`;
+    button.addEventListener(
+      "click",
+      guard("picked source", () => openAnnotation(row)),
+    );
+    return button;
   };
 
   /* ---- what can be done with them ---- */
@@ -186,7 +203,7 @@ export function createPicked(
       }
       head.append(copy, clear);
       const passages = el("div", "zest-picked-list");
-      rows.forEach((row, i) => passages.append(card(row, i + 1)));
+      rows.forEach((row, i) => passages.append(card(row, i)));
       const actions = el("div", "zest-picked-actions");
       if (canCreateNote()) actions.append(note);
       if (aiEnabled()) actions.append(compare);
@@ -194,19 +211,8 @@ export function createPicked(
     });
   }
 
-  function card(row: MatrixRow, number: number) {
-    const page = el(
-      "button",
-      "zest-annot-page",
-      `${nameOf(row)} · ${shortPage(row.page)}`,
-    );
-    page.type = "button";
-    page.title = `${sourceName(row)}\n${getString("matrix-open")}`;
-    page.addEventListener(
-      "click",
-      guard("picked page", () => openAnnotation(row)),
-    );
-    const box = annotationCard(doc, row, page, { number });
+  function card(row: MatrixRow, at: number) {
+    const box = annotationCard(doc, row, sourceButton(row));
     const actions = el("div", "zest-annot-actions");
     const remove = iconButton(
       doc,
@@ -224,7 +230,7 @@ export function createPicked(
         const others = node.querySelectorAll<HTMLElement>(
           ".zest-picked-remove",
         );
-        if (others.length) others[Math.min(number, others.length) - 1].focus();
+        if (others.length) others[Math.min(at, others.length - 1)].focus();
         else leave();
       }),
     );
@@ -301,16 +307,11 @@ export function createPicked(
     );
   }
 
-  /** By its number now; by its paper once it has left 已选. */
+  /** Written as at the head of its passage above, in the same colour. */
   function sourceLink(row: MatrixRow) {
-    const number = numbers.get(pickIDOf(row));
-    const link = el("button", "zest-link", `[${number ?? nameOf(row)}]`);
-    link.type = "button";
-    link.title = `${sourceName(row)}\n${getString("matrix-open")}`;
-    link.addEventListener(
-      "click",
-      guard("compare source", () => openAnnotation(row)),
-    );
+    const link = sourceButton(row);
+    link.classList.add("zest-annot-source");
+    setHue(link, hueOf(row.color));
     return link;
   }
 
@@ -334,8 +335,7 @@ export function createPicked(
         ({ annotation, attachment, itemID }) =>
           ids.has(annotation.id) || ids.has(attachment.id) || ids.has(itemID),
       ),
-    /** its number, from 1; 0 when it isn't here */
-    numberOf: (id: string) => numbers.get(id) ?? 0,
+    has: (id: string) => ids.has(id),
     /** Read the passages again: the list, or something in it, has changed. */
     refresh() {
       const { rows: next, gone } = readPicks(picks.ids);
@@ -350,7 +350,7 @@ export function createPicked(
         return;
       }
       rows = next;
-      numbers = new Map(rows.map((row, i) => [pickIDOf(row), i + 1]));
+      ids = new Set(rows.map(pickIDOf));
       paint();
       redrawResult(session);
     },

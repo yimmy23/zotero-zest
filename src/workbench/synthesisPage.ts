@@ -364,7 +364,7 @@ export function mountSynthesis(
   });
   const list = createPassages(doc, {
     label: getString("matrix-title"),
-    numberOf: (id) => picked.numberOf(id),
+    isPicked: (id) => picked.has(id),
     pick,
     open: (target) => void open(target),
     chose: context.paper.choose,

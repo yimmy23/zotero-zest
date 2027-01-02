@@ -275,16 +275,15 @@ function isLong(text: string): boolean {
 }
 
 /**
- * A mark as every card shows it: a dot in its colour, the passage, its page,
- * then what was written about it and its tags. In 已选 its number stands in
- * the place of the dot, and the page has a line of its own.
+ * A mark as every card shows it: where it is from, in the colour of the mark,
+ * runs into the passage; then what was written about it and its tags.
  */
 export function annotationCard(
   doc: Document,
   card: CardAnnotation,
   /** the button that goes to the page */
   page: HTMLElement,
-  { number, tags }: { number?: number; tags?: HTMLElement } = {},
+  tags?: HTMLElement,
 ): HTMLElement {
   const el = doc.createElement("div");
   el.className = "zest-annot-card";
@@ -293,35 +292,27 @@ export function annotationCard(
   const main = card.text || card.comment;
   const text = doc.createElement("div");
   text.className = "zest-annot-text";
-  if (number) {
-    const mark = doc.createElement("span");
-    mark.className = "zest-passage-number";
-    mark.textContent = String(number);
-    el.append(mark);
-  }
   const passage = doc.createElement("span");
   passage.className = main ? "zest-info-copyable" : "zest-annot-silent";
   passage.textContent = main || wordless(card.type);
-  text.appendChild(passage);
+  page.classList.add("zest-annot-source");
+  text.append(page, doc.createTextNode(" "), passage);
   el.appendChild(text);
+  const longComment = isLong(card.comment);
+  const more = isLong(card.text) || longComment ? expander(doc, el) : undefined;
   if (card.text && card.comment) {
     const comment = doc.createElement("div");
-    comment.className = "zest-annot-comment zest-info-copyable";
-    comment.textContent = card.comment;
+    comment.className = "zest-annot-comment";
+    const words = doc.createElement("span");
+    words.className = "zest-info-copyable";
+    words.textContent = card.comment;
+    comment.append(words);
+    // After a comment that is shown whole there is room for the button.
+    if (more && !longComment) comment.append(doc.createTextNode(" "), more);
     el.appendChild(comment);
   }
+  if (more && !more.parentNode) el.appendChild(more);
   if (tags) el.appendChild(tags);
-  const long = isLong(card.text) || isLong(card.comment);
-  if (long || number) {
-    const foot = doc.createElement("div");
-    foot.className = "zest-annot-foot";
-    foot.append(page);
-    if (long) foot.append(expander(doc, el));
-    el.appendChild(foot);
-  } else {
-    // The page follows the last word: a line of its own only when it must.
-    text.append(doc.createTextNode(" "), page);
-  }
   return el;
 }
 
@@ -352,7 +343,7 @@ function renderCard(
     for (const { leaf, hue, tag } of labelsOf(item.libraryID, card.tags, true))
       tags.appendChild(badge(doc, leaf, hue, tag));
   }
-  const el = annotationCard(doc, card, page, { tags });
+  const el = annotationCard(doc, card, page, tags);
   el.appendChild(cardActions(context, card, current));
   return el;
 }

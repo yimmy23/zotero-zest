@@ -477,7 +477,7 @@ Synthesis. The side pane and Evidence Synthesis both use the names.
    list, right-click and choose **Zest → Compare their annotations…**.
 2. **Side by side** has one row per paper and one column per color, which suits comparing
    methods and results. **In order** reads from top to bottom.
-3. Click an annotation to number it and add it to **Selected** on the right. Click again to
+3. Click an annotation to add it to **Selected** on the right. Click again to
    take it out.
 4. Double-click it, or click the page number, to open it in the paper.
 
