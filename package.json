@@ -1,7 +1,7 @@
 {
   "name": "zotero-zest",
   "type": "module",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "A reading workbench for Zotero: find what a collection rests on, follow your reading, keep notes, and compare papers side by side",
   "config": {
     "addonName": "Zest",
