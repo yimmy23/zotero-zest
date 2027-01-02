@@ -9,8 +9,8 @@ const cited = (count) => ({ message: { "is-referenced-by-count": count } });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** Papers, the commands for them, and a network that answers when told to. */
-function library({ prefs = {}, ...options } = {}) {
-  const time = clock();
+function library({ prefs = {}, at, ...options } = {}) {
+  const time = clock(at);
   const host = zoteroHost({
     prefs: {
       "rank.useEasyScholar": false,
@@ -69,13 +69,13 @@ test("a source that stops answering is asked once; the rest is offered again", a
   });
   assert.equal(f.asked.length, 1);
   assert.deepEqual(f.did.saved, []);
-  assert.deepEqual(f.notices(), ["refresh-silent[3]"]);
+  assert.deepEqual(f.notices(), ["refresh-silent[Crossref, 0, 3]"]);
 
   // The source asked for a pause, and "again" does not end it early.
   f.press("notice-retry");
   await f.pass(0);
   assert.equal(f.asked.length, 1);
-  assert.deepEqual(f.notices(), ["refresh-silent[3]"]);
+  assert.deepEqual(f.notices(), ["refresh-silent[Crossref, 0, 3]"]);
 });
 
 test("what was found before the source fell silent stays; only the others are asked again", async () => {
@@ -104,6 +104,97 @@ test("what was found before the source fell silent stays; only the others are as
     [`${CROSSREF}10.5555/batch-1`, `${CROSSREF}10.5555/batch-2`],
   );
   assert.deepEqual(f.notices(), ["refresh-done[2, 0, 0, 0, 0, false]"]);
+});
+
+test("one source falling silent leaves the papers to the other", async () => {
+  const f = library({ papers: papers(4), prefs: { "cite.useOpenAlex": true } });
+  const running = f.refreshDataFor(f.library);
+  await f.pass(0);
+  await answerAll(f, (n) =>
+    f.asked[n].url.startsWith(CROSSREF)
+      ? [404]
+      : n < 3
+        ? [429]
+        : [200, { cited_by_count: 5 }],
+  );
+  // OpenAlex asked for a pause at the first paper, and Crossref didn't know it
+  assert.equal((await running).left, 4);
+  assert.deepEqual(
+    f.asked.map(({ url }) => new URL(url).host),
+    [
+      "api.crossref.org",
+      "api.openalex.org",
+      ...Array(3).fill("api.crossref.org"),
+    ],
+    "the one that asked for a pause gets it, the other is asked for each",
+  );
+  assert.deepEqual(f.notices(), ["refresh-silent[OpenAlex, 0, 4]"]);
+
+  const g = library({ papers: papers(4), prefs: { "cite.useOpenAlex": true } });
+  const again = g.refreshDataFor(g.library);
+  await g.pass(0);
+  await answerAll(g, (n) =>
+    g.asked[n].url.startsWith(CROSSREF) ? [429] : [200, { cited_by_count: 5 }],
+  );
+  const result = await again;
+  assert.equal(result.papers, 4);
+  assert.equal(result.left, 0);
+  assert.equal(g.asked.filter(({ url }) => url.startsWith(CROSSREF)).length, 1);
+  assert.deepEqual(g.notices(), ["refresh-done[4, 0, 0, 0, 0, false]"]);
+});
+
+test("a source that can't be reached is asked again after a minute, in the same run", async () => {
+  const f = library({
+    at: "2027-01-02T00:00:00Z",
+    papers: papers(3),
+    prefs: { "cite.useOpenAlex": true },
+  });
+  const running = f.refreshDataFor(f.library);
+  await f.pass(0);
+  for (const n of [0, 1, 2]) {
+    await f.asked[n].answer(0);
+    await f.pass(5000);
+  }
+  await f.asked[3].answer(200, { cited_by_count: 5 });
+  assert.match(f.asked[4].url, /openalex/, "no wait for the one that is gone");
+  await f.pass(61_000);
+  await f.asked[4].answer(200, { cited_by_count: 5 });
+  assert.ok(f.asked[5].url.startsWith(CROSSREF));
+  await f.asked[5].answer(200, cited(9));
+  assert.equal((await running).papers, 3);
+});
+
+test("with nobody to reach the line names them and can be sent away", async () => {
+  const f = library({ papers: papers(2) });
+  const running = f.refreshDataFor(f.library);
+  await f.pass(0);
+  for (const n of [0, 1, 2]) {
+    await f.asked[n].answer(0);
+    await f.pass(5000);
+  }
+  await running;
+  assert.equal(f.asked.length, 3);
+  assert.deepEqual(f.notices(), ["refresh-unreachable[Crossref, 0, 2]"]);
+  f.main.document.querySelector(".zest-notice-close").click();
+  assert.deepEqual(f.notices(), []);
+});
+
+test("a journal source that recovered from one hiccup does not end the run", async () => {
+  const f = library({
+    papers: [
+      { venue: "Journal Alpha", issn: "1234-5679" },
+      { venue: "Journal Beta", issn: "8765-4329" },
+    ],
+  });
+  const running = f.refreshDataFor(f.library);
+  await f.pass(0);
+  await f.asked[0].answer(0);
+  await f.pass(1000);
+  await f.asked[1].answer(200, journal("Journal Alpha", "1234-5679"));
+  await f.asked[2].answer(200, journal("Journal Beta", "8765-4329"));
+  const result = await running;
+  assert.equal(result.journals, 2);
+  assert.equal(result.left, 0);
 });
 
 for (const [how, end] of [

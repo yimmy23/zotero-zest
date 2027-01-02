@@ -784,6 +784,7 @@ hue-gray = 灰色
 batch-progress = { $what } { $done } / { $total }
 batch-stop = 停止
 notice-retry = 重试
+notice-close = 关闭
 notice-undo = 撤销
 notice-undone = 已撤销
 notice-undo-failed = 没能全部撤销，请检查这些文献的“其他”字段。
@@ -811,7 +812,8 @@ refresh-done = { $stopped ->
    *[other] ，{ $failed } 项没有更新成功
     }
 refresh-show-missing = 查看这 { $count } 篇
-refresh-silent = 数据来源暂时不回应，还有 { $count } 项没有更新
+refresh-silent = { $sources } 暂时没有回应。更新了 { $papers } 篇的被引，还有 { $count } 篇没有更新
+refresh-unreachable = 连不上 { $sources }，请检查网络。更新了 { $papers } 篇的被引，还有 { $count } 篇没有更新
 clear-reading-title = 清除 { $count } 篇文献的阅读记录？
 clear-reading-text = 会删除每页和每天的时长，不能撤销。状态、评级和札记不变。
 clear-reading-button = 清除记录

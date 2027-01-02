@@ -13,6 +13,7 @@ export const listCSS = (table: string) => `
 
     /* Status dot (see ui/marks.ts). A pseudo-element widens the click target
        so the picker opens without pixel-hunting. */
+    ${table} .cell.zest-status { min-height: 17px; }
     ${table} .cell.zest-status .zest-status-dot { margin-inline-end: 6px; cursor: pointer; position: relative; }
     ${table} .cell.zest-status .zest-status-dot::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
     ${table} .cell.zest-status .zest-status-dot:hover { outline: 2px solid var(--fill-quinary); outline-offset: 1px; }
@@ -75,8 +76,8 @@ export const listCSS = (table: string) => `
 
     /* On the selected row, which Zotero paints in the system's selection
        colour, whatever is drawn in the accent, in a gray or in gold goes by
-       the colour of the text there; labels and status dots keep their own on
-       a light ground. */
+       the colour of the text there, status dots too: their shape and the word
+       beside them still tell them apart. Labels keep their own ground. */
     ${table} .row.selected .cell.zest-status .zest-status-auto-text,
     ${table} .row.selected .cell .zest-author-mark { color: inherit; }
     ${table} .row.selected .cell :is(.zest-if-kind, .zest-badges-more) { opacity: .9; }
@@ -88,6 +89,6 @@ export const listCSS = (table: string) => `
       --zest-star-on: color-mix(in srgb, currentColor 50%, var(--zest-mark, var(--zest-gold)));
       --zest-star-off: color-mix(in srgb, currentColor 45%, transparent);
     }
-    ${table} .row.selected .cell.zest-status .zest-status-dot { outline: 1.5px solid var(--material-background, #fff); background-color: var(--material-background, #fff); }
-    ${table} .row.selected .cell.zest-status .zest-status-dot:is(.zest-status-read, .zest-status-custom) { background-color: var(--zest-mark); }
+    ${table} .row.selected .cell.zest-status .zest-status-dot { --zest-mark: currentColor; }
+    ${table} .row.selected .cell.zest-status .zest-status-none { opacity: .55; }
 `;

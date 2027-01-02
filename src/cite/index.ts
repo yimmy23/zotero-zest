@@ -16,6 +16,7 @@ import {
   cleanDOI,
   pmidOf,
   type CiteResult,
+  type CiteSource,
   type CiteFailure,
 } from "./sources";
 
@@ -80,19 +81,45 @@ export function isStale(item: Zotero.Item): boolean {
   return !Number.isFinite(age) || age > days * 24 * 3600 * 1000;
 }
 
-type CiteSource = (
+type AskSource = (
   item: Zotero.Item,
   force?: boolean,
   onFailure?: CiteFailure,
   shouldContinue?: () => boolean,
 ) => Promise<CiteResult | null>;
 
-function sourceChain(): CiteSource[] {
-  const chain: CiteSource[] = [];
-  if (getPref("cite.useCrossref") !== false) chain.push(fetchCrossref);
-  if (getPref("cite.useOpenAlex") !== false) chain.push(fetchOpenAlexCitations);
-  if (getPref("cite.useSemanticScholar")) chain.push(fetchSemanticScholar);
+function sourceChain(): [CiteSource, AskSource][] {
+  const chain: [CiteSource, AskSource][] = [];
+  if (getPref("cite.useCrossref") !== false)
+    chain.push(["Crossref", fetchCrossref]);
+  if (getPref("cite.useOpenAlex") !== false)
+    chain.push(["OpenAlex", fetchOpenAlexCitations]);
+  if (getPref("cite.useSemanticScholar"))
+    chain.push(["Semantic Scholar", fetchSemanticScholar]);
   return chain;
+}
+
+/** how long a batch leaves a source alone that it could not get through to */
+const SILENCE = 60_000;
+
+/**
+ * The sources that stopped answering during one batch. Each is left alone for
+ * a while; the papers after that go on with the others.
+ */
+export class SilentSources {
+  private readonly until = new Map<CiteSource, number>();
+  /** every source that left a paper without an answer, and whether it could
+   * not be reached at all */
+  readonly named = new Map<string, boolean>();
+
+  add(source: CiteSource, unreachable: boolean) {
+    this.until.set(source, Date.now() + SILENCE);
+    this.named.set(source, unreachable);
+  }
+
+  has(source: CiteSource) {
+    return (this.until.get(source) ?? 0) > Date.now();
+  }
 }
 
 function identityOf(item: Zotero.Item): string {
@@ -109,6 +136,7 @@ export async function updateCitations(
   item: Zotero.Item,
   force = false,
   shouldContinue: () => boolean = () => true,
+  silent = new SilentSources(),
 ): Promise<UpdateOutcome> {
   const epoch = serviceEpoch;
   const itemKey = `${item.libraryID}/${item.key}`;
@@ -132,7 +160,7 @@ export async function updateCitations(
     }
   };
   try {
-    return await updateCurrentCitations(item, force, identity, valid);
+    return await updateCurrentCitations(item, force, identity, valid, silent);
   } finally {
     if (requests.get(itemKey) === request) requests.delete(itemKey);
   }
@@ -143,6 +171,7 @@ async function updateCurrentCitations(
   force: boolean,
   identity: string,
   valid: () => boolean,
+  silent: SilentSources,
 ): Promise<UpdateOutcome> {
   if (!valid()) return { item, status: "cancelled" };
   if (!hasIdentifier(item)) return { item, status: "no-id" };
@@ -155,13 +184,18 @@ async function updateCurrentCitations(
   let result: CiteResult | null = null;
   let failed = false;
   let throttled = false;
-  const onFailure: CiteFailure = (failure) => {
-    failed = true;
-    if (failure.kind === "throttled" || failure.kind === "unreachable")
-      throttled = true;
-  };
-  for (const fetchOne of sourceChain()) {
+  for (const [source, fetchOne] of sourceChain()) {
     if (!valid()) return { item, status: "cancelled" };
+    if (silent.has(source)) {
+      throttled = true;
+      continue;
+    }
+    const onFailure: CiteFailure = ({ kind }) => {
+      failed = true;
+      if (kind !== "throttled" && kind !== "unreachable") return;
+      throttled = true;
+      silent.add(source, kind === "unreachable");
+    };
     try {
       result = await fetchOne(item, force, onFailure, valid);
     } catch (e) {

@@ -222,7 +222,8 @@ class Http {
     return Math.max(0, until - Date.now());
   }
 
-  /** true when a request failed at the transport level in the last minute */
+  /** true when a request, its retries included, got through to nobody in the
+   * last minute and nothing has since */
   recentlyUnreachable(url?: string): boolean {
     const last = url
       ? this.transportFailures.get(hostOf(url))
@@ -343,8 +344,11 @@ class Http {
           this.throttledUntil.set(hostOf(url), until);
           keepQuiet(hostOf(url), until);
         }
-        if (status === 0) this.noteTransportFailure(url);
-        else this.unreachableUntil.delete(hostOf(url));
+        if (status !== 0) {
+          // it answers again: nobody has to wait for the minute to pass
+          this.unreachableUntil.delete(hostOf(url));
+          this.transportFailures.delete(hostOf(url));
+        }
         try {
           options.observeResponse?.(status, out.value);
         } catch {
@@ -375,6 +379,7 @@ class Http {
           } else {
             // retries exhausted, or a server asking us to wait an hour: back
             // off from this host and tell callers so a batch can stop
+            if (status === 0) this.noteTransportFailure(url);
             ztoolkit.log(
               `[http] ${status} ${options.displayURL ?? redactURL(url)} — backing off`,
             );
@@ -395,12 +400,12 @@ class Http {
           };
         }
       } catch {
-        this.noteTransportFailure(url);
         if (!permitted(options))
           return { kind: "cancelled", value: null, status: 0 };
         if (!this.lastTry(url, attempt, maxRetries)) {
           retryWait = 1000 * 2 ** attempt;
         } else {
+          this.noteTransportFailure(url);
           ztoolkit.log(
             `[http] ${method} ${options.displayURL ?? redactURL(url)} failed`,
           );

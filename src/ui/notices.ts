@@ -8,7 +8,8 @@ import {
   windowOf,
   type LibraryHost,
 } from "../host/library";
-import { icon, type IconName } from "./icons";
+import { getString } from "../utils/locale";
+import { icon, iconButton, type IconName } from "./icons";
 
 /**
  * One line for everything Zest has to say: which papers are hidden, how far a
@@ -93,8 +94,20 @@ function draw(doc: Document, notice: Notice): HTMLElement {
     button.appendChild(label);
     line.appendChild(button);
   }
+  if (canClose(notice))
+    line.appendChild(
+      iconButton(
+        doc,
+        "close",
+        getString("notice-close"),
+        "zest-btn zest-notice-close",
+      ),
+    );
   return line;
 }
+
+/** What went wrong stays until it is read, and then the reader sends it away. */
+const canClose = ({ kind, timeout }: Notice) => kind === "error" && !timeout;
 
 const actionsOf = ({ action, other }: Notice) =>
   [action, other].filter((entry) => entry !== undefined);
@@ -140,12 +153,21 @@ export class NoticeStack {
         }),
       );
     });
+    const close = line.querySelector<HTMLButtonElement>(".zest-notice-close");
+    close?.addEventListener(
+      "click",
+      guard("notice close", () => {
+        const focused = doc.activeElement === close;
+        this.hide(name);
+        if (focused) this.refocus();
+      }),
+    );
     const before = this.lines.get(name);
     clearTimeout(before?.timer);
     const hadFocus = !!before?.node.contains(doc.activeElement);
     if (before) before.node.replaceWith(line);
     else this.node.appendChild(line);
-    if (hadFocus) buttons[0]?.focus();
+    if (hadFocus) (buttons[0] ?? close)?.focus();
     this.lines.set(name, {
       node: line,
       timer: notice.timeout
@@ -238,5 +260,7 @@ export const NOTICE_CSS = `
     .zest-notice-fill { display: block; height: 100%; background-color: var(--zest-accent); }
     .zest-notice-action { min-height: 22px; margin-inline-start: auto; }
     .zest-notice-action + .zest-notice-action { margin-inline-start: 0; }
-    .zest-notice-error > .zest-notice-action { color: inherit; }
+    .zest-notice-close { min-width: 22px; min-height: 22px; margin-inline-start: auto; }
+    .zest-notice-action + .zest-notice-close { margin-inline-start: -4px; }
+    .zest-notice-error > :is(.zest-notice-action, .zest-notice-close) { color: inherit; }
 `;

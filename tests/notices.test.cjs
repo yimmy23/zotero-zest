@@ -85,7 +85,11 @@ test("each kind of line is told apart, and no part of a line passes for a kind",
     const [line, ...more] = t.document.querySelectorAll(`.zest-notice-${kind}`);
     assert.equal(more.length, 0, `one element is a "${kind}" line`);
     assert.ok(line.classList.contains("zest-notice"));
-    assert.equal(line.querySelectorAll(".zest-icon").length, 2);
+    // its own, the button's, and a cross where it would otherwise stay
+    assert.equal(
+      line.querySelectorAll(".zest-icon").length,
+      kind === "error" ? 3 : 2,
+    );
     const text = line.querySelector(".zest-notice-text");
     assert.equal(text.textContent, `${kind} text`);
     assert.equal(text.title, `${kind} text`, "what is cut can be read");
@@ -170,6 +174,27 @@ test("the keyboard isn't lost with the button it was on", () => {
   t.showNotice(t.main, "a", { kind: "done", text: "one", action });
   button().click();
   assert.equal(listed, 1);
+});
+
+test("what went wrong can be sent away; a line that leaves by itself has no cross", () => {
+  const t = setup();
+  let listed = 0;
+  t.main.ZoteroPane.itemsView.focus = () => listed++;
+  const cross = () => t.document.querySelector(".zest-notice-close");
+  for (const kind of KINDS) {
+    t.showNotice(t.main, "a", { kind, text: kind, timeout: 4000 });
+    assert.equal(cross(), null, kind);
+  }
+  for (const kind of ["filter", "busy"]) {
+    t.showNotice(t.main, "a", { kind, text: kind });
+    assert.equal(cross(), null, kind);
+  }
+  t.showNotice(t.main, "a", { kind: "error", text: "failed" });
+  assert.equal(cross().getAttribute("aria-label"), "notice-close");
+  cross().focus();
+  cross().click();
+  assert.deepEqual(t.notices(), []);
+  assert.equal(listed, 1, "the keyboard goes back to the list");
 });
 
 test("a button that fails says so in the log and leaves the line alone", () => {

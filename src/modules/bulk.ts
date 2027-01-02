@@ -1,12 +1,12 @@
-import { citableItems, updateCitations } from "../cite";
+import { citableItems, SilentSources, updateCitations } from "../cite";
 import { hasIdentifier } from "../cite/sources";
 import { RATING_KEYS, setRating } from "../columns/rating";
 import { activeHost, itemsViewOf } from "../host/library";
 import {
   journalRequestKeyOf,
   journalIsOpen,
-  rankSourceThrottled,
   refreshJournal,
+  silentRankSources,
 } from "../rank";
 import { datasetsLoaded } from "../rank/sources/localDataset";
 import {
@@ -132,8 +132,8 @@ export interface RefreshTally {
 }
 
 /**
- * Ask the sources again for the chosen papers. Counts and journals have
- * different sources: when one of them stops answering, the other goes on.
+ * Ask the sources again for the chosen papers. When one source stops
+ * answering, the others go on; only what none of them could say is left.
  */
 export async function refreshDataFor(
   items: Zotero.Item[],
@@ -167,34 +167,39 @@ export async function refreshDataFor(
   }
   const tally = { papers: 0, journals: upToDate, notFound: 0, failed: 0 };
   const left = new Set<Zotero.Item>();
-  const silent = { cite: false, rank: false };
+  const silent = new SilentSources();
   const result = await runBatch(
     "refresh",
     tasks,
     async ({ item, cite }, _index, shouldContinue) => {
       if (!cite) {
-        // Every further journal would get the same "too fast" and be
-        // remembered as a miss.
-        silent.rank ||= rankSourceThrottled();
-        if (!silent.rank && (await refreshJournal(item))?.values.length)
-          tally.journals++;
-        silent.rank ||= rankSourceThrottled();
-        if (silent.rank) left.add(item);
+        // With nobody to ask, the journal would be remembered as a miss.
+        const record = silentRankSources().all
+          ? undefined
+          : await refreshJournal(item);
+        const { names, all } = silentRankSources();
+        if (names.size && (!record || record.partial || all)) {
+          for (const [name, offline] of names) silent.named.set(name, offline);
+          left.add(item);
+        } else if (record?.values.length) tally.journals++;
         return;
       }
-      if (silent.cite) return void left.add(item);
-      const { status } = await updateCitations(item, true, shouldContinue);
+      const { status } = await updateCitations(
+        item,
+        true,
+        shouldContinue,
+        silent,
+      );
       if (status === "cancelled") return "cancelled";
-      if (status === "throttled") {
-        silent.cite = true;
-        left.add(item);
-      } else if (status === "not-found") tally.notFound++;
+      if (status === "throttled") left.add(item);
+      else if (status === "not-found") tally.notFound++;
       else if (status === "failed") tally.failed++;
       else tally.papers++;
     },
     {
       busy: getString("refresh-busy"),
-      done: (batch) => refreshed(batch, tally, [...left], missing),
+      done: (batch) =>
+        refreshed(batch, tally, [...left], missing, silent.named),
     },
   );
   if (!result) return undefined;
@@ -211,6 +216,7 @@ function refreshed(
   tally: { papers: number; journals: number; notFound: number; failed: number },
   left: Zotero.Item[],
   missing: Zotero.Item[],
+  silent: Map<string, boolean>,
 ): Notice {
   const text = getString("refresh-done", {
     args: {
@@ -223,7 +229,18 @@ function refreshed(
   if (left.length && !cancelled)
     return {
       kind: "error",
-      text: getString("refresh-silent", { args: { count: left.length } }),
+      text: getString(
+        [...silent.values()].every(Boolean)
+          ? "refresh-unreachable"
+          : "refresh-silent",
+        {
+          args: {
+            sources: [...silent.keys()].join(" / "),
+            papers: tally.papers,
+            count: left.length,
+          },
+        },
+      ),
       action: {
         label: getString("notice-retry"),
         icon: "refresh",

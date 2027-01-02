@@ -854,6 +854,7 @@ hue-gray = Gray
 batch-progress = { $what } { $done } / { $total }
 batch-stop = Stop
 notice-retry = Try again
+notice-close = Close
 notice-undo = Undo
 notice-undone = Undone
 notice-undo-failed = Not everything could be undone. Check the Extra field of these papers.
@@ -908,10 +909,8 @@ refresh-show-missing = Show { $count ->
     [one] it
    *[other] these { $count }
     }
-refresh-silent = The source isn’t answering for now; { $count ->
-    [one] 1 item is
-   *[other] { $count } items are
-    } still to update
+refresh-silent = { $sources } isn’t answering for now. Citations updated: { $papers }; papers still to update: { $count }
+refresh-unreachable = Could not reach { $sources }. Check the network. Citations updated: { $papers }; papers still to update: { $count }
 clear-reading-title = Clear the reading record of { $count ->
     [one] 1 paper
    *[other] { $count } papers
