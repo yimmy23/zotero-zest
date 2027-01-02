@@ -1,5 +1,6 @@
 import { sendPrivately } from "../core/http";
 import { getSecret } from "../core/secrets";
+import { lasting } from "../kit/lasting";
 import { clearTimeout, setTimeout } from "../utils/timers";
 import {
   isLocal,
@@ -63,9 +64,7 @@ export async function ask(
   prompt: Prompt,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const controller = new (
-    (Zotero.getMainWindow() as any).AbortController as typeof AbortController
-  )();
+  const controller = new (lasting().AbortController)();
   const abort = () => controller.abort();
   if (signal?.aborted) throw new AIError("cancelled");
   signal?.addEventListener("abort", abort, { once: true });

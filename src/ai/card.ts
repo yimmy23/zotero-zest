@@ -1,3 +1,4 @@
+import { lasting } from "../kit/lasting";
 import { openZestPreferences } from "../settings/open";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
@@ -191,9 +192,7 @@ export function aiCard<T>(
     if (session.phase !== "confirm" || !prepared || service === "paste") return;
     // Settings changed since: show where it would go now, and ask again.
     if (target(service).name !== confirmed) return move(session, {});
-    const controller = new (
-      (Zotero.getMainWindow() as any).AbortController as typeof AbortController
-    )();
+    const controller = new (lasting().AbortController)();
     move(session, { phase: "busy", controller, message: "" });
     try {
       const reply = await ask(service, prepared.prompt, controller.signal);
