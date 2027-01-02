@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 import zipfile
@@ -126,6 +127,9 @@ def check_package(folder, version):
                 ),
                 f"Development content in {name}",
             )
+            # the scripts have names of their own that look like this
+            left = re.findall(rb"__\w+?__", content) if not name.startswith("content/scripts/") else []
+            require(not left, f"No value for {left} in {name}")
         manifest = json.loads(archive.read("manifest.json"))
     require(
         manifest["version"] == version

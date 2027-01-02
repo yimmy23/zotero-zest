@@ -391,6 +391,24 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
   );
 });
 
+test("the buttons of 已选 stand at the very bottom: no line of text shows below them", () => {
+  const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const of = (selector) =>
+    rules
+      .filter(([, all]) =>
+        all.split(/,(?![^(]*\))/).some((one) => one.trim() === selector),
+      )
+      .map(([, , body]) => body)
+      .join("");
+  const actions = of(".zest-picked-actions");
+  assert.match(actions, /position: sticky/);
+  assert.match(actions, /(^|[\s;])bottom: 0[;\s]/);
+  assert.match(actions, /background-color: var\(--material-background\)/);
+  // what scrolls them keeps no room below its content
+  assert.match(of(".zest-picked"), /padding-bottom: 0/);
+});
+
 test("no passage has a coloured bar along its edge", () => {
   const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
   const marks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(

@@ -12,7 +12,7 @@ from pathlib import Path
 STEPS = ("fresh", "recover", "restart", "disable", "off", "enable", "clean")
 SEED = {"recover": 123, "off": 246}
 # Starts that end while Zotero still updates its own translators. Zotero itself
-# can crash there on Linux (docs/zest-core-review.zh-CN.md), so crashes are
+# can crash there on Linux (docs/failures.zh-CN.md), so crashes are
 # counted and reported; a hang, another exit or a damaged database fails.
 EARLY = 20
 CRASHED = (139, -11)

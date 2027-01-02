@@ -217,3 +217,44 @@ test("a custom column reads the row of the tree that is drawing", () => {
   );
   assert.equal(lib.drawingItemsView(win), views[0].itemsView);
 });
+
+test("a library view that loads late gets everything the first one got, its order too", async () => {
+  const { win, views, addView } = zotero11Window(1);
+  const got = [];
+  const note = (name) => (place) => void got.push([name, place]);
+  const { bindLibraryViews } = harness([win], {
+    Zotero: { Promise: { delay: async () => {} } },
+    mocks: {
+      "src/columns/index.ts": { installTitleDecor: note("titles") },
+      "src/columns/sorting.ts": { installSorting: note("order") },
+      "src/tags/nestedTree.ts": { installTagTree: note("tags") },
+      "src/ui/toolbarMenu.ts": { installToolbarMenu: note("button") },
+      "src/views/reveal.ts": { installRevealGuard: note("reveal") },
+      "src/views/columnSets.ts": { useColumnSets: note("layout") },
+      "src/authors/authorMenu.ts": {},
+      "src/tags/labelFilter.ts": {},
+      "src/ui/notices.ts": {},
+      "src/views/itemFilter.ts": {},
+    },
+  }).load("src/views/libraryViews.ts");
+  await bindLibraryViews(win);
+  const first = got.splice(0).map(([name]) => name);
+  assert.ok(first.includes("order"));
+  const late = addView();
+  win.ZoteroPane.libraryView = late;
+  const { itemsView } = late;
+  late.itemsView = undefined;
+  let waits = 0;
+  win.ZoteroPane.collectionsView = {};
+  views.splice(0, 1);
+  const bound = bindLibraryViews(win);
+  while (!got.length && waits++ < 3) await Promise.resolve();
+  assert.deepEqual(got, [], "there is no list yet");
+  late.itemsView = itemsView;
+  await bound;
+  assert.deepEqual(
+    got.map(([name]) => name),
+    first,
+  );
+  for (const [name, place] of got) assert.ok([win, late].includes(place), name);
+});

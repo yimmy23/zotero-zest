@@ -110,7 +110,7 @@ npm start
 ```
 
 `npm run gate` runs the CI regression and package checks using Node.js and Python 3.9+.
-See the [incident history and regression tests (Chinese)](docs/zest-core-review.zh-CN.md).
+See the [incident history and regression tests (Chinese)](docs/failures.zh-CN.md).
 `npm start` serves a configured development instance. Development and native
 checks must use `.scaffold/dev-profile`, separate from your everyday library.
 See [AGENTS.md](AGENTS.md) for the development workflow.
