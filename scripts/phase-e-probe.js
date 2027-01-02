@@ -1276,6 +1276,27 @@ check(
   await delay(500);
 }
 
+/* ---------- 6d1. from high to low, papers without a value still come last ---------- */
+{
+  const rows = win.ZoteroPane.itemsView.rowProvider;
+  const key = dev.registry.registeredDataKey("reading");
+  const compare = (direction) =>
+    rows._compareField.call(
+      {
+        _getSortField: (field, row) => row[field],
+        _sortDirection: direction,
+      },
+      { [key]: "" },
+      { [key]: "00000060" },
+      key,
+    ) * direction;
+  check(
+    "sort.papersWithoutValueComeLast",
+    !!key && compare(1) > 0 && compare(-1) > 0,
+    `${key} ${compare(1)} ${compare(-1)}`,
+  );
+}
+
 /* ---------- 6d2. every layout leaves the title readable --------- */
 {
   const listWidth = doc.getElementById("zotero-items-tree")?.clientWidth;

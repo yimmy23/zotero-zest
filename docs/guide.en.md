@@ -225,6 +225,7 @@ published. It may have changed since, so check XinRui’s site before you submit
 - **Fields**: separated by commas, shown in that order. `xr` is XinRui, `sciUp` is CAS,
   `sci` is JCR, and a column of your own table works as well.
 - **Sort by**: for example `sci, -sciif`. A minus sorts from high to low.
+  Journals without that value come last.
 - **Rewrite**: for example `/^Q([1-4])$/=JCR $1`. Nothing after the equals sign hides
   the value.
 

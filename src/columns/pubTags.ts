@@ -9,7 +9,14 @@ import {
   displayValuesForUI,
   journalKeyOf,
 } from "../rank";
-import { displayFields, rankHue, sortFields, sortKeyFor } from "../rank/rank";
+import {
+  displayFields,
+  NO_VALUE,
+  orderKeyFor,
+  rankHue,
+  sortFields,
+  sortKeyFor,
+} from "../rank/rank";
 import { valueOf } from "../rank/types";
 import { resolveImpactFactor } from "../rank/impactFactor";
 import {
@@ -153,6 +160,34 @@ export function rankBadges(
   );
 }
 
+/**
+ * Best first, by the fields in the order they are shown. Each has its place in
+ * the key also where a journal lacks it: otherwise the impact factor of one
+ * would be compared with the zone of another.
+ */
+function shownKey(
+  rec: NonNullable<ReturnType<typeof getJournalRecord>>,
+  shown: ReturnType<typeof shownValues>,
+): string {
+  const keyOf = ({ sourceField, rank }: (typeof shown)[number]) =>
+    // what it says, not how the reader has rewritten it
+    sortKeyFor(sourceField, valueOf(rec, sourceField)?.value ?? "", rank);
+  const byField = new Map(
+    shown.map((value) => [value.sourceField.toLowerCase(), value]),
+  );
+  const keys = rankFieldsForDisplay(displayFields())
+    .filter((field) => !isWarning(field))
+    .map((field) => {
+      const value = byField.get(field.toLowerCase());
+      byField.delete(field.toLowerCase());
+      return value ? keyOf(value) : NO_VALUE;
+    });
+  // what stands in where there is none of them (FALLBACK_FIELDS)
+  for (const value of byField.values())
+    if (!isWarning(value.sourceField)) keys.push(keyOf(value));
+  return keys.join(".");
+}
+
 export function publicationTagsColumn(): ColumnSpec {
   return {
     key: "pubtags",
@@ -165,26 +200,14 @@ export function publicationTagsColumn(): ColumnSpec {
       if (!rec) return "";
       const shown = shownValues(rec);
       if (!shown.length) return "";
-      // sort key: the user's Sort By spec, else the displayed order; missing
-      // values always sort LAST (the original sorted them first)
       const spec = sortFields();
-      if (spec.length) {
-        return spec
-          .map(({ field, desc }) => {
-            const v = valueOf(rec, field);
-            // "~" (0x7E) sorts after every digit, so a missing field lands
-            // behind even present-but-unparsable values ("99999999")
-            if (!v) return "~9999999";
-            const key = sortKeyFor(v.field, v.value);
-            return desc ? invert(key) : key;
-          })
-          .join(".");
-      }
-      return shown
-        .filter((v) => !isWarning(v.sourceField))
-        .map((v) => sortKeyFor(v.sourceField, v.value))
-        .join(".");
+      return spec.length
+        ? spec
+            .map(({ field, desc }) => orderKeyFor(valueOf(rec, field), desc))
+            .join(".")
+        : shownKey(rec, shown);
     },
+    lacking: (key) => key.startsWith(NO_VALUE),
     renderCell: (index, data, column, _first, doc) => {
       const { cell, textSpan } = makeCell(doc, column, "pubtags");
       const item = rowItem(doc, index);
@@ -199,16 +222,6 @@ export function publicationTagsColumn(): ColumnSpec {
       return cell;
     },
   };
-}
-
-/** flip a numeric sort key so "descending" works inside one string key */
-function invert(key: string): string {
-  let out = "";
-  for (const c of key) {
-    const n = Number(c);
-    out += Number.isFinite(n) ? String(9 - n) : c;
-  }
-  return out;
 }
 
 function columnMetric(record: ReturnType<typeof getJournalRecord>) {

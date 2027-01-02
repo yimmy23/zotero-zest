@@ -1,5 +1,6 @@
 import { clearAuthorFilter } from "../authors/authorMenu";
 import { installTitleDecor } from "../columns";
+import { installSorting } from "../columns/sorting";
 import {
   collectionsViewOf,
   hostClosed,
@@ -47,6 +48,7 @@ export async function bindLibraryView(host: LibraryHost): Promise<void> {
   if (!addon.data.alive) return;
   installTitleDecor(windowOf(host));
   installRevealGuard(windowOf(host));
+  installSorting(windowOf(host));
   installTagTree(host);
   installToolbarMenu(host);
   await useColumnSets(host);

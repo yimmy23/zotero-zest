@@ -37,6 +37,7 @@ import {
   refreshItems,
   refreshAllRows,
   redrawAll,
+  sortLate,
   isRegistered,
   type ColumnSpec,
 } from "./registry";
@@ -66,6 +67,11 @@ const SPECS: Array<() => ColumnSpec> = [
   remarkColumn,
 ];
 
+/** the columns whose order hangs on one and the same source */
+const BY_READING = ["reading", "status"];
+const BY_JOURNAL = ["pubtags", "if"];
+const BY_AUTHOR = ["authors", "firstauthor", "lastauthor"];
+
 const prefObservers: symbol[] = [];
 let unsubStore: (() => void) | undefined;
 let notifierID: string | undefined;
@@ -90,8 +96,8 @@ export function registerAllColumns() {
         // unknown key (deleted item)
       }
     }
-    if (ids.length > 400) refreshAllRows();
-    else if (ids.length) refreshItems(ids);
+    if (ids.length > 400) refreshAllRows(...BY_READING);
+    else if (ids.length) refreshItems(ids, { resort: BY_READING });
   });
   // tag colours live in the SyncedSetting `tagColors`; Zotero only repaints
   // rows on change (dataProvider output stays cached) → recompute ourselves.
@@ -101,9 +107,13 @@ export function registerAllColumns() {
   notifierID = Zotero.Notifier.registerObserver(
     {
       notify: (event: string, type: string, ids: any[]) => {
+        if (type === "tab") {
+          if (event === "select") sortLate();
+          return;
+        }
         if (type === "setting") {
           if (ids.some((id) => String(id).endsWith("/tagColors")))
-            refreshAllRows();
+            refreshAllRows("tags", "texttags");
           return;
         }
         if (type === "item") countSoon();
@@ -118,11 +128,11 @@ export function registerAllColumns() {
               // gone
             }
           }
-          if (parents.length) refreshItems(parents);
+          if (parents.length) refreshItems(parents, { resort: ["status"] });
         }
       },
     },
-    ["setting", "item"],
+    ["setting", "item", "tab"],
     `${config.addonRef}-columns`,
     101,
   );
@@ -192,7 +202,7 @@ export function registerAllColumns() {
       syncWithin();
       redrawAll();
     },
-    (ids) => refreshItems(ids, { resort: true }),
+    (ids) => refreshItems(ids, { resort: ["within"] }),
   );
   prefObservers.push(
     Zotero.Prefs.registerObserver(
@@ -204,17 +214,17 @@ export function registerAllColumns() {
   watchEnable(remarkColumn, "column.remark.enable");
   // journal ranks resolve in the background; repaint the rows that were
   // waiting, and re-sort once if the tree is sorted by one of these columns
-  startRankService((ids) => refreshItems(ids, { resort: true }));
+  startRankService((ids) => refreshItems(ids, { resort: BY_JOURNAL }));
   void loadDatasets()
     .then(() => {
       if (!addon.data.alive) return;
-      refreshAllRows();
+      journalRowsChanged();
       refreshInfoSections();
     })
     .catch((error) => ztoolkit.log("[rank] dataset load failed", error));
   // annotation summaries are computed lazily; when a batch finishes (or the
   // user annotates something) repaint exactly those rows
-  startAnnotationWatch((ids) => refreshItems(ids, { resort: true }));
+  startAnnotationWatch((ids) => refreshItems(ids, { resort: ["annots"] }));
   // These two lists are the whole contract between the settings pane and the
   // item tree: Zotero fires pref observers on an EXACT name only — a
   // prefix/branch registration never fires (verified on 10.0) — so every
@@ -243,41 +253,40 @@ export function registerAllColumns() {
         `${P}.${p}`,
         () => {
           bumpAuthorsVersion();
-          refreshAllRows();
+          refreshAllRows(...BY_AUTHOR);
         },
         true,
       ),
     );
   }
-  for (const p of [
-    "textTags.match",
+  // what is recomputed, and the columns that it can put in another order
+  const recomputed: Record<string, string[]> = {
+    "textTags.match": ["texttags", "tags"],
     // the Tags column hides what the #Tags column claims, so its cached rows
     // change when that column is switched on or off
-    "column.textTags.enable",
-    "rank.fields",
-    "rank.sortBy",
-    "rank.map",
+    "column.textTags.enable": ["tags"],
+    "rank.fields": ["pubtags"],
+    "rank.sortBy": ["pubtags"],
+    "rank.map": ["pubtags"],
     // toggling online lookups changes what dataProvider CAN return, so the
     // rows have to be recomputed — without this the toolbar switch looks dead
     // until something else happens to invalidate the tree
-    "rank.autoFetch",
+    "rank.autoFetch": BY_JOURNAL,
     // decides whether a cached record is still returned at all
-    "rank.ttlDays",
+    "rank.ttlDays": BY_JOURNAL,
     // Both preferences change the IF sort key as well as the visible number.
-    "if.field",
-    "if.standardOnly",
+    "if.field": ["if"],
+    "if.standardOnly": ["if"],
     // the derived read status is computed in dataProvider
-    "status.derive",
-    "statusAuto.readThreshold",
-    "statusAuto.minMinutes",
-  ]) {
+    "status.derive": ["status"],
+    "statusAuto.readThreshold": ["status"],
+    "statusAuto.minMinutes": ["status"],
+  };
+  for (const [pref, resort] of Object.entries(recomputed)) {
     prefObservers.push(
       Zotero.Prefs.registerObserver(
-        `${P}.${p}`,
-        () =>
-          refreshAllRows(
-            p === "if.field" || p === "if.standardOnly" ? "if" : undefined,
-          ),
+        `${P}.${pref}`,
+        () => refreshAllRows(...resort),
         true,
       ),
     );
@@ -304,6 +313,9 @@ export function registerAllColumns() {
     );
   }
 }
+
+/** What is known about the journals is another thing now, for all papers. */
+export const journalRowsChanged = () => refreshAllRows(...BY_JOURNAL);
 
 /** Papers come, go and are edited by the hundred. */
 let recount: number | undefined;

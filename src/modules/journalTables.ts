@@ -1,4 +1,4 @@
-import { refreshAllRows } from "../columns";
+import { journalRowsChanged } from "../columns";
 import { refreshInfoSections } from "../panes/paneState";
 import { tableInfo } from "../rank/sources/journalTables";
 import { SHOWJCR_TABLES, type ShowJCRTable } from "../rank/sources/showjcr";
@@ -36,7 +36,7 @@ export const tablesHere = (of: readonly ShowJCRTable[] = SHOWJCR_TABLES) =>
 
 /** The tables have changed: everything that shows a journal is drawn again. */
 export function journalsChanged() {
-  refreshAllRows();
+  journalRowsChanged();
   refreshInfoSections();
 }
 
