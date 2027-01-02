@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { setImmediate } = require("node:timers");
 
-const { createHarness } = require("./helpers.cjs");
+const { closedLater, createHarness } = require("./helpers.cjs");
 const { AbortController } = globalThis;
 const { windowFixture } = require("./dialog-fixture.cjs");
 
@@ -72,7 +72,7 @@ function setup({ prefs = {}, secrets = {}, reply, mocks } = {}) {
       ztoolkit: { log: (...args) => logs.push(args) },
       Zotero: {
         locale: "zh-CN",
-        getMainWindow: () => ({ AbortController }),
+        getMainWindow: closedLater,
         Utilities: {
           Internal: { copyTextToClipboard: (text) => copied.push(text) },
         },
@@ -504,6 +504,22 @@ test("page text comes from Zotero's PDF worker and keeps page numbers", async ()
   );
   reply = { text: "stamp", totalPages: 1 };
   await assert.rejects(readPages(item), /ai-no-text/);
+});
+
+test("a question can be stopped though the window that was in front has closed", async () => {
+  const { harness, calls } = setup({
+    secrets: { openai: "K-open" },
+    reply: () => new Promise(() => {}),
+  });
+  const stop = new AbortController();
+  void harness
+    .load("src/ai/client.ts")
+    .ask("openai", PROMPT, stop.signal)
+    .catch(() => {});
+  await settle();
+  assert.equal(calls[0].signal.aborted, false);
+  stop.abort();
+  assert.equal(calls[0].signal.aborted, true);
 });
 
 test("a failed request returns to the confirmation and logs no content", async () => {

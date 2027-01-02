@@ -555,6 +555,7 @@ function zoteroHost({
   const { getItems } = CollectionTreeRow.prototype;
   const { win: main, select, browse } = libraryWindow();
   const mains = [main];
+  const lasting = { AbortController: globalThis.AbortController };
 
   const sectionsOf = [];
   const menus = [];
@@ -837,7 +838,9 @@ function zoteroHost({
     pref: (name) => values.get(`${config.prefsPrefix}.${name}`),
     setPref: (name, value) =>
       Prefs.set(`${config.prefsPrefix}.${name}`, value, true),
+    lasting,
     options: {
+      lasting,
       globals: {
         Zotero,
         Services,

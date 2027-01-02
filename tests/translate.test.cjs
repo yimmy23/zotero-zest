@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createHarness } = require("./helpers.cjs");
+const { closedLater, createHarness } = require("./helpers.cjs");
 const { clock } = require("./zotero-fixture.cjs");
 
 /** The translator both plugins share (src/kit/translate.ts). */
@@ -101,12 +101,13 @@ function setup({
     locale,
     DataDirectory: { dir: "/data" },
     Prefs: { get: (name) => prefs[name] },
-    getMainWindow: () => ({ XMLHttpRequest }),
+    getMainWindow: closedLater,
     Items: new Proxy({}, { get: () => assert.fail("no item is touched") }),
     ...(service || api ? { PDFTranslate: plugin() } : {}),
   };
   const make = () => {
     const { load } = createHarness({
+      lasting: { XMLHttpRequest },
       globals: {
         Zotero,
         Date: time.Date,
@@ -426,6 +427,21 @@ test("after Microsoft failed, the next titles go to Google at once", async () =>
   void s.translator.startAlone(job);
   await s.pass(1_000);
   assert.equal(job.via, "microsoft");
+});
+
+test("the window that was in front may close: the answer comes, and stopping stops", async () => {
+  const s = setup({ edge: () => new Promise(() => {}) });
+  const job = s.translator.job(TITLE, "title");
+  void s.translator.start(job);
+  await s.pass();
+  s.sent[0].finish("load", 200, [{ translations: [{ text: "译题" }] }]);
+  await s.pass();
+  assert.deepEqual([job.state, job.text], ["done", "译题"]);
+  const other = s.translator.job(NEXT[0], "title");
+  void s.translator.start(other);
+  await s.pass();
+  s.translator.stop(other);
+  assert.equal(s.sent[1].aborted, true);
 });
 
 test("who may be asked, in which order", () => {

@@ -1,5 +1,5 @@
 import { getNumPref, getPref } from "../utils/prefs";
-import { setTimeout, clearTimeout } from "../utils/timers";
+import { lasting } from "../kit/lasting";
 import { enter, keepQuiet, limitOf, type Limit } from "../kit/limits";
 
 /**
@@ -243,8 +243,7 @@ class Http {
   ): Promise<number> {
     return new Promise((resolve) => {
       try {
-        const win = Zotero.getMainWindow() as any;
-        const xhr = new win.XMLHttpRequest();
+        const xhr = new (lasting().XMLHttpRequest)();
         xhr.open("GET", url, true);
         xhr.timeout = timeout;
         for (const [k, v] of Object.entries(headers))
@@ -462,59 +461,30 @@ async function rawRequest(
     }
   };
 
-  // 1. the main window's XMLHttpRequest (the XPCOM contract id no longer
-  //    exposes nsIXMLHttpRequest, so it cannot be constructed directly)
-  const win = Zotero.getMainWindow() as any;
-  if (win?.XMLHttpRequest) {
-    return new Promise((resolve) => {
-      try {
-        const xhr = new win.XMLHttpRequest();
-        xhr.open(method, url, true);
-        xhr.timeout = options.timeout ?? DEFAULT_TIMEOUT;
-        for (const [k, v] of Object.entries(options.headers || {})) {
-          xhr.setRequestHeader(k, v);
-        }
-        xhr.onload = () => {
-          resolve({
-            status: xhr.status,
-            value: parse(xhr.responseText),
-            retryAfter: xhr.getResponseHeader?.("Retry-After"),
-          });
-        };
-        xhr.onerror =
-          xhr.ontimeout =
-          xhr.onabort =
-            () => resolve({ status: 0, value: null });
-        xhr.send(options.body ?? undefined);
-      } catch {
-        resolve({ status: 0, value: null });
+  return new Promise((resolve) => {
+    try {
+      const xhr = new (lasting().XMLHttpRequest)();
+      xhr.open(method, url, true);
+      xhr.timeout = options.timeout ?? DEFAULT_TIMEOUT;
+      for (const [k, v] of Object.entries(options.headers || {})) {
+        xhr.setRequestHeader(k, v);
       }
-    });
-  }
-
-  // 2. no window (headless startup): fetch, which the plugin sandbox provides
-  const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    options.timeout ?? DEFAULT_TIMEOUT,
-  );
-  try {
-    const res = await fetch(url, {
-      method,
-      headers: options.headers,
-      body: options.body,
-      signal: controller.signal,
-    });
-    return {
-      status: res.status,
-      retryAfter: res.headers.get("Retry-After"),
-      value: parse(await res.text()),
-    };
-  } catch {
-    return { status: 0, value: null };
-  } finally {
-    clearTimeout(timer);
-  }
+      xhr.onload = () => {
+        resolve({
+          status: xhr.status,
+          value: parse(xhr.responseText),
+          retryAfter: xhr.getResponseHeader?.("Retry-After"),
+        });
+      };
+      xhr.onerror =
+        xhr.ontimeout =
+        xhr.onabort =
+          () => resolve({ status: 0, value: null });
+      xhr.send(options.body ?? undefined);
+    } catch {
+      resolve({ status: 0, value: null });
+    }
+  });
 }
 
 const MAX_REPLY_BYTES = 4 * 1024 * 1024;

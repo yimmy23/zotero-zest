@@ -17,7 +17,7 @@ src/
   features.ts                  what that means, as one list: each feature says how it starts, what it
                                adds to a window and how it ends, in the opposite order
   kit/                         shared with Refs and identical there: the feature list, palette, accent,
-                               keys, request limits, names of works,
+                               keys, request limits, names of works, what outlives a window (lasting),
                                translation (who is asked, progress, what is kept),
                                a small winter surprise, keeping the item pane still. The master is here: after a change
                                run `npm run kit:lock`, then `npm run kit:sync` in zotero-refs

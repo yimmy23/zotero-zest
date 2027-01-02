@@ -76,7 +76,7 @@ function settings({
       ...mocks,
     },
   });
-  host.main.XMLHttpRequest = class {
+  host.lasting.XMLHttpRequest = class {
     headers = {};
     open(method, url) {
       Object.assign(this, { method, url });

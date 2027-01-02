@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { setTimeout, clearTimeout, setImmediate } = require("node:timers");
-const { createHarness } = require("./helpers.cjs");
+const { closedLater, createHarness } = require("./helpers.cjs");
 
 function memoryCache() {
   const entries = new Map();
@@ -49,6 +49,7 @@ function httpHarness({
     }
   }
   const h = createHarness({
+    lasting: { XMLHttpRequest: XHR },
     mocks: {
       "src/utils/prefs.ts": { getPref: () => "", getNumPref: () => 168 },
       "src/utils/timers.ts": { setTimeout, clearTimeout },
@@ -57,7 +58,7 @@ function httpHarness({
       AbortController: globalThis.AbortController,
       ztoolkit: { log: (...args) => logs.push(args.join(" ")) },
       Zotero: {
-        getMainWindow: () => ({ XMLHttpRequest: XHR }),
+        getMainWindow: closedLater,
         HTTP: {
           request: async () => {
             publicCalls++;
@@ -406,7 +407,7 @@ test("a cancelled easyScholar response still preserves the HTTP-200 business rat
   let complete;
   let wanted = true;
   const h = httpHarness();
-  h.context.Zotero.getMainWindow = () => ({
+  h.context.Components.utils.getGlobalForObject = () => ({
     XMLHttpRequest: class {
       open() {}
       setRequestHeader() {}
