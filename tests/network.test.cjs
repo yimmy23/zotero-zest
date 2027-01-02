@@ -26,11 +26,17 @@ function httpHarness({
   send,
 } = {}) {
   const logs = [];
+  const sent = [];
   let publicCalls = 0;
   let secretCalls = 0;
   class XHR {
-    open() {}
-    setRequestHeader() {}
+    headers = {};
+    open(method, url) {
+      sent.push({ url, headers: this.headers });
+    }
+    setRequestHeader(name, value) {
+      this.headers[name] = value;
+    }
     getResponseHeader() {
       return retryAfter ?? null;
     }
@@ -72,6 +78,7 @@ function httpHarness({
     ...h,
     http: h.load("src/core/http.ts").http,
     logs,
+    sent,
     counts: () => ({ publicCalls, secretCalls }),
   };
 }
@@ -85,7 +92,7 @@ test("keyed and ordinary requests classify HTTP and transport outcomes identical
     [503, "throttled"],
     [0, "unreachable"],
   ]) {
-    for (const secret of [false, true]) {
+    for (const secret of [false, true, "header"]) {
       const h = httpHarness({ status });
       const result = await h.http.requestResult(
         "GET",
@@ -99,6 +106,41 @@ test("keyed and ordinary requests classify HTTP and transport outcomes identical
       assert.equal(h.logs.join(" ").includes("fake-review-key"), false);
       if (secret) assert.equal(h.counts().publicCalls, 0);
     }
+  }
+});
+
+test("OpenAlex gets the key in a header, past every log, and its answer is kept in memory", async () => {
+  const h = httpHarness({ body: { id: "https://openalex.org/W1" } });
+  let key = "fake-openalex-key";
+  h.mocks["src/core/secrets.ts"] = { getSecret: async () => key };
+  const { askOpenAlex } = h.load("src/core/openalex.ts");
+  for (const time of ["first", "second"]) {
+    const { kind, value } = await askOpenAlex("works/W1?select=id");
+    assert.deepEqual([kind, value.id], ["ok", "https://openalex.org/W1"]);
+    assert.deepEqual(h.counts(), { publicCalls: 0, secretCalls: 1 }, time);
+  }
+  assert.deepEqual(h.sent, [
+    {
+      url: "https://api.openalex.org/works/W1?select=id",
+      headers: { Authorization: `Bearer ${key}` },
+    },
+  ]);
+  await askOpenAlex("works/W1?select=id", { noCache: true });
+  assert.deepEqual(h.counts(), { publicCalls: 0, secretCalls: 2 });
+  assert.equal(h.logs.join(" ").includes(key), false);
+
+  key = "";
+  await askOpenAlex("works/W2?select=id");
+  assert.deepEqual(h.counts(), { publicCalls: 1, secretCalls: 2 });
+});
+
+test("a secret that is in the address is never in the cache", async () => {
+  const h = httpHarness();
+  for (const time of [1, 2]) {
+    await h.http.requestResult("GET", "https://example.org/?token=x", {
+      secret: true,
+    });
+    assert.equal(h.counts().secretCalls, time);
   }
 });
 
@@ -137,6 +179,42 @@ test("back-off survives a force refresh and honours a long or HTTP-date Retry-Af
     assert.equal(forced.kind, "throttled");
     assert.equal(h.counts().publicCalls, 1);
   }
+});
+
+test("when OpenAlex has given out all lists of the day, only lists without a key wait for the next", async () => {
+  const asked = [];
+  const h = httpHarness();
+  h.context.Zotero.HTTP.request = async (_method, url) => {
+    asked.push(url.slice("https://api.openalex.org/".length));
+    const list = url.includes("?filter=");
+    return {
+      status: list ? 429 : 200,
+      response: list ? { reason: "daily_budget" } : { id: "W1" },
+      getResponseHeader: () => (list ? "36000" : null),
+    };
+  };
+  const ask = async (path, options) =>
+    (
+      await h.http.requestResult(
+        "GET",
+        `https://api.openalex.org/${path}`,
+        options,
+      )
+    ).kind;
+  assert.equal(await ask("works?filter=doi:10.5555/a"), "throttled");
+  assert.equal(await ask("works?filter=doi:10.5555/b"), "throttled");
+  assert.equal(await ask("works/doi:10.5555/a"), "ok");
+  assert.equal(await ask("sources/issn:1234-5678"), "ok");
+  assert.deepEqual(asked, [
+    "works?filter=doi:10.5555/a",
+    "works/doi:10.5555/a",
+    "sources/issn:1234-5678",
+  ]);
+  assert.equal(h.http.throttledFor("https://api.openalex.org/"), 0);
+  // a key has an allowance of its own, and is mostly entered just then
+  const keyed = { secret: "header", headers: { Authorization: "Bearer fake" } };
+  assert.equal(await ask("works?filter=doi:10.5555/a", keyed), "ok");
+  assert.equal(await ask("works?filter=doi:10.5555/b"), "throttled");
 });
 
 test("a queued request checks cancellation and a newly received host back-off before sending", async () => {
@@ -284,13 +362,10 @@ function authorHarness(request) {
   const h = createHarness({
     mocks: {
       "src/core/storage.ts": { cache },
-      "src/core/http.ts": {
-        politeParam: () => "",
-        http: {
-          requestResult: async (...args) => {
-            calls++;
-            return request(...args);
-          },
+      "src/core/openalex.ts": {
+        askOpenAlex: async (...args) => {
+          calls++;
+          return request(...args);
         },
       },
       "src/cite/sources.ts": { cleanDOI: (item) => item.doi },

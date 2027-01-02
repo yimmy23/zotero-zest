@@ -7,7 +7,7 @@ import { loginsOf, storeLogin } from "../kit/logins";
  * the login manager doesn't take is not saved at all, and the settings say so.
  *
  * Nothing here is ever logged, and requests that carry a key must go through
- * `core/http.ts` with `secret: true`.
+ * `core/http.ts` with `secret`.
  */
 
 const NAMES = [
@@ -16,6 +16,8 @@ const NAMES = [
   "openai",
   "claude",
   "deepseek",
+  // the same one as in Refs (kit/logins)
+  "openAlexApiKey",
 ] as const;
 export type SecretName = (typeof NAMES)[number];
 

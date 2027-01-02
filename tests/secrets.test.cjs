@@ -63,6 +63,32 @@ for (const version of [10, 11]) {
     test(`Zotero ${version}: ${name}`, () => run(fixture(version)));
 
   on(
+    "the key for OpenAlex is the one Refs has, and there is one",
+    async (h) => {
+      const all = () =>
+        h.manager.all.map(({ origin, httpRealm, username, password }) =>
+          [origin, httpRealm, username, password].join(" "),
+        );
+      const name = "openAlexApiKey";
+      h.manager.all.push({
+        origin: "chrome://refs",
+        httpRealm: name,
+        username: name,
+        password: "from-refs",
+      });
+      assert.equal(await h.getSecret(name), "from-refs");
+      await h.setSecret("openai", "only-zest");
+      await h.setSecret(name, "from-zest");
+      assert.deepEqual(all(), [
+        "chrome://zest openai openai only-zest",
+        `chrome://refs ${name} ${name} from-zest`,
+      ]);
+      assert.equal(await h.setSecret(name, ""), "removed");
+      assert.deepEqual(all(), ["chrome://zest openai openai only-zest"]);
+    },
+  );
+
+  on(
     "a key is saved, replaced and removed, and is in no preference",
     async (h) => {
       assert.equal(await h.getSecret("openai"), "");

@@ -237,6 +237,8 @@ test("two sources completing in reverse order retain the latest user request", a
   h.prefs.set("cite.useCrossref", false);
   h.prefs.set("cite.useOpenAlex", true);
   const newer = h.cite.updateCitations(h.item, true);
+  // OpenAlex is asked once it is known whether there is a key
+  await setImmediate();
   h.reply(1, 50);
   assert.equal((await newer).status, "updated");
   h.reply(0, 100);

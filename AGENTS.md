@@ -75,7 +75,8 @@ src/
                                keys.ts (API keys). preferences.xhtml only holds the six boxes
   modules/                     menus (menus.ts, paperMenu.ts), work on several papers (bulk.ts),
                                the export patch, the dev-only eval endpoint
-  core/                        config store, JSON caches, sqlite, HTTP, secrets
+  core/                        config store, JSON caches, sqlite, HTTP, secrets, and openalex.ts, which
+                               every request to OpenAlex goes through
   ui/                          hues.ts (every colour a label can have), accent and stylesheets,
                                icons, controls, marks, native menus (popup), messages (notices,
                                say), confirmation, undo, batch runner
@@ -116,8 +117,10 @@ These are not style preferences. Breaking one is a bug even if everything still 
    an exported bundle, or in an error message. One that the login manager refuses is not saved, and the
    settings say so; what 1.7.4 and older put into a pref is moved at start (`tidySecrets`). Zotero 10
    removes a login with `removeLogin`, Zotero 11 with `removeLoginAsync`, and neither has both.
-   Secret-bearing requests go through `core/http.ts` with `secret: true`, which bypasses Zotero's HTTP
-   logging.
+   Secret-bearing requests go through `core/http.ts` with `secret`, which bypasses Zotero's HTTP
+   logging: `"header"` when the key is in a header only, `true` when the address has it, which also
+   keeps the answer out of the cache. Zest and Refs share the key for OpenAlex, as one record of the
+   login manager (`kit/logins.ts`); neither hands it out through its API.
 4. **Nothing hits the network unless the user asked.** Auto-fetch is a preference; a batch stops when a
    source throttles; back-off is never cleared by a "force" flag.
 5. **Full teardown restores Zotero exactly — and nothing else.** And the other way round: Zotero

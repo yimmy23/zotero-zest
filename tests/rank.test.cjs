@@ -292,21 +292,18 @@ test("render queues still populate local ranks when unrelated or disabled remote
 test("DOI fallback accepts a verified eISSN and caches its print/electronic aliases", async () => {
   for (const electronic of ["8765-4321", "9999-9999"]) {
     const h = rankHarness({ prefs: { "rank.useOpenAlex": true } });
-    const sourceModule = h.mocks["src/rank/sources/openalex.ts"];
-    delete h.mocks["src/rank/sources/openalex.ts"];
-    h.mocks["src/core/http.ts"].politeParam = () => "";
     const source = {
       issn_l: "1234-5678",
       issn: ["1234-5678", "8765-4321"],
       display_name: "Alias Journal",
     };
-    h.mocks["src/core/http.ts"].http.request = async (method, url) => {
-      if (url.includes("/works/doi:")) return { primary_location: { source } };
-      if (url.includes("/sources/issn:1234-5678"))
+    actualOpenAlex(h, async (path) => {
+      if (path.startsWith("works/doi:"))
+        return { primary_location: { source } };
+      if (path.startsWith("sources/issn:1234-5678"))
         return { ...source, summary_stats: { "2yr_mean_citedness": 3.25 } };
       return null;
-    };
-    Object.assign(sourceModule, h.load("src/rank/sources/openalex.ts"));
+    });
     const paper = {
       getField: (field) =>
         ({
@@ -714,8 +711,9 @@ test("old OA-only misses remain visible and queue upgrades only with automatic f
 function actualOpenAlex(h, request) {
   const module = h.mocks["src/rank/sources/openalex.ts"];
   delete h.mocks["src/rank/sources/openalex.ts"];
-  h.mocks["src/core/http.ts"].politeParam = () => "";
-  h.mocks["src/core/http.ts"].http.request = request;
+  h.mocks["src/core/openalex.ts"] = {
+    askOpenAlex: async (...args) => ({ value: await request(...args) }),
+  };
   const result = h.load("src/rank/sources/openalex.ts");
   Object.assign(module, result);
   return result;
@@ -730,8 +728,8 @@ test("OpenAlex exact-name resolution rejects fuzzy, ambiguous and contradictory 
     "malformed",
   ]) {
     const h = rankHarness();
-    const oa = actualOpenAlex(h, async (_, url) => {
-      if (url.includes("/autocomplete/")) {
+    const oa = actualOpenAlex(h, async (path) => {
+      if (path.startsWith("autocomplete/")) {
         const hit = { display_name: ciiCanonical, external_id: ciiIDs[0] };
         return {
           results:
@@ -872,9 +870,9 @@ test("upgraded misses bypass old HTTP negative caches and full source records al
     prefs: { "rank.useOpenAlex": true },
   });
   const seen = [];
-  const oa = actualOpenAlex(h, async (_, url, options) => {
+  const oa = actualOpenAlex(h, async (path, options) => {
     seen.push(options.noCache);
-    if (url.includes("/works/"))
+    if (path.startsWith("works/"))
       return {
         primary_location: {
           source: { issn_l: "1234-5678", issn: ["1234-5678", "1357-3039"] },

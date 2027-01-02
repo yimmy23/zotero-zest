@@ -102,11 +102,10 @@ test("OpenAlex metrics require nonnegative JSON numbers, and h-index requires an
   let stats;
   const h = createHarness({
     mocks: {
-      "src/core/http.ts": {
-        politeParam: () => "",
-        http: {
-          request: async () => ({ issn_l: "1234-5678", summary_stats: stats }),
-        },
+      "src/core/openalex.ts": {
+        askOpenAlex: async () => ({
+          value: { issn_l: "1234-5678", summary_stats: stats },
+        }),
       },
     },
   });

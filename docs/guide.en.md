@@ -193,10 +193,16 @@ has an answer is used:
 | Your own table | A CSV or JSON file | Any column of your table, before every other source                 |
 | Journal tables | One **Download**   | XinRui, CAS and JCR, offline once downloaded                        |
 | easyScholar    | A free key         | What the tables lack, such as the PKU core list and CSSCI           |
-| OpenAlex       | Nothing            | Two-year mean citedness, which is **not** the Journal Impact Factor |
+| OpenAlex       | No key             | Two-year mean citedness, which is **not** the Journal Impact Factor |
 
 One **Download** is enough, and needs no key. Add an easyScholar key for the other
 Chinese lists.
+
+OpenAlex can be asked about single papers without limit. Looking up many at once, as
+**Foundational Works** does, takes from a daily allowance, and without a key you share it
+with everyone on your network. If it runs out, get a free key at
+[openalex.org/settings/api-key](https://openalex.org/settings/api-key) and enter it in the
+OpenAlex row. Refs uses the same key: enter or remove it in either.
 
 ### When Zest goes online
 

@@ -38,13 +38,10 @@ function fixture(request = async () => success()) {
   const h = createHarness({
     mocks: {
       "src/core/storage.ts": { cache },
-      "src/core/http.ts": {
-        politeParam: () => "",
-        http: {
-          requestResult: (...args) => {
-            calls++;
-            return request(...args);
-          },
+      "src/core/openalex.ts": {
+        askOpenAlex: (...args) => {
+          calls++;
+          return request(...args);
         },
       },
       "src/cite/sources.ts": { cleanDOI: (item) => item.doi },
@@ -239,7 +236,7 @@ test("a transient detail failure retries after 30 seconds when connectivity reco
 test("a DOI accessor failure safely invalidates transport callbacks and late responses", async () => {
   let complete;
   let shouldContinue;
-  const h = fixture((_method, _url, options) => {
+  const h = fixture((_path, options) => {
     shouldContinue = options.shouldContinue;
     return new Promise((resolve) => {
       complete = resolve;

@@ -1,4 +1,5 @@
-import { http, politeParam, type HttpResult } from "../core/http";
+import type { HttpResult } from "../core/http";
+import { askOpenAlex } from "../core/openalex";
 import { cache } from "../core/storage";
 import { getPref } from "../utils/prefs";
 import { cleanDOI } from "../cite/sources";
@@ -74,11 +75,10 @@ async function fetchAuthorships(
   let job = pending.get(key);
   if (!job) {
     const consumers = new Set([valid]);
-    const url = `https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?select=authorships${politeParam("&")}`;
-    const promise = http.requestResult("GET", url, {
-      responseType: "json",
-      shouldContinue: () => [...consumers].some((isValid) => isValid()),
-    });
+    const promise = askOpenAlex(
+      `works/doi:${encodeURIComponent(doi)}?select=authorships`,
+      { shouldContinue: () => [...consumers].some((isValid) => isValid()) },
+    );
     job = { consumers, promise };
     pending.set(key, job);
   } else job.consumers.add(valid);
