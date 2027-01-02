@@ -373,7 +373,8 @@ select and copy its text, or right-click to copy a whole field.
 - **Affiliations**: **Fetch affiliations** sends the DOI to OpenAlex. To have it done by
   itself, turn it on at **Settings → Side pane → Assessment**.
 - **Abstract**: if it is missing or incomplete, **Fetch abstract** looks it up in Europe
-  PMC, PubMed or Crossref by DOI or PMID. It is only shown, never written to the item.
+  PMC, PubMed, Crossref or OpenAlex by DOI or PMID. It is only shown, never written to the
+  item.
 - **Translate** shows a translation, and **Original** goes back. Zest first uses the
   service and target language you chose in the Translate for Zotero plugin. Without the
   plugin, or when its service fails, Microsoft Translator takes over and Zest says so.

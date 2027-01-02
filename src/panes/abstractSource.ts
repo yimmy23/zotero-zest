@@ -1,4 +1,5 @@
 import { http, type HttpResult } from "../core/http";
+import { askOpenAlex } from "../core/openalex";
 import { cache } from "../core/storage";
 import { getExtraLine } from "../utils/extra";
 import { normalizeAbstractText } from "./abstractText";
@@ -6,7 +7,7 @@ import { normalizeAbstractText } from "./abstractText";
 /** Identifier-only, user-triggered lookups. Never writes a Zotero item. */
 export interface AbstractRecord {
   text: string;
-  source: "Europe PMC" | "PubMed" | "Crossref";
+  source: "Europe PMC" | "PubMed" | "Crossref" | "OpenAlex";
   url: string;
   fetchedAt: number;
   doi?: string;
@@ -35,6 +36,7 @@ const NS = "abstracts";
 const POSITIVE_TTL = 30 * 24 * 60 * 60 * 1000;
 const MISS_TTL = 6 * 60 * 60 * 1000;
 const MAX_TEXT = 40_000;
+const OPENALEX_WORK = /^https:\/\/openalex\.org\/W\d+$/;
 cache.configure(NS, 500);
 
 let generation = 0;
@@ -110,7 +112,8 @@ function sanitizeRecord(raw: unknown): AbstractRecord | null {
     (r.source === "Crossref" &&
       !!doi &&
       !pmid &&
-      r.url === `https://doi.org/${encodeURIComponent(doi)}`);
+      r.url === `https://doi.org/${encodeURIComponent(doi)}`) ||
+    (r.source === "OpenAlex" && !!(doi || pmid) && OPENALEX_WORK.test(r.url));
   if (!validURL) return null;
   return {
     text,
@@ -148,6 +151,13 @@ function failure(result: HttpResult): AbstractResult | undefined {
   return { kind: result.kind === "not-found" ? "missing" : result.kind };
 }
 
+const ONCE = {
+  timeout: 12_000,
+  retries: 0,
+  // This module owns cache lifetime; cancelled/invalid bodies never persist.
+  noCache: true,
+};
+
 async function request(
   url: string,
   valid: () => boolean,
@@ -157,10 +167,7 @@ async function request(
     return await http.requestResult("GET", url, {
       responseType,
       shouldContinue: valid,
-      timeout: 12_000,
-      retries: 0,
-      // This module owns cache lifetime; cancelled/invalid bodies never persist.
-      noCache: true,
+      ...ONCE,
     });
   } catch {
     return {
@@ -360,6 +367,49 @@ async function crossref(
   };
 }
 
+/** OpenAlex says of every word where it stands. Undefined if one got lost. */
+function inOrder(index: object): string | undefined {
+  const words = Object.entries(index)
+    .flatMap(([word, places]) => [places].flat().map((at) => ({ at, word })))
+    .sort((a, b) => a.at - b.at);
+  return words.every(({ at }, place) => at === place)
+    ? words.map(({ word }) => word).join(" ")
+    : undefined;
+}
+
+async function openAlex(
+  { doi, pmid }: Identity,
+  valid: () => boolean,
+): Promise<AbstractResult> {
+  const response = await askOpenAlex(
+    `works/${doi ? `doi:${encodeURIComponent(doi)}` : `pmid:${pmid}`}?select=id,doi,ids,abstract_inverted_index`,
+    { shouldContinue: valid, ...ONCE },
+  );
+  const failed = failure(response);
+  if (failed) return failed;
+  const work = response.value;
+  if (!OPENALEX_WORK.test(work.id)) return { kind: "error" };
+  const its = pmidOf(String(work.ids?.pmid || "").replace(/^.*\//, ""));
+  if (pmid && its && its !== pmid) return { kind: "error" };
+  // another version of the paper, or one that can't be told to be this one
+  if ((doi && doiOf(work.doi) !== doi) || (pmid && !its))
+    return { kind: "missing" };
+  if (!work.abstract_inverted_index) return { kind: "missing" };
+  const text = recordText(inOrder(work.abstract_inverted_index));
+  if (!text) return { kind: "error" };
+  return {
+    kind: "ok",
+    record: {
+      text,
+      source: "OpenAlex",
+      url: work.id,
+      fetchedAt: Date.now(),
+      ...(doi ? { doi } : {}),
+      ...(pmid ? { pmid } : {}),
+    },
+  };
+}
+
 async function resolveAbstract(
   identity: Identity,
   valid: () => boolean,
@@ -378,6 +428,14 @@ async function resolveAbstract(
   // never let this fallback mask a DOI/PMID conflict rejected by the sources above.
   if (result.kind !== "ok" && valid() && identity.doi && !identity.pmid) {
     result = await crossref(identity, valid);
+    results.push(result);
+  }
+  // OpenAlex comes last: its text has lost the paragraphs. It knows both
+  // identifiers, but what was refused for a conflict above stays refused.
+  const refused =
+    identity.doi && identity.pmid && results.some((r) => r.kind === "error");
+  if (result.kind !== "ok" && valid() && !refused) {
+    result = await openAlex(identity, valid);
     results.push(result);
   }
   if (!valid()) return { kind: "cancelled" };
