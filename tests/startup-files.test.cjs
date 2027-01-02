@@ -99,6 +99,21 @@ test("closing Zotero only saves, and events before startup do nothing", async ()
   assert.equal(calls.at(-1)[0], "onAppShutdown");
 });
 
+test("the list of plugins asks for the icon of this version", () => {
+  // Zotero keeps a picture by its address: while that list is open, an update
+  // under the same address goes on showing the old one
+  const addon = path.join(path.dirname(module.filename), "../addon");
+  const { icons } = JSON.parse(
+    fs.readFileSync(path.join(addon, "manifest.json"), "utf8"),
+  );
+  assert.deepEqual(Object.keys(icons), ["48", "96"]);
+  for (const address of Object.values(icons)) {
+    const [file, query] = address.split("?");
+    assert.equal(query, "__buildVersion__", address);
+    assert.ok(fs.existsSync(path.join(addon, file)), file);
+  }
+});
+
 test("messages: value, attribute, values for placeables, and the ID when missing", () => {
   const messages = {
     "zest-a": { value: "A", attributes: [{ name: "label", value: "L" }] },
