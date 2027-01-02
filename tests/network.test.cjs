@@ -110,28 +110,90 @@ test("keyed and ordinary requests classify HTTP and transport outcomes identical
 });
 
 test("OpenAlex gets the key in a header, past every log, and its answer is kept in memory", async () => {
-  const h = httpHarness({ body: { id: "https://openalex.org/W1" } });
+  const h = httpHarness({ body: { results: [{ id: "W1" }] } });
   let key = "fake-openalex-key";
   h.mocks["src/core/secrets.ts"] = { getSecret: async () => key };
   const { askOpenAlex } = h.load("src/core/openalex.ts");
   for (const time of ["first", "second"]) {
-    const { kind, value } = await askOpenAlex("works/W1?select=id");
-    assert.deepEqual([kind, value.id], ["ok", "https://openalex.org/W1"]);
+    const { kind, value } = await askOpenAlex("works?filter=doi:a");
+    assert.deepEqual([kind, value.results[0].id], ["ok", "W1"]);
     assert.deepEqual(h.counts(), { publicCalls: 0, secretCalls: 1 }, time);
   }
   assert.deepEqual(h.sent, [
     {
-      url: "https://api.openalex.org/works/W1?select=id",
+      url: "https://api.openalex.org/works?filter=doi:a",
       headers: { Authorization: `Bearer ${key}` },
     },
   ]);
-  await askOpenAlex("works/W1?select=id", { noCache: true });
+  await askOpenAlex("works?filter=doi:a", { noCache: true });
   assert.deepEqual(h.counts(), { publicCalls: 0, secretCalls: 2 });
   assert.equal(h.logs.join(" ").includes(key), false);
 
   key = "";
-  await askOpenAlex("works/W2?select=id");
+  await askOpenAlex("works?filter=doi:b");
   assert.deepEqual(h.counts(), { publicCalls: 1, secretCalls: 2 });
+});
+
+test("only lists need the key for OpenAlex: for a single record nobody looks it up", async () => {
+  const h = httpHarness();
+  let looked = 0;
+  h.mocks["src/core/secrets.ts"] = {
+    getSecret: async () => (looked++, "fake-openalex-key"),
+  };
+  const { askOpenAlex } = h.load("src/core/openalex.ts");
+  for (const path of [
+    "works/doi:10.5555/a?select=id",
+    "sources/issn:1234-5679",
+    "autocomplete/sources?q=Example",
+  ])
+    assert.equal((await askOpenAlex(path)).kind, "ok");
+  assert.deepEqual(
+    { looked, ...h.counts() },
+    { looked: 0, publicCalls: 3, secretCalls: 0 },
+  );
+  for (const list of ["works?filter=doi:a", "authors?filter=orcid:a"])
+    await askOpenAlex(list);
+  assert.deepEqual(
+    { looked, ...h.counts() },
+    { looked: 2, publicCalls: 3, secretCalls: 2 },
+  );
+});
+
+test("a list whose key is refused is asked for without it, and a wrong key isn't sent again", async () => {
+  for (const [status, sentAgain] of [
+    [401, 0],
+    // not activated yet: the next list may find it is
+    [403, 1],
+  ]) {
+    const h = httpHarness({ status });
+    h.context.Zotero.HTTP.request = async () => ({
+      status: 200,
+      response: { results: [] },
+      getResponseHeader: () => null,
+    });
+    let key = "fake-wrong-key";
+    h.mocks["src/core/secrets.ts"] = { getSecret: async () => key };
+    const { askOpenAlex } = h.load("src/core/openalex.ts");
+    const list = async (id) =>
+      (await askOpenAlex(`works?filter=doi:${id}`)).kind;
+    assert.equal(await list("a"), "ok", `${status}`);
+    assert.equal(h.sent.length, 1);
+    assert.equal(await list("b"), "ok");
+    assert.equal(h.sent.length, 1 + sentAgain, `${status}`);
+    key = "fake-other-key";
+    assert.equal(await list("c"), "ok");
+    assert.equal(h.sent.length, 2 + sentAgain);
+    assert.equal(h.sent.at(-1).headers.Authorization, `Bearer ${key}`);
+    assert.doesNotMatch(h.logs.join(" "), /fake-/);
+  }
+});
+
+test("a list that fails for another reason isn't asked for twice", async () => {
+  const h = httpHarness({ status: 400 });
+  h.mocks["src/core/secrets.ts"] = { getSecret: async () => "fake-key" };
+  const { askOpenAlex } = h.load("src/core/openalex.ts");
+  assert.equal((await askOpenAlex("works?filter=nonsense")).status, 400);
+  assert.deepEqual(h.counts(), { publicCalls: 0, secretCalls: 1 });
 });
 
 test("a secret that is in the address is never in the cache", async () => {

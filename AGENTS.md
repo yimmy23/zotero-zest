@@ -120,7 +120,8 @@ These are not style preferences. Breaking one is a bug even if everything still 
    Secret-bearing requests go through `core/http.ts` with `secret`, which bypasses Zotero's HTTP
    logging: `"header"` when the key is in a header only, `true` when the address has it, which also
    keeps the answer out of the cache. Zest and Refs share the key for OpenAlex, as one record of the
-   login manager (`kit/logins.ts`); neither hands it out through its API.
+   login manager (`kit/logins.ts`); neither hands it out through its API. It goes with lists only:
+   single records are free, and a wrong key must not get in their way.
 4. **Nothing hits the network unless the user asked.** Auto-fetch is a preference; a batch stops when a
    source throttles; back-off is never cleared by a "force" flag.
 5. **Full teardown restores Zotero exactly — and nothing else.** And the other way round: Zotero
