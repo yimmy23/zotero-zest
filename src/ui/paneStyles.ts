@@ -105,7 +105,7 @@ export const PANE_CSS = `
 
     /* 判断依据 */
     /* a word that does something looks like one, as on the card of Refs */
-    .zest-info .zest-btn:not(.zest-btn-fill, .zest-btn-primary, :disabled, :has(> .zest-icon)) { color: var(--zest-accent-strong); }
+    .zest-info .zest-btn:enabled:not(.zest-btn-fill):not(.zest-btn-primary):not(:has(> .zest-icon)) { color: var(--zest-accent-strong); }
     .zest-info-title { margin: 0; font-size: calc(var(--zest-text) * 1.077); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; }
     .zest-info-original { margin-top: -3px; color: var(--zest-note); font-size: calc(var(--zest-text) * .962); overflow-wrap: anywhere; }
     .zest-info-venue { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--zest-note); }
