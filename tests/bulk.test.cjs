@@ -10,7 +10,7 @@ const cited = (count) => ({ message: { "is-referenced-by-count": count } });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** Papers, the commands for them, and a network that answers when told to. */
-function library({ prefs = {}, at, ...options } = {}) {
+function library({ prefs = {}, at = "2027-01-02", ...options } = {}) {
   const time = clock(at);
   const host = zoteroHost({
     prefs: {
@@ -29,7 +29,8 @@ function library({ prefs = {}, at, ...options } = {}) {
           url,
           async answer(status, value = null) {
             resolve({ status, response: value, getResponseHeader: () => null });
-            await time.pass(0);
+            // the time between two requests to OpenAlex
+            await time.pass(105);
           },
         }),
       ),
@@ -146,7 +147,6 @@ test("one source falling silent leaves the papers to the other", async () => {
 
 test("a source that can't be reached is asked again after a minute, in the same run", async () => {
   const f = library({
-    at: "2027-01-02T00:00:00Z",
     papers: papers(3),
     prefs: { "cite.useOpenAlex": true },
   });

@@ -217,6 +217,54 @@ test("when OpenAlex has given out all lists of the day, only lists without a key
   assert.equal(await ask("works?filter=doi:10.5555/b"), "throttled");
 });
 
+test("single records are asked for although an older copy of the other plugin made all of OpenAlex wait", async () => {
+  // Up to 2.1.0 both plugins note the refusal of a list for the whole host.
+  const h = httpHarness();
+  const quiet = Date.now() + 36_000_000;
+  h.context.Zotero.__sharedRequestLimits = JSON.stringify({
+    "api.openalex.org": { active: [], next: {}, quiet },
+  });
+  // whoever waits here gives up instead of waiting for tomorrow
+  let waits = 0;
+  h.context.Zotero.Promise.delay = async () => void waits++;
+  const { kind } = await h.http.requestResult(
+    "GET",
+    "https://api.openalex.org/works/doi:10.5555/a",
+    { shouldContinue: () => waits < 3 },
+  );
+  assert.equal(kind, "ok");
+});
+
+test("one after another, no more than ten requests a second go to OpenAlex", () => {
+  let now = 1_000_000;
+  const h = createHarness({
+    globals: {
+      Zotero: {},
+      Date: class extends Date {
+        static now = () => now;
+      },
+    },
+  });
+  const { enter, limitOf } = h.load("src/kit/limits.ts");
+  for (const path of ["works/doi:10.5555/a", "works?filter=doi:10.5555/a"]) {
+    const limit = limitOf(`https://api.openalex.org/${path}`);
+    const starts = [];
+    while (starts.length < 40) {
+      const { leave, wait } = enter(limit);
+      if (leave) {
+        starts.push(now);
+        // answered quickly
+        now += 5;
+        leave();
+      } else now += wait;
+    }
+    starts.forEach((start, n) => {
+      const within = starts.slice(n).filter((at) => at < start + 1_000);
+      assert.ok(within.length <= 10, `${path}: ${within.length} in a second`);
+    });
+  }
+});
+
 test("a queued request checks cancellation and a newly received host back-off before sending", async () => {
   for (const mode of ["cancel", "throttle"]) {
     const completions = [];
