@@ -186,6 +186,27 @@ for (const change of [
   });
 }
 
+for (const field of ["PMID", "extra"]) {
+  test(`a paper with only a PubMed ID (${field}) is asked about at OpenAlex`, async () => {
+    const h = fixture({ source: "OpenAlex" });
+    h.prefs.set("cite.useCrossref", true);
+    h.fields.DOI = "";
+    h.fields[field] = field === "PMID" ? "30722126" : "PMID: 30722126";
+    const update = h.cite.updateCitations(h.item);
+    await setImmediate();
+    assert.equal(h.requests.length, 1);
+    assert.match(
+      h.requests[0].url,
+      /^https:\/\/api\.openalex\.org\/works\/pmid:30722126\?/,
+    );
+    h.reply(0, 2);
+    const { status, info } = await update;
+    assert.equal(status, "updated");
+    assert.equal(info.count, 2);
+    assert.equal(info.source, "OpenAlex");
+  });
+}
+
 test("equivalent DOI spelling does not invalidate a citation request", async () => {
   const h = fixture();
   const update = h.cite.updateCitations(h.item);

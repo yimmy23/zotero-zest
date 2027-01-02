@@ -16,7 +16,7 @@ import { getSecret } from "../core/secrets";
  * Citation-count sources, cheapest and most reliable first:
  *
  *   Crossref        DOI only, no key, polite pool          `is-referenced-by-count`
- *   OpenAlex        DOI singleton (0 credits), no key      `cited_by_count`
+ *   OpenAlex        DOI/PMID singleton (free), no key      `cited_by_count`
  *   Semantic Scholar DOI/PMID, optional key                `citationCount`
  *
  * Google Scholar is deliberately absent: scraping it gets the user's IP
@@ -101,8 +101,10 @@ export async function fetchOpenAlexCitations(
   shouldContinue?: () => boolean,
 ): Promise<CiteResult | null> {
   const doi = cleanDOI(item);
-  if (!doi) return null;
-  const url = `https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?select=cited_by_count,authorships${politeParam("&")}`;
+  const pmid = pmidOf(item);
+  const id = doi ? `doi:${encodeURIComponent(doi)}` : pmid && `pmid:${pmid}`;
+  if (!id) return null;
+  const url = `https://api.openalex.org/works/${id}?select=cited_by_count,authorships${politeParam("&")}`;
   const res = await requestBody(
     url,
     {
@@ -112,8 +114,9 @@ export async function fetchOpenAlexCitations(
     },
     onFailure,
   );
-  // free ride for author identities: same request, remember who wrote it
-  const rows = compactAuthorships(res?.authorships, doi);
+  // free ride for author identities: same request, remember who wrote it. The
+  // cache checks them by DOI, so without one there is nothing to check.
+  const rows = doi ? compactAuthorships(res?.authorships, doi) : null;
   if (
     rows &&
     shouldContinue?.() !== false &&
