@@ -58,6 +58,12 @@ PROBES = {
         "native SQLite quick_check passes",
     },
 }
+# and every check that the record of failures counts on
+for _probe, _check in re.findall(
+    r"`scripts/([\w-]+)-probe\.js › ([^`]+)`",
+    (ROOT / "docs" / "failures.zh-CN.md").read_text(encoding="utf-8"),
+):
+    PROBES.setdefault(_probe, set()).add(_check)
 
 
 def require(ok, reason):

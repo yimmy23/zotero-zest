@@ -240,6 +240,11 @@ function zoteroHost({
     getTags() {
       return this.tags.map((tag) => ({ ...tag }));
     }
+    getItemsListTags() {
+      return this.tags
+        .filter(({ tag }) => colors.has(tag))
+        .map(({ tag }) => ({ tag, color: colors.get(tag).color }));
+    }
     hasTag(name) {
       return this.tags.some(({ tag }) => tag === name);
     }
@@ -285,6 +290,10 @@ function zoteroHost({
     /** As in Zotero, what is changed while a save is under way is forgotten. */
     async saveTx() {
       if (this.saveFails) throw new Error("database is locked");
+      // one after the other
+      while (this.saving) await this.saving;
+      let ended;
+      this.saving = new Promise((resolve) => (ended = resolve));
       const { fields, tags } = structuredClone({
         fields: this.fields,
         tags: this.tags,
@@ -292,6 +301,8 @@ function zoteroHost({
       await null;
       Object.assign(this.fields, fields);
       this.tags = tags;
+      this.saving = undefined;
+      ended();
       this.version++;
       did.saved.push(this.id);
       await notify("modify", "item", [this.id]);

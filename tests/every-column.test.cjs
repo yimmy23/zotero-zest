@@ -2,27 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { config } = require("../package.json");
 const { createHarness } = require("./helpers.cjs");
-const { clock, zoteroHost } = require("./zotero-fixture.cjs");
+const { clock, DEFAULTS, zoteroHost } = require("./zotero-fixture.cjs");
 
 /* What holds for one column of Zest holds for all of them, new ones too. */
 
-const SWITCHES = [
-  "reading",
-  "status",
-  "rating",
-  "tags",
-  "textTags",
-  "annots",
-  "pubtags",
-  "if",
-  "venue",
-  "authors",
-  "firstAuthor",
-  "lastAuthor",
-  "citations",
-  "within",
-  "remark",
-];
+const SWITCH = new RegExp(`^${config.prefsPrefix}\\.(column\\.\\w+\\.enable)$`);
+const SWITCHES = Object.keys(DEFAULTS).flatMap(
+  (name) => name.match(SWITCH)?.[1] ?? [],
+);
 
 const PAPER = {
   author: ["Smith, Ann", "Lee, Bo"],
@@ -32,6 +19,19 @@ const PAPER = {
   extra: "rate: 3\nremark: hm\n10 citations (Crossref/DOI) [2026-09-01]",
   marks: [{ text: "one" }],
   reading: { pages: 10, seconds: [60] },
+};
+
+/** what was looked up about its journal */
+const JOURNAL = {
+  key: "issn:0028-0836",
+  lookupVersion: 99,
+  name: "Nature",
+  issn: "0028-0836",
+  issns: ["0028-0836"],
+  values: [
+    { field: "sci", value: "Q1", source: "easyscholar" },
+    { field: "sciif", value: "50.5", source: "easyscholar" },
+  ],
 };
 
 /** Zotero's list, as far as its order and its rows go. */
@@ -50,14 +50,23 @@ class Rows {
 /** The plugin with all of its columns in the list of the main window. */
 async function allColumns() {
   const time = clock("2026-10-01T09:00:00");
+  let journalIsKnown;
   const host = zoteroHost({
     time,
     papers: [PAPER, { author: "", year: "" }],
     prefs: {
       "rating.display": "column",
-      ...Object.fromEntries(
-        SWITCHES.map((name) => [`column.${name}.enable`, true]),
-      ),
+      ...Object.fromEntries(SWITCHES.map((name) => [name, true])),
+    },
+    tagColors: { plain: "#ff6666" },
+    mocks: {
+      "src/rank/index.ts": (real) => ({
+        ...real,
+        startRankService(refresh) {
+          journalIsKnown = refresh;
+          real.startRankService(refresh);
+        },
+      }),
     },
   });
   const { Zotero, main, library, Item } = host;
@@ -90,20 +99,24 @@ async function allColumns() {
       itemTree: view,
     }),
     getRow: (index) => ({ ref: rows[index] }),
-    getRowIndexByID: () => false,
+    getRowIndexByID: (id) => rows.findIndex((item) => item.id === id),
     invalidateRowCache() {},
     getSortFields: () => [view._sortedColumn?.dataKey],
     sort: async (ids) => void sorts.push(ids),
   });
-  view.tree.invalidate = () => {};
+  view.tree.invalidate = view.tree.invalidateRow = () => {};
   const harness = createHarness(host.options);
-  await harness.load("src/reading/store.ts").readingStore.load();
+  const { readingStore } = harness.load("src/reading/store.ts");
+  await readingStore.load();
+  harness
+    .load("src/core/storage.ts")
+    .cache.set("rank", JOURNAL.key, { ...JOURNAL, updated: time.Date.now() });
   const { features } = harness.load("src/features.ts");
   const feature = (name) => features.find(({ id }) => id === name);
   const registered = feature("columns").registered();
   await time.pass(1000);
   await registered;
-  feature("sorting")?.window(main);
+  feature("sorting")?.window?.(main);
   const [pdf] = library[0].getAttachments().map((id) => Zotero.Items.get(id));
   const draw = (key, item) => {
     rows[0] = item;
@@ -115,6 +128,9 @@ async function allColumns() {
   return {
     ...host,
     time,
+    readingStore,
+    pdf,
+    journalIsKnown: () => journalIsKnown([library[0].id]),
     columns,
     view,
     sorts,
@@ -158,12 +174,14 @@ test("every column puts papers without a value last, both ways, and keeps its di
 });
 
 test("every column leaves a note and a file empty", async () => {
-  const { columns, draw, others, library } = await allColumns();
-  const filled = new Set();
+  const { columns, draw, others, library, time } = await allColumns();
+  // some are asked for when a row is drawn, and come later
+  for (const key of columns.keys()) draw(key, library[0]);
+  await time.pass(5000);
   for (const key of columns.keys()) {
     const { data, cell } = draw(key, library[0]);
-    if (data) filled.add(key);
-    if (data && cell) assert.ok(cell.childElementCount, key);
+    assert.ok(data, `${key} has nothing to show; give PAPER something for it`);
+    if (cell) assert.ok(cell.childElementCount, key);
     for (const item of others) {
       const { data: none, cell: blank } = draw(key, item);
       assert.equal(none, "", `${key}, ${item.kind}`);
@@ -176,7 +194,6 @@ test("every column leaves a note and a file empty", async () => {
       );
     }
   }
-  assert.ok(filled.size >= 9, `only ${[...filled]} had something to show`);
 });
 
 test("every setting that a column reads changes the list, and its order with it", async () => {
@@ -209,6 +226,8 @@ test("every setting that a column reads changes the list, and its order with it"
     asked = undefined;
     return all;
   };
+  for (const key of columns.keys()) draw(key, library[0]);
+  await time.pass(5000);
   let sorted = 0;
   for (const [key, column] of columns) {
     const drawn = reads(() => draw(key, library[0]));
@@ -234,4 +253,30 @@ test("every setting that a column reads changes the list, and its order with it"
     }
   }
   assert.ok(sorted >= 10, `${sorted} settings were tried`);
+});
+
+test("what is known later puts a list in its order again", async () => {
+  const f = await allColumns();
+  const { columns, draw, library, view, sorts, time, readingStore, pdf } = f;
+  const [paper] = library;
+  const read = () =>
+    readingStore.addSample(paper.libraryID, paper.key, pdf.key, 1, 600, 10);
+  for (const [key, happens] of [
+    // these are asked for by the row itself
+    ["zest-annots", () => {}],
+    ["zest-within", () => {}],
+    ["zest-reading", read],
+    ["zest-status", read],
+    ["zest-pubtags", f.journalIsKnown],
+    ["zest-if", f.journalIsKnown],
+  ]) {
+    assert.ok(columns.has(key), key);
+    await time.pass(5000);
+    view._sortedColumn = { dataKey: key, sortDirection: 1 };
+    sorts.length = 0;
+    draw(key, paper);
+    happens();
+    await time.pass(5000);
+    assert.ok(sorts.length, `${key} stays in the order it had without it`);
+  }
 });

@@ -6,7 +6,7 @@ const path = require("node:path");
 const root = path.resolve(path.dirname(module.filename), "..");
 
 /** What readers said isn't Chinese, and what it is called instead. */
-const TURNED_DOWN = [[/还没有收(?!录)/, "未在文库"]];
+const TURNED_DOWN = [[/还没有收(?![录到])/, "未在文库"]];
 
 /* Refs has the same list, in scripts/locale-regression.mjs. */
 test("words that readers turned down don't come back", () => {

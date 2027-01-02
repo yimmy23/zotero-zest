@@ -240,6 +240,14 @@ test("a library view that loads late gets everything the first one got, its orde
   await bindLibraryViews(win);
   const first = got.splice(0).map(([name]) => name);
   assert.ok(first.includes("order"));
+  const second = addView();
+  await bindLibraryViews(win);
+  assert.deepEqual(
+    got.splice(0).flatMap(([name, place]) => (name === "button" ? place : [])),
+    [views[0], second],
+  );
+  second.remove();
+  views.pop();
   const late = addView();
   win.ZoteroPane.libraryView = late;
   const { itemsView } = late;

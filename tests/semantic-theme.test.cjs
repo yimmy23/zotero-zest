@@ -295,6 +295,13 @@ test("small print is dark enough, and the side pane follows Zotero's density", (
   );
   for (const [, size] of PANE_CSS.matchAll(/--zest-text\) \* (\.\d+)/g))
     assert.ok(Number(size) >= 0.885, size);
+  const { NOTE } = load("src/kit/palette.ts");
+  const share = NOTE.match(/--fill-primary, CanvasText\) (\d+)%/)[1] / 100;
+  for (const [text, ground] of [
+    ["#222222", "#e6e6e6"],
+    ["#d8d8d8", "#3a3a3a"],
+  ])
+    assert.ok(contrast(mix(text, share, ground), channels(ground)) >= 4.5);
   assert.match(PANE_CSS, /:root\[zoteroUIDensity="compact"\] \.zest-info \{/);
 });
 

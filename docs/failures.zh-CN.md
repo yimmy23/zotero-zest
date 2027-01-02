@@ -1,26 +1,27 @@
 # Zest 出过的错误
 
 1. 每个错误在这里有一条：看到什么、原因、怎样发现、哪个测试守住它。
-2. 错误按种类放。每一类有一个测试，把同类的东西全部查一遍；机器判断不了的，写一行发布前要用眼睛看什么。
+2. 错误按种类放。能写成测试的，每一类有一个测试把同类的东西全部查一遍（都查）；机器判断不了的，写一行发布前要用眼睛看什么。
 3. 提交时自动核对（`npm run failures`）：没有测试，或者写着的测试改了名、删掉了，检查就不通过，并说明怎么补。
 4. 发布前运行 `npm run eyes`，它按这一版改过的地方列出要看的几项，看完才能发布。
 5. 修新的错误：先让测试在旧代码上失败，再修，再添一条；如果这一类原有的检查发现不了它，把检查也补上。
+6. 这里是公开的，不写真实文库的内容、密钥、人名和电脑上的路径。推测的原因要写明是推测。
 
 ## 文献列表的列
 
-- 都查：`tests/every-column.test.cjs › every column puts papers without a value last, both ways, and keeps its direction`、`tests/every-column.test.cjs › every setting that a column reads changes the list, and its order with it`、`tests/every-column.test.cjs › every column leaves a note and a file empty`
+- 都查：`tests/every-column.test.cjs › every column puts papers without a value last, both ways, and keeps its direction`、`tests/every-column.test.cjs › every setting that a column reads changes the list, and its order with it`、`tests/every-column.test.cjs › what is known later puts a list in its order again`、`tests/every-column.test.cjs › every column leaves a note and a file empty`
 - 发布前看：每一列点两次列名，升序和降序都看；再选中一行，在列表有焦点和没有焦点时各看一次：没有糊成一团或陷进底色的图形。窗口收到 1000 像素宽，标题仍读得出。
 - 相关：`src/columns`、`src/views`、`src/ui/marks.ts`、`src/ui/listStyles.ts`
 
 ### 按 Zest 的列排序，点不出降序；降序时没有数据的排在最前
 
-- 原因：Zotero 只记住列偏好里已有的列的方向，降序时连空值一起倒，启动时又先排序后注册列；排序键缺一项，后面的就往前顶。现在补上记录，空值总在最后，注册和数据变化后重排。
+- 原因：Zotero 只记住列偏好里已有的列的方向，降序时连空值一起倒，启动时又先排序后注册列。现在补上记录，空值总在最后，注册和数据变化后重排，重启后次序不变。
 - 发现：2.0.1，Zotero 10 和 11。只点一次升序发现不了。
-- 测试：`tests/every-column.test.cjs › every column puts papers without a value last, both ways, and keeps its direction`、`tests/sorting.test.cjs › only lists ordered by what has changed are sorted again, hidden ones once they are seen`、`tests/library-views.test.cjs › a library view that loads late gets everything the first one got, its order too`、`scripts/phase-e-probe.js › sort.papersWithoutValueComeLast`
+- 测试：`tests/every-column.test.cjs › every column puts papers without a value last, both ways, and keeps its direction`、`tests/sorting.test.cjs › only lists ordered by what has changed are sorted again, hidden ones once they are seen`、`tests/library-views.test.cjs › a library view that loads late gets everything the first one got, its order too`、`scripts/phase-e-probe.js › sort.papersWithoutValueComeLast`、`tests/every-column.test.cjs › what is known later puts a list in its order again`
 
 ### 只有影响因子的期刊排到一区前面
 
-- 原因：排序键里缺一项，后面的就往前顶。每个字段各占一位。
+- 原因：排序键里缺一项时，后面的补到了前面的位置。每个字段各占一位。
 - 发现：2.0.1。文库里要有只有影响因子、没有分区的期刊。
 - 测试：`tests/sorting.test.cjs › ranks are compared field by field, also where a journal lacks one`
 
@@ -46,7 +47,7 @@
 
 - 原因：固定分成 40 段，与列宽无关。改为与阅读热度同一种画法，最多 10 格。
 - 发现：1.7.4 之后的开发分支。
-- 测试：`tests/list-cells.test.cjs › annotations are drawn over the pages of the paper, the way reading is`
+- 测试：`tests/list-cells.test.cjs › annotations are drawn over the pages of the paper, the way reading is`、`tests/annotations.test.cjs › page count changes rescale the histogram; time-only ticks do no work`
 
 ### 页热度画成标题下的细线，像误画的下划线
 
@@ -66,10 +67,10 @@
 - 发现：1.7.4 之后的开发分支。
 - 测试：`tests/layouts.test.cjs › in a narrow list the line names the columns that found no room`、`scripts/ui-probe.js › layouts.titleKeepsItsRoom`、`scripts/ui-probe.js › layouts.everyHeaderCanBeRead`
 
-### 给分类设的专用布局，在启动后的第一个列表里不生效
+### 给分类设的专用布局，在启动后的第一个列表和新标签页里不生效
 
-- 原因：列表还没画好就去查它的列。只查宿主的方法，第一个列表没好时等它好了再问一次。
-- 发现：列布局开发分支。重启后直接看第一个列表，不要先切换分类。
+- 原因：列表还没画好就去查它的列。只查宿主的方法，第一个列表没好时等它好了再问一次。在那里换布局，还会改到所有分类。
+- 发现：列布局开发分支。重启后直接看第一个列表，再开一个新标签页；先切换分类就看不出来。
 - 测试：`tests/column-sets.test.cjs › the first list after a start has the layout of its collection`、`tests/column-sets.test.cjs › Zest that comes while the first list is on its way asks again`、`scripts/phase-e-probe.js › layout.placeHasItsOwnColumns`
 
 ### 同一毫秒里新建的两个布局只剩一个
@@ -80,13 +81,13 @@
 
 ## 侧栏的区块
 
-- 都查：`tests/every-section.test.cjs › in every section, content that comes late moves nothing below it, for as long as it is there`、`tests/pane-closing.test.cjs › closing a section doesn't scroll the item pane`
+- 都查：`tests/every-section.test.cjs › in every section, content that comes late moves nothing below it, for as long as it is there`、`tests/every-section.test.cjs › every setting that a section reads draws it again`、`tests/pane-closing.test.cjs › closing a section doesn't scroll the item pane`
 - 发布前看：刚打开 PDF 就点开“判断依据”，再收起、展开：标题不从指针下跑开。选一篇作者和机构都很多的论文，把侧栏收到最窄看一遍。
 - 相关：`src/panes`、`src/kit/sections.ts`、`src/ui/paneStyles.ts`
 
 ### 刚打开就点“判断依据”，标题随后被推走八百多像素
 
-- 原因：上方的列表晚到，而 Zotero 关掉了浏览器的滚动锚定。区块变高或变矮时补上同样的距离，滚动途中等它停下再到目标一次。
+- 原因：上方的列表晚到，把下面的内容推走；浏览器本来会保持位置，Zotero 关掉了它。区块变高或变矮时补上同样的距离，滚动途中等它停下再到目标一次。
 - 发现：2.0.1，Zotero 10 和 11。必须在列表加载完之前点，加载完再点看不出来。
 - 测试：`tests/every-section.test.cjs › in every section, content that comes late moves nothing below it, for as long as it is there`、`tests/pane-growing.test.cjs › the section that was pressed stays under the pointer until the user scrolls`
 
@@ -101,6 +102,12 @@
 - 原因：“全部机构”按钮插在标签和内容之间，把内容挤进标签列。按钮放到内容之后，标签以外的都在第二列。
 - 发现：2.0.0 发布前。选一篇机构很多的论文。
 - 测试：`tests/pane-authors.test.cjs › of many institutions three show, one of each part among them, and none loses its part`、`scripts/phase-e-probe.js › info.labelsAndValuesShareOneGrid`
+
+### 在设置里改了期刊字段、作者写法或标签规则，侧栏仍是旧样子
+
+- 原因：侧栏只在清单上的设置变化时重画，清单漏了十几项。补齐，并由测试逐项核对侧栏读过的设置。
+- 发现：2.1.0 之后，由检查每个区块的测试发现。开着侧栏改设置，不要换文献。
+- 测试：`tests/every-section.test.cjs › every setting that a section reads draws it again`
 
 ### 刷新被引数后看不到进度和结果
 
@@ -166,13 +173,13 @@
 
 - 原因：深浅比例在根元素上，所选颜色却写在里面，取不到值。颜色也放到根元素。
 - 发现：2.0.0。
-- 测试：`tests/settings-colors.test.cjs › one of six accents is on, and another takes its place everywhere`
+- 测试：`tests/settings-colors.test.cjs › any other colour can be the accent; then none of the six is on`
 
 ### 设置的示例里，各等级的分区标签全是灰色
 
 - 原因：示例期刊没有先推断等级。与真实期刊走同一段代码。
 - 发现：2.0.0 重新设计时，由测试发现。
-- 测试：`tests/settings-colors.test.cjs › a grade is shown in its colour, named, and changed on the spot`
+- 测试：`tests/settings-colors.test.cjs › only the column that a setting changes is pointed at`
 
 ### AI 设置同时显示所有服务的输入框
 
@@ -224,9 +231,9 @@
 
 ### Zotero 11 上换不掉也删不掉已保存的密钥，新密钥以明文写进设置
 
-- 原因：Zotero 10 只有 `removeLogin`，Zotero 11 只有 `removeLoginAsync`。按现有的那个调用；登录管理器不收时不保存，也不写进设置。
+- 原因：Zotero 10 只有 `removeLogin`，Zotero 11 只有 `removeLoginAsync`。按现有的那个调用；登录管理器不收时不保存，也不写进设置。旧版留下的明文在启动时移走。
 - 发现：1.7.4。两个版本的 Zotero 都要换一次、删一次。
-- 测试：`tests/secrets.test.cjs › a key is saved, replaced and removed, and is in no preference`、`tests/settings-keys.test.cjs › a key that can't be saved is saved nowhere; it stays in the field, and red words say so`、`scripts/phase-e-probe.js › secrets.savedReplacedAndRemoved`
+- 测试：`tests/secrets.test.cjs › a key is saved, replaced and removed, and is in no preference`、`tests/settings-keys.test.cjs › a key that can't be saved is saved nowhere; it stays in the field, and red words say so`、`scripts/phase-e-probe.js › secrets.savedReplacedAndRemoved`、`tests/whole-plugin.test.cjs › a key that 1.7.4 left in the clear is moved at start`
 
 ### 没有填密钥时，AI 按钮先读完全文才报错
 
@@ -284,7 +291,7 @@
 
 ### 下载分区表后，自己的期刊表不生效
 
-- 原因：谁后导入谁先作答。下载的表总排在自己导入的之后。
+- 原因：谁先导入谁先作答，下载的表排在了前面。现在下载的表总排在自己导入的之后，与先后无关。
 - 发现：1.7.4 及更早，核对教程时发现。先下载、后导入才看得出。
 - 测试：`tests/showjcr-storage.test.cjs › a table of one's own waits for startup indexing and answers before ShowJCR, after a reload too`、`tests/journal-tables.test.cjs › one's own table answers first, field by field, and links nothing`
 
@@ -314,7 +321,7 @@
 
 ### 私人简记随 BibTeX 和 CSL JSON 导出
 
-- 原因：只去掉了一种写法。导出的副本去掉状态、评级和简记的全部写法，条目本身不变。
+- 原因：只去掉了一种写法，同时有 `rate:` 和 `Rating:` 时漏掉一行。导出的副本去掉状态、评级和简记的全部写法，条目本身不变。
 - 发现：1.7.2 及更早。
 - 测试：`tests/export-patch.test.cjs › every spelling of an owned line is stripped, other fields are not`
 
@@ -336,11 +343,11 @@
 - 发现：1.7.4 之后的开发分支。
 - 测试：`tests/pane-reading.test.cjs › in the notes a field is saved when it is left, a use when it is chosen`
 
-### 标签分支的颜色误用于前缀相同的标签，改名后样式丢失
+### 标签分支的颜色误用于前缀相同的标签；取消颜色时丢了 Emoji，改名后丢了样式
 
 - 原因：按开头几个字匹配。按分隔符匹配整段，颜色与 Emoji 分别继承，改名成功后复制规则。
 - 发现：1.7.2 及更早。
-- 测试：`tests/tag-rules.test.cjs › a branch rule covers its descendants, not tags that share its first letters`、`tests/tag-rules.test.cjs › a renamed branch keeps its style and never overwrites the target's`、`tests/tag-rename.test.cjs › a new branch name containing $ is used literally`
+- 测试：`tests/tag-rules.test.cjs › a branch rule covers its descendants, not tags that share its first letters`、`tests/tag-rules.test.cjs › a renamed branch keeps its style and never overwrites the target's`、`tests/tag-rename.test.cjs › a new branch name containing $ is used literally`、`tests/tag-rules.test.cjs › colour and emoji are inherited and cleared independently`
 
 ## 阅读数据库
 
@@ -355,8 +362,8 @@
 
 ### 启动时停在“正在检查数据库完整性…”
 
-- 原因：上次留下非空的预写日志时，Zotero 会锁住窗口检查阅读库，检查完却没有解锁。记住这次检查的进度标识，结束后交还；经过见下文。
-- 发现：1.0.8 到 1.7.1。要带着非空的预写日志启动，正常退出后再启动看不出来。
+- 原因：上次的阅读记录还有一部分没并入数据库（WAL 文件非空）时，Zotero 会锁住窗口检查阅读库，检查完却没有解锁。记住这次检查的进度标识，结束后交还；经过见下文。
+- 发现：1.0.8 到 1.7.1。要带着非空的 WAL 文件启动，正常退出后再启动看不出来。
 - 测试：`tests/reading-schema.test.cjs › the reading DB returns its startup progress token after the check, even with a prior owner`、`scripts/phase-e-probe.js › lifecycle.walCheckReleasesPane`、`scripts/installed_gate.py › validate`
 
 ### 导入的记录声称有二十亿页，界面卡住
@@ -371,10 +378,10 @@
 - 发布前看：在 Zotero 10 和 11 里，从上一个正式版用 Zotero 自己的更新装上，插件窗口一直开着：图标、三个侧栏标题、右键菜单和工具栏都是新的，停用再启用也正常。和 Refs 一起再装一遍。
 - 相关：`src/hooks.ts`、`src/index.ts`、`src/features.ts`、`src/kit/features.ts`、`addon/bootstrap.js`、`addon/manifest.json`、`zotero-plugin.config.ts`
 
-### 热升级时旧实例清掉新实例的列、接口或其他插件的包装
+### 更新时，旧版清掉了新版的列、接口和其他插件加的东西
 
 - 原因：谁退出谁就全部恢复原样。只拆除自己仍持有的；Zotero 清理后，新实例重新登记。
-- 发现：1.4 各版。要从旧版原地更新，全新安装看不出来。
+- 发现：1.0.0 和 1.0.2 之前。要从旧版原地更新，全新安装看不出来。
 - 测试：`tests/whole-plugin.test.cjs › a new copy takes over from the old one, and the old one takes nothing of it away`、`tests/lifecycle.test.cjs › outgoing copy removes only its own tag and column menu nodes`
 
 ### 更新后列和侧栏恢复了，标题列的加粗却没有回来
@@ -399,7 +406,7 @@
 
 - 原因：退出后还有延迟的回调。退出前停掉它们。
 - 发现：1.0.8 之前。
-- 测试：`tests/whole-plugin.test.cjs › switched off before it has finished starting, it installs nothing more`、`scripts/phase-e-probe.js › lifecycle.appShutdownStopsSweepRecovery`
+- 测试：`tests/whole-plugin.test.cjs › when Zotero quits, what it sweeps away is not registered again`、`tests/whole-plugin.test.cjs › it starts in every window, and when it is switched off nothing is left`、`scripts/phase-e-probe.js › lifecycle.appShutdownStopsSweepRecovery`
 
 ### Zotero 刚启动就退出，一分钟后进程被强制结束
 
@@ -443,9 +450,9 @@
 - 发现：1.7.4。
 - 测试：`tests/tags-tree-ui.test.cjs › Zotero's menu has a way back; Zotero 11 reads a tick by its presence`
 
-### “奠基文献”页在 Zotero 11 空白
+### “奠基文献”页在 Zotero 11 空白，生成的笔记没有放进当前分类
 
-- 原因：用了 Zotero 11 已删除的接口，而测试替身照旧接口编写。分类统一由 `src/host/library.ts` 读取。
+- 原因：用了 Zotero 11 已删除的接口，而测试里假的 Zotero 照旧接口编写。分类统一由 `src/host/library.ts` 读取。
 - 发现：1.7.4 之后的开发分支。只跑单元测试发现不了，要在真实的 Zotero 11 里打开。
 - 测试：`tests/library-views.test.cjs › the selected collection is read per view, and only when it stands alone`、`scripts/phase-e-probe.js › library.selectedRowsReadable`、`scripts/phase-e-probe.js › workbench.worksPageRenders`
 
@@ -459,7 +466,7 @@
 
 - 原因：群组的条目要等 Zotero 载入，之前读取会抛错。先等载入完，各文库分别统计。
 - 发现：2.0.0 发布前，在有群组的真实文库里。
-- 测试：`tests/shelf.test.cjs › a paper whose data isn't loaded is passed over, not fatal`
+- 测试：`tests/shelf.test.cjs › finished this month counts marks and measured readings once, in every library`、`tests/shelf.test.cjs › a paper whose data isn't loaded is passed over, not fatal`
 
 ## 工作台
 
@@ -470,7 +477,7 @@
 ### 文库里选了论文，“引文脉络”页仍空白或写还没有选
 
 - 原因：插件不属于任何窗口，用 `postMessage` 发出的消息没有来源，被对方忽略。写明来源再发；对方没应声时再说一次，回到工作台时重读选中的论文。
-- 发现：2.0.0 正式发布前。测试替身曾自己补上来源，因此没能发现。
+- 发现：2.0.0 正式发布前。测试里假的 Zotero 曾自己补上来源，因此没能发现。
 - 测试：`tests/workbench.test.cjs › a page of Refs is shown in the workbench and is told which paper`、`tests/workbench.test.cjs › a paper chosen without a word from the library is taken over on return`
 
 ### 停用 Refs 后，它的标签页还在
@@ -608,7 +615,7 @@
 - 发现：2.0.0 重新设计时。
 - 测试：`tests/probes.test.cjs › the classes and ids the probes look for are drawn by Zest`、`tests/probes.test.cjs › what the probes call in Zest is there`
 
-### 去掉一处连接，全部测试仍然通过
+### 漏接一个功能，全部测试仍然通过
 
 - 原因：排序、侧栏的补偿和文库视图各自有测试，把它们接到 Zotero 上的那一行却没有。新的测试从功能清单开始，逐列、逐个区块检查。
 - 发现：2.1.0 之后，整理检查时发现。

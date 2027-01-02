@@ -117,8 +117,8 @@ These are not style preferences. Breaking one is a bug even if everything still 
    removes a login with `removeLogin`, Zotero 11 with `removeLoginAsync`, and neither has both.
    Secret-bearing requests go through `core/http.ts` with `secret: true`, which bypasses Zotero's HTTP
    logging.
-4. **Nothing hits the network unless the user asked.** Auto-fetch is a preference; a batch stops when a
-   source throttles; back-off is never cleared by a "force" flag.
+4. **Nothing hits the network unless the user asked.** Auto-fetch is a preference; a batch goes on without
+   a source that throttles or doesn't answer; back-off is never cleared by a "force" flag.
 5. **Full teardown restores Zotero exactly — and nothing else.** And the other way round: Zotero
    strips every registration under our plugin ID when a copy finishes shutting down (item-tree
    columns, item-pane sections, menus, reader listeners, the settings pane — `PluginAPIBase`'s
@@ -249,7 +249,7 @@ start and disable/enable. Verify item selection and a clean subsequent restart. 
    holds does not.
 
 A new feature is looked at by itself, in a library of some thousand papers with real answers from the
-sources. A check may forbid long coloured bars; it must not make a rule of any other way to draw a mark.
+sources.
 
 ## Releasing
 

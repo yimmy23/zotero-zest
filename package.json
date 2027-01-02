@@ -30,9 +30,10 @@
     "gate": "npm run lint:check && npm run kit:check && npm run failures && npm run build && npm run test:unit && python3 -B -m unittest discover -s tests -p 'test_*.py' && python3 -B scripts/gate.py package",
     "failures": "node scripts/failures.mjs",
     "eyes": "node scripts/failures.mjs eyes",
+    "eyes:check": "node scripts/failures.mjs eyes --check",
     "gate:probe": "python3 -B scripts/gate.py probe",
     "gate:release": "npm run gate && python3 -B scripts/gate.py installed",
-    "release": "npm run eyes -- --check && python3 -B scripts/gate.py verify",
+    "release": "npm run eyes:check && python3 -B scripts/gate.py verify",
     "test:unit": "node --test tests/*.test.cjs",
     "update-deps": "npm update --save"
   },
