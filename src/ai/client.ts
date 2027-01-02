@@ -350,8 +350,33 @@ async function firstModel(service: RemoteService): Promise<string> {
   return first;
 }
 
+/**
+ * Whether Ollama hands this model's questions on to its cloud: that one has
+ * the same local address as all others. `undefined` when it doesn't say.
+ */
+export async function inOllamaCloud(
+  model: string,
+): Promise<boolean | undefined> {
+  const named = (name: string) => /[:-]cloud$/i.test(name);
+  if (named(model)) return true;
+  try {
+    const models = await modelsOf("ollama");
+    const one = model
+      ? models.find(({ id }) => id === model || id === `${model}:latest`)
+      : models[0];
+    return one && (one.away || named(one.id));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The models this account or computer offers. Costs nothing on any service. */
-export async function listModels(service: RemoteService): Promise<string[]> {
+export const listModels = async (service: RemoteService) =>
+  (await modelsOf(service)).map(({ id }) => id);
+
+async function modelsOf(
+  service: RemoteService,
+): Promise<Array<{ id: string; away: boolean }>> {
   const url =
     service === "ollama"
       ? `${address("ollama")}/api/tags`
@@ -373,8 +398,11 @@ export async function listModels(service: RemoteService): Promise<string[]> {
     const data = JSON.parse(reply.text);
     const entries: any[] = data.models ?? data.data ?? [];
     return entries
-      .map((entry) => String(entry.id ?? entry.name ?? ""))
-      .filter((id) => id && !/embed/i.test(id));
+      .map((entry) => ({
+        id: String(entry.id ?? entry.name ?? ""),
+        away: !!entry.remote_host,
+      }))
+      .filter(({ id }) => id && !/embed/i.test(id));
   } catch {
     throw new AIError("format");
   }

@@ -4,6 +4,7 @@ import { getString } from "../utils/locale";
 import {
   AIError,
   ask,
+  inOllamaCloud,
   lacksKey,
   parseJSON,
   withSchema,
@@ -35,6 +36,8 @@ interface Prepared<T> {
 export interface AISession<T> {
   phase: "idle" | "preparing" | "confirm" | "busy" | "done";
   prepared?: Prepared<T>;
+  /** what the confirmation says about it */
+  target?: Target;
   result?: T;
   message?: string;
   /** what the message is about is put right in the settings */
@@ -59,19 +62,44 @@ export interface AICardOptions<T> {
   show(result: T, box: HTMLElement): void;
 }
 
-function target(service: Service) {
-  const local =
-    service === "ollama" || service === "lmstudio"
-      ? localURL(service)
-      : undefined;
-  const name = [
+/** Where the question would go, as it is said before it is sent. */
+interface Target {
+  name: string;
+  where: "ai-confirm-local" | "ai-confirm-cloud" | "ai-confirm-remote";
+}
+
+/** the address of a service that is not reached over the internet */
+const nearURL = (service: Service) =>
+  service === "ollama" || service === "lmstudio"
+    ? localURL(service)
+    : undefined;
+
+function targetName(service: Service) {
+  const url = nearURL(service);
+  return [
     getString(SERVICE_LABELS[service]),
     service !== "paste" && modelOf(service),
-    local && new URL(local).host,
+    url && new URL(url).host,
   ]
     .filter(Boolean)
     .join(" · ");
-  return { name, local };
+}
+
+async function target(service: Service): Promise<Target> {
+  const name = targetName(service);
+  const url = nearURL(service);
+  // A "local" service can be given an address elsewhere: say what it is.
+  const here = !!url && /^(localhost|127\.|\[::1\])/.test(new URL(url).host);
+  if (!here) return { name, where: "ai-confirm-remote" };
+  const away = service === "ollama" && (await inOllamaCloud(modelOf(service)));
+  return {
+    name,
+    where: away
+      ? "ai-confirm-cloud"
+      : away === false
+        ? "ai-confirm-local"
+        : "ai-confirm-remote",
+  };
 }
 
 export const newSession = <T>(): AISession<T> => ({ phase: "idle" });
@@ -142,7 +170,11 @@ export async function askAI<T>(
         setting: true,
       });
     const prepared = await prepare();
-    move(session, { phase: "confirm", prepared });
+    move(session, {
+      phase: "confirm",
+      prepared,
+      target: await target(service),
+    });
   } catch (e) {
     move(session, { phase: before, ...explain(e) });
   }
@@ -166,8 +198,6 @@ export function aiCard<T>(
 ): HTMLElement {
   const box = doc.createElement("div");
   box.className = "zest-ai";
-  /** service, model and address this card showed on its confirmation */
-  let confirmed: string | undefined;
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
     cls: string,
@@ -190,7 +220,8 @@ export function aiCard<T>(
     const service = currentService();
     if (session.phase !== "confirm" || !prepared || service === "paste") return;
     // Settings changed since: show where it would go now, and ask again.
-    if (target(service).name !== confirmed) return move(session, {});
+    if (targetName(service) !== session.target?.name)
+      return move(session, { target: await target(service) });
     const controller = new (
       (Zotero.getMainWindow() as any).AbortController as typeof AbortController
     )();
@@ -246,11 +277,7 @@ export function aiCard<T>(
         ),
       );
     } else {
-      const { name, local } = target(service);
-      confirmed = name;
-      // A "local" service can be given an address elsewhere: say what it is.
-      const here =
-        !!local && /^(localhost|127\.|\[::1\])/.test(new URL(local).host);
+      const { name, where } = session.target!;
       panel.append(
         el(
           "p",
@@ -264,11 +291,7 @@ export function aiCard<T>(
           "zest-ai-note",
           getString("ai-size", { args: { what, count } }),
         ),
-        el(
-          "p",
-          "zest-ai-note",
-          getString(here ? "ai-confirm-local" : "ai-confirm-remote"),
-        ),
+        el("p", "zest-ai-note", getString(where)),
       );
     }
     const details = el("details", "zest-ai-preview");

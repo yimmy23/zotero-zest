@@ -391,6 +391,49 @@ test("nothing is sent before the reader confirms, and a changed service asks aga
   assert.match(box.textContent, /shown .*deepseek/);
 });
 
+test("a cloud model of Ollama is not said to stay on this computer", async () => {
+  const models = [
+    { name: "qwen3:9b" },
+    { name: "mine:latest", remote_host: "https://ollama.com:443" },
+  ];
+  const says = async (prefs, tags = { body: { models } }) => {
+    const app = setup({
+      prefs: { "ai.service": "ollama", ...prefs },
+      reply: () => tags,
+    });
+    const { box, click } = card(app);
+    await click(".zest-ai-run");
+    const asked = app.calls.filter(({ url }) => !url.endsWith("/api/tags"));
+    assert.deepEqual(asked, [], "nothing of the paper is sent to find out");
+    return {
+      said: /ai-confirm-(local|cloud|remote)/.exec(box.textContent)[1],
+      app,
+      box,
+      click,
+    };
+  };
+  const named = async (model, tags) =>
+    (await says({ "ai.model.ollama": model }, tags)).said;
+  assert.equal(await named("qwen3:9b"), "local");
+  assert.equal(await named("gemma4:cloud"), "cloud");
+  assert.equal(await named("gpt-oss:120b-cloud"), "cloud");
+  assert.equal(await named("mine"), "cloud", "a name of the reader's own");
+  assert.equal(
+    await named("", { body: { models: [...models].reverse() } }),
+    "cloud",
+  );
+  assert.equal(await named(""), "local", "the first one, as when it is asked");
+  // Ollama doesn't answer, or doesn't know it: no promise
+  assert.equal(await named("mine", { status: 500, body: "" }), "remote");
+  assert.equal(await named("gone"), "remote");
+  const near = { "ai.url.ollama": "http://192.168.1.5:11434" };
+  assert.equal((await says(near)).said, "remote");
+  const { app, box, click } = await says({ "ai.model.ollama": "qwen3:9b" });
+  app.values["ai.model.ollama"] = "gemma4:cloud";
+  await click(".zest-btn-primary");
+  assert.match(box.textContent, /gemma4:cloud[\s\S]*ai-confirm-cloud/);
+});
+
 test("one paper shown in two panes updates in both, whichever was drawn last", async () => {
   const app = setup({
     secrets: { openai: "k", deepseek: "k" },
@@ -509,7 +552,11 @@ test("without a key the way to the settings comes first, and nothing is collecte
   await click(".zest-ai-run");
   assert.equal(session.phase, "confirm");
   assert.equal(collected, 3);
-  assert.equal(app.calls.length, 0);
+  // Ollama was only asked where its model runs
+  assert.deepEqual(
+    app.calls.map(({ url, body }) => [url, body]),
+    [["http://localhost:11434/api/tags", undefined]],
+  );
 });
 
 test("a key that goes missing keeps the result that is already there", async () => {

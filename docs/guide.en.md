@@ -525,11 +525,11 @@ Zest connects with your own API key. Create one on the platform, paste it into *
 settings and choose **Save**. The key is kept in the login manager of your system only, never in
 a settings file, a log or an export.
 
-| Service                              | What you need                                                                                      |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| OpenAI API, Claude API, DeepSeek API | An API key from that platform. It is billed by use and not part of a ChatGPT, Claude or other plan |
-| Ollama, LM Studio                    | A model running on this computer or your network. No key, and nothing leaves it                    |
-| Copy and paste                       | No connection. Paste the prompt into any AI chat, then paste the reply back to have it checked     |
+| Service                              | What you need                                                                                                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI API, Claude API, DeepSeek API | An API key from that platform. It is billed by use and not part of a ChatGPT, Claude or other plan                                                      |
+| Ollama, LM Studio                    | A model running on this computer or your network. No key, and nothing leaves it, except with Ollama's cloud models, which Zest tells you before sending |
+| Copy and paste                       | No connection. Paste the prompt into any AI chat, then paste the reply back to have it checked                                                          |
 
 **Test the connection** only lists the available models and uses no quota.
 
