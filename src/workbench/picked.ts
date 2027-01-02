@@ -43,11 +43,14 @@ export function createPicked(
     notices,
     exporter,
     leave,
+    reread,
   }: {
     notices: NoticeStack;
     exporter: ReturnType<typeof createExporter>;
     /** the button that had the keyboard is gone, and nothing is left here */
     leave(): void;
+    /** a library that Zotero has just loaded may have some of them */
+    reread(): void;
   },
 ) {
   const doc = win.document;
@@ -56,6 +59,9 @@ export function createPicked(
   const session = newSession<Compared>();
   let rows: MatrixRow[] = [];
   let ids = new Set<string>();
+  /** how many are in the list, but not in the library */
+  let missing = 0;
+  const awaited = new Set<number>();
   let disposed = false;
 
   const node = el("aside", "zest-inspector zest-picked");
@@ -155,12 +161,12 @@ export function createPicked(
     quiet: true,
     focus: "picked-clear",
     run: () => {
-      const before = picks.ids;
-      picks.set([]);
+      const count = rows.length;
+      const back = picks.clear();
       notices.show("picks", {
         kind: "info",
         text: getString("synthesis-cleared", {
-          args: { count: before.length },
+          args: { count },
         }),
         timeout: 10_000,
         action: {
@@ -168,7 +174,7 @@ export function createPicked(
           icon: "undo",
           run: () => {
             notices.hide("picks");
-            picks.set([...before, ...picks.ids]);
+            back();
           },
         },
       });
@@ -324,6 +330,18 @@ export function createPicked(
     }),
   );
 
+  /** Until it is loaded, nothing of a group can be read. */
+  async function awaitLibrary(libraryID: number) {
+    if (awaited.has(libraryID)) return;
+    awaited.add(libraryID);
+    try {
+      await (Zotero.Libraries.get(libraryID) as any).waitForDataLoad("item");
+      if (!disposed) reread();
+    } catch (e) {
+      ztoolkit.log("[synthesis] library not loaded", e);
+    }
+  }
+
   return {
     node,
     get rows() {
@@ -331,6 +349,8 @@ export function createPicked(
     },
     /** whether one of these items is a passage here, its file or its paper */
     concerns: (ids: Set<number>) =>
+      // one that has gone can come back with anything
+      missing > 0 ||
       rows.some(
         ({ annotation, attachment, itemID }) =>
           ids.has(annotation.id) || ids.has(attachment.id) || ids.has(itemID),
@@ -338,17 +358,16 @@ export function createPicked(
     has: (id: string) => ids.has(id),
     /** Read the passages again: the list, or something in it, has changed. */
     refresh() {
-      const { rows: next, gone } = readPicks(picks.ids);
-      if (gone.length) {
+      const { rows: next, gone, unread } = readPicks(picks.ids);
+      // They stay in the list: a paper can leave the trash again.
+      if (gone.length > missing)
         notices.show("picks", {
           kind: "info",
           text: getString("matrix-pick-lost", { args: { count: gone.length } }),
           timeout: 8000,
         });
-        // comes back here without them
-        picks.set(picks.ids.filter((id) => !gone.includes(id)));
-        return;
-      }
+      missing = gone.length;
+      for (const libraryID of unread) void awaitLibrary(libraryID);
       rows = next;
       ids = new Set(rows.map(pickIDOf));
       paint();

@@ -7,12 +7,23 @@ import type { CollectionLayout } from "../core/config";
  */
 export type Place = string;
 
-function libraryPlace(libraryID: number): Place | undefined {
+export function libraryPlace(libraryID: number): Place | undefined {
   const type = (Zotero.Libraries.get(libraryID) as any)?.libraryType;
   if (type === "user") return "user";
   if (type !== "group") return undefined;
   const group = Zotero.Groups.getGroupIDFromLibraryID(libraryID);
   return group ? `group-${group}` : undefined;
+}
+
+/** Its number on this computer, if the library is here. */
+export function libraryAt(place: Place): number | undefined {
+  const library = place.split("/")[0];
+  return (
+    (library === "user"
+      ? Zotero.Libraries.userLibraryID
+      : Zotero.Groups.getLibraryIDFromGroupID(Number(library.slice(6)))) ||
+    undefined
+  );
 }
 
 /** The place that a row of the collections list stands for, if it is one. */
@@ -59,10 +70,7 @@ export function assignedTo(
 export function placeName(place: Place): string | undefined {
   try {
     const [library, key] = place.split("/");
-    const libraryID =
-      library === "user"
-        ? Zotero.Libraries.userLibraryID
-        : Zotero.Groups.getLibraryIDFromGroupID(Number(library.slice(6)));
+    const libraryID = libraryAt(place);
     if (!libraryID) return undefined;
     const name = (Zotero.Libraries.get(libraryID) as any)?.name as string;
     if (!key) return name || undefined;

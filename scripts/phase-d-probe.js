@@ -10,6 +10,8 @@ const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
 const doc = win.document;
 const delay = (ms) => Zotero.Promise.delay(ms);
+// what is picked is saved; an earlier run may have left some
+dev.picks.picksOf(win).clear();
 const check = (name, cond, note) => {
   (cond ? out.ok : out.fail).push(name);
   if (note) out.notes.push(`${name}: ${note}`);

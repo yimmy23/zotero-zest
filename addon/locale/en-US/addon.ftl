@@ -602,7 +602,7 @@ matrix-search-help = Space: all words; |: any of them; -word: without it; quotes
 matrix-comments-only = With comments
 matrix-sort-source = As in the library list
 matrix-sort-title = By title
-matrix-pick-lost = { $count } selected annotations have been deleted
+matrix-pick-lost = { $count } selected annotations can’t be found now. They come back when restored.
 matrix-loading = Gathering annotations…
 matrix-untitled = Untitled paper
 matrix-page = Page { $page }
@@ -785,6 +785,12 @@ synthesis-note-tip = Makes a standalone note from the selected annotations, with
 synthesis-note-made = Note created from { $count } annotations
 synthesis-note-failed = Could not create the note. Please try again.
 synthesis-note-libraries = One note can only use annotations from the same library.
+synthesis-unsaved = Evidence Synthesis is not saved to disk yet
+synthesis-file-newer = Evidence Synthesis was saved by a newer Zest. Please update Zest. Changes won’t be saved until then.
+synthesis-file-stuck = The Evidence Synthesis file is damaged and can’t be set aside. Changes won’t be saved this time.
+synthesis-file-restored = The Evidence Synthesis file couldn’t be read. The backup took its place and may lack the latest changes.
+synthesis-file-empty = The Evidence Synthesis file is damaged. It was saved as { $name } and Zest starts with an empty one.
+synthesis-file-lost = Parts of the Evidence Synthesis file couldn’t be read and were left out. The original was saved as { $name }.
 
 # ---- AI ----
 ai-service-paste = Copy and paste

@@ -12,10 +12,12 @@ import { onPicksChange, pickIDOf, picksOf } from "../annots/picks";
 import { commandLines, paperCommands } from "../modules/paperMenu";
 import { openAnnotation } from "../panes/annotSection";
 import { openNotesFor } from "../panes/notesForm";
+import { syntheses } from "../synthesis/store";
 import { labelsOf } from "../tags/labels";
 import { hueSwatch, type Hue } from "../ui/hues";
 import { menuIcon } from "../ui/icons";
 import { badgeButton } from "../ui/marks";
+import type { NoticeStack } from "../ui/notices";
 import { openPopup, type MenuLine, type MenuLines } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
@@ -386,6 +388,7 @@ export function mountSynthesis(
     notices,
     exporter,
     leave: () => list.focus(),
+    reread: () => catchUp(),
   });
   page.main.append(list.node);
   page.root.append(picked.node);
@@ -554,10 +557,12 @@ export function mountSynthesis(
     list.mark();
     syncSave();
   };
-  const stopPicks = onPicksChange(() => {
+  const catchUp = () => {
     if (active) recount();
     else stale = true;
-  });
+  };
+  const stopPicks = onPicksChange(catchUp);
+  const stopFile = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
     if (dirty) return;
     const joined = context.scope.includes();
@@ -568,10 +573,7 @@ export function mountSynthesis(
     });
     if (concerns) void load();
     // a passage in 已选 may be from a paper that isn't in this list
-    else if (picked.concerns(ids)) {
-      if (active) recount();
-      else stale = true;
-    }
+    else if (picked.concerns(ids)) catchUp();
   });
   const key = pageKeys(doc, {
     l: () => void reveal(),
@@ -619,12 +621,45 @@ export function mountSynthesis(
       arrival.end();
       exporter.stop();
       stopPicks();
+      stopFile();
       stopWatching();
       picked.dispose();
       list.dispose();
       page.dispose();
     },
   };
+}
+
+/** Says what is wrong with the file of the syntheses, as long as it is. */
+function followFile(notices: NoticeStack): () => void {
+  const { news } = syntheses;
+  if (news) {
+    const { id, name } = news;
+    notices.show("news", {
+      kind: "error",
+      text: getString(id, { args: { name } }),
+    });
+    syntheses.news = undefined;
+  }
+  const tell = () => {
+    const { trouble } = syntheses;
+    if (!trouble) return notices.hide("file");
+    notices.show("file", {
+      kind: "error",
+      text: getString(trouble),
+      action:
+        trouble === "synthesis-unsaved"
+          ? {
+              label: getString("workbench-retry"),
+              run: () => void syntheses.flush(),
+            }
+          : undefined,
+    });
+  };
+  tell();
+  return syntheses.onChange((change) => {
+    if (change === "file") tell();
+  });
 }
 
 /** The values, those that occur most often first. */

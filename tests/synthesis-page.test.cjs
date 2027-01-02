@@ -65,6 +65,7 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
   };
   const { picksOf } = app.harness.load("src/annots/picks.ts");
   const picks = picksOf(app.main);
+  const { syntheses } = app.harness.load("src/synthesis/store.ts");
   const button = (label, id) =>
     app
       .all("button", id)
@@ -86,6 +87,7 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
     ...app,
     notes,
     picks,
+    syntheses,
     button,
     passage,
     lead,
@@ -570,19 +572,134 @@ test("the list can be emptied and brought back, and the keyboard is never lost",
   assert.deepEqual([...t.picks.ids], before);
 });
 
-test("a passage deleted from the library leaves the list, and that is said", async () => {
+test("a passage that can't be found is not shown, and is there again once it can", async () => {
   const t = setup();
   await t.show();
   await t.click(t.passage("Survival"));
   await t.click(t.passage("Curves"));
-  const file = t.items.get(t.library[0].getAttachments()[0]);
-  const [mark] = file.getAnnotations();
-  file.kids.splice(0, 1);
-  await mark.eraseTx();
+  const ids = [...t.picks.ids];
+  const [paper] = t.library;
+  await t.Zotero.Items.trashTx([paper.id]);
   await t.pass(1500);
-  assert.equal(t.picked().length, 1);
+  assert.deepEqual(t.picked(), [
+    "Ames 2018 · synthesis-page[4] Curves part after nine months",
+  ]);
   assert.deepEqual(t.said(), ["matrix-pick-lost[1]"]);
   assert.deepEqual(t.checked(), ["Curves part after nine months"]);
+  assert.deepEqual([...t.picks.ids], ids, "it stays in the list");
+  // and is said again only when there are more
+  await t.pass(10_000);
+  await t.notify("modify", "item", [t.library[1].id]);
+  await t.pass(1500);
+  assert.deepEqual(t.said(), []);
+  paper.deleted = false;
+  await t.notify("modify", "item", [paper.id]);
+  await t.pass(1500);
+  assert.equal(t.picked().length, 2);
+
+  // emptied and brought back, also the one that isn't shown
+  paper.deleted = true;
+  await t.notify("trash", "item", [paper.id]);
+  await t.pass(1500);
+  await t.click(t.button("synthesis-clear"));
+  assert.deepEqual(t.said(), ["synthesis-cleared[1]"]);
+  assert.equal(t.picks.ids.length, 0);
+  await t.click(t.button("notice-undo"));
+  assert.deepEqual([...t.picks.ids], ids);
+});
+
+const FILE = "/data/zest-synthesis.json";
+
+test("what was picked is there again after a restart, also from a group that is still to be loaded", async () => {
+  const first = setup({
+    papers: [
+      PAPERS[0],
+      {
+        title: "In the group",
+        libraryID: 2,
+        marks: [{ text: "elsewhere", color: YELLOW }],
+      },
+    ],
+  });
+  await first.syntheses.init();
+  await first.show();
+  await first.click(first.passage("Survival"));
+  await first.scope("library-2");
+  await first.click(first.passage("elsewhere"));
+  const saved = first.syntheses.shutdown();
+  await first.pass(100);
+  await saved;
+
+  const t = setup({
+    papers: [
+      PAPERS[0],
+      {
+        title: "In the group",
+        libraryID: 2,
+        marks: [{ text: "elsewhere", color: YELLOW }],
+      },
+    ],
+  });
+  t.files.set(FILE, first.files.get(FILE));
+  await t.syntheses.init();
+  const { getByLibraryAndKey } = t.Zotero.Items;
+  let loaded = false;
+  let arrive;
+  t.Zotero.Items.getByLibraryAndKey = (libraryID, key) => {
+    if (libraryID === 2 && !loaded) throw new Error("not loaded yet");
+    return getByLibraryAndKey(libraryID, key);
+  };
+  t.Zotero.Libraries.get(2).waitForDataLoad = () =>
+    new Promise((resolve) => (arrive = resolve));
+  await t.show();
+  const shown = () => t.picked().map((text) => text.split("] ").at(-1));
+  assert.deepEqual(shown(), ["Survival was longer"]);
+  assert.deepEqual(t.said(), [], "it has not gone");
+  loaded = true;
+  arrive();
+  await t.pass(100);
+  assert.deepEqual(shown(), ["Survival was longer", "elsewhere"]);
+});
+
+test("trouble with the file is said on the page, and what can be done", async () => {
+  const t = setup();
+  t.files.set(FILE, "{");
+  await t.syntheses.init();
+  await t.show();
+  const [news] = t.said();
+  assert.match(news, /^synthesis-file-empty\[zest-synthesis\.json\.damaged-/);
+  await t.click(t.button("notice-close"));
+  assert.deepEqual(t.said(), []);
+
+  const { putContentsAsync } = t.Zotero.File;
+  t.Zotero.File.putContentsAsync = async () => {
+    throw new Error("disk full");
+  };
+  await t.click(t.passage("Survival"));
+  await t.pass(1000);
+  assert.deepEqual(t.said(), ["synthesis-unsaved"]);
+  await t.pass(60_000);
+  assert.deepEqual(t.said(), ["synthesis-unsaved"], "as long as it is so");
+  assert.equal(t.picked().length, 1);
+  await t.click(t.button("workbench-retry"));
+  assert.deepEqual(t.said(), ["synthesis-unsaved"]);
+  t.Zotero.File.putContentsAsync = putContentsAsync;
+  await t.click(t.button("workbench-retry"));
+  assert.deepEqual(t.said(), []);
+  assert.match(t.files.get(FILE), /Survival was longer/);
+});
+
+test("with the file of a later Zest it says so, and works without saving", async () => {
+  const t = setup();
+  t.files.set(FILE, '{"version":2}');
+  await t.syntheses.init();
+  await t.show();
+  assert.deepEqual(t.said(), ["synthesis-file-newer"]);
+  await t.click(t.passage("Survival"));
+  await t.pass(5000);
+  assert.equal(t.picked().length, 1);
+  assert.equal(t.files.get(FILE), '{"version":2}');
+  assert.deepEqual(t.said(), ["synthesis-file-newer"]);
 });
 
 test("what is saved or copied is what was listed when the menu opened", async () => {

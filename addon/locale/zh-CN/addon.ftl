@@ -536,7 +536,7 @@ matrix-search-help = 空格：都要有；|：有一个就行；-词：不要；
 matrix-comments-only = 有批注的
 matrix-sort-source = 按文库里的顺序
 matrix-sort-title = 按标题
-matrix-pick-lost = “已选”里有 { $count } 条标注已被删除
+matrix-pick-lost = “已选”里有 { $count } 条标注现在找不到，恢复后会再出现
 matrix-loading = 正在整理标注…
 matrix-untitled = 未命名文献
 matrix-page = 第 { $page } 页
@@ -707,6 +707,12 @@ synthesis-note-tip = 用“已选”里的标注生成一条独立笔记，保�
 synthesis-note-made = 已用 { $count } 条标注生成笔记
 synthesis-note-failed = 没能生成笔记，请重试。
 synthesis-note-libraries = 一条笔记只能用同一个文库里的标注。
+synthesis-unsaved = 证据综合还没有存到磁盘
+synthesis-file-newer = 证据综合的文件是更新的 Zest 写的，请先更新 Zest。这次的改动不会保存。
+synthesis-file-stuck = 证据综合的文件有损坏，又没法另存。这次的改动不会保存。
+synthesis-file-restored = 证据综合的文件读不出来，已换成备份，备份以后的改动可能不在里面。
+synthesis-file-empty = 证据综合的文件已损坏，另存为 { $name }，这次从空白开始。
+synthesis-file-lost = 证据综合的文件里有读不懂的内容，已略过。原文件另存为 { $name }。
 
 # ---- AI ----
 ai-service-paste = 复制粘贴
