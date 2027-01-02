@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Setup JS
         # pinned to a commit of zotero-plugin-dev/workflows (main as of 2026-08-17)
-        uses: zotero-plugin-dev/workflows/setup-js@b7aa408f6edee769dd16fab177b99eabbc71bc79
+        uses: zotero-plugin-dev/workflows/setup-js@fdcc78c01af94cd1a25f88fcc529115d839867f1
       - name: Gate (lint, build, regressions, XPI and update manifest)
         run: npm run gate
       - name: Upload build result
