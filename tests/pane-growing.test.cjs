@@ -38,7 +38,9 @@ function stack({ top, first = 100 }) {
   });
   section.getBoundingClientRect = () => box(500, size.first);
   after.getBoundingClientRect = () => box(500 + size.first, 500);
-  scroller.scrollBy = ({ top: by }) => {
+  const glides = [];
+  scroller.scrollBy = ({ top: by, behavior }) => {
+    if (behavior === "smooth") return void glides.push(by);
     const most = scroller.scrollHeight - VIEW;
     scroller.scrollTop = Math.min(most, scroller.scrollTop + by);
   };
@@ -63,6 +65,8 @@ function stack({ top, first = 100 }) {
     section,
     after,
     stop,
+    /** how far it was sent on smoothly */
+    glides,
     /** the section has another height; where the next one is then */
     grow(height) {
       size.first = height;
@@ -115,30 +119,64 @@ test("a section that is hidden for a while, and comes back, moves nothing", () =
   assert.equal(pane.scroller.scrollTop, 550);
 });
 
-test("on the way to a section it waits, and then goes there once more", () => {
-  const go = (by) => {
-    const pane = stack({ top: 550 });
-    const { details, after } = pane;
-    const doc = after.ownerDocument;
-    details.sidenav = doc.createElement("div");
-    const button = doc.createElement("button");
-    button.setAttribute("data-pane", "info");
-    details.sidenav.append(button);
-    doc.body.append(details.sidenav);
-    details._disableScrollHandler = true;
-    button.click();
+/** The button of the second section was pressed; Zotero scrolls there. */
+function going(top) {
+  const pane = stack({ top });
+  const { details, after } = pane;
+  const doc = after.ownerDocument;
+  after.setAttribute("data-pane", "info");
+  details.sidenav = doc.createElement("div");
+  const button = doc.createElement("button");
+  button.setAttribute("data-pane", "info");
+  details.sidenav.append(button);
+  doc.body.append(details.sidenav);
+  details._disableScrollHandler = true;
+  button.click();
+  return pane;
+}
+
+test("on the way to a section a list that comes late pushes nothing away, and the way goes on", () => {
+  // the list begins above what is visible, or within it
+  for (const top of [550, 300]) {
+    const pane = going(top);
+    const at = pane.at();
+    assert.equal(pane.grow(900), at, `from ${top}`);
+    assert.deepEqual(pane.glides, [at], "from here to the section");
+    assert.ok(
+      pane.scroller.scrollHeight >= pane.scroller.scrollTop + at + VIEW,
+      "there is room to bring it to the top",
+    );
+    // and once more, still on the way
+    pane.scroller.scrollTop += 50;
+    assert.equal(pane.grow(700), at - 50);
+    assert.deepEqual(pane.glides, [at, at - 50]);
+  }
+});
+
+test("a list that is still far below the view moves nothing, only the aim", () => {
+  const pane = going(0);
+  pane.scroller.clientHeight = 400;
+  pane.scroller.getBoundingClientRect = () => ({ top: 0, bottom: 400 });
+  pane.grow(900);
+  assert.equal(pane.scroller.scrollTop, 0);
+  assert.deepEqual(pane.glides, [1400]);
+});
+
+test("at the end of the way it makes sure of the section, unless the user scrolled", () => {
+  const end = (by) => {
+    const pane = going(550);
     pane.grow(900);
     pane.frame();
-    assert.deepEqual(details.scrolledTo, []);
+    assert.deepEqual(pane.details.scrolledTo, []);
     by?.(pane);
-    details._disableScrollHandler = false;
+    pane.details._disableScrollHandler = false;
     pane.frame();
-    return { to: details.scrolledTo, top: pane.scroller.scrollTop };
+    return pane.details.scrolledTo;
   };
-  assert.deepEqual(go(), { to: ["info"], top: 550 });
+  assert.deepEqual(end(), ["info"]);
   assert.deepEqual(
-    go((pane) => pane.wheel()),
-    { to: [], top: 550 },
+    end((pane) => pane.wheel()),
+    [],
   );
 });
 

@@ -391,21 +391,38 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
   );
 });
 
-test("no passage has a coloured bar along its edge", () => {
+test("a passage has its colour in the words of its source, in no bar, dot or disc", () => {
   const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
   const marks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
     ([, selector, body]) =>
       /\.zest-(annot-card|passage)\S*::before/.test(selector) &&
       /background-color/.test(body),
   );
-  assert.ok(marks.length >= 2);
-  for (const [, selector, body] of marks) {
-    if (/var\(--zest-mark/.test(body))
-      assert.match(
-        body,
-        /width: 8px; height: 8px; border-radius: 50%/,
-        selector,
-      );
-    else assert.match(body, /height: 1px;.*var\(--zest-line\)/, selector);
+  assert.ok(marks.length >= 1);
+  for (const [, selector, body] of marks)
+    assert.match(body, /height: 1px;.*var\(--zest-line\)/, selector);
+  assert.match(css, /\.zest-annot-source[^{]*\{[^}]*var\(--zest-ink/);
+});
+
+test("each section's icon has a colour of its own, clear of Zotero's", () => {
+  const { SECTION_HUES, SHADES, sectionIconsCSS } = load("src/kit/palette.ts");
+  const hues = Object.values(SECTION_HUES);
+  assert.equal(new Set(hues).size, hues.length);
+  // near Zotero's own: notes, tags, attachments, libraries, abstract
+  for (const taken of ["yellow", "orange", "red", "green", "teal", "blue"])
+    assert.ok(!hues.includes(taken), taken);
+  const panes = ["reading", "info", "annots"];
+  const [light, dark] = sectionIconsCSS("zest", panes).split("@media");
+  for (const pane of panes) {
+    const ours = `[data-pane^="zest"][data-pane$="-${pane}"]`;
+    for (const [css, theme] of [
+      [light, "light"],
+      [dark, "dark"],
+    ]) {
+      const rule = css.split("\n").find((line) => line.includes(ours));
+      const mark = SHADES[SECTION_HUES[pane]][theme][2];
+      assert.ok(rule.includes(`fill: ${mark}; stroke: ${mark};`), pane);
+      assert.match(rule, /item-pane-sidenav .*collapsible-section/);
+    }
   }
 });

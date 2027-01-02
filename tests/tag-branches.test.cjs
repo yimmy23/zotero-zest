@@ -111,8 +111,7 @@ function cardFixture(marks) {
         setSectionButtonStatus() {},
       });
       assert.deepEqual(host.did.logged, []);
-      // the page number stands at the end of the text
-      return textsOf(win, ".zest-annot-text").map((t) => t.split(" ")[0]);
+      return textsOf(win, ".zest-annot-text .zest-info-copyable");
     },
     labels: (win) => textsOf(win, ".zest-annot-filters .zest-badge"),
   };

@@ -432,12 +432,32 @@ info-abstract-throttled = The source is rate-limiting requests. Please try again
 info-abstract-offline = The abstract source could not be reached. Check your connection and retry.
 info-abstract-error = The source abstract could not be verified or read. Please try again later.
 info-abstract-translate = Translate
-info-abstract-translating = Translating…
 info-abstract-original = Original
 info-abstract-translation-source = Translation · { $source }
-info-abstract-translate-tip = Translate into Chinese · { $source }
+info-abstract-translate-tip = Translate into { $language } · { $source }
 info-abstract-translation-throttled = Too many translation requests. Please try again later.
 info-abstract-translation-error = Translation unavailable. Please try again.
+# how a translation gets on
+translate-microsoft = Microsoft Translator
+translate-waiting = Waiting for { $source }, { $seconds } s
+translate-thinking = { $source } is preparing the translation, { $seconds } s
+translate-receiving =
+    { $count ->
+        [one] { $source } is translating: { $count } character, { $seconds } s
+       *[other] { $source } is translating: { $count } characters, { $seconds } s
+    }
+translate-slow = { $source } has sent nothing yet, { $seconds } s so far
+translate-stalled =
+    { $count ->
+        [1] { $source } sent nothing new for { $seconds } s, one character so far
+       *[other] { $source } sent nothing new for { $seconds } s, { $count } characters so far
+    }
+translate-swapped = Your translation service gave no translation, so Microsoft Translator was asked.
+translate-same = The text is in this language already.
+translate-stopped = Translation stopped.
+translate-stop = Stop
+translate-switch = Use Microsoft Translator
+translate-again = Translate again
 info-affiliations = Affiliations
 info-affiliations-fetch = Fetch affiliations
 info-affiliations-fetch-tip = Send this paper’s DOI to OpenAlex to look up affiliations
@@ -749,7 +769,7 @@ synthesis-pick = Add to Selected
 synthesis-unpick = Remove from Selected
 synthesis-picked = Selected
 synthesis-picked-count = { $count } selected
-synthesis-picked-empty = Click an annotation to number it and keep it here. When you have what you need, make a Zotero note from it in one step.
+synthesis-picked-empty = Click an annotation to keep it here. When you have what you need, make a Zotero note from it in one step.
 synthesis-clear = Clear Selected
 synthesis-cleared = Cleared { $count } from Selected
 synthesis-export-picked = Selected ({ $count })
@@ -1161,6 +1181,11 @@ set-side-reading-about = Progress, status, rating and notes
 set-side-annots-about = Annotations by color; click one to open it
 set-side-info-about = Ranks, impact factor, citations, abstract
 set-side-abstract = Show the abstract
+set-side-translate = Abstracts are translated by
+set-side-translate-hint = Translations are kept on this computer, so none is asked for twice, except those where Microsoft had to stand in. Automatic: first the service you chose in Translate for Zotero; Microsoft Translator if that is missing or fails.
+set-side-translate-auto = Automatic
+set-side-translate-plugin = Translate for Zotero only
+set-side-translate-microsoft = Microsoft Translator only
 set-side-institutions = Look up institutions by itself
 set-side-institutions-hint = Sends the DOI to OpenAlex once a paper stays selected. Without it, you can still ask in the side pane.
 set-tracker = Reading time

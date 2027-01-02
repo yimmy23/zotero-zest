@@ -158,13 +158,33 @@ export async function redrawColumns(tree: any) {
   tree.tree?.invalidate?.();
 }
 
+/**
+ * How wide a column is, to be kept; nothing while that can't be told. In a
+ * list too full for its columns, those without a stored width came out below
+ * zero, and kept like that the title stayed at 30px for good.
+ */
+export const widthOf = (column: ColumnLike): number | undefined => {
+  const width = Math.round(Number(column.width));
+  return !column.fixedWidth && width > 0 ? width : undefined;
+};
+
+/** Zest 2.1.0 and older kept such widths. Returns whether there were any. */
+export function dropImpossibleWidths(tree: any): boolean {
+  const prefs: ColumnPrefs = tree._getColumnPrefs() ?? {};
+  const broken = Object.values(prefs).filter(
+    (one) => one && typeof one === "object" && Number(one.width) < 0,
+  );
+  for (const one of broken) delete one.width;
+  if (broken.length) tree._storeColumnPrefs(prefs);
+  return broken.length > 0;
+}
+
 /** Everything that is needed to bring these very columns back. */
 export function copyColumns(tree: any): ColumnPrefs {
   const prefs = copy(tree._getColumnPrefs() ?? {});
   for (const column of liveColumns(tree)) {
-    const { dataKey, hidden, ordinal, sortDirection, fixedWidth } = column;
-    const width =
-      (!fixedWidth && Math.round(Number(column.width))) || undefined;
+    const { dataKey, hidden, ordinal, sortDirection } = column;
+    const width = widthOf(column);
     prefs[dataKey] ??= { hidden: !!hidden, ordinal, width, sortDirection };
   }
   // until a header is clicked, Zotero sorts without saying so in the prefs
@@ -218,9 +238,21 @@ export function prefsFor(
 
 /* ---------- Zest's own three, fitted to the list ---------- */
 
-/** how wide the list is; 0 while it can't be seen */
-export const listWidth = (tree: any): number =>
-  Number(tree?.domEl?.clientWidth) || 0;
+/**
+ * How wide the list is; 0 while it can't be seen. Zotero 11 lets many columns
+ * push it wider than the window, and the item pane out of it: that much isn't
+ * there, and is gone again once the columns fit.
+ */
+export function listWidth(tree: any): number {
+  const list: Element | undefined = tree?.domEl;
+  const width = Number(list?.clientWidth) || 0;
+  const panes = list?.closest?.("#zotero-layout-switcher");
+  const win = list?.ownerDocument?.defaultView;
+  if (!width || !panes || !win) return width;
+  const { left, right } = panes.getBoundingClientRect();
+  const beyond = Math.max(0, right - win.innerWidth, -left);
+  return Math.max(0, width - Math.ceil(beyond));
+}
 
 /** Zotero's text can be made larger, and then the columns have to be wider. */
 function textScale(list: Element): number {
@@ -273,7 +305,7 @@ export function layoutFor(
   const present = enabled.filter(
     (key) => !widths || key in widths || !(key in sized),
   );
-  const now = new Map(columns.map((c) => [c.dataKey, c.width]));
+  const now = new Map(columns.map((c) => [c.dataKey, widthOf(c)]));
   // a column that is switched off cannot be sorted by
   const sortField = dataKeyOf(layout.sortField);
   return {
@@ -281,9 +313,7 @@ export function layoutFor(
     name: id,
     columns: present.map((key, ordinal) => {
       const dataKey = dataKeyOf(key)!;
-      const width = widths
-        ? widths[key]
-        : Math.round(Number(now.get(dataKey)) || 0) || undefined;
+      const width = widths ? widths[key] : now.get(dataKey);
       return { dataKey, ordinal, ...(width ? { width } : {}) };
     }),
     sortField: sortField ?? "dateAdded",

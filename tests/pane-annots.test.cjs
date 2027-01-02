@@ -52,7 +52,7 @@ test("a colour goes by the reader's name for it; one name is one label", () => {
   assert.deepEqual(pane.said(), ["b", "c", "d", "e"]);
 });
 
-test("a long mark starts shortened with all of its words; a short one ends with its page", () => {
+test("a long mark starts shortened with all of its words; each begins with its page", () => {
   const long = "Overall survival was longer with the combination. ".repeat(12);
   const chinese = "免疫检查点抑制剂联合化疗延长了总生存期。".repeat(10);
   const t = setup({
@@ -77,7 +77,17 @@ test("a long mark starts shortened with all of its words; a short one ends with 
   assert.equal(short.querySelector(".zest-annot-expand"), null);
   assert.equal(
     short.querySelector(".zest-annot-text").textContent,
-    "Short. anno-page[7]",
+    "anno-page[7] Short.",
+  );
+  const button = first.querySelector(".zest-annot-expand");
+  assert.ok(
+    button.parentNode.classList.contains("zest-annot-comment"),
+    "beside a short comment, on no line of its own",
+  );
+  assert.equal(
+    pane.cards()[4].querySelector(".zest-annot-expand").parentNode,
+    pane.cards()[4],
+    "never inside what is cut off",
   );
   assert.equal(pane.said()[1], long, "what is hidden can still be copied");
   const more = first.querySelector(".zest-annot-expand");
