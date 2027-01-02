@@ -186,6 +186,8 @@ export function renderAuthors(context: PaneContext) {
             role.setAttribute("data-role", kind);
             role.textContent = getString(key);
             if (kind === "last") role.title = getString("info-author-last-tip");
+            // a space, so that a label that wraps starts at the edge
+            if (roles.children.length) roles.append(" ");
             roles.appendChild(role);
           }
           if (roles.children.length) li.append(" ", roles);
