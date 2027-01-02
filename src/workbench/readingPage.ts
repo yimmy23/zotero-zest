@@ -264,12 +264,13 @@ export function mountReadingPage(
       {
         id: "at",
         title: getString("workbench-col-last"),
-        width: "5.4rem",
+        width: "6.2rem",
         end: true,
         sort: ({ at }) => at,
         cell: ({ at }, node) => {
           node.classList.add("zest-cell-quiet");
           node.textContent = dayText(at);
+          if (at > 0) node.title = isoDay(new Date(at * 1000));
         },
       },
     ],

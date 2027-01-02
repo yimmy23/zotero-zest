@@ -118,12 +118,14 @@ export const PANE_CSS = `
 
     .zest-info-metadata > .zest-info-metadata-toggle { justify-self: start; }
     .zest-info-metadata-toggle, .zest-affiliations-fetch { font-size: var(--zest-small); }
-    .zest-info-authors > .zest-info-metadata-toggle { margin-inline-start: 6px; white-space: nowrap; }
+    .zest-info-authors .zest-info-metadata-toggle { white-space: nowrap; }
     .zest-info-author-entry { display: inline-flex; align-items: baseline; max-width: 100%; vertical-align: top; }
     .zest-info-author-separator { white-space: pre; }
     .zest-info-author { appearance: none; max-width: 100%; margin: 0; padding: 0; border: 0; background-color: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
     .zest-info-author:hover { text-decoration: underline; text-underline-offset: 2px; }
-    .zest-info-author-role, .zest-info-institution-role { flex-shrink: 0; margin-inline-start: 4px; color: var(--zest-note); font-size: calc(var(--zest-text) * .885); white-space: nowrap; }
+    .zest-info-author-role { margin-inline-start: 4px; }
+    .zest-info-institution-role + .zest-info-institution-role { margin-inline-start: 6px; }
+    .zest-info-author-role, .zest-info-institution-role { flex-shrink: 0; color: var(--zest-note); font-size: calc(var(--zest-text) * .885); white-space: nowrap; }
     .zest-info-authors .zest-author-self { font-weight: 600; }
     .zest-info-authors .zest-author-mark { color: var(--zest-note); }
     .zest-info-institutions { margin: 0; padding: 0; list-style: none; }

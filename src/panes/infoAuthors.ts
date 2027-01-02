@@ -188,7 +188,7 @@ export function renderAuthors(context: PaneContext) {
             if (kind === "last") role.title = getString("info-author-last-tip");
             roles.appendChild(role);
           }
-          if (roles.children.length) li.appendChild(roles);
+          if (roles.children.length) li.append(" ", roles);
           li.title = institution.authors.join("; ");
           names.appendChild(li);
           return li;
@@ -282,6 +282,8 @@ function addListDisclosure(
     button.setAttribute("aria-expanded", String(expanded));
   };
   update();
+  // a space goes when the button starts a line of its own, a margin stays
+  if (key === "authors") host.append(" ");
   button.addEventListener("click", () => {
     expanded = !expanded;
     state?.openSections?.set(key, expanded);
