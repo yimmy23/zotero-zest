@@ -60,6 +60,25 @@ sections are on by default.
 See the [English user guide](docs/guide.en.md) for setup, data sources and
 everyday workflows.
 
+## Let an AI install and download it
+
+Copy this to an AI assistant that can use your computer. One that can only chat will
+tell you what to press, step by step.
+
+```text
+Please install the Zotero plugin Zest for me and download the journal data it uses.
+
+1. Check that my Zotero is version 10 or 11. If it isn't, stop and tell me.
+2. Open https://github.com/yimmy23/zotero-zest/releases/latest and download zest.xpi. In Firefox, right-click the link and choose "Save Link As…".
+3. In Zotero, open Tools → Plugins, choose "Install Plugin From File…" in the gear menu and select zest.xpi. Restart Zotero if it asks for it.
+4. In Zotero's settings, open Zest → Data and press "Download" in the row "Journal tables". These are three tables, about 6 MB, and need no key. It is done when the row lists XinRui, CAS and JCR with their years. If it lists them already, skip this step.
+5. Ask me which papers should get citation counts. Select them, right-click and choose "Zest → Update citations and journal data". The result goes into the Extra field of these papers.
+6. Look whether the columns "Journal Rank" and "Citations" of the item list have content. If a column isn't there, switch it on under Zest → List in Zotero's settings. Then tell me what worked and what didn't.
+
+Do the steps you can do for me. For the others, tell me what to press, one step at a time.
+Use only the official addresses above. Don't change Zotero's database or profile folder, and don't ask me for passwords or API keys. If a step fails, show me the original message and don't switch to another download source.
+```
+
 ## Documentation
 
 - [English user guide](docs/guide.en.md): layout, reading, annotations, journal

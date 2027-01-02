@@ -74,6 +74,7 @@ declare namespace _ZoteroTypes {
       "rank.useEasyScholar": boolean;
       "rank.useOpenAlex": boolean;
       "rank.autoFetch": boolean;
+      "rank.offerTables": boolean;
       "if.field": string;
       "if.standardOnly": boolean;
       "column.authors.enable": boolean;

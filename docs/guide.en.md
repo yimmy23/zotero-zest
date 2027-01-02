@@ -265,6 +265,9 @@ If GitHub can’t be reached, **Open in browser** lets you download the CSV file
 them as **Your own table**; the columns need no changes. The button beside it removes the
 tables. What was looked up online before stays.
 
+While data is missing, a line above the item list offers the same **Download**.
+**No thanks**, or removing the tables, ends it for good.
+
 The button fetches one checked version, commit `c8da202c`. Zest does not look for updates
 in the background. When a plugin update knows a newer year, the button says **Update**.
 
@@ -323,6 +326,8 @@ For a journal in several categories use JSON instead of repeating CSV rows:
 
 ### Citations
 
+The column starts out empty: select papers, right-click and choose
+**Zest → Update citations and journal data**.
 Citations are looked up only when you update them, and need a DOI or PMID. Choose the
 sources at **Settings → List → Citations**: Crossref and OpenAlex are on, and Semantic
 Scholar can be added. Sources differ in their counts. Point at a number to see its

@@ -334,6 +334,7 @@ authors-import-done = 已沿用 Better Authors 的 { $applied } 项设置{ $skip
 # ---- citation counts ----
 column-citations = 被引数
 citations-cell-tip = 被引 { $count } 次 · 来源 { $source } · { $date }
+citations-empty-tip = 还没有这篇的被引数。右键选“Zest → 更新被引和期刊数据”，联网查一次。
 
 # ---- finding ----
 column-within = 库内被引
@@ -1114,6 +1115,10 @@ set-tables-jcr = JCR
 set-tables-get = 下载
 set-tables-complete = 补齐
 set-tables-update = 更新
+tables-offer = 期刊分区表还没有下载，约 6 MB
+tables-offer-partly = 期刊分区表还没有下载全
+tables-offer-no = 不用了
+tables-offer-done = 已下载。查被引数：选中文献，右键 Zest → 更新被引和期刊数据
 set-tables-busy = 正在下载{ $name }（{ $at }/{ $total }）
 set-tables-done = 已下载：{ $tables }
 set-tables-failed = { $tables }没有下载成功，原来的数据没有变。
