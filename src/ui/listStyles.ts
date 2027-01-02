@@ -52,7 +52,7 @@ export const listCSS = (table: string) => `
     ${table} .cell.zest-annots > .zest-heatmap { flex: 0 1 auto; }
     ${table} .cell.zest-annots .zest-annot-stack { display: flex; gap: 1px; flex: 0 0 auto; width: 44px; height: 6px; border-radius: 3px; overflow: hidden; }
     ${table} .cell.zest-annots .zest-annot-stack > span { flex: 1 1 0; background-color: var(--zest-mark); }
-    ${table} .cell.zest-annots .zest-annot-dots { display: inline-flex; gap: 2px; }
+    ${table} .cell.zest-annots .zest-annot-dots { display: inline-flex; gap: 3px; }
 
     /* Author marks: decoration only, never part of the sort key */
     ${table} .cell.zest-authors .zest-author-self,
@@ -60,7 +60,8 @@ export const listCSS = (table: string) => `
     ${table} .cell.zest-lastauthor .zest-author-self { font-weight: 600; }
     ${table} .cell .zest-author-mark { color: var(--fill-secondary); }
 
-    /* Coloured tags */
+    /* Coloured tags. Without words to see, the cell would be as low as the dots. */
+    ${table} .cell.zest-tags { min-height: 17px; }
     ${table} .cell.zest-tags :is(.zest-dot, .zest-tag-emoji) { margin-inline-end: 4px; }
     ${table} .cell.zest-tags .zest-tag-emoji { font-size: calc(var(--zotero-font-size, 13px) * .923); }
 
@@ -77,7 +78,10 @@ export const listCSS = (table: string) => `
     /* On the selected row, which Zotero paints in the system's selection
        colour, whatever is drawn in the accent, in a gray or in gold goes by
        the colour of the text there, status dots too: their shape and the word
-       beside them still tell them apart. Labels keep their own ground. */
+       beside them still tell them apart. Labels keep their own ground. The
+       colours of tags and annotations mean something and stay: a thin line in
+       the colour of the text sets them off, as around Zotero's own dots, and
+       only while the list has the focus. Without it the row is gray. */
     ${table} .row.selected .cell.zest-status .zest-status-auto-text,
     ${table} .row.selected .cell .zest-author-mark { color: inherit; }
     ${table} .row.selected .cell :is(.zest-if-kind, .zest-badges-more) { opacity: .9; }
@@ -91,4 +95,5 @@ export const listCSS = (table: string) => `
     }
     ${table} .row.selected .cell.zest-status .zest-status-dot { --zest-mark: currentColor; }
     ${table} .row.selected .cell.zest-status .zest-status-none { opacity: .55; }
+    ${table}:focus-within .row.selected .cell :is(.zest-dot, .zest-annot-stack) { box-shadow: 0 0 0 1px currentColor; }
 `;
