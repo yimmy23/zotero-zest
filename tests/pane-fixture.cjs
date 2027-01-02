@@ -101,6 +101,8 @@ function itemPanes({ at, ...options } = {}) {
   return {
     ...host,
     ...panes,
+    /** every section Zotero was given, by its name */
+    names: () => [...new Set(host.sections.map(({ paneID }) => paneID))],
     harness,
     time,
     pass: time.pass,
