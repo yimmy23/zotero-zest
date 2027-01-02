@@ -178,6 +178,37 @@ test("question by question, side by side, and the earliest paper first", async (
   assert.deepEqual(t.log, ["save note", "tell"]);
 });
 
+test("the last line names who has a part in what stands above, each once with its days", async () => {
+  const t = setup();
+  const [a] = t.marks(2020, [{ text: "first" }]);
+  const [b] = t.marks(2021, [{ text: "second" }]);
+  const [BY, LATER, AI] = [
+    "Ollama · a<b · 2027-01-02",
+    "Ollama · a<b · 2027-01-03",
+    "AI · 2027-01-02",
+  ];
+  const last = async (...questions) =>
+    (await t.create(synthesis(...questions))).note.html
+      .replace(/<\/div>$/, "")
+      .trim()
+      .split("\n")
+      .at(-1);
+  const one = {
+    ...t.question("q1", { for: [{ ref: t.ref(a), by: BY }] }, "Said."),
+    by: [AI, LATER],
+  };
+  const other = t.question("q2", { against: [b] }, "By hand.");
+  assert.match(
+    await last(one, other),
+    /^<p>synthesis-note-ai\[AI · 2027-01-02,Ollama · a&lt;b · 2027-01-03, 2027-01-02\]<\/p>/,
+  );
+  assert.doesNotMatch(await last(other), /note-ai/, "this question alone");
+  assert.doesNotMatch(await last({ ...other, by: [] }), /note-ai/);
+  // evidence that has gone isn't in the note
+  const gone = t.question("q3", { for: [{ ref: "user/GONE", by: BY }, b] });
+  assert.doesNotMatch(await last(gone), /note-ai/);
+});
+
 test("only the name of a file without a paper is left out, no heading of the reader's", async () => {
   const t = setup();
   t.editor.template = (_, text) => `<h3>Quote</h3><p>${text}</p>`;

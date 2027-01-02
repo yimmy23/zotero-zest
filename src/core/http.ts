@@ -1,5 +1,6 @@
 import { getNumPref, getPref } from "../utils/prefs";
 import { lasting } from "../kit/lasting";
+import { setTimeout, clearTimeout } from "../utils/timers";
 import { enter, keepQuiet, limitOf, type Limit } from "../kit/limits";
 
 /**
@@ -472,7 +473,7 @@ async function rawRequest(
       xhr.onload = () => {
         resolve({
           status: xhr.status,
-          value: parse(xhr.responseText),
+          value: parse(xhr.responseText ?? ""),
           retryAfter: xhr.getResponseHeader?.("Retry-After"),
         });
       };
@@ -488,11 +489,26 @@ async function rawRequest(
 }
 
 const MAX_REPLY_BYTES = 4 * 1024 * 1024;
+/** so long without one byte, and the connection is taken for dead */
+const SILENCE = 5 * 60_000;
+
+export interface PrivateReply {
+  /** 0: nobody answered, or the connection broke off */
+  status: number;
+  /** empty when the pieces were handed on as they came */
+  text: string;
+  /** ms the service asks to wait before the next request */
+  wait: number;
+}
 
 /**
  * One request that carries a credential and may take minutes: no retry, no
  * cache, no log line, no redirect that could take the key elsewhere. The caller
  * reads the status and the body itself; a transport failure is status 0.
+ *
+ * With `onText` the body of a good answer is handed on while it arrives, cut
+ * anywhere but inside a character. Answering true ends it there. Aborting the
+ * signal closes the connection, so that the service stops as well.
  */
 export async function sendPrivately(
   method: "GET" | "POST",
@@ -501,25 +517,58 @@ export async function sendPrivately(
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    silence?: number;
+    onText?: (piece: string) => boolean;
   } = {},
-): Promise<{ status: number; text: string }> {
+): Promise<PrivateReply> {
+  const { signal, onText, silence = SILENCE } = options;
+  const controller = new (lasting().AbortController)();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  let timer: number | undefined;
+  const heard = () => {
+    clearTimeout(timer);
+    timer = setTimeout(abort, silence);
+  };
+  let wait = 0;
   try {
+    heard();
     const res = await fetch(url, {
       method,
       headers: options.headers,
       body: options.body,
-      signal: options.signal,
+      signal: controller.signal,
       redirect: "error",
       credentials: "omit",
       cache: "no-store",
       referrerPolicy: "no-referrer",
     });
-    const text = await res.text();
-    return text.length > MAX_REPLY_BYTES
-      ? { status: 0, text: "" }
-      : { status: res.status, text };
+    wait = retryAfterMs(res.headers.get("Retry-After"));
+    const hand = res.status === 200 ? onText : undefined;
+    const reader = res.body?.getReader() as
+      ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const decoder = new TextDecoder();
+    let text = "";
+    let size = 0;
+    for (;;) {
+      heard();
+      const { done, value } = (await reader?.read()) ?? { done: true };
+      size += value?.length ?? 0;
+      if (size > MAX_REPLY_BYTES) throw new Error("too much");
+      const piece = decoder.decode(value, { stream: !done });
+      if (!hand) text += piece;
+      else if (piece && hand(piece)) break;
+      if (done) break;
+    }
+    return { status: res.status, text, wait };
   } catch {
-    return { status: 0, text: "" };
+    return { status: 0, text: "", wait };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+    // whatever is still open is not wanted any more
+    abort();
   }
 }
 

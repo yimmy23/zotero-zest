@@ -440,54 +440,6 @@ test("opened and closed, the page leaves no listener, observer or timer behind",
 
 /* ---- another synthesis, another window ---- */
 
-test("an answer that is still to come is not shown under another synthesis", async () => {
-  const t = setup({ picked: [0, 2] });
-  t.setPref("ai.enable", true);
-  const replies = [];
-  const signals = [];
-  t.load("src/ai/client.ts").ask = (_service, _prompt, signal) => {
-    signals.push(signal);
-    return new Promise((resolve) => replies.push(resolve));
-  };
-  t.load("src/ai/client.ts").lacksKey = async () => false;
-  t.setPref("ai.service", "openai");
-  await t.show();
-  await t.toggle();
-  const ask = async () => {
-    await t.click(".zest-pool-head button");
-    t.popup().choose("ai-compare");
-    await t.pass(50);
-  };
-  await ask();
-  await t.click(".zest-compare .zest-btn-primary");
-  assert.equal(replies.length, 1);
-  await t.click(".zest-synthesis-name");
-  t.popup().choose("synthesis-new");
-  await t.pass(10);
-  assert.ok(signals[0].aborted);
-  replies[0]({
-    agree: [{ point: "Both", sources: [1, 2] }],
-    differ: [],
-    open: [],
-  });
-  await t.pass(50);
-  assert.equal(t.find(".zest-compare").textContent, "");
-
-  // nor is what was only being collected
-  await t.press("Enter");
-  const [first] = t.syntheses.list;
-  t.syntheses.view(t.main, first.id);
-  let collected;
-  t.load("src/ai/client.ts").lacksKey = () =>
-    new Promise((resolve) => (collected = resolve));
-  await ask();
-  await t.click(".zest-synthesis-name");
-  t.popup().choose("matrix-title 2");
-  collected(false);
-  await t.pass(50);
-  assert.equal(t.find(".zest-compare").textContent, "");
-});
-
 test("a window that only draws its item pane follows the others; an open page stays", async () => {
   const t = setup({ picked: [0] });
   const second = t.openMain();

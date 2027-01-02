@@ -592,13 +592,44 @@ place stays and says why.
 
 ## 8. AI help
 
-AI is off by default. Turn it on under **Settings → AI** to get three more buttons:
+AI is off by default. Turn it on under **Settings → AI** to get five more features:
 
-| Button                    | Where                                         | What it does                                                                                                          |
-| ------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Locate evidence           | Reading, in the side pane and the workbench   | Finds up to five passages in this PDF that bear on your question, with a reason and page                              |
-| Check against annotations | Reading Notes                                 | Reads only your annotations of this paper and points out what the notes leave out                                     |
-| Compare                   | Evidence Synthesis, in the ⋯ menu of Unsorted | Sorts the unsorted annotations into agree, differ and open, each point with its source; can be saved as a Zotero note |
+| Feature                   | Where                                                             | What it does                                                                                    |
+| ------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Locate evidence           | Reading, in the side pane and the workbench                       | Finds up to five passages in this PDF that bear on your question, with a reason and page        |
+| Check against annotations | Reading Notes                                                     | Reads only your annotations of this paper and points out what the notes leave out               |
+| Sort with AI              | Evidence Synthesis, at the top of Unsorted                        | Suggests a question and a side for each unsorted annotation                                     |
+| Draft with AI             | Evidence Synthesis, on a question without a conclusion            | Drafts a one-sentence conclusion from the annotations sorted under that question                |
+| Check with AI             | Evidence Synthesis, in the ⋯ menu of a question with a conclusion | Points out up to three conditions, limits or contrary results that the conclusion may leave out |
+
+### AI in Evidence Synthesis
+
+1. Write your research questions, add annotations to **Unsorted**, and click **Sort with AI**.
+2. The line above the list says where the content goes and how many questions and annotations it
+   includes. Click the name of the service and model to change it, or **View content** for the
+   full text and an estimate of its tokens.
+3. Click **Send**. Many annotations go in several requests. You can **Stop** at any time and keep
+   what is done; **Continue** sends only the rest.
+4. Suggestions have a gray background. An annotation is sorted, and turns blue or orange, only
+   when you accept the suggestion.
+5. When the evidence is sorted, click **Draft with AI** on a question without a conclusion. If it
+   has one, choose **Check with AI** in its ⋯ menu.
+
+| Key                                    | What it does                                                        |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| <kbd>A</kbd>                           | Accept the suggestion                                               |
+| <kbd>X</kbd>                           | Ignore the suggestion                                               |
+| <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> | Sort the suggested annotation as for, against or limits             |
+| <kbd>F2</kbd>                          | Edit the draft; Enter writes the conclusion, Esc restores the draft |
+
+- The gray text in a draft names the papers it is based on. Click one to go to the annotation.
+  Papers for or against that the draft doesn't use are listed below it under **Not cited**.
+- Accepting, editing and ignoring can be undone. A suggestion you ignored does not come back. To
+  start over, choose **Sort again with AI** in the ⋯ menu of Unsorted.
+- With copy and paste, sorting takes up to 40 annotations at a time. Paste the answer to go on to
+  the next ones.
+- A note that has sorting or conclusions based on AI suggestions names the service, the model and
+  the day in its last line.
 
 ### Connect an AI service
 
@@ -606,24 +637,31 @@ Zest connects with your own API key. Create one on the platform, paste it into *
 settings and choose **Save**. The key is kept in the login manager of your system only, never in
 a settings file, a log or an export.
 
-| Service                              | What you need                                                                                                                                           |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI API, Claude API, DeepSeek API | An API key from that platform. It is billed by use and not part of a ChatGPT, Claude or other plan                                                      |
-| Ollama, LM Studio                    | A model running on this computer or your network. No key, and nothing leaves it, except with Ollama's cloud models, which Zest tells you before sending |
-| Copy and paste                       | No connection. Paste the prompt into any AI chat, then paste the reply back to have it checked                                                          |
+| Service                              | What you need                                                                                                                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI API, Claude API, DeepSeek API | An API key from that platform. It is billed by use and not part of a ChatGPT, Claude or other plan                                                                                                               |
+| Ollama, LM Studio                    | A model running on this computer or your network. No key. Ollama's cloud models send the content to the cloud, and Zest tells you before sending. With LM Link, LM Studio may send it to another of your devices |
+| Copy and paste                       | No connection. Paste the prompt into any AI chat, then paste the reply back to have it checked                                                                                                                   |
 
 **Test the connection** only lists the available models and uses no quota.
 
 ### What is sent, and how it is checked
 
-- Each click first shows where the content goes, what it contains and how long it is. You can
+- Each click first shows where the content goes, and what it contains. You can
   open all of it. It leaves only when you choose **Send**.
 - Locate evidence sends the question and the PDF text. Check against annotations sends your notes
-  and annotations of this paper. Compare sends the unsorted annotations and paper titles.
+  and annotations of this paper.
+- Sort with AI sends all questions and the unsorted annotations. Draft and Check send one question
+  and its annotations; Check also sends the conclusion. An annotation goes with its text, comment,
+  author and year, but not the title of the paper.
 - Content longer than the model can read is refused with a message, never cut.
 - Every quote from Locate evidence is checked against the PDF, and one that does not match is not
-  shown. Compare drops points without a source.
-- Replies are never written to your library by themselves, only when you add or save them.
+  shown.
+- Numbers and quotes from Draft and Check are compared with the annotations they are based on. If
+  one doesn't match, the draft is not shown and you can try again; from a check only that point is
+  left out. **The meaning can't be checked**: two groups may be swapped, or a result that is not
+  significant called significant. Compare with the paper before you accept.
+- Replies are never written to your library by themselves, only when you add, accept or save them.
 - A scanned PDF without a text layer cannot be used with Locate evidence.
 
 AI can misread a paper or miss something important, so rely on the paper itself. Before sending an

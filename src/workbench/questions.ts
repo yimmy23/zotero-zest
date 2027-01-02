@@ -1,4 +1,5 @@
 import type { FluentMessageId } from "../../typings/i10n";
+import { aiEnabled } from "../ai/service";
 import { wordless } from "../annots/actions";
 import { matchesText, type MatrixRow } from "../annots/matrixModel";
 import { filedText } from "../annots/picks";
@@ -11,23 +12,31 @@ import {
 } from "../synthesis/evidence";
 import { keyFigure } from "../synthesis/figure";
 import {
+  decideGap,
+  draftText,
+  follows,
   moveQuestion,
+  restoreWords,
   removeQuestion,
+  setDraft,
   setFigure,
   SIDES,
+  takeDraft,
   write,
+  type Draft,
   type Evidence,
+  type Loose,
   type Question,
   type Side,
   type Synthesis,
 } from "../synthesis/model";
 import { syntheses } from "../synthesis/store";
-import { setHue, type Hue } from "../ui/hues";
+import { setHue } from "../ui/hues";
 import { icon, iconButton } from "../ui/icons";
 import { openPopup, type MenuLines } from "../ui/popup";
 import { afterPress } from "../ui/press";
 import { guard } from "../utils/guard";
-import { getString } from "../utils/locale";
+import { getString, listed } from "../utils/locale";
 import { libraryAt } from "../views/places";
 import { pageElements, type pageFrame } from "./dom";
 import { editLine } from "./editLine";
@@ -39,18 +48,23 @@ import {
   passageLines,
   questionLines,
   removalKey,
+  shownHint,
   sideLines,
   type PassageDeeds,
   type Placed,
   type Sorting,
 } from "./sorting";
+import {
+  hasWords,
+  nextHint,
+  shownDraft,
+  SIDE_HUES,
+  verdict,
+  type Writing,
+} from "./suggestions";
 
 /** as they stand from left to right, and below a question that is open */
 const COLUMNS: readonly Side[] = ["against", "for", "limits"];
-const SIDE_HUES: Partial<Record<Side, Hue>> = {
-  for: "blue",
-  against: "orange",
-};
 /** the column of the keys for what stands beside other passages */
 const RIGHT = 4;
 /** a comment this short is a label: "主要终点" says less than the passage */
@@ -60,7 +74,11 @@ type Papers = Entry<Evidence>[][];
 interface Shown {
   question: Question;
   sides: Record<Side, Papers>;
+  /** what a model would put there */
+  hints: Record<Side, Entry[]>;
 }
+const filled = ({ question, hints }: Shown) =>
+  question.evidence.length > 0 || Object.values(hints).flat().length > 0;
 
 /** What the arrow keys stop at, and what it does. */
 interface Place extends Stop {
@@ -75,18 +93,19 @@ interface Place extends Stop {
   question?: Question;
   /** what it stands for there */
   one?: Evidence;
+  /** or what is only suggested there */
+  hint?: Loose;
+  /** yes or no to what a model has written */
+  decide?(accepted: boolean): void;
 }
 
 /** How much there is to read, to give it its share of the width. */
-const wordCount = (papers: Papers) =>
-  papers
-    .flat()
-    .reduce(
-      (sum, { one, row }) =>
-        sum +
-        (row ? row.text.length + row.comment.length + 20 : one.was.length),
-      0,
-    );
+const wordCount = (entries: Entry[]) =>
+  entries.reduce(
+    (sum, { one, row }) =>
+      sum + (row ? row.text.length + row.comment.length + 20 : one.was.length),
+    0,
+  );
 
 /** Not "吗？" alone on a line: the last few characters stay together. */
 function together(node: HTMLElement, text: string) {
@@ -122,6 +141,7 @@ export function createQuestions(
     lost,
     elsewhere,
     note,
+    ai,
   }: {
     /** 证据详情 is in front, not 证据分布 */
     isDetail(): boolean;
@@ -141,6 +161,11 @@ export function createQuestions(
     elsewhere(): boolean;
     /** makes a note of this question alone; none where Zotero can't */
     note?(question: Question): void;
+    /** AI 起草 and AI 检查, which are asked above the list */
+    ai: {
+      readonly busy: boolean;
+      write(question: string, task: Writing): void;
+    };
   },
 ) {
   const doc = win.document;
@@ -197,17 +222,29 @@ export function createQuestions(
 
   function draw() {
     if (writing() || disposed) return;
-    const { questions, loose } = now();
+    const synthesis = now();
+    const { questions } = synthesis;
+    const loose = synthesis.loose.map(look);
     const all = questions.map((question): Shown => {
-      const of = (side: Side) => papersOf(question, side);
+      const each = <T>(of: (side: Side) => T) => ({
+        for: of("for"),
+        against: of("against"),
+        limits: of("limits"),
+      });
       return {
         question,
-        sides: { for: of("for"), against: of("against"), limits: of("limits") },
+        sides: each((side) => papersOf(question, side)),
+        hints: each((side) =>
+          loose.filter(({ one }) => {
+            const hint = shownHint(synthesis, one);
+            return hint?.question === question.id && hint.side === side;
+          }),
+        ),
       };
     });
     follow([
       ...all.flatMap(({ sides }) => Object.values(sides).flat(2)),
-      ...loose.map(look),
+      ...loose,
     ]);
     const shown = all.filter((each) => matchesText(wordsOf(each), query));
     order = shown.map(({ question }) => question.id);
@@ -289,17 +326,16 @@ export function createQuestions(
       : "";
   }
 
-  const wordsOf = ({ question, sides }: Shown) =>
+  const wordsOf = ({ question, sides, hints }: Shown) =>
     [
       question.text,
       question.conclusion,
-      ...Object.values(sides)
-        .flat(2)
-        .map(({ one, row }) =>
+      ...[...Object.values(sides).flat(2), ...Object.values(hints).flat()].map(
+        ({ one, row }: Entry<Loose | Evidence>) =>
           row
-            ? `${paperName(row)} ${row.searchText} ${one.figure ?? ""}`
+            ? `${paperName(row)} ${row.searchText} ${("figure" in one && one.figure) || ""}`
             : one.was,
-        ),
+      ),
     ].join(" ");
 
   function head() {
@@ -327,21 +363,23 @@ export function createQuestions(
     keys.add(line, column, place, keys.lines.length);
   }
 
-  function line({ question, sides }: Shown) {
-    const { id, evidence } = question;
+  function line(shown: Shown) {
+    const { question, sides, hints } = shown;
+    const { id } = question;
     const stops: Place[][] = [[], [], [], []];
-    const isOpen = (isDetail() || opened.has(id)) && evidence.length > 0;
+    const some = filled(shown);
+    const isOpen = (isDetail() || opened.has(id)) && some;
     const box = el("section", `zest-question${isOpen ? " open" : ""}`);
     box.setAttribute("role", "rowgroup");
     const row = el("div", "zest-question-row");
     row.setAttribute("role", "row");
-    row.append(asked(stops, question, isOpen));
+    row.append(asked(stops, shown, some, isOpen));
     box.append(row);
     if (isDetail()) {
       row.classList.add("zest-question-alone");
       if (!isOpen) row.append(nothing(stops, question, 0));
       keys.lines.push(stops);
-      if (isOpen) box.append(passages(question, sides));
+      if (isOpen) box.append(passages(shown));
       return box;
     }
     for (const side of COLUMNS) {
@@ -349,14 +387,40 @@ export function createQuestions(
       cell.setAttribute("role", "gridcell");
       for (const entries of sides[side])
         cell.append(proof(stops, question, side, entries));
-      if (!evidence.length && side === "for")
-        cell.append(nothing(stops, question, 2));
+      for (const entry of hints[side])
+        cell.append(suggested(stops, question, side, entry));
+      if (!some && side === "for") cell.append(nothing(stops, question, 2));
       row.append(cell);
     }
     keys.lines.push(stops);
-    if (isOpen) box.append(passages(question, sides));
+    if (isOpen) box.append(passages(shown));
     return box;
   }
+
+  /** Where a model would put it, until the reader says yes or no. */
+  function suggested(
+    stops: Place[][],
+    question: Question,
+    side: Side,
+    entry: Entry,
+  ) {
+    const card = el("div", "zest-proof zest-hint");
+    setHue(card, SIDE_HUES[side]);
+    const part = piece(question, side, entry, false, true);
+    stop(
+      stops,
+      COLUMNS.indexOf(side) + 1,
+      { ...part, question, hint: entry.one },
+      `proof-${question.id}-${entry.one.ref}`,
+    );
+    card.append(part.node, verdictOn(part.node));
+    return card;
+  }
+  const verdictOn = (node: HTMLElement) =>
+    verdict(doc, (accepted) => {
+      const at = keys.of(node);
+      if (isHinted(at)) decide(accepted, at);
+    });
 
   /** What one paper has to say on a side. */
   function proof(
@@ -381,8 +445,14 @@ export function createQuestions(
   }
 
   /** The question and what the answer is. */
-  function asked(stops: Place[][], question: Question, isOpen: boolean) {
-    const { id, text, conclusion, evidence } = question;
+  function asked(
+    stops: Place[][],
+    shown: Shown,
+    some: boolean,
+    isOpen: boolean,
+  ) {
+    const { question } = shown;
+    const { id, text } = question;
     const box = el("div", "zest-question-asked");
     box.setAttribute("role", "rowheader");
     const title = together(el("h3", "zest-question-text"), text);
@@ -390,7 +460,7 @@ export function createQuestions(
       ? `${getString("synthesis-question-edit")} (F2)`
       : getString("synthesis-question-tip");
     title.setAttribute("role", "button");
-    if (evidence.length && !isDetail())
+    if (some && !isDetail())
       title.setAttribute("aria-expanded", String(isOpen));
     const reword = () =>
       edit(title, {
@@ -404,7 +474,7 @@ export function createQuestions(
     const turn = () => {
       // all of it is open there
       if (isDetail()) return reword();
-      if (!evidence.length) return;
+      if (!some) return;
       if (!opened.delete(id)) opened.add(id);
       changed();
     };
@@ -420,6 +490,40 @@ export function createQuestions(
       },
       `question-${id}`,
     );
+    const draft = shownDraft(question);
+    const answer = draft?.parts
+      ? drafted(stops, shown, draft)
+      : concluded(stops, shown);
+    const more = iconButton(
+      doc,
+      "more",
+      getString("synthesis-more"),
+      "zest-btn zest-question-more",
+      15,
+    );
+    // the keyboard has the menu key for it
+    more.tabIndex = -1;
+    more.setAttribute("aria-haspopup", "menu");
+    more.addEventListener(
+      "click",
+      guard("question menu", () => {
+        const at = keys.of(title);
+        if (!at) return;
+        go(at);
+        openPopup(win, menuOf(at), { anchor: more });
+      }),
+    );
+    box.append(title, more, answer);
+    draft?.gaps?.forEach((gap, i) =>
+      box.append(lacking(stops, question, gap, i)),
+    );
+    return box;
+  }
+
+  /** What the answer is, or the way to one. */
+  function concluded(stops: Place[][], shown: Shown) {
+    const { question } = shown;
+    const { id, conclusion } = question;
     const answer = el("p", "zest-question-conclusion");
     answer.setAttribute("role", "button");
     const words = el(
@@ -452,26 +556,221 @@ export function createQuestions(
       },
       `conclusion-${id}`,
     );
-    const more = iconButton(
-      doc,
-      "more",
-      getString("synthesis-more"),
-      "zest-btn zest-question-more",
-      15,
+    if (!canDraft(shown)) return answer;
+    const line = el("div", "zest-question-answer");
+    const run = () => ai.write(id, "draft");
+    const button = el(
+      "button",
+      "zest-link zest-question-write",
+      getString("synthesis-ai-draft"),
     );
-    // the keyboard has the menu key for it
-    more.tabIndex = -1;
-    more.setAttribute("aria-haspopup", "menu");
-    more.addEventListener(
-      "click",
-      guard("question menu", () => {
-        const at = keys.of(title);
-        if (!at) return;
-        go(at);
-        openPopup(win, menuOf(at), { anchor: more });
-      }),
+    button.type = "button";
+    button.title = getString("synthesis-ai-draft-tip");
+    stop(
+      stops,
+      0,
+      { node: button, question, enter: run, press: run },
+      `draft-${id}`,
     );
-    box.append(title, more, answer);
+    line.append(answer, button);
+    syncWrite(button);
+    return line;
+  }
+
+  const syncWrite = (button: Element) =>
+    button.setAttribute("aria-disabled", String(ai.busy));
+
+  /** There is an answer on some side, and nothing to decide before. */
+  const canDraft = ({ question, sides, hints }: Shown) =>
+    aiEnabled() &&
+    !question.conclusion.trim() &&
+    [...sides.for, ...sides.against].flat().some(hasWords) &&
+    !Object.values(hints).flat().length;
+  const canCheck = ({ conclusion, evidence }: Question) =>
+    aiEnabled() &&
+    !!conclusion.trim() &&
+    evidence.some((one) => hasWords(look(one)));
+
+  /* ---- what a model has written ---- */
+
+  /** Words, and after them in gray the papers that they rest on. */
+  function claim(question: Question, text: string, refs: readonly string[]) {
+    const [, words, end] = /^([^]*?)([\s.,;:。，；：！？]*)$/.exec(text)!;
+    const [open, between = "", close = ""] = getString(
+      "synthesis-ai-sources",
+    ).split("|");
+    const names = new Map<string, HTMLElement>();
+    for (const ref of refs) {
+      const one = question.evidence.find((each) => each.ref === ref);
+      if (!one) continue;
+      const name = sourceOf(look(one));
+      if (names.has(name)) continue;
+      const link = el("button", "zest-link", name);
+      link.type = "button";
+      link.tabIndex = -1;
+      link.title = getString("synthesis-ai-source");
+      link.addEventListener(
+        "click",
+        guard("draft source", () => point(question.id, ref)),
+      );
+      names.set(name, link);
+    }
+    // no bracket or comma stands alone at the end or the beginning of a line
+    const sources = el("span", "zest-page-note", /^\s/.test(open) ? " " : "");
+    const links = [...names.values()];
+    links.forEach((link, i) => {
+      const last = i === links.length - 1;
+      const one = el("span", "zest-draft-source", i ? "" : open.trim());
+      one.append(link, last ? close : between.trim());
+      if (last) one.append(el("span", "", end));
+      sources.append(one, ...(last || !/\s$/.test(between) ? [] : [" "]));
+    });
+    return [words, sources];
+  }
+
+  const sourceOf = ({ one, row }: Entry) =>
+    row
+      ? paperName(row)
+      : one.was.split(/ · |: |：/)[0] || getString("matrix-untitled");
+
+  /** Its passage below, or in 证据详情. */
+  function point(id: string, ref: string) {
+    opened.add(id);
+    wanted = `passage-${id}-${ref}`;
+    changed();
+  }
+
+  /** The papers on either side that a draft says nothing of. */
+  function unused({ question, sides }: Shown, { parts = [] }: Draft) {
+    const used = new Set(parts.flatMap(({ refs }) => refs));
+    const paperOf = ({ one, row }: Entry) => row?.itemIdentity ?? one.ref;
+    const papers = new Set(
+      question.evidence
+        .filter(({ ref }) => used.has(ref))
+        .map((one) => paperOf(look(one))),
+    );
+    const names = [...sides.for, ...sides.against]
+      .filter(([first]) => first.row && !papers.has(paperOf(first)))
+      .map(([first]) => sourceOf(first));
+    return [...new Set(names)];
+  }
+
+  /** Something a model wrote, as the keys reach it. */
+  function written(name: FluentMessageId, text: string) {
+    const label = getString(name);
+    const node = el("div", "zest-draft-text");
+    node.setAttribute("role", "group");
+    node.setAttribute(
+      "aria-label",
+      [getString("synthesis-ai-suggested"), label, text].join(", "),
+    );
+    node.append(el("span", "zest-page-note", label), " ");
+    return node;
+  }
+
+  /** A conclusion that waits for the reader, in the place of the conclusion. */
+  function drafted(stops: Place[][], shown: Shown, draft: Draft) {
+    const { question } = shown;
+    const { id } = question;
+    const text = draftText(draft);
+    const left = unused(shown, draft);
+    const omits = left.length
+      ? getString("synthesis-ai-unused", { args: { names: listed(left) } })
+      : "";
+    const box = el("div", "zest-hint zest-draft");
+    const line = written(
+      "synthesis-ai-draft-label",
+      [text, omits].filter(Boolean).join(" "),
+    );
+    const words = el("span");
+    let all = "";
+    for (const { text: part, refs } of draft.parts!) {
+      const next = follows(all, part);
+      words.append(...claim(question, next, refs));
+      all += next;
+    }
+    line.append(words);
+    const decide = (accepted: boolean) => {
+      wanted = `conclusion-${id}`;
+      act(() => {
+        change((one) =>
+          accepted ? takeDraft(one, id) : setDraft(one, id, undefined),
+        );
+        return accepted
+          ? getString("synthesis-ai-written")
+          : getString("synthesis-ai-ignored", { args: { count: 1 } });
+      }, false);
+    };
+    const compose = () =>
+      edit(words, {
+        value: text,
+        label: "synthesis-conclusion",
+        hint: "synthesis-conclusion-hint",
+        save: (one, next) =>
+          write(takeDraft(one, id), id, { conclusion: next }),
+        gone: without(id),
+        // as it is, it is what the reader wants
+        whole: true,
+        // what was sorted meanwhile stays
+        back: (one) => restoreWords(one, question),
+      });
+    stop(
+      stops,
+      0,
+      { node: line, question, enter: compose, edit: compose, decide },
+      `conclusion-${id}`,
+    );
+    const acts = el("div", "zest-draft-acts");
+    for (const [name, key, run] of [
+      ["accept", "A", () => decide(true)],
+      ["edit", "F2", compose],
+      ["ignore", "X", () => decide(false)],
+    ] as const) {
+      const label = getString(`synthesis-ai-${name}`);
+      const button = el("button", `zest-btn zest-draft-${name}`, label);
+      button.type = "button";
+      button.title = `${label} (${key})`;
+      button.tabIndex = -1;
+      button.addEventListener("click", guard("draft", run));
+      acts.append(button);
+    }
+    box.append(
+      line,
+      ...(omits ? [el("div", "zest-page-note zest-draft-unused", omits)] : []),
+      acts,
+    );
+    return box;
+  }
+
+  /** What a conclusion may have left out: to be added, or not wanted. */
+  function lacking(
+    stops: Place[][],
+    question: Question,
+    gap: { text: string; ref: string },
+    i: number,
+  ) {
+    const { id } = question;
+    const name = `gap-${id}-${i}`;
+    const box = el("div", "zest-hint zest-draft zest-draft-gap");
+    const line = written("synthesis-ai-gap-label", gap.text);
+    line.append(...claim(question, gap.text, [gap.ref]));
+    const decide = (accepted: boolean) => {
+      const left = (shownDraft(question)?.gaps?.length ?? 1) - 1;
+      wanted = left ? `gap-${id}-${Math.min(i, left - 1)}` : `conclusion-${id}`;
+      act(() => {
+        change((one) => decideGap(one, id, gap, accepted));
+        return accepted
+          ? getString("synthesis-ai-written")
+          : getString("synthesis-ai-ignored", { args: { count: 1 } });
+      }, false);
+    };
+    stop(
+      stops,
+      0,
+      { node: line, question, enter: () => point(id, gap.ref), decide },
+      name,
+    );
+    box.append(line, verdict(doc, decide));
     return box;
   }
 
@@ -491,21 +790,23 @@ export function createQuestions(
   function piece(
     { id }: Question,
     side: Side,
-    { one, row, why }: Entry<Evidence>,
+    { one, row, why }: Entry<Loose | Evidence>,
     /** of the paper that is named above */
     more: boolean,
+    /** a model says so */
+    hint = false,
   ): Omit<Place, "at"> {
     const line = el("div", "zest-proof-line");
     line.setAttribute("role", "button");
-    const point = () => {
-      opened.add(id);
-      wanted = `passage-${id}-${one.ref}`;
-      changed();
-    };
+    const show = () => point(id, one.ref);
     const label = (...parts: string[]) => {
       line.setAttribute(
         "aria-label",
-        [getString(`synthesis-side-${side}`), ...parts]
+        [
+          hint && getString("synthesis-ai-suggested"),
+          getString(`synthesis-side-${side}`),
+          ...parts,
+        ]
           .filter(Boolean)
           .join(", "),
       );
@@ -522,12 +823,13 @@ export function createQuestions(
         el("span", "", name && reason),
       );
       label(one.was, reason);
-      return { node: line, enter: point, press: point };
+      return { node: line, enter: show, press: show };
     }
     const { text, comment, type, page: at } = row;
     const name = more ? shortPage(at) : paperName(row);
     const words = text || comment || wordless(type);
     const found = side === "limits" ? "" : keyFigure(text, comment);
+    const own = "figure" in one ? one.figure : undefined;
     const figure = el(
       "span",
       "",
@@ -535,24 +837,24 @@ export function createQuestions(
         ? comment.trim().length > LABEL
           ? comment
           : words
-        : (one.figure ?? found),
+        : (own ?? found),
     );
     if (more && side === "limits") line.append(figure);
     else line.append(el(more ? "span" : "b", "", name), " ", figure);
     label(
       `${paperName(row)} · ${shortPage(at)}`,
-      side === "limits" ? "" : (one.figure ?? found),
+      side === "limits" ? "" : (own ?? found),
       words,
     );
     return {
       node: line,
       row,
       enter: () => open(row),
-      press: point,
+      press: show,
       edit:
-        side === "limits"
+        side === "limits" || hint
           ? undefined
-          : () => edit(figure, figureEdit(id, one, row)),
+          : () => edit(figure, figureEdit(id, one as Evidence, row)),
     };
   }
 
@@ -572,31 +874,42 @@ export function createQuestions(
    * The passages of a question in full. What speaks for and against it is side
    * by side, each on the ground of its side and as wide as it has words.
    */
-  function passages(question: Question, sides: Shown["sides"]) {
+  function passages({ question, sides, hints }: Shown) {
     const box = el("div", "zest-question-passages");
     box.setAttribute("role", "row");
     // below the cells it is as they are; alone it begins with what is for it
     const facing = (isDetail() ? SIDES : COLUMNS).filter(
-      (side) => side !== "limits" && sides[side].length,
+      (side) => side !== "limits" && (sides[side].length || hints[side].length),
     );
+    const part = (stops: Place[][], column: number, side: Side) => {
+      const papers = sides[side];
+      const group = el("div", "zest-question-part");
+      if (papers.length)
+        group.append(block(stops, column, question, side, papers));
+      for (const entry of hints[side])
+        group.append(suggestedPassage(stops, column, question, side, entry));
+      return group;
+    };
     if (facing.length) {
       const stops: Place[][] = [[], [], [], [], []];
       const pair = el("div", "zest-question-facing");
-      const [left, right] = facing.map((side) => wordCount(sides[side]));
+      const [left, right] = facing.map((side) =>
+        wordCount([...sides[side].flat(), ...hints[side]]),
+      );
       if (right)
         pair.style.setProperty(
           "--zest-share",
           `${Math.round(100 * Math.min(0.68, Math.max(0.32, left / (left + right))))}%`,
         );
       facing.forEach((side, i) =>
-        pair.append(block(stops, i ? RIGHT : 0, question, side, sides[side])),
+        pair.append(part(stops, i ? RIGHT : 0, side)),
       );
       box.append(pair);
       keys.lines.push(stops);
     }
-    if (sides.limits.length) {
+    if (sides.limits.length || hints.limits.length) {
       const stops: Place[][] = [[]];
-      box.append(block(stops, 0, question, "limits", sides.limits));
+      box.append(part(stops, 0, "limits"));
       keys.lines.push(stops);
     }
     return box;
@@ -622,50 +935,97 @@ export function createQuestions(
     return box;
   }
 
+  function suggestedPassage(
+    stops: Place[][],
+    column: number,
+    question: Question,
+    side: Side,
+    entry: Entry,
+  ) {
+    const { one, row } = entry;
+    const box = el("div", "zest-hint zest-hint-passage");
+    box.setAttribute("role", "gridcell");
+    setHue(box, SIDE_HUES[side]);
+    const text = words(entry);
+    const name = getString(`synthesis-side-${side}`);
+    text.prepend(
+      el("b", "", side === "limits" ? getString("synthesis-ai-limits") : name),
+      " ",
+    );
+    text.setAttribute("role", "button");
+    text.setAttribute(
+      "aria-label",
+      [
+        getString("synthesis-ai-suggested"),
+        name,
+        row
+          ? [
+              `${paperName(row)} · ${shortPage(row.page)}`,
+              row.text,
+              row.comment,
+            ]
+          : one.was,
+      ]
+        .flat()
+        .filter(Boolean)
+        .join(", "),
+    );
+    stop(
+      stops,
+      column,
+      { node: text, row, question, hint: one, enter: () => row && open(row) },
+      `passage-${question.id}-${one.ref}`,
+    );
+    box.append(text, verdictOn(text));
+    return box;
+  }
+
+  /** Where it is from, in the colour of its side, and what it says. */
+  function words({ one, row, why }: Entry) {
+    const box = el("p", "zest-question-passage");
+    if (!row) {
+      const reason = [one.was, absenceText(why)].filter(Boolean).join(" · ");
+      box.append(el("span", "zest-page-note", reason));
+      return box;
+    }
+    const { text, comment, type } = row;
+    const source = sourceButton(doc, row);
+    source.tabIndex = -1;
+    // here a colour says nothing else
+    source.classList.add("zest-annot-source");
+    box.append(source, " ", text || comment || wordless(type));
+    if (text && comment) box.append(" ", el("span", "zest-page-note", comment));
+    return box;
+  }
+
   function passage(
     stops: Place[][],
     column: number,
     question: Question,
     side: Side,
-    { one, row, why }: Entry<Evidence>,
+    entry: Entry<Evidence>,
   ) {
+    const { one, row } = entry;
     const { id } = question;
-    const box = el("p", "zest-question-passage");
+    const box = words(entry);
     // below the cells the figure stands above
     let change = () => named(`proof-${id}-${one.ref}`)?.edit?.();
-    if (row) {
-      const { text, comment, type } = row;
-      const source = sourceButton(doc, row);
-      source.tabIndex = -1;
-      // in the colour of its side: here a colour says nothing else
-      source.classList.add("zest-annot-source");
-      box.append(source, " ", text || comment || wordless(type));
-      if (text && comment)
-        box.append(" ", el("span", "zest-page-note", comment));
-      if (isDetail() && side !== "limits") {
-        // the passage has its own; only what the reader wrote is to be added
-        const figure = el("span", "", one.figure);
-        const line = el("span", "zest-question-figure");
-        line.hidden = !one.figure;
-        line.append(
-          el("span", "zest-page-note", getString("synthesis-figure")),
-          " ",
-          figure,
-        );
-        box.append(" ", line);
-        change = () => {
-          line.hidden = false;
-          edit(figure, figureEdit(id, one, row));
-        };
-      }
-    } else
-      box.append(
-        el(
-          "span",
-          "zest-page-note",
-          [one.was, absenceText(why)].filter(Boolean).join(" · "),
-        ),
+    if (row && isDetail() && side !== "limits") {
+      // the passage has its own; only what the reader wrote is to be added
+      const figure = el("span", "", one.figure);
+      const line = el("span", "zest-question-figure");
+      line.hidden = !one.figure;
+      line.append(
+        el("span", "zest-page-note", getString("synthesis-figure")),
+        " ",
+        figure,
       );
+      box.append(" ", line);
+      change = () => {
+        line.hidden = false;
+        edit(figure, figureEdit(id, one, row));
+      };
+    }
     stop(
       stops,
       column,
@@ -691,6 +1051,10 @@ export function createQuestions(
     save(one: Synthesis, text: string): Synthesis;
     /** what is written about can have gone, in another window */
     gone?(one: Synthesis): boolean;
+    /** what Escape brings back, if that is more than the value */
+    back?(one: Synthesis): Synthesis;
+    /** Enter keeps the value, also when nothing was typed */
+    whole?: boolean;
     /** there is nothing that Escape could take back */
     empty?(): boolean;
     /** where the keys go afterwards, if not to where they came from */
@@ -706,11 +1070,12 @@ export function createQuestions(
 
   /** Every letter is kept at once; all of it is one step to take back. */
   function writer(
-    { value, label, hint, save, gone, empty, name }: Edit,
+    { value, label, hint, save, gone, empty, name, back, whole }: Edit,
     /** what stands here when nobody writes */
     words: HTMLElement = el("span"),
   ) {
     const step = Symbol("writing");
+    let cancelled = false;
     const line = editLine(doc, {
       value,
       label: getString(label),
@@ -722,10 +1087,15 @@ export function createQuestions(
         change((one) => save(one, text), step);
         typing = false;
       },
-      cancel: () => !empty?.() && change((one) => save(one, value)),
+      cancel() {
+        if (empty?.()) return false;
+        cancelled = true;
+        change((one) => (back ? back(one) : save(one, value)));
+      },
       done(here, text) {
         if (disposed) return;
         field = undefined;
+        if (whole && here && !cancelled) change((one) => save(one, text));
         if (text !== value && gone?.(now())) lost(text);
         if (here && name) line.input.dataset.focus = name();
         if (!here) {
@@ -940,6 +1310,29 @@ export function createQuestions(
     return isHeld(stop) ? stop : undefined;
   }
 
+  type Hinted = Place & { question: Question; hint: Loose };
+  const isHinted = (stop: Place | undefined): stop is Hinted =>
+    aiEnabled() && !!stop?.question && !!stop.hint;
+
+  /**
+   * Yes, no, or yes but on another side: the keyboard goes on to the next
+   * suggestion, or stays when there is none.
+   */
+  function decide(verdict: boolean | Side, at: Place | undefined) {
+    if (!isHinted(at)) return;
+    const { question, hint: one } = at;
+    const list = keys.lines
+      .flat(2)
+      .filter((each) => each === at || (each.hint && !hidden(each)));
+    const next = nextHint<Place>(list, at, ({ hint }) => hint!.ref) ?? at;
+    wanted = next.node.dataset.focus!;
+    const side = verdict === true ? one.hint!.side : verdict;
+    act(
+      () => (side ? sorting.put(question, one, side) : sorting.ignore(one.ref)),
+      false,
+    );
+  }
+
   /** To another side of its question; the keyboard goes along. */
   function move(side: Side, at = held()) {
     if (!at || at.one.side === side) return;
@@ -994,12 +1387,50 @@ export function createQuestions(
   /** All may have been drawn anew under the menu: what stands there now. */
   const again = ({ node: { dataset } }: Place) => named(dataset.focus!);
 
+  const verdictLines = (run: (accepted: boolean) => void): MenuLines => [
+    {
+      label: getString("synthesis-ai-accept"),
+      key: "A",
+      run: () => run(true),
+    },
+    {
+      label: getString("synthesis-ai-ignore"),
+      key: "X",
+      run: () => run(false),
+    },
+    "separator",
+  ];
+
   const menuOf = (stop: Place): MenuLines =>
     isHeld(stop)
       ? evidenceLines(stop)
-      : stop.question
-        ? linesOf(stop, stop.question)
-        : [];
+      : isHinted(stop)
+        ? hintLines(stop)
+        : stop.question
+          ? linesOf(stop, stop.question)
+          : [];
+
+  const sidesBut = (here: Side, run: (side: Side) => unknown) =>
+    sideLines(
+      run,
+      (side) =>
+        getString("synthesis-to-side", {
+          args: { side: getString(`synthesis-side-${side}`) },
+        }),
+      true,
+    ).filter((_, i) => SIDES[i] !== here);
+
+  const hintLines = (stop: Hinted): MenuLines => [
+    ...passageLines(stop.row, deeds),
+    ...verdictLines((accepted) => decide(accepted, again(stop))),
+    ...sidesBut(stop.hint.hint!.side, (side) => decide(side, again(stop))),
+    {
+      label: getString("synthesis-file-in"),
+      menu: questionLines(now().questions, (question, side) =>
+        act(() => sorting.put(question, stop.hint, side), true),
+      ),
+    },
+  ];
 
   function evidenceLines(stop: Held): MenuLines {
     const { question, one, row } = stop;
@@ -1023,14 +1454,7 @@ export function createQuestions(
     });
     const lines: MenuLines = [
       ...passageLines(row, deeds),
-      ...sideLines(
-        (side) => move(side, stop),
-        (side) =>
-          getString("synthesis-to-side", {
-            args: { side: getString(`synthesis-side-${side}`) },
-          }),
-        true,
-      ).filter((_, i) => SIDES[i] !== here),
+      ...sidesBut(here, (side) => move(side, stop)),
       to("synthesis-to-question", others, (other, side) =>
         sorting.move(question, ref, other, side),
       ),
@@ -1066,6 +1490,9 @@ export function createQuestions(
     const alt = Zotero.isMac ? "⌥" : "Alt+";
     const title = `question-${question.id}`;
     const lines: MenuLines = [
+      ...(stop.decide
+        ? verdictLines((accepted) => again(stop)?.decide?.(accepted))
+        : []),
       {
         label: getString("synthesis-question-edit"),
         key: stop.node.dataset.focus === title ? "F2" : undefined,
@@ -1092,6 +1519,12 @@ export function createQuestions(
           if (as) note(as);
         },
       });
+    if (canCheck(question))
+      lines.push("separator", {
+        label: getString("synthesis-ai-check"),
+        disabled: ai.busy,
+        run: () => ai.write(question.id, "check"),
+      });
     lines.push("separator", {
       label: getString("synthesis-question-delete"),
       run: () => remove(question),
@@ -1112,7 +1545,39 @@ export function createQuestions(
       wanted = `proof-${question.id}-${ref}`;
       changed();
     },
-    move: (side: Side) => move(side),
+    move(side: Side) {
+      const at = keys.of(doc.activeElement);
+      if (isHinted(at)) decide(side, at);
+      else move(side);
+    },
+    decide(accepted: boolean) {
+      const at = keys.of(doc.activeElement);
+      if (at?.decide) {
+        if (aiEnabled()) at.decide(accepted);
+      } else decide(accepted, at);
+    },
+    /**
+     * To the first suggestion, or where something was asked for a question;
+     * false when none is in sight.
+     */
+    toHint(id?: string) {
+      const places = keys.lines.flat(2).filter((each) => !hidden(each));
+      const at = (name: string) => (each: Place) =>
+        each.node.dataset.focus === name;
+      const open = places.filter(({ hint, decide }) => hint || decide);
+      const first = id
+        ? (open.find(({ question }) => question?.id === id) ??
+          places.find(at(`draft-${id}`)) ??
+          places.find(at(`conclusion-${id}`)))
+        : open[0];
+      if (first) go(first);
+      return !!first;
+    },
+    /** whether a draft can be asked for now may be another answer */
+    syncWrite() {
+      for (const button of node.querySelectorAll(".zest-question-write"))
+        syncWrite(button);
+    },
     putBack: () => putBack(),
     paint: changed,
     /** false while what is asked for can be seen from here */

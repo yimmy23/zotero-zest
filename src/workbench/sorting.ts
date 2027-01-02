@@ -2,8 +2,11 @@ import { annotationCopyText } from "../annots/actions";
 import type { MatrixRow } from "../annots/matrixModel";
 import { filedText, idOf } from "../annots/picks";
 import { newId } from "../core/config";
+import { aiEnabled } from "../ai/service";
 import {
   addQuestion,
+  hintOf,
+  ignore,
   moveEvidence,
   place,
   putBack,
@@ -95,6 +98,10 @@ export function newQuestion() {
   };
 }
 
+/** What is suggested for it, for a reader who has the AI on. */
+export const shownHint = (synthesis: Synthesis, one: Loose) =>
+  aiEnabled() ? hintOf(synthesis, one) : undefined;
+
 /** Where an annotation stands. */
 export interface Placed {
   question: Question;
@@ -122,8 +129,22 @@ export function createSorting(main: Window, aimed: { target?: string }) {
     aim: (id: string | undefined) => void (aimed.target = id),
     /** On that side of a question, from wherever it is; answers what to say. */
     put(question: Question, one: Loose, side: Side) {
-      change((all) => place(all, question.id, one, side));
+      change((all) => {
+        const hint = shownHint(
+          all,
+          all.loose.find(({ ref }) => ref === one.ref) ?? one,
+        );
+        const by = hint?.question === question.id ? hint.by : undefined;
+        return place(all, question.id, one, side, by);
+      });
       return filedText(question, side);
+    },
+    /** Not where a model would put them; answers what to say. */
+    ignore(...refs: string[]) {
+      change((all) => ignore(all, new Set(refs)));
+      return getString("synthesis-ai-ignored", {
+        args: { count: refs.length },
+      });
     },
     /** To another question, with the figure that the reader wrote. */
     move(from: Question, ref: string, to: Question, side: Side) {

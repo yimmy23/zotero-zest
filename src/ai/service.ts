@@ -1,5 +1,6 @@
 import type { FluentMessageId } from "../../typings/i10n";
 import type { SecretName } from "../core/secrets";
+import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
 
 /**
@@ -29,6 +30,16 @@ export const SERVICE_LABELS: Record<Service, FluentMessageId> = {
   lmstudio: "ai-service-lmstudio",
   paste: "ai-service-paste",
 };
+
+/** What is asked: no model where none is known. */
+export interface Choice {
+  service: Service;
+  model: string;
+}
+
+/** As short as it can be where the model's name stands beside it. */
+export const serviceName = (service: Service) =>
+  getString(SERVICE_LABELS[service]).replace(/ API$/, "");
 
 /** the services that take an API key, and the login each one is stored under */
 export const KEYED: Partial<Record<Service, SecretName>> = {
@@ -73,3 +84,7 @@ export function localURL(service: "ollama" | "lmstudio"): string | undefined {
     return undefined;
   }
 }
+
+/** The address is this computer, not another one in the network. */
+export const isHere = (url: string) =>
+  /^(localhost|127\.|\[::1\])/.test(new URL(url).host);

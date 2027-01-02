@@ -28,6 +28,7 @@ import {
   type PassageDeeds,
   type Placed,
 } from "./sorting";
+import { createSuggestions } from "./suggestions";
 import { watchPapers } from "./watch";
 
 type View = "map" | "detail" | "marks";
@@ -163,10 +164,15 @@ export function mountSynthesis(
       ? (question) =>
           notes.fromQuestions({ ...sorting.now(), questions: [question] })
       : undefined,
+    ai: {
+      get busy() {
+        return suggestions.busy;
+      },
+      write: (question, task) => suggestions.write(question, task),
+    },
   });
   const front = () => (state.view === "marks" ? marks : questions);
   const pool = createPool(win, context, {
-    notices,
     exporter,
     notes,
     sorting,
@@ -174,13 +180,42 @@ export function mountSynthesis(
     file,
     aimed() {
       pool.paintFoot();
-      if (state.view === "marks") recount();
+      // what 标注 says of an annotation depends on it
+      if (active && state.view === "marks") remark();
     },
     leave: () => front().focus(),
     unfold,
     written: questions.paint,
     act,
+    suggest: {
+      canAsk: (list, anew) => suggestions.canAsk(list, anew),
+      get busy() {
+        return suggestions.busy;
+      },
+      ask: (anew) => suggestions.ask(anew),
+    },
   });
+  const suggestions: ReturnType<typeof createSuggestions> = createSuggestions(
+    win,
+    page,
+    {
+      sorting,
+      act,
+      changed() {
+        pool.paintSort();
+        questions.syncWrite();
+      },
+      switched() {
+        pool.refresh();
+        questions.paint();
+      },
+      leave(question) {
+        const found =
+          state.view === "marks" ? pool.toHint() : questions.toHint(question);
+        if (!found) front().focus();
+      },
+    },
+  );
   const chooser = createChooser(
     win,
     context.host,
@@ -191,6 +226,7 @@ export function mountSynthesis(
         questions.find.clear();
         questions.node.scrollTop = 0;
         pool.renew();
+        suggestions.follow();
         notices.hide("sorted");
         live.textContent = sorting.now().name;
       },
@@ -345,6 +381,10 @@ export function mountSynthesis(
     else if (state.view !== "marks") questions.move(side);
     else if (marks.at) file(looseOf(pickIDOf(marks.at)), side);
   }
+  const decide = (accepted: boolean) => {
+    if (pool.holdsFocus) pool.decide(accepted);
+    else if (state.view !== "marks") questions.decide(accepted);
+  };
   const back = () => {
     if (pool.holdsFocus) pool.remove();
     else if (state.view !== "marks") questions.putBack();
@@ -422,6 +462,10 @@ export function mountSynthesis(
       !heldBy(sorting.now()) &&
       (state.view !== "marks" || !marks.listed.length || marks.partial);
   };
+  function remark() {
+    placed = sorting.placed();
+    marks.mark();
+  }
   const recount = () => {
     picked = new Set(picks.ids);
     const count = picked.size;
@@ -431,9 +475,7 @@ export function mountSynthesis(
     toggle.lastElementChild!.textContent = toggle.title = text;
     pool.refresh();
     syncSave();
-    if (state.view !== "marks") return;
-    placed = sorting.placed();
-    marks.mark();
+    if (state.view === "marks") remark();
   };
   const catchUp = () => {
     if (active) recount();
@@ -462,6 +504,7 @@ export function mountSynthesis(
     // whatever 标注 does with it: that may be out of sight, and a passage in
     // 未归类 may be from a paper that isn't in its list
     if (pool.concerns(ids)) catchUp();
+    suggestions.recount();
   });
   const resized = guard("synthesis resize", placePool);
   win.addEventListener("resize", resized);
@@ -469,6 +512,8 @@ export function mountSynthesis(
     ...Object.fromEntries(
       Object.entries(SIDE_KEYS).map(([name, side]) => [name, () => sort(side)]),
     ),
+    a: () => decide(true),
+    x: () => decide(false),
     Undo: () => turnBack("undo"),
     Redo: () => turnBack("redo"),
     q: () => pool.choose(isOpen() ? undefined : toggle),
@@ -483,6 +528,7 @@ export function mountSynthesis(
     },
   });
   arrange();
+  suggestions.follow();
   return {
     notices,
     key,
@@ -491,6 +537,7 @@ export function mountSynthesis(
     returned: () => {
       // a group can have gone, and nobody says so
       recount();
+      suggestions.follow();
       if (state.view !== "marks") questions.paint();
       else if (marks.dirty || context.scope.live()) marks.load();
       // the settings may have been open: names of colours, the AI
@@ -514,6 +561,7 @@ export function mountSynthesis(
       trouble.stop();
       stopWatching();
       win.removeEventListener("resize", resized);
+      suggestions.dispose();
       pool.dispose();
       questions.dispose();
       marks.dispose();

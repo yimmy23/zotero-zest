@@ -3,6 +3,7 @@ import {
   AIStop,
   newSession,
   pressAI,
+  stopSession,
   type AISession,
 } from "../ai/card";
 import { aiEnabled } from "../ai/service";
@@ -53,7 +54,7 @@ const marksOf = (item: Zotero.Item) =>
 
 export function forgetAIReading() {
   for (const map of [located, compared]) {
-    for (const session of map.values()) session.controller?.abort();
+    for (const session of map.values()) stopSession(session);
     map.clear();
   }
 }
@@ -82,6 +83,7 @@ async function prepareLocate(item: Zotero.Item) {
   return {
     prompt: locatePrompt(question, pages),
     what: getString("ai-what-pages", { args: { pages: pages.length } }),
+    doing: getString("ai-doing-locate"),
     check: (reply: unknown): Located => ({
       attachment,
       passages: checkPassages(reply, pages),
@@ -146,6 +148,7 @@ export function buildOmissions(
       return {
         prompt: omissionPrompt(written, marks),
         what: getString("ai-what-marks", { args: { count: marks.length } }),
+        doing: getString("ai-doing-omissions"),
         check: (reply) => ({ marks, missing: checkOmissions(reply, marks) }),
       };
     },

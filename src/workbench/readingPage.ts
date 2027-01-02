@@ -25,6 +25,7 @@ import { openPopup } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { hasReadableAttachment, itemIsEditable } from "../utils/items";
 import { getString } from "../utils/locale";
+import { onPref } from "../utils/prefs";
 import { continuePaper, revealPaper } from "./actions";
 import { listArrival } from "./arrival";
 import { authorYear, dayText, starsCell, statusCell } from "./cells";
@@ -538,6 +539,7 @@ export function mountReadingPage(
       else context.close();
     },
   });
+  const stopPref = onPref("ai.enable", guard("reading ai", update));
   update();
   void load();
   return {
@@ -563,6 +565,7 @@ export function mountReadingPage(
       stopPapers();
       stopStore();
       stopSummaries();
+      stopPref();
       inspector.dispose();
       page.dispose();
     },

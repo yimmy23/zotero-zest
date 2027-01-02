@@ -1,4 +1,5 @@
 import { config } from "../package.json";
+import { aiEnabled } from "./ai/service";
 import { api } from "./api";
 import { stopAuthorshipFetches } from "./authors/authorFetch";
 import { clearAllAuthorFilters } from "./authors/authorMenu";
@@ -471,6 +472,8 @@ export const features: readonly Feature[] = [
     registered: registerPanes,
     start: () =>
       together(
+        // before it is drawn again: nothing of it goes on unseen
+        follow(["ai.enable"], () => aiEnabled() || forgetAIReading()),
         follow(PANE_PREFS, () => refreshInfoSections()),
         unregisterAnnotSection,
         unregisterPanes,

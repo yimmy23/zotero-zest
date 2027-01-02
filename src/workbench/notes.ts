@@ -82,12 +82,11 @@ export function createNotes(context: WorkbenchContext, notices: NoticeStack) {
   }
 
   return {
-    /** Of these passages; `lead`: words to stand above them. */
-    async fromRows(rows: MatrixRow[], lead?: string) {
+    async fromRows(rows: MatrixRow[]) {
       if (!sameLibrary(rows))
         return failed(getString("synthesis-note-libraries"));
       await make(async () => ({
-        note: await createNoteFrom(rows, collection(), lead),
+        note: await createNoteFrom(rows, collection()),
         text: getString("synthesis-note-made", {
           args: { count: rows.length },
         }),

@@ -2,7 +2,7 @@ import { escaped, noteCreator } from "../annots/toNote";
 import { getString } from "../utils/locale";
 import { libraryAt } from "../views/places";
 import { papersOf } from "./evidence";
-import { SIDES, type Synthesis } from "./model";
+import { SIDES, sourcesOf, type Synthesis } from "./model";
 
 /** Zotero's server takes no note with more characters. */
 const LONGEST = 500_000;
@@ -98,6 +98,18 @@ async function save(
   return note;
 }
 
+/** Each service and model once, with the days on which it was asked. */
+function named(ai: readonly string[]) {
+  const days = new Map<string, string[]>();
+  for (const by of ai) {
+    const [, name, day] = /^(.*) · (.*)$/.exec(by) ?? ["", by, ""];
+    days.set(name, [...(days.get(name) ?? []), day]);
+  }
+  return [...days]
+    .map(([name, all]) => `${name} · ${all.join(", ")}`)
+    .join(getString("synthesis-ai-sources").split("|")[1]);
+}
+
 /**
  * A new Zotero note of the questions, each with its conclusion and what stands
  * on its sides. `missing`: evidence that could not be shown or had nothing to
@@ -154,6 +166,17 @@ export async function createSynthesisNote(
         );
     }
   }
+  // only who has a part in what stands above
+  const ai = sourcesOf(
+    questions.map((question) => ({
+      ...question,
+      evidence: question.evidence.filter(({ ref }) => used.has(ref)),
+    })),
+  );
+  if (ai.length)
+    parts.push(
+      `<p>${escaped(getString("synthesis-note-ai", { args: { names: named(ai) } }))}</p>`,
+    );
   const body = parts.join("\n");
   const html = version
     ? `<div data-citation-items="${encodeURIComponent(JSON.stringify([...works.values()]))}" data-schema-version="${version}">${body}</div>`

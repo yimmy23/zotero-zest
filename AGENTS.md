@@ -45,8 +45,8 @@ src/
   annots/                      annotation summaries for the column and the panel cards (density),
                                what 标注 in 证据综合 lists (matrixSource, matrixModel), and picks.ts,
                                which puts annotations into 未归类 from anywhere
-  synthesis/                   证据综合 without its page: model.ts (questions, sides, and every change as
-                               a pure function), store.ts (zest-synthesis.json, its backup, undo, one
+  synthesis/                   证据综合 without its page: model.ts (questions, sides, what a model suggests
+                               for them, and every change as a pure function), store.ts (zest-synthesis.json, its backup, undo, one
                                copy for all windows), evidence.ts (what a reference stands for now, or
                                why it can't be shown), figure.ts (key figures, copied from the text),
                                note.ts (a Zotero note by question), export.ts (Markdown, CSV)
@@ -55,9 +55,13 @@ src/
                                several names, one paper counted once), holdings.ts knows which of
                                them the library has and adds the others
   links/                       the sibling plugin Refs, should it be there: refs.ts (lists, pages, jumps)
-  ai/                          the optional AI layer: service.ts (services, prefs), client.ts (one
+  ai/                          the optional AI layer: service.ts (services, prefs), stream.ts (what each
+                               service sends while it answers, and how it ends), client.ts (one
                                request per service, one error type), tasks.ts (prompts, reply
-                               checks), card.ts (confirm, paste, results)
+                               checks), claims.ts (are the numbers, names and quotes of a sentence in
+                               the passages it rests on), card.ts (from the press to the result: confirm, one request
+                               after the other, stop, go on with the rest), bar.ts (the line that
+                               shows it), modelMenu.ts (services and models under its button)
   tags/                        nested tag tree (nestedTree installs it; tree*.ts are its state, rows,
                                selection, refresh and keys; optionsMenu), scope pass, rules, tag context menu, the labels of a
                                paper and their hues (labels, hue), "only papers with this label"
@@ -78,8 +82,10 @@ src/
                                guestPage.ts shows a page of Refs in a frame.
                                证据综合 is in parts: synthesisPage (the bar, the three views, keys,
                                undo), chooser (several syntheses, by name), questions (证据分布 and
-                               证据详情), marksView with passages (标注), pool (未归类, with compare),
-                               sorting (giving annotations to questions, 1/2/3 and the menus), notes
+                               证据详情), marksView with passages (标注), pool (未归类),
+                               sorting (giving annotations to questions, 1/2/3 and the menus),
+                               suggestions (AI 归类, AI 起草, AI 检查: the line above the list, one request for all windows;
+                               the views draw what it suggests, A and X decide), notes
                                and exporter, gridKeys (arrow keys, one Tab stop), editLine (writing
                                in place)
   settings/                    the pane in Zotero's settings: pane.ts (six groups behind tabs), one
@@ -200,6 +206,11 @@ These are not style preferences. Breaking one is a bug even if everything still 
   ground and source alike: blue for 支持, orange for 不支持, none for 条件与局限. No dots, no numbers in
   discs and no coloured bar along an edge: the maintainer turned those looks down (2027-01-01 and
   2027-01-02).
+- What a model suggests has a quiet gray ground until the reader accepts it, with ✓ and × at its end;
+  only who says it is in the colour of its side. Its accessible name begins with “AI 建议”. It counts
+  nowhere before that: not in a note, an export or a number. What it writes is held against the
+  annotations it names (`ai/claims.ts`); a draft with one number or quote that isn't there is not shown.
+  A note names whose suggestions were accepted in its last line.
 - Settings are built from `settings/form.ts`: a line per subject with the choice that matters most,
   the rest behind its arrow. Every control follows its preference, whoever changes it.
 - Strings live in `addon/locale/*/addon.ftl`. XUL elements need Fluent **attribute** form
