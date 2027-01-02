@@ -268,15 +268,8 @@ export function listRows(form: Form): HTMLElement[] {
       main: select({
         label: getString("set-cited-from"),
         prefs: Object.values(CITED_FROM),
-        options: () =>
-          (["co", "c", "o", "s", "cos"] as const).map((ids) => [
-            ids,
-            sourceNames(ids),
-          ]),
-        get: () =>
-          (["co", "c", "o", "s", "cos"] as const).find(
-            (ids) => ids === sourcesInUse(),
-          ),
+        options: () => CITED_CHOICES.map((ids) => [ids, sourceNames(ids)]),
+        get: () => CITED_CHOICES.find((ids) => ids === sourcesInUse()),
         set(value) {
           for (const [id, pref] of Object.entries(CITED_FROM))
             setPref(pref, value.includes(id));
@@ -406,16 +399,18 @@ const RANK_CHOICES = [
 type AuthorPreset =
   "first-last" | "first3" | "all" | "first" | "last" | "advisor";
 
+/** in the order in which they are asked (cite/index) */
 const CITED_FROM = {
-  c: "cite.useCrossref",
   o: "cite.useOpenAlex",
+  c: "cite.useCrossref",
   s: "cite.useSemanticScholar",
 } as const;
 const SOURCE_NAMES = {
-  c: "Crossref",
   o: "OpenAlex",
+  c: "Crossref",
   s: "Semantic Scholar",
 } as const;
+const CITED_CHOICES = ["oc", "o", "c", "s", "ocs"] as const;
 
 const sourcesInUse = () =>
   Object.entries(CITED_FROM)
@@ -423,7 +418,6 @@ const sourcesInUse = () =>
     .map(([id]) => id)
     .join("");
 
-/** in the order in which they are asked */
 const sourceNames = (ids: string) =>
   ids.length === 3
     ? getString("set-cited-all")

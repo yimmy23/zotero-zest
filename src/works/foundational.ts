@@ -1,5 +1,6 @@
 import { cleanDOI } from "../cite/sources";
-import { http, politeParam, type HttpResult } from "../core/http";
+import type { HttpResult } from "../core/http";
+import { askOpenAlex } from "../core/openalex";
 import { cache } from "../core/storage";
 import {
   namesFromRefs,
@@ -76,7 +77,6 @@ export type FoundationalOutcome =
   | { kind: "ok"; value: FoundationalResult; failed?: Failure }
   | { kind: Failure };
 
-const API = "https://api.openalex.org/works";
 const BATCH = 50;
 /** papers asked about in one run: 20 requests */
 export const MAX_PAPERS = 1_000;
@@ -117,15 +117,11 @@ async function fetchWorks(
   select: string,
   { shouldContinue, fresh }: Pick<LookupOptions, "shouldContinue" | "fresh">,
 ): Promise<HttpResult<any>> {
-  const url =
-    `${API}?filter=${filter}:${values.map(encodeURIComponent).join("|")}` +
-    `&select=${select}&per_page=${BATCH}${politeParam("&")}`;
-  return http.requestResult("GET", url, {
-    responseType: "json",
-    timeout: 30_000,
-    noCache: fresh,
-    shouldContinue,
-  });
+  return askOpenAlex(
+    `works?filter=${filter}:${values.map(encodeURIComponent).join("|")}` +
+      `&select=${select}&per_page=${BATCH}`,
+    { timeout: 30_000, noCache: fresh, shouldContinue },
+  );
 }
 
 function* batches<T>(values: T[]): Generator<T[]> {

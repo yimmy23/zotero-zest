@@ -15,7 +15,14 @@ const SERVICES = [
   "lmstudio",
   "paste",
 ];
-const KEYS = ["easyscholar", "semanticscholar", "openai", "claude", "deepseek"];
+const KEYS = [
+  "easyscholar",
+  "semanticscholar",
+  "openAlexApiKey",
+  "openai",
+  "claude",
+  "deepseek",
+];
 
 /** The settings with some keys stored already. */
 async function setup({ keys = {}, ...options } = {}) {
@@ -23,7 +30,10 @@ async function setup({ keys = {}, ...options } = {}) {
   s.close();
   for (const [name, password] of Object.entries(keys))
     s.Services.logins.all.push({
-      origin: `chrome://${config.addonRef}`,
+      origin:
+        name === "openAlexApiKey"
+          ? "chrome://refs"
+          : `chrome://${config.addonRef}`,
       httpRealm: name,
       username: name,
       password,
@@ -35,6 +45,7 @@ async function setup({ keys = {}, ...options } = {}) {
     const title = {
       easyscholar: "easyScholar",
       semanticscholar: "Semantic Scholar",
+      openAlexApiKey: "OpenAlex",
     }[name];
     if (!title) s.setPref("ai.service", name);
     const within = title
@@ -295,17 +306,20 @@ test("a removal that is still owed is said, and Save tries it again", async () =
 test("Check asks the service once and says what it answered", async () => {
   let answer;
   const s = await setup({
-    keys: { semanticscholar: KEY, easyscholar: KEY },
+    keys: { semanticscholar: KEY, openAlexApiKey: KEY, easyscholar: KEY },
     reply: () => answer,
   });
+  const byStatus = [
+    [{ status: 200, body: {} }, "set-key-works"],
+    [{ status: 401 }, "set-key-refused"],
+    [{ status: 403 }, "set-key-refused"],
+    [{ status: 500 }, "set-key-network"],
+    [{ status: 0 }, "set-key-network"],
+    [{ status: 429 }, "set-key-busy"],
+  ];
   const cases = {
-    semanticscholar: [
-      [{ status: 200, body: {} }, "set-key-works"],
-      [{ status: 403 }, "set-key-refused"],
-      [{ status: 500 }, "set-key-network"],
-      [{ status: 0 }, "set-key-network"],
-      [{ status: 429 }, "set-key-busy"],
-    ],
+    semanticscholar: byStatus,
+    openAlexApiKey: byStatus,
     easyscholar: [
       [
         {
@@ -336,7 +350,11 @@ test("Check asks the service once and says what it answered", async () => {
   }
   const [semantic] = s.sent;
   assert.equal(semantic.headers["x-api-key"], KEY);
-  assert.doesNotMatch(semantic.url, new RegExp(KEY));
+  const openAlex = s.sent[byStatus.length];
+  assert.equal(openAlex.url, "https://api.openalex.org/rate-limit");
+  assert.equal(openAlex.headers.Authorization, `Bearer ${KEY}`);
+  for (const { url } of s.sent.slice(0, 2 * byStatus.length))
+    assert.doesNotMatch(url, new RegExp(KEY));
   assert.doesNotMatch(s.everything(), new RegExp(KEY));
   assert.doesNotMatch(s.written(), new RegExp(KEY), "nor into a log line");
 });

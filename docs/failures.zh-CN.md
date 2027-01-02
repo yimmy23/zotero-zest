@@ -313,6 +313,42 @@
 - 发现：2.0.0。从 2.0.0 升级，全新安装看不出来。
 - 测试：`tests/journal-tables.test.cjs › what 2.0.0 lost of a Chinese journal is asked for again, once; other old answers stand`
 
+### OpenAlex 当天的额度用完后，免费的单篇查询也停到第二天
+
+- 原因：单篇和列表共用一条“先别问”的记录。现在分开，只有列表等到第二天；旁边的 2.1.0 记在整个主机名下的停顿也不再挡住单篇。
+- 发现：2.1.0 之后，由读代码发现，按官方说明用替身重现，没有真的用完额度。
+- 测试：`tests/network.test.cjs › when OpenAlex has given out all lists of the day, only lists without a key wait for the next`、`tests/network.test.cjs › single records are asked for although an older copy of the other plugin made all of OpenAlex wait`
+
+### OpenAlex 密钥无效，更新时清掉期刊已存的数据，奠基文献也查不了
+
+- 原因：所有请求都带密钥，被拒绝又当作没有收录。单篇免费，不带密钥；列表被拒绝时不带密钥再问一次。
+- 发现：2.1.0 之后，发布前审阅时用替身重现。
+- 测试：`tests/network.test.cjs › only lists need the key for OpenAlex: for a single record nobody looks it up`、`tests/network.test.cjs › a list whose key is refused is asked for without it, and a wrong key isn't sent again`
+
+### 来源出错时更新期刊，已存的数据被清掉，或一个月内记成没有
+
+- 原因：取数的函数把“没有回答”和“没有收录”都写成空。没有回答算失败，留着原来的数字；404 才算没有收录。
+- 发现：2.1.0 及更早，用替身重现。OpenAlex 被拦下、easyScholar 密钥失效都会这样。
+- 测试：`tests/rank.test.cjs › OpenAlex failing is not OpenAlex having nothing: what it said before stays`、`tests/rank.test.cjs › a refused easyScholar key does not take away what easyScholar said before`、`tests/bulk.test.cjs › a journal that a source refused to answer for counts as failed, not as updated`
+
+### 登录管理器锁着时删除的密钥，解锁后把 Refs 里新填的也删掉
+
+- 原因：只记着还欠一次删除，不知道是哪一个。另外记下删除的时间，更晚存入的留下；设置里只有时间，没有密钥。
+- 发现：2.1.0 之后，发布前审阅时用替身重现。
+- 测试：`tests/secrets.test.cjs › a removal still owed takes the old key, not one saved in Refs since`、`scripts/phase-e-probe.js › secrets.timeOfAKeyIsKnown`
+
+### 只有 PubMed 编号的论文，刷新被引数总是“未找到”
+
+- 原因：默认的来源都只认 DOI，其实谁也没问。OpenAlex 也按 PubMed 编号查。
+- 发现：2.1.0 及更早。选一篇没有 DOI、有 PMID 的文献。
+- 测试：`tests/citations.test.cjs › a paper with only a PubMed ID (${field}) is asked about at OpenAlex`、`tests/citations.test.cjs › OpenAlex is asked first, and Crossref only for what it doesn't have`
+
+### “获取摘要”显示暂未找到，OpenAlex 其实有
+
+- 原因：Crossref 多半没有摘要，同时有 DOI 和 PMID 时还会跳过。最后问 OpenAlex；编号对不上或缺词的不采用。
+- 发现：2.1.0 及更早，用 130 篇真实论文对照，20 篇如此。
+- 测试：`tests/abstract-source.test.cjs › OpenAlex is asked last, and its words are put back in order`、`tests/abstract-source.test.cjs › what OpenAlex has is taken only when it is this paper, and whole`、`tests/abstract-source.test.cjs › for a paper with both identifiers only a conflict between them keeps OpenAlex from being asked`
+
 ## 匹配和合并
 
 - 都查：`tests/rank.test.cjs › unverified abbreviations and acronym subtitles stay unmatched instead of inventing aliases`、`tests/author-identity.test.cjs › surname substrings and romanisation subsequences are not identity evidence`、`tests/holdings.test.cjs › the same title by someone else is another work, as it is for Refs`

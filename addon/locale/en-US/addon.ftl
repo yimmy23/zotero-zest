@@ -426,7 +426,7 @@ info-collapse = Show less
 info-abstract-fetch = Fetch abstract
 info-abstract-read-all = Read full abstract
 info-abstract-complete = Find full abstract
-info-abstract-fetch-tip = Look up this DOI / PMID in Europe PMC, PubMed or Crossref
+info-abstract-fetch-tip = Look up this DOI / PMID in Europe PMC, PubMed, Crossref or OpenAlex
 info-abstract-loading = Fetching…
 info-abstract-source-link = View source
 info-abstract-missing = No abstract found.
@@ -1030,8 +1030,8 @@ refresh-show-missing = Show { $count ->
     [one] it
    *[other] these { $count }
     }
-refresh-silent = { $sources } isn’t answering for now. Citations updated: { $papers }; papers still to update: { $count }
-refresh-unreachable = Could not reach { $sources }. Check the network. Citations updated: { $papers }; papers still to update: { $count }
+refresh-silent = { $sources } isn’t answering for now. Citations updated: { $papers }; papers with data still to update: { $count }
+refresh-unreachable = Could not reach { $sources }. Check the network. Citations updated: { $papers }; papers with data still to update: { $count }
 clear-reading-title = Clear the reading record of { $count ->
     [one] 1 paper
    *[other] { $count } papers
@@ -1376,7 +1376,8 @@ set-table-remove-text = Its data no longer shows in the list. To use it again, i
 set-table-remove-button = Remove
 set-easyscholar-about = Adds other Chinese rankings; optional
 set-easyscholar-hint = Free at easyscholar.cc.
-set-openalex-about = Two-year mean citedness; no key
+set-openalex-about = Two-year mean citedness; key optional
+set-openalex-hint = Without a key you share a small daily allowance with everyone on your network. Free at openalex.org/settings/api-key. Zest and Refs share this key: save or delete it in either.
 set-lookup = Look up by itself
 set-lookup-about = Fills in journals as you browse the list
 set-lookup-days = Keep results for

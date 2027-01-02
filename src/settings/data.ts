@@ -116,10 +116,15 @@ export function dataRows(form: Form): HTMLElement[] {
       changed: clearRankCache,
       check: askEasyScholar,
     }),
-    row({
+    keyed(form, "openAlexApiKey", {
       pref: "rank.useOpenAlex",
       name: "OpenAlex",
       about: getString("set-openalex-about"),
+      note: getString("set-openalex-hint"),
+      check: (key) =>
+        askWith("https://api.openalex.org/rate-limit", {
+          Authorization: `Bearer ${key}`,
+        }),
     }),
     row({
       pref: "rank.autoFetch",
@@ -146,7 +151,11 @@ export function dataRows(form: Form): HTMLElement[] {
       name: "Semantic Scholar",
       about: getString("set-semanticscholar-about"),
       note: getString("set-semanticscholar-hint"),
-      check: askSemanticScholar,
+      check: (key) =>
+        askWith(
+          "https://api.semanticscholar.org/graph/v1/paper/DOI:10.1038/s41586-020-2649-2?fields=citationCount",
+          { "x-api-key": key },
+        ),
     }),
 
     caption(getString("set-data-papers")),
@@ -431,7 +440,7 @@ async function importTable(tell: Tell) {
 /* ---------- services with a key ---------- */
 
 interface KeyedRow extends KeyOptions {
-  pref?: "rank.useEasyScholar";
+  pref?: "rank.useEasyScholar" | "rank.useOpenAlex";
   name: string;
   about: string;
 }
@@ -439,7 +448,7 @@ interface KeyedRow extends KeyOptions {
 /** The line says whether there is a key; the key is behind the arrow. */
 function keyed(
   form: Form,
-  secret: "easyscholar" | "semanticscholar",
+  secret: "easyscholar" | "semanticscholar" | "openAlexApiKey",
   { pref, name, about, ...options }: KeyedRow,
 ) {
   const state = form.el("span", "zest-set-about");
@@ -468,11 +477,12 @@ async function askEasyScholar(): Promise<KeyAnswer> {
   return error === "key" ? "refused" : error === "rate" ? "busy" : "network";
 }
 
-async function askSemanticScholar(key: string): Promise<KeyAnswer> {
-  const status = await http.probe(
-    "https://api.semanticscholar.org/graph/v1/paper/DOI:10.1038/s41586-020-2649-2?fields=citationCount",
-    { "x-api-key": key },
-  );
+/** What a service makes of a key that goes in a header. */
+async function askWith(
+  url: string,
+  headers: Record<string, string>,
+): Promise<KeyAnswer> {
+  const status = await http.probe(url, headers);
   if (status >= 200 && status < 300) return "works";
   if (status === 401 || status === 403) return "refused";
   return status === 429 ? "busy" : "network";

@@ -571,6 +571,37 @@ if (evidence) {
     }
 }
 
+/* ---------- the key for OpenAlex: one record, where Refs has it ---------- */
+{
+  const name = "openAlexApiKey";
+  const records = () =>
+    Services.logins.searchLoginsAsync({
+      origin: "chrome://refs",
+      httpRealm: name,
+    });
+  if ((await records()).length)
+    out.notes.push("an OpenAlex key is stored here: its check was skipped");
+  else
+    try {
+      await dev.secrets.setSecret(name, "zest-probe-shared");
+      const [record] = await records();
+      check(
+        "secrets.openAlexKeyIsSharedWithRefs",
+        record?.username === name && record.password === "zest-probe-shared",
+        record ? "" : "no record where Refs looks for it",
+      );
+      // a removal that is still owed spares a key that was saved after it
+      record?.QueryInterface(Ci.nsILoginMetaInfo);
+      check(
+        "secrets.timeOfAKeyIsKnown",
+        Math.abs(Date.now() - record?.timePasswordChanged) < 60_000,
+        String(record?.timePasswordChanged),
+      );
+    } finally {
+      await dev.secrets.setSecret(name, "");
+    }
+}
+
 /* ---------- native reads behind the workbench and the AI material ---------- */
 {
   const rows = dev.library.selectedRowsOf(libraryHost);
@@ -1402,7 +1433,8 @@ check(
     const room = tree.domEl.clientWidth;
     check(
       "columns.titleKeepsItsShareInANewProfile",
-      width() >= Math.min(200, room * 0.2),
+      // 18% with the six columns in the narrowest window; squeezed it was under 7%
+      width() >= Math.min(200, room * 0.15),
       `${width()} of ${room}px`,
     );
   } finally {

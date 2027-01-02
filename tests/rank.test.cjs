@@ -3,7 +3,13 @@ const assert = require("node:assert/strict");
 const { setTimeout, clearTimeout, setImmediate } = require("node:timers");
 const { createHarness } = require("./helpers.cjs");
 
-function rankHarness({ records = {}, dataset, prefs = {} } = {}) {
+function rankHarness({
+  records = {},
+  dataset,
+  prefs = {},
+  /** path → what OpenAlex answers */
+  openAlex,
+} = {}) {
   const entries = new Map(Object.entries(records));
   const calls = [];
   const h = createHarness({
@@ -36,7 +42,13 @@ function rankHarness({ records = {}, dataset, prefs = {} } = {}) {
           return { values: [] };
         },
       },
-      "src/rank/sources/openalex.ts": {},
+      ...(openAlex
+        ? {
+            "src/core/openalex.ts": {
+              askOpenAlex: async (path) => openAlex(path),
+            },
+          }
+        : { "src/rank/sources/openalex.ts": {} }),
       "src/rank/sources/localDataset.ts": {
         datasetsLoaded: async () => {},
         lookupDatasetRecord: (...args) => ({
@@ -292,21 +304,18 @@ test("render queues still populate local ranks when unrelated or disabled remote
 test("DOI fallback accepts a verified eISSN and caches its print/electronic aliases", async () => {
   for (const electronic of ["8765-4321", "9999-9999"]) {
     const h = rankHarness({ prefs: { "rank.useOpenAlex": true } });
-    const sourceModule = h.mocks["src/rank/sources/openalex.ts"];
-    delete h.mocks["src/rank/sources/openalex.ts"];
-    h.mocks["src/core/http.ts"].politeParam = () => "";
     const source = {
       issn_l: "1234-5678",
       issn: ["1234-5678", "8765-4321"],
       display_name: "Alias Journal",
     };
-    h.mocks["src/core/http.ts"].http.request = async (method, url) => {
-      if (url.includes("/works/doi:")) return { primary_location: { source } };
-      if (url.includes("/sources/issn:1234-5678"))
+    actualOpenAlex(h, async (path) => {
+      if (path.startsWith("works/doi:"))
+        return { primary_location: { source } };
+      if (path.startsWith("sources/issn:1234-5678"))
         return { ...source, summary_stats: { "2yr_mean_citedness": 3.25 } };
       return null;
-    };
-    Object.assign(sourceModule, h.load("src/rank/sources/openalex.ts"));
+    });
     const paper = {
       getField: (field) =>
         ({
@@ -714,8 +723,9 @@ test("old OA-only misses remain visible and queue upgrades only with automatic f
 function actualOpenAlex(h, request) {
   const module = h.mocks["src/rank/sources/openalex.ts"];
   delete h.mocks["src/rank/sources/openalex.ts"];
-  h.mocks["src/core/http.ts"].politeParam = () => "";
-  h.mocks["src/core/http.ts"].http.request = request;
+  h.mocks["src/core/openalex.ts"] = {
+    askOpenAlex: async (...args) => ({ value: await request(...args) }),
+  };
   const result = h.load("src/rank/sources/openalex.ts");
   Object.assign(module, result);
   return result;
@@ -766,8 +776,8 @@ test("OpenAlex exact-name resolution rejects fuzzy, ambiguous and contradictory 
     "malformed",
   ]) {
     const h = rankHarness();
-    const oa = actualOpenAlex(h, async (_, url) => {
-      if (url.includes("/autocomplete/")) {
+    const oa = actualOpenAlex(h, async (path) => {
+      if (path.startsWith("autocomplete/")) {
         const hit = { display_name: ciiCanonical, external_id: ciiIDs[0] };
         return {
           results:
@@ -908,9 +918,9 @@ test("upgraded misses bypass old HTTP negative caches and full source records al
     prefs: { "rank.useOpenAlex": true },
   });
   const seen = [];
-  const oa = actualOpenAlex(h, async (_, url, options) => {
+  const oa = actualOpenAlex(h, async (path, options) => {
     seen.push(options.noCache);
-    if (url.includes("/works/"))
+    if (path.startsWith("works/"))
       return {
         primary_location: {
           source: { issn_l: "1234-5678", issn: ["1234-5678", "1357-3039"] },
@@ -1080,4 +1090,103 @@ test("same-name OpenAlex fallbacks cannot contradict the known catalogue identif
   );
   assert.equal(result.issns.includes("1357-3039"), false);
   assert.equal(h.entries.has("issn:1357-3039"), false);
+});
+
+/** A journal that both sources have answered for. */
+const answered = () => ({
+  key: "issn:1234-5679",
+  name: "Example",
+  issn: "1234-5679",
+  issns: ["1234-5679"],
+  requestedISSNs: ["1234-5679"],
+  updated: Date.now(),
+  values: [
+    { field: "pku", value: "核心", source: "easyscholar" },
+    { field: "oa2yr", value: "3.25", source: "openalex" },
+  ],
+});
+const shownBy = (h, paper) =>
+  Object.fromEntries(
+    (h.rank.getJournalRecord(paper)?.values ?? []).map(({ field, value }) => [
+      field,
+      value,
+    ]),
+  );
+const BOTH = { "rank.useEasyScholar": true, "rank.useOpenAlex": true };
+const withDOI = {
+  getField: (field) =>
+    ({
+      publicationTitle: "Example",
+      ISSN: "1234-5679",
+      DOI: "10.5555/a",
+    })[field] || "",
+};
+
+test("OpenAlex failing is not OpenAlex having nothing: what it said before stays", async () => {
+  const gone = { kind: "not-found", value: null, status: 404 };
+  const source = { issn_l: "1234-5679", issn: ["1234-5679"] };
+  for (const [what, answer, kept] of [
+    ["403 for all", () => ({ kind: "error", value: null, status: 403 }), true],
+    ["500 for all", () => ({ kind: "throttled", status: 500 }), true],
+    ["no JSON", () => ({ kind: "error", value: null, status: 200 }), true],
+    // one of the three ways to the journal fails, the others don't have it
+    ...["sources/", "works/", "autocomplete/"].map((way) => [
+      way,
+      (path) =>
+        path.startsWith(way)
+          ? { kind: "error", value: null, status: 403 }
+          : gone,
+      true,
+    ]),
+    // the paper is there, and its journal can't be had
+    [
+      "the last step",
+      (path) =>
+        path.startsWith("works/")
+          ? { kind: "ok", value: { primary_location: { source } } }
+          : { kind: "error", value: null, status: 403 },
+      true,
+    ],
+    ["nobody has it", () => gone, false],
+  ]) {
+    const h = rankHarness({
+      prefs: BOTH,
+      records: { "issn:1234-5679": answered() },
+      openAlex: answer,
+    });
+    h.mocks["src/rank/sources/easyscholar.ts"].fetchEasyScholar = async () => ({
+      values: [{ field: "pku", value: "核心", source: "easyscholar" }],
+    });
+    assert.deepEqual(shownBy(h, withDOI), { pku: "核心", oa2yr: "3.25" });
+    await h.rank.refreshJournal(withDOI);
+    assert.deepEqual(
+      shownBy(h, withDOI),
+      kept ? { pku: "核心", oa2yr: "3.25" } : { pku: "核心" },
+      what,
+    );
+    // asked again once it may have recovered, not after a month
+    assert.equal(!!h.rank.getJournalRecord(withDOI).partial, kept, what);
+  }
+});
+
+test("a journal nobody could be asked about is not remembered as unknown", async () => {
+  const h = rankHarness({
+    prefs: { "rank.useOpenAlex": true },
+    openAlex: () => ({ kind: "error", value: null, status: 403 }),
+  });
+  await h.rank.lookupJournal(withDOI);
+  assert.equal(h.entries.size, 0);
+});
+
+test("a refused easyScholar key does not take away what easyScholar said before", async () => {
+  const h = rankHarness({
+    prefs: { "rank.useEasyScholar": true },
+    records: { "issn:1234-5679": answered() },
+  });
+  h.mocks["src/rank/sources/easyscholar.ts"].fetchEasyScholar = async () => ({
+    values: [],
+    error: "key",
+  });
+  await h.rank.refreshJournal(withDOI);
+  assert.equal(shownBy(h, withDOI).pku, "核心");
 });

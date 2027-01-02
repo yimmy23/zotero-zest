@@ -310,9 +310,10 @@ export async function lookupJournal(
 
   const askOpenAlex = async () => {
     asked.push("openalex");
+    let failed = false;
     const oa = openAlexPaused()
       ? null
-      : await findInOpenAlex(identity, again, valid);
+      : await findInOpenAlex(identity, again, valid, () => (failed = true));
     if (!valid()) return;
     if (oa) {
       resolvedISSN = issn || oa.issn || "";
@@ -334,9 +335,9 @@ export async function lookupJournal(
       }
     }
     if (oa?.values.length) settle("openalex", oa.values);
-    else if (openAlexPaused()) fail("openalex");
-    // a keyless OpenAlex miss can equally mean "offline"; only treat it as a
-    // real miss when something else already answered
+    else if (failed || openAlexPaused()) fail("openalex");
+    // OpenAlex may just not match this spelling; only treat it as a real miss
+    // when something else already answered
     else {
       settle("openalex", []);
       inDoubt = true;
@@ -370,7 +371,8 @@ export async function lookupJournal(
       const es = await fetchEasyScholar(title, valid);
       if (!valid()) return null;
       if (es.error === "network" || es.error === "rate") fail("easyscholar");
-      else settle("easyscholar", es.values);
+      // a refused key says nothing about the journal
+      else settle("easyscholar", es.error ? said.easyscholar : es.values);
       if (es.values.length || es.error) break;
     }
   }
@@ -417,6 +419,7 @@ async function findInOpenAlex(
   }: ReturnType<typeof journalKeyOf>,
   noCache: boolean,
   valid: () => boolean,
+  onFailure: () => void,
 ): Promise<OpenAlexJournal | null> {
   const matches = (result: OpenAlexJournal | null) =>
     !!result &&
@@ -426,7 +429,7 @@ async function findInOpenAlex(
         (!catalogISSNs.length ||
           catalogISSNs.some((id) => result.issns.includes(id))));
   const wanted = () => valid() && !openAlexPaused();
-  const options = { noCache, shouldContinue: wanted };
+  const options = { noCache, shouldContinue: wanted, onFailure };
   for (const id of new Set([...issns, ...catalogISSNs])) {
     if (!wanted()) return null;
     const candidate = await fetchOpenAlexByISSN(id, options);

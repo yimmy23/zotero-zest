@@ -588,10 +588,11 @@ test("choices that stand for several preferences set each of them", () => {
     "cite.useSemanticScholar",
   ];
   const cited = s.control("set-cited-from");
-  assert.equal(cited.value, "co");
+  assert.deepEqual(linesOf(cited)[0], ["oc", "OpenAlex + Crossref"]);
+  assert.equal(cited.value, "oc");
   choose(cited, "s");
   assert.deepEqual(prefs(...sources), [false, false, true]);
-  choose(cited, "cos");
+  choose(cited, "ocs");
   assert.deepEqual(prefs(...sources), [true, true, true]);
   s.setPref("cite.useCrossref", false);
   assert.deepEqual(linesOf(cited).at(-1), ["", "OpenAlex + Semantic Scholar"]);

@@ -9,6 +9,21 @@ const TEXT =
   "A carefully preserved abstract describes the trial population and its outcomes. P<0.001 and response >90% remain intact.";
 const ok = (value) => ({ kind: "ok", value, status: 200 });
 const miss = () => ok({ hitCount: 0, resultList: { result: [] } });
+const WORK = "https://openalex.org/W4379378910";
+/** OpenAlex says of every word where it stands. */
+const places = () => {
+  const index = {};
+  TEXT.split(" ").forEach((word, at) => (index[word] ??= []).push(at));
+  return index;
+};
+const work = (overrides = {}) =>
+  ok({
+    id: WORK,
+    doi: `https://doi.org/${DOI}`,
+    ids: { pmid: `https://pubmed.ncbi.nlm.nih.gov/${PMID}` },
+    abstract_inverted_index: places(),
+    ...overrides,
+  });
 const epmc = (overrides = {}) =>
   ok({
     hitCount: 1,
@@ -92,6 +107,7 @@ function harness(respond = () => epmc(), xml = {}) {
   const h = createHarness({
     mocks: {
       "src/core/storage.ts": { cache },
+      "src/core/secrets.ts": { getSecret: async () => "" },
       "src/core/http.ts": {
         http: {
           requestResult: (...args) => {
@@ -280,16 +296,103 @@ test("PubMed mismatched main DOI/PMID and parse errors never become a miss cache
 
 test("all definite misses are cached for six hours, not thirty days", async () => {
   const h = harness((method, url) =>
-    url.includes("europepmc") ? miss() : ok({ message: { DOI } }),
+    url.includes("europepmc")
+      ? miss()
+      : url.includes("openalex")
+        ? work({ abstract_inverted_index: null })
+        : ok({ message: { DOI } }),
   );
   const paper = item();
   assert.equal((await h.api.fetchAbstract(paper)).kind, "missing");
   assert.equal(h.api.cachedAbstract(paper), undefined);
   await h.api.fetchAbstract(paper);
-  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls.length, 3);
   [...h.entries.values()][0].t -= 7 * 60 * 60 * 1000;
   await h.api.fetchAbstract(paper);
-  assert.equal(h.calls.length, 4);
+  assert.equal(h.calls.length, 6);
+});
+
+/** Nobody but OpenAlex has an abstract. */
+const last = (answer) => (method, url) =>
+  url.includes("europepmc")
+    ? miss()
+    : url.includes("openalex")
+      ? answer
+      : url.includes("eutils")
+        ? { kind: "not-found", status: 404, value: null }
+        : ok({ message: { DOI } });
+
+test("OpenAlex is asked last, and its words are put back in order", async () => {
+  for (const [fields, id, rest, known] of [
+    [{}, `doi:${encodeURIComponent(DOI)}`, { doi: DOI }],
+    [{ PMID }, `doi:${encodeURIComponent(DOI)}`, { doi: DOI, pmid: PMID }],
+    [{ DOI: "", PMID }, `pmid:${PMID}`, { pmid: PMID }],
+    // it doesn't know the PMID of every paper, and the DOI is proof enough
+    [
+      { PMID },
+      `doi:${encodeURIComponent(DOI)}`,
+      { doi: DOI, pmid: PMID },
+      { ids: {} },
+    ],
+  ]) {
+    const h = harness(last(work(known)));
+    const paper = item(fields);
+    const { kind, record } = await h.api.fetchAbstract(paper);
+    assert.equal(kind, "ok");
+    const { fetchedAt, ...shown } = record;
+    assert.ok(fetchedAt);
+    assert.deepEqual(
+      { ...shown },
+      { text: TEXT, source: "OpenAlex", url: WORK, ...rest },
+    );
+    assert.equal(
+      h.calls.at(-1)[1],
+      `https://api.openalex.org/works/${id}?select=id,doi,ids,abstract_inverted_index`,
+    );
+    assert.equal(
+      h.calls.filter(([, url]) => url.includes("openalex")).length,
+      1,
+    );
+    assert.equal(h.api.cachedAbstract(paper).text, TEXT);
+    // a saved one is only good for the page it came from
+    [...h.entries.values()][0].data.url = "https://openalex.org/A1";
+    assert.equal(h.api.cachedAbstract(paper), undefined);
+  }
+});
+
+test("what OpenAlex has is taken only when it is this paper, and whole", async () => {
+  for (const [what, fields, answer, kind] of [
+    [
+      "another version",
+      {},
+      work({ doi: "https://doi.org/10.1234/preprint" }),
+      "missing",
+    ],
+    ["another PMID", { PMID }, work({ ids: { pmid: "12345" } }), "error"],
+    ["no PMID to compare", { DOI: "", PMID }, work({ ids: {} }), "missing"],
+    ["no work", {}, work({ id: undefined }), "error"],
+    ["not there", {}, { kind: "not-found", value: null }, "missing"],
+    ["busy", {}, { kind: "throttled", value: null }, "throttled"],
+    ...[
+      ["a word is missing", { trial: [] }],
+      ["two words in one place", { trial: [0] }],
+      ["a word before the first", { trial: [-1] }],
+      ["a word without a place", { trial: null }],
+      ["a word too many", { more: [0] }],
+    ].map(([what, damage]) => [
+      what,
+      {},
+      work({ abstract_inverted_index: { ...places(), ...damage } }),
+      "error",
+    ]),
+    ["short", {}, work({ abstract_inverted_index: { short: [0] } }), "error"],
+  ]) {
+    const h = harness(last(answer));
+    const result = await h.api.fetchAbstract(item(fields));
+    assert.equal(result.kind, kind, what);
+    assert.equal(result.record, undefined, what);
+    assert.equal(h.entries.size, kind === "missing" ? 1 : 0, what);
+  }
 });
 
 test("malformed, mismatched and oversized abstracts are not cached as definite misses", async () => {
@@ -436,7 +539,63 @@ test("conflicting DOI and PMID cannot be accepted through an unverified Crossref
   assert.equal(result.record, undefined);
   assert.equal(h.entries.size, 0);
   assert.equal(h.calls.length, 2);
-  assert.ok(h.calls.every(([, url]) => !url.includes("crossref")));
+  assert.ok(h.calls.every(([, url]) => !/crossref|openalex/.test(url)));
+});
+
+test("for a paper with both identifiers only a conflict between them keeps OpenAlex from being asked", async () => {
+  const blocked = { kind: "error", value: null, status: 403 };
+  const gone = { kind: "not-found", value: null, status: 404 };
+  for (const [what, europe, pubmed, xml, asked] of [
+    ["both are blocked", blocked, blocked, {}, true],
+    ["Europe PMC is blocked", blocked, gone, {}, true],
+    ["PubMed is blocked", miss(), blocked, {}, true],
+    [
+      "the abstract is damaged",
+      epmc({ abstractText: "short" }),
+      gone,
+      {},
+      true,
+    ],
+    ["a preprint server has the DOI", epmc({ source: "PPR" }), gone, {}, true],
+    ["the record is not XML", miss(), ok(XML), { malformed: true }, true],
+    ["another PMID has the DOI", epmc({ id: "12345" }), gone, {}, false],
+    ["the PMID has another DOI", epmc({ doi: "10.1234/b" }), gone, {}, false],
+    ["PubMed has another DOI", miss(), ok(XML), { doi: "10.1234/b" }, false],
+    // a later source that can't be reached doesn't undo the conflict
+    ["a conflict, then blocked", epmc({ id: "12345" }), blocked, {}, false],
+  ]) {
+    const h = harness(
+      (method, url) =>
+        url.includes("europepmc")
+          ? europe
+          : url.includes("eutils")
+            ? pubmed
+            : url.includes("openalex")
+              ? work()
+              : assert.fail(url),
+      xml,
+    );
+    const { kind, record } = await h.api.fetchAbstract(item({ PMID }));
+    assert.equal(kind, asked ? "ok" : "error", what);
+    assert.equal(record?.source, asked ? "OpenAlex" : undefined, what);
+    assert.equal(h.entries.size, asked ? 1 : 0, what);
+  }
+});
+
+test("a PMID that the reader never gave can't be in conflict with the DOI", async () => {
+  const h = harness(
+    (method, url) =>
+      url.includes("europepmc")
+        ? epmc({ abstractText: "" })
+        : url.includes("eutils")
+          ? ok(XML)
+          : url.includes("openalex")
+            ? work()
+            : ok({ message: { DOI } }),
+    { doi: "10.1234/another" },
+  );
+  const { record } = await h.api.fetchAbstract(item());
+  assert.equal(record?.source, "OpenAlex");
 });
 
 test("cached Crossref records cannot claim an unverified PMID", async () => {

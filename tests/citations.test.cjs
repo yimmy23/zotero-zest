@@ -186,6 +186,27 @@ for (const change of [
   });
 }
 
+for (const field of ["PMID", "extra"]) {
+  test(`a paper with only a PubMed ID (${field}) is asked about at OpenAlex`, async () => {
+    const h = fixture({ source: "OpenAlex" });
+    h.prefs.set("cite.useCrossref", true);
+    h.fields.DOI = "";
+    h.fields[field] = field === "PMID" ? "30722126" : "PMID: 30722126";
+    const update = h.cite.updateCitations(h.item);
+    await setImmediate();
+    assert.equal(h.requests.length, 1);
+    assert.match(
+      h.requests[0].url,
+      /^https:\/\/api\.openalex\.org\/works\/pmid:30722126\?/,
+    );
+    h.reply(0, 2);
+    const { status, info } = await update;
+    assert.equal(status, "updated");
+    assert.equal(info.count, 2);
+    assert.equal(info.source, "OpenAlex");
+  });
+}
+
 test("equivalent DOI spelling does not invalidate a citation request", async () => {
   const h = fixture();
   const update = h.cite.updateCitations(h.item);
@@ -210,12 +231,37 @@ test("shutdown and restart cannot revive a response from the previous citation l
   assert.match(h.saved(), /Citations: 77 /);
 });
 
+test("OpenAlex is asked first, and Crossref only for what it doesn't have", async () => {
+  for (const known of [true, false]) {
+    const h = fixture({ source: "OpenAlex" });
+    h.prefs.set("cite.useCrossref", true);
+    const running = h.cite.updateCitations(h.item);
+    await setImmediate();
+    assert.match(h.requests[0].url, /^https:\/\/api\.openalex\.org\//);
+    if (known) h.reply(0, 353);
+    else {
+      h.requests[0].response.resolve({ kind: "not-found", status: 404 });
+      await setImmediate();
+      assert.match(h.requests[1].url, /^https:\/\/api\.crossref\.org\//);
+      h.reply(1, 189);
+    }
+    assert.equal((await running).status, "updated");
+    assert.equal(h.requests.length, known ? 1 : 2);
+    assert.match(
+      h.saved(),
+      known ? /Citations: 353 \(OpenAlex\)/ : /Citations: 189 \(Crossref\)/,
+    );
+  }
+});
+
 test("two sources completing in reverse order retain the latest user request", async () => {
   const h = fixture();
   const older = h.cite.updateCitations(h.item, true);
   h.prefs.set("cite.useCrossref", false);
   h.prefs.set("cite.useOpenAlex", true);
   const newer = h.cite.updateCitations(h.item, true);
+  // OpenAlex is asked once it is known whether there is a key
+  await setImmediate();
   h.reply(1, 50);
   assert.equal((await newer).status, "updated");
   h.reply(0, 100);

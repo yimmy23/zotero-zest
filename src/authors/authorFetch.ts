@@ -1,4 +1,5 @@
-import { http, politeParam, type HttpResult } from "../core/http";
+import type { HttpResult } from "../core/http";
+import { askOpenAlex } from "../core/openalex";
 import { cache } from "../core/storage";
 import { getPref } from "../utils/prefs";
 import { cleanDOI } from "../cite/sources";
@@ -11,8 +12,8 @@ import {
 
 /**
  * Top-up for the per-item OpenAlex authorship cache author identities key
- * on. The citations pipeline saves authorships whenever its source chain
- * reaches OpenAlex; this fetches them for the scope items it never reached.
+ * on. The citations pipeline saves authorships whenever it asks OpenAlex;
+ * this fetches them for the scope items it was never asked about.
  * Bounded per call, misses backed off for six hours, and the loop stops
  * after repeated errors instead of hammering a dead network.
  */
@@ -74,11 +75,10 @@ async function fetchAuthorships(
   let job = pending.get(key);
   if (!job) {
     const consumers = new Set([valid]);
-    const url = `https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?select=authorships${politeParam("&")}`;
-    const promise = http.requestResult("GET", url, {
-      responseType: "json",
-      shouldContinue: () => [...consumers].some((isValid) => isValid()),
-    });
+    const promise = askOpenAlex(
+      `works/doi:${encodeURIComponent(doi)}?select=authorships`,
+      { shouldContinue: () => [...consumers].some((isValid) => isValid()) },
+    );
     job = { consumers, promise };
     pending.set(key, job);
   } else job.consumers.add(valid);

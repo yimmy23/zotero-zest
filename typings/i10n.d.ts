@@ -641,6 +641,7 @@ export type FluentMessageId =
   | 'set-minutes-unit'
   | 'set-more'
   | 'set-openalex-about'
+  | 'set-openalex-hint'
   | 'set-rank-color'
   | 'set-rank-colors-about'
   | 'set-rank-other'
