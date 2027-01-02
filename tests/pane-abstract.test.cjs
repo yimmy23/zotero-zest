@@ -6,10 +6,11 @@ const LONG = 900;
 const ONLINE = `The complete abstract as its source has it. ${"It goes on. ".repeat(4)}`;
 
 /** 判断依据 for papers of which only the abstract matters. */
-function setup({ papers = [{}], prefs, fetch, translate } = {}) {
+function setup({ papers = [{}], prefs, fetch, translate, at } = {}) {
   const fetches = [];
   const translations = [];
   const host = itemPanes({
+    at,
     prefs,
     papers: papers.map((data, i) => ({
       title: "",
@@ -25,15 +26,20 @@ function setup({ papers = [{}], prefs, fetch, translate } = {}) {
           return fetch ? fetch(item, options) : { kind: "missing" };
         },
       }),
-      "src/panes/abstractTranslation.ts": {
-        translationProvider: () => ({ id: "test", label: "Test Translator" }),
-        async translateAbstract(text, options) {
-          translations.push({ text, wanted: options.shouldContinue });
-          return translate ? translate(text) : { kind: "error" };
-        },
-      },
     },
   });
+  // The plugin that translates, as Zest finds it.
+  host.Zotero.PDFTranslate = {
+    api: {
+      async translate(text) {
+        translations.push(text);
+        const answer = await translate?.(text);
+        return answer?.kind === "ok"
+          ? { status: "success", result: answer.text }
+          : { status: "fail", result: "private-provider-key and raw payload" };
+      },
+    },
+  };
   /** what looking the abstract up leaves behind */
   function keep(item, text = ONLINE.trim()) {
     const doi = item.fields.DOI;
@@ -70,7 +76,7 @@ function setup({ papers = [{}], prefs, fetch, translate } = {}) {
     },
   };
 }
-const ok = (text) => ({ kind: "ok", text, provider: "Test Translator" });
+const ok = (text) => ({ kind: "ok", text });
 
 /** Neither fetching nor translating may touch the paper itself. */
 function untouched({ did, library }, fields) {
@@ -142,7 +148,7 @@ test("what was fetched before comes first, and can be translated", () => {
   const button = s.translateButton();
   assert.equal(button.textContent, "info-abstract-translate");
   assert.equal(button.disabled, false);
-  assert.match(button.title, /Test Translator/);
+  assert.match(button.title, /Translate for Zotero/);
   assert.deepEqual([s.fetches, s.translations], [[], []]);
 });
 
@@ -196,7 +202,7 @@ test("translating happens on a click only, replaces the text, and is asked for o
   });
   assert.equal(s.translations.length, 0);
   await s.press(".zest-abstract-translate");
-  assert.equal(s.translations[0].text, original);
+  assert.equal(s.translations[0], original);
   const showsTranslation = () => {
     assert.equal(s.text(), translated);
     assert.equal(s.language(), "translation");
@@ -206,7 +212,7 @@ test("translating happens on a click only, replaces the text, and is asked for o
     assert.equal(s.translateButton().getAttribute("aria-pressed"), "true");
     assert.equal(
       s.pane.text(".zest-info-abstract-source"),
-      "info-abstract-translation-source[Test Translator]",
+      "info-abstract-translation-source[Translate for Zotero]",
     );
   };
   showsTranslation();
@@ -253,7 +259,7 @@ test("a translation in Markdown becomes headings, emphasis and lists, and never 
     translate: async () => ok(translated),
   });
   await s.press(".zest-abstract-translate");
-  assert.equal(s.translations[0].text, original, "sent as it is");
+  assert.equal(s.translations[0], original, "sent as it is");
   assert.deepEqual(s.pane.texts(".zest-info-abstract-heading"), [
     "目的",
     "方法",
@@ -335,7 +341,7 @@ test("a failed translation keeps the original and says so; nothing of the servic
     translate: () => answer(),
   });
   await s.press(".zest-abstract-translate");
-  assert.equal(s.said(), "info-abstract-translation-throttled");
+  assert.equal(s.said(), "info-abstract-translation-error");
   answer = async () => {
     throw new Error("private-provider-key and raw payload");
   };
@@ -352,17 +358,7 @@ test("a failed translation keeps the original and says so; nothing of the servic
   assert.equal(s.translations.length, 3);
 });
 
-/** Both requests of this block, which have to keep the same rules. */
 const REQUESTS = [
-  {
-    name: "a translation",
-    papers: [{ abstract: "Original text" }, { abstract: "Another text" }],
-    button: ".zest-abstract-translate",
-    asked: "translations",
-    /** how the answer reaches the pane */
-    good: (s, text) => ok(text),
-    waits: (answer) => ({ translate: answer.ask }),
-  },
   {
     name: "a text",
     papers: [{}, {}],
@@ -401,9 +397,6 @@ for (const kind of REQUESTS) {
   for (const [reason, act] of [
     ["another paper", ({ pane, library }) => pane.to(library[1])],
     ["another DOI", (s) => change(s, "DOI", "10.1000/replaced")],
-    ...(kind.asked === "translations"
-      ? [["another text", (s) => change(s, "abstractNote", "Replaced text")]]
-      : []),
     ["the pane being hidden", ({ pane }) => pane.hide()],
     ["the pane being closed", ({ pane }) => pane.close()],
     ["the setting being turned off", (s) => turnOff(s)],
@@ -551,4 +544,165 @@ test("a folded abstract stays folded when the pane is drawn again", () => {
   assert.equal(s.block().open, false);
   s.pane.to(s.library[1]);
   assert.equal(s.block().open, true);
+});
+
+/** A service that lets a test write into its task, as those that stream do. */
+function streaming(s) {
+  const tasks = [];
+  s.Zotero.PDFTranslate.data = {
+    translate: {
+      services: {
+        getAllServices: () => [{ id: "gpt" }],
+        getServiceNameByID: () => "DeepSeek🗝️",
+        runTranslationTask: (task) =>
+          new Promise((resolve) => {
+            tasks.push(
+              Object.assign(task, {
+                end(text, status = "success") {
+                  Object.assign(task, { result: text, status });
+                  resolve();
+                },
+              }),
+            );
+          }),
+      },
+    },
+  };
+  return tasks;
+}
+const LINES = "The trial of the drug was large.\n\nIt was worth the wait.";
+
+test("how the translation gets on is seen each second, and its text as it comes", async () => {
+  const s = setup({ at: "2027-01-02", papers: [{ abstract: LINES }] });
+  const tasks = streaming(s);
+  await s.press(".zest-abstract-translate");
+  const { repaints } = s.pane;
+  assert.equal(s.translateButton().textContent, "translate-stop");
+  assert.equal(s.said(), "translate-waiting[DeepSeek, 0, 0]translate-switch");
+  await s.pass(3_000);
+  assert.match(s.said(), /^translate-waiting\[DeepSeek, 3, 0\]/);
+  assert.equal(s.pane.find(".zest-abstract-switch").hidden, true);
+  await s.pass(6_000);
+  assert.match(s.said(), /^translate-slow\[DeepSeek, 9, 0\]/);
+  assert.equal(s.pane.find(".zest-abstract-switch").hidden, false);
+  assert.equal(s.language(), "original", "readable until there is something");
+  tasks[0].result = "试验很大。";
+  await s.pass(200);
+  assert.equal(s.text(), "试验很大。");
+  const first = s.pane.find(".zest-info-abstract-text p");
+  tasks[0].result = "试验很大。\n\n值得";
+  await s.pass(1_000);
+  assert.match(s.said(), /^translate-receiving\[DeepSeek, \d+, 9\]/);
+  assert.equal(
+    s.pane.find(".zest-info-abstract-text p"),
+    first,
+    "what is selected there stays",
+  );
+  assert.equal(s.pane.repaints, repaints, "the section is not drawn again");
+  tasks[0].end("试验很大。\n\n值得等待。");
+  await s.pass();
+  assert.equal(s.text(), "试验很大。值得等待。");
+  assert.equal(s.said(), "");
+  untouched(s, { abstractNote: LINES });
+});
+
+test("it can be stopped, and asked for again", async () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  const tasks = streaming(s);
+  await s.press(".zest-abstract-translate");
+  await s.press(".zest-abstract-translate");
+  assert.equal(s.said(), "translate-stopped");
+  assert.equal(s.language(), "original");
+  await s.press(".zest-abstract-translate");
+  tasks[1].end("译文");
+  await s.pass();
+  assert.equal(s.text(), "译文");
+  await s.press(".zest-abstract-again");
+  tasks[2].end("新译文");
+  await s.pass();
+  assert.equal(s.text(), "新译文");
+});
+
+test("it goes on for a paper that was left, and draws nothing there", async () => {
+  const s = setup({ papers: [{ abstract: LINES }, { abstract: "Another." }] });
+  const tasks = streaming(s);
+  await s.press(".zest-abstract-translate");
+  s.pane.to(s.library[1]);
+  const { repaints } = s.pane;
+  tasks[0].result = "试验";
+  await s.pass(2_000);
+  tasks[0].end("试验的译文");
+  await s.pass();
+  assert.equal(s.pane.repaints, repaints);
+  assert.equal(s.text(), "Another.");
+  s.pane.to(s.library[0]);
+  assert.equal(s.text(), "试验的译文");
+  assert.equal(tasks.length, 1);
+});
+
+test("a hidden pane draws nothing, and has the result when it is back", async () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  const tasks = streaming(s);
+  await s.press(".zest-abstract-translate");
+  s.pane.hide();
+  const { repaints } = s.pane;
+  tasks[0].end("译文");
+  await s.pass(2_000);
+  assert.equal(s.pane.repaints, repaints);
+  s.pane.reveal();
+  s.refreshInfoSections(s.library[0].id);
+  assert.equal(s.text(), "译文");
+});
+
+test("Microsoft is never asked silently", async () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  s.main.XMLHttpRequest = class {
+    open() {}
+    setRequestHeader() {}
+    send() {
+      this.status = 200;
+      this.response = [{ translations: [{ text: "微软的译文" }] }];
+      this.onload();
+    }
+    abort() {}
+  };
+  await s.press(".zest-abstract-translate");
+  assert.equal(s.text(), "微软的译文");
+  assert.equal(s.said(), "translate-swapped");
+  assert.match(
+    s.pane.text(".zest-info-abstract-source"),
+    /translate-microsoft/,
+  );
+});
+
+test("what ended while another tab was in front is there when the paper is back", async () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  const tasks = streaming(s);
+  await s.press(".zest-abstract-translate");
+  const section = { _syncRenderPending: false };
+  const { body } = s.pane;
+  const closest = body.closest.bind(body);
+  body.closest = (selector) =>
+    selector === "item-pane-custom-section" ? section : closest(selector);
+  s.pane.hide();
+  tasks[0].end("译文");
+  await s.pass();
+  s.pane.reveal();
+  await s.notify("select", "tab", ["zotero-pane"]);
+  await s.pass();
+  assert.notEqual(s.text(), "译文", "nothing was put off");
+  // Zotero notes it and then shows the same paper without drawing it.
+  section._syncRenderPending = true;
+  await s.notify("select", "tab", ["zotero-pane"]);
+  await s.pass();
+  assert.equal(s.text(), "译文");
+  assert.equal(s.said(), "");
+});
+
+test("the button says into which language, and who will do it", () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  assert.match(
+    s.translateButton().title,
+    /^info-abstract-translate-tip\[.+, Translate for Zotero\]$/,
+  );
 });

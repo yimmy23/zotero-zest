@@ -324,9 +324,7 @@ if (evidence) {
     const first = () => d.querySelector(`[data-focus="mark-${id}"]`);
     const cards = () => all(".zest-picked .zest-annot-card").length;
     const picked = () =>
-      first()?.getAttribute("aria-checked") === "true" &&
-      first().querySelector(".zest-passage-number")?.textContent === "1" &&
-      cards() === 1;
+      first()?.getAttribute("aria-checked") === "true" && cards() === 1;
     first().click();
     let seen = reads;
     await select(a, b, c);
@@ -1315,6 +1313,46 @@ check(
   await delay(500);
 }
 
+/* ---------- 6d2b. in a new profile the title isn't squeezed by our columns --------- */
+{
+  const tree = win.ZoteroPane.itemsView;
+  const before = JSON.parse(JSON.stringify(tree._getColumnPrefs()));
+  const width = () =>
+    Math.round(
+      win.document
+        .querySelector("#zotero-items-tree .virtualized-table-header .title")
+        .getBoundingClientRect().width,
+    );
+  try {
+    // the columns a new profile has, none of them with a width of its own
+    const first = ["reading", "status", "texttags", "rating"]
+      .map((key) => dev.registry.registeredDataKey(key))
+      .concat("title", "firstCreator", "hasAttachment");
+    tree._storeColumnPrefs(
+      Object.fromEntries(
+        tree.tree._columns
+          .getAsArray()
+          .map(({ dataKey, ordinal }) => [
+            dataKey,
+            { ordinal, hidden: !first.includes(dataKey) },
+          ]),
+      ),
+    );
+    await tree._resetColumns();
+    await delay(300);
+    const room = tree.domEl.clientWidth;
+    check(
+      "columns.titleKeepsItsShareInANewProfile",
+      width() >= Math.min(200, room * 0.2),
+      `${width()} of ${room}px`,
+    );
+  } finally {
+    tree._storeColumnPrefs(before);
+    await tree._resetColumns();
+    await delay(300);
+  }
+}
+
 /* ---------- 6d3. a place with a layout of its own leaves the common columns alone --------- */
 {
   const tree = win.ZoteroPane.itemsView;
@@ -2187,6 +2225,7 @@ const reading = () => sectionWith(".zest-info-kept");
       "Zest Probe International Research Collaboration",
     ];
     const institutionOrder = [0, 3, 1, 2].map((index) => institutions[index]);
+    // New each time, as what was translated once is kept on disk.
     const doi = `10.0000/zest-abstract-probe-${Date.now()}`;
     const resultTail = "The complete final result remains visible.";
     const resultText =
@@ -2198,7 +2237,7 @@ const reading = () => sectionWith(".zest-info-kept");
       "<jats:sec><jats:title>Background</jats:title><jats:p>This isolated fixture tests a complete structured abstract.</jats:p></jats:sec>" +
       "<jats:sec><jats:title>Methods</jats:title><jats:p>A randomized study compared two assigned treatments.</jats:p></jats:sec>" +
       `<jats:sec><jats:title>Results</jats:title><jats:p>P&lt;0.001; HR 0.58 (95% CI 0.46–0.72); response &gt;90%; α=0.05. A&lt;B and C&gt;D; literal &lt;b&gt; and &amp;lt; remain. ${resultText}</jats:p></jats:sec>` +
-      "<jats:sec><jats:title>Conclusions</jats:title><jats:p>The full conclusion is retained without modifying Zotero fields.</jats:p></jats:sec>" +
+      `<jats:sec><jats:title>Conclusions</jats:title><jats:p>The full conclusion of ${doi} is retained without modifying Zotero fields.</jats:p></jats:sec>` +
       "</jats:abstract>";
     const originalExtra =
       "Rating: 4\nRemark: A deliberately long reading note that should wrap in the sidebar rather than create horizontal scrolling.\nCustom_Field: untouched";

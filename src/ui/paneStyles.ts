@@ -75,21 +75,23 @@ export const PANE_CSS = `
     .zest-info-notes > .zest-ai { grid-column: 2; }
     .zest-info-notes-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 
-    /* 标注: a dot in the colour of the mark, the passage, its page */
+    /* 标注: the page in the colour of the mark, the passage, the comment */
     .zest-annot-cards { row-gap: 0; }
-    .zest-annot-card:is(:hover, :focus-within)::before { inset-inline-start: 6px; }
     .zest-annot-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
-    .zest-annot-card { position: relative; padding: calc(var(--zest-pad) + 2px) 0 calc(var(--zest-pad) + 2px) 15px; line-height: 1.55; overflow-wrap: anywhere; }
-    .zest-annot-card::before { content: ""; position: absolute; inset-block-start: calc(var(--zest-pad) + 2px + .775em - 4px); inset-inline-start: 0; width: 8px; height: 8px; border-radius: 50%; background-color: var(--zest-mark, var(--fill-tertiary)); }
-    .zest-annot-card:is(:hover, :focus-within) { margin-inline: -6px; padding-inline: 21px 6px; border-radius: 5px; background-color: var(--fill-quinary); }
+    .zest-annot-card { position: relative; padding: calc(var(--zest-pad) + 2px) 0; line-height: 1.55; overflow-wrap: anywhere; }
+    .zest-annot-card:is(:hover, :focus-within) { margin-inline: -6px; padding-inline: 6px; border-radius: 5px; background-color: var(--fill-quinary); }
     .zest-annot-text, .zest-annot-comment { white-space: pre-wrap; }
     .zest-annot-silent { color: var(--zest-note); }
     .zest-annot-comment { margin-top: 1px; color: var(--zest-note); font-size: calc(var(--zest-text) * .962); }
     .zest-annot-clamped :is(.zest-annot-text, .zest-annot-comment) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+    .zest-annot-clamped > .zest-annot-comment:has(> .zest-annot-expand) { display: block; }
     .zest-annot-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 3px 2px; }
-    .zest-annot-foot { display: flex; gap: 10px; }
     .zest-annot-page, .zest-annot-expand { appearance: none; margin: 0; padding: 0; border: 0; background-color: transparent; color: var(--zest-note); font: inherit; font-size: var(--zest-small); white-space: nowrap; }
     :is(.zest-annot-page, .zest-annot-expand):hover { color: var(--zest-accent-strong); text-decoration: underline; text-underline-offset: 2px; }
+    .zest-annot-comment > .zest-annot-expand { margin-inline-start: 6px; }
+    /* where a passage is from, in the colour of its mark */
+    .zest-annot-source, .zest-annot-source:hover { color: var(--zest-ink, var(--fill-primary)); font-size: .962em; font-weight: 600; }
+    .zest-annot-source { margin-inline-end: .3em; }
     /* over the end of the first line, on the ground the card has at that moment */
     .zest-annot-actions { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; display: flex; align-items: center; border-radius: 5px; opacity: 0; pointer-events: none;
       background: linear-gradient(var(--fill-quinary), var(--fill-quinary)), var(--material-sidepane, var(--material-background)); }
@@ -148,6 +150,9 @@ export const PANE_CSS = `
     .zest-info-abstract-label { display: flex; align-items: center; min-height: var(--zest-tall); color: var(--zest-note); font-size: var(--zest-small); }
     .zest-info-abstract-actions { position: absolute; inset-block-start: 0; inset-inline-end: -7px; display: flex; align-items: center; max-width: calc(100% - 5em); }
     .zest-info-abstract-source { min-width: 0; padding-inline-end: 4px; overflow: hidden; color: var(--zest-note); font-size: var(--zest-small); text-overflow: ellipsis; white-space: nowrap; }
+    .zest-info-abstract-progress { display: flex; flex-wrap: wrap; align-items: center; column-gap: 11px; font-variant-numeric: tabular-nums; }
+    .zest-info-abstract-progress > .zest-btn { margin-inline-start: -7px; }
+    .zest-info-abstract-progress > [hidden] { display: none; }
     .zest-info-abstract-text { max-width: 72ch; margin-top: 2px; line-height: 1.6; overflow-wrap: anywhere; }
     .zest-info-abstract-text :is(p, ul, ol) { margin: 0 0 .5em; }
     .zest-info-abstract-text > :last-child { margin-bottom: 0; }
@@ -169,7 +174,7 @@ export const PANE_CSS = `
     /* the same sections in the workbench, under a header like Zotero's */
     .zest-pane-head { display: flex; align-items: center; gap: 2px; min-height: 24px; padding-inline: 8px 3px; }
     .zest-pane-head:empty { display: none; }
-    .zest-pane-head > .zest-icon { margin-inline-end: 4px; color: var(--zest-note); }
+    .zest-pane-head > .zest-icon { margin-inline-end: 4px; color: var(--zest-mark); }
     .zest-pane-head > h2 { margin: 0; font-size: 1em; font-weight: 600; }
     .zest-pane-count { flex: 1; min-width: 0; padding-inline-start: 5px; overflow: hidden; color: var(--zest-note); font-size: calc(var(--zotero-font-size, 13px) * .923); text-overflow: ellipsis; white-space: nowrap; }
 `;

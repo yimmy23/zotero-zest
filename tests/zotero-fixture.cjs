@@ -694,6 +694,7 @@ function zoteroHost({
       exists: async (path) => files.has(path),
       makeDirectory: async () => {},
       read: async (path) => files.get(path),
+      readUTF8: async (path) => files.get(path),
       write: async (path, bytes) => files.set(path, bytes),
       writeUTF8: async (path, text) => files.set(path, text),
       remove: async (path) => files.delete(path),

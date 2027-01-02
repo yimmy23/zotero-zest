@@ -2,11 +2,13 @@ import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { activeHost, type LibraryHost } from "../host/library";
 import { keepBelow, stayPut } from "../kit/sections";
+import { SECTION_HUES } from "../kit/palette";
+import { hueClass } from "../ui/hues";
 import { icon, iconButton, iconFile, type IconName } from "../ui/icons";
 import { afterPress, type Repaint } from "../ui/press";
 import { getLocaleID, getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
-import { clearTimeout } from "../utils/timers";
+import { clearTimeout, setTimeout } from "../utils/timers";
 import { itemIsEditable } from "../utils/items";
 import type { CitationContexts } from "../cite/contexts";
 import { installInfoCopy } from "./infoCopy";
@@ -62,13 +64,8 @@ export interface SectionState {
   abstractBusy?: boolean;
   abstractRequest?: object;
   abstractMessage?: string;
-  translationKey?: string;
-  translationText?: string;
-  translationSource?: string;
-  translationVisible?: boolean;
-  translationBusy?: boolean;
-  translationRequest?: object;
-  translationMessage?: string;
+  /** stops listening to the translation that was last drawn */
+  translationWatch?: () => void;
   citationRequest?: object;
   citationMessage?: string;
   affiliationsKey?: string;
@@ -111,13 +108,8 @@ export interface SectionState {
 export const sections = new Map<HTMLElement, SectionState>();
 
 export function resetTranslation(state: SectionState) {
-  state.translationKey = undefined;
-  state.translationText = undefined;
-  state.translationSource = undefined;
-  state.translationVisible = false;
-  state.translationBusy = false;
-  state.translationRequest = undefined;
-  state.translationMessage = "";
+  state.translationWatch?.();
+  state.translationWatch = undefined;
 }
 
 export function cancelTopUp(state: SectionState) {
@@ -140,6 +132,7 @@ function retire(state: SectionState) {
   saveTyped(state);
   cancelTopUp(state);
   disposeCopy(state);
+  resetTranslation(state);
   state.letGo?.();
   state.refresh.dispose();
   state.paint = undefined;
@@ -540,7 +533,9 @@ export function embedPane(paneID: PaneID, host: HTMLElement, home: PaneHome) {
     // A summary is for a section that is closed; only a number adds to one
     // that is always open.
     if (/^\d+$/.test(summary)) count.textContent = summary;
-    head.append(icon(doc, options.icon), name, count);
+    const image = icon(doc, options.icon);
+    image.classList.add(hueClass(SECTION_HUES[paneID]));
+    head.append(image, name, count);
     for (const action of options.actions) {
       if (action.shown?.(context) === false) continue;
       const button = iconButton(
@@ -596,6 +591,18 @@ export function embedPane(paneID: PaneID, host: HTMLElement, home: PaneHome) {
   };
 }
 
+/**
+ * While another tab is in front Zotero only notes that a section has to be
+ * drawn again, and it forgets that when the same item comes back.
+ */
+function catchUp() {
+  for (const [body, state] of sections) {
+    const section = body.closest("item-pane-custom-section") as
+      (Element & { _syncRenderPending?: boolean }) | null;
+    if (section?._syncRenderPending) state.refresh();
+  }
+}
+
 function watchItems() {
   if (itemNotifierID !== undefined) return;
   const epoch = ++notifierEpoch;
@@ -605,19 +612,16 @@ function watchItems() {
     itemNotifierID = Zotero.Notifier.registerObserver(
       {
         notify: (event: string, type: string, ids: Array<number | string>) => {
-          if (
-            epoch !== notifierEpoch ||
-            !addon.data.alive ||
-            event !== "modify" ||
-            type !== "item"
-          )
-            return;
+          if (epoch !== notifierEpoch || !addon.data.alive) return;
+          // The section knows only afterwards that it can be seen.
+          if (type === "tab" && event === "select") setTimeout(catchUp, 0);
+          if (event !== "modify" || type !== "item") return;
           for (const id of new Set(ids.map(Number))) {
             if (Number.isSafeInteger(id) && id > 0) refreshInfoSections(id);
           }
         },
       },
-      ["item"],
+      ["item", "tab"],
       `${config.addonRef}-info-section`,
     );
   } catch (e) {

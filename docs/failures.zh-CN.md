@@ -37,6 +37,12 @@
 - 发现：2.0.1，用户截图。要选中一篇没有状态的文献。
 - 测试：`tests/list-cells.test.cjs › a status dot on the selected row is drawn in the colour of its text, on no ground of its own`
 
+### 选中行里，“彩色标签”和“标注”列的颜色陷进蓝底，几乎看不见
+
+- 原因：颜色有含义，不能像状态那样换成文字颜色。选中时给圆点和色条加一圈文字颜色的细边；单元格只有圆点高时细边会被裁掉，所以有最小高度。
+- 发现：2.1.0，Zotero 10 和 11。列表有焦点时才是蓝底，失去焦点是灰底，要分开看。
+- 测试：`tests/list-cells.test.cjs › on the selected row the colours of tags and annotations stay, with a line around them`
+
 ### 笔记和附件的行里也有状态圆圈和空星，点了写不进去
 
 - 原因：画的时候没有看条目类型。只有论文有状态和评级；不能改的论文只显示已经给的星。
@@ -54,6 +60,12 @@
 - 原因：标题列太挤，画什么都像错误，还与“阅读”列重复。标题上不再画页热度；改画在标题右边也不行，会挤短标题。
 - 发现：2.0.1 及更早，用户指出。
 - 测试：`tests/rating-display.test.cjs › a paper that was read keeps its whole title, with no mark of page heat`
+
+### 全新安装后，标题列只有 30 到 83 像素宽
+
+- 原因：Zotero 先扣掉没有 `flex` 的列的固定宽度，窗口较窄时留给标题的成了负数，这个宽度还会被存下来。Zest 的列同时登记宽度和 `flex`；负的宽度不再保存，旧的启动时清掉。
+- 发现：2.1.0 及更早，Zotero 10 和 11。要用全新配置和 1000 像素宽的窗口启动，宽窗口启动看不出来。
+- 测试：`tests/view-groups.test.cjs › in a new profile the title keeps its share beside the columns of Zest`、`tests/view-groups.test.cjs › a width below zero is neither kept nor stays in the preferences`、`scripts/phase-e-probe.js › columns.titleKeepsItsShareInANewProfile`
 
 ### 套用列布局后标题列缩到约 30 像素，再恢复也回不到原样
 
@@ -90,6 +102,12 @@
 - 原因：上方的列表晚到，把下面的内容推走；浏览器本来会保持位置，Zotero 关掉了它。区块变高或变矮时补上同样的距离，滚动途中等它停下再到目标一次。
 - 发现：2.0.1，Zotero 10 和 11。必须在列表加载完之前点，加载完再点看不出来。
 - 测试：`tests/every-section.test.cjs › in every section, content that comes late moves nothing below it, for as long as it is there`、`tests/pane-growing.test.cjs › the section that was pressed stays under the pointer until the user scrolls`
+
+### 点侧栏图标去“判断依据”，标题在错位处停留 0.2 到 0.8 秒
+
+- 原因：以前等滚动停下才纠正。现在列表一到，同一帧就补上距离，再滑向新的位置。
+- 发现：2.1.0，Zotero 10 和 11。位置要用 `IntersectionObserver` 量；`requestAnimationFrame` 里量到的是补偿之前、没有画出来的位置。
+- 测试：`tests/pane-growing.test.cjs › on the way to a section a list that comes late pushes nothing away, and the way goes on`
 
 ### 收起区块时，整个侧栏自己往上滚几百像素
 
@@ -133,6 +151,12 @@
 - 发现：1.1.2。
 - 测试：`tests/pane-abstract.test.cjs › a translation in Markdown becomes headings, emphasis and lists, and never live HTML`
 
+### 翻译摘要时切到别的标签页，译完再回来，侧栏仍停在“正在翻译”
+
+- 原因：侧栏不在前面时，Zotero 只记下需要重画，切回同一篇后不再补做。切换标签页后检查这个记号，再重画。
+- 发现：2.1.0 之后的开发分支，Zotero 10 和 11。翻译还没完时切走，译完再切回。
+- 测试：`tests/pane-abstract.test.cjs › what ended while another tab was in front is there when the paper is back`
+
 ## 颜色和版面
 
 - 都查：`tests/semantic-theme.test.cjs › every label can be read in both themes, pointed at or not`、`tests/semantic-theme.test.cjs › stylesheets are whole, define what they use and show the keyboard's place`
@@ -150,6 +174,12 @@
 - 原因：按钮栏下面还留着一段内边距，滚动的文字从那里露出来。按钮栏贴住底边。
 - 发现：2.0.0，用户截图。窄窗口，已选的条目要多到能滚动。
 - 测试：`tests/semantic-theme.test.cjs › the buttons of 已选 stand at the very bottom: no line of text shows below them`
+
+### “逐条”里的长标题在右端硬截断，没有省略号
+
+- 原因：多行时用的 `-webkit-line-clamp` 留在了单行的样式里，Zotero 就不画省略号。单行时写 `none`。
+- 发现：2.1.0，Zotero 10 和 11，看截图。
+- 测试：`tests/synthesis-page.test.cjs › a title on one line ends with an ellipsis: no rule for several lines is left on it`
 
 ### 同一强调色在主窗口与设置窗口深浅不一
 
@@ -201,7 +231,7 @@
 
 ## 每一个在线来源
 
-- 都查：`tests/boundaries.test.cjs › requests leave only from the file that keeps the limits and the secrets`
+- 都查：`tests/boundaries.test.cjs › requests leave only from the files that keep the limits and the secrets`
 - 发布前看：更新一批论文的被引和期刊数据，途中断网，再恢复：其余来源继续，提示写明是谁并能关掉。逐个来源看有没有回应；一直不回应的，查它是不是已经停用。
 - 相关：`src/core/http.ts`、`src/core/secrets.ts`、`src/cite`、`src/rank`、`src/authors`、`src/modules/bulk.ts`、`src/works`
 
@@ -227,7 +257,7 @@
 
 - 原因：带密钥的请求走了 Zotero 会记日志的通道。带密钥的请求避开它。
 - 发现：1.4.6 及更早，由读代码发现。
-- 测试：`tests/network.test.cjs › keyed and ordinary requests classify HTTP and transport outcomes identically`、`tests/boundaries.test.cjs › requests leave only from the file that keeps the limits and the secrets`
+- 测试：`tests/network.test.cjs › keyed and ordinary requests classify HTTP and transport outcomes identically`、`tests/boundaries.test.cjs › requests leave only from the files that keep the limits and the secrets`
 
 ### Zotero 11 上换不掉也删不掉已保存的密钥，新密钥以明文写进设置
 

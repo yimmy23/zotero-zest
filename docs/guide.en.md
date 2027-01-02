@@ -368,18 +368,20 @@ select and copy its text, or right-click to copy a whole field.
   itself, turn it on at **Settings → Side pane → Assessment**.
 - **Abstract**: if it is missing or incomplete, **Fetch abstract** looks it up in Europe
   PMC, PubMed or Crossref by DOI or PMID. It is only shown, never written to the item.
-- **Translate** shows a translation, and **Original** goes back. With the Translate
-  for Zotero plugin installed, Zest uses the translation service and target language you
-  chose there; without it, Microsoft Translator. Hover over **Translate** to see which of
-  the two is used.
-  - **If it feels slow**: the abstract is sent whole and shown once all of it is
-    translated, so the speed depends mainly on the service. You can choose another one in
-    the settings of Translate for Zotero. After 30 seconds without a result, Zest stops
-    waiting and asks you to try again.
-  - **How long a translation is kept**: in memory only, never written to the item.
-    Translating the same abstract again within an hour usually shows the earlier result,
-    even after you change the service, so compare speeds with a different abstract. After
-    Zotero restarts, it has to be translated again.
+- **Translate** shows a translation, and **Original** goes back. Zest first uses the
+  service and target language you chose in the Translate for Zotero plugin. Without the
+  plugin, or when its service fails, Microsoft Translator takes over and Zest says so.
+  Hover over **Translate** to see which one comes first.
+  - **Progress**: while you wait, Zest names the service and shows the seconds and how
+    many characters have arrived. Services that send their text bit by bit, as language
+    models do, are shown as they write; the others appear once they are done. **Stop** ends
+    the wait at any time. After 8 seconds without an answer Zest says so and offers
+    Microsoft instead; after 30 silent seconds it gives that service up.
+  - **How long a translation is kept**: on this computer, in the Zotero data folder, and
+    never written to the item. The next time you open the paper it is there at once.
+    **Translate again** asks anew, for example after you changed the service.
+  - **One service only**: fix it to Translate for Zotero or to Microsoft at **Settings →
+    Side pane → Assessment**. Zest then never switches to the other.
 - **Links** open the paper on PubMed, Google Scholar and other sites.
 - **How later papers cite it**: **Show the sentences** asks Semantic Scholar, by DOI or
   PMID, for the sentences in which others cite this paper.
@@ -477,7 +479,7 @@ Synthesis. The side pane and Evidence Synthesis both use the names.
    list, right-click and choose **Zest → Compare their annotations…**.
 2. **Side by side** has one row per paper and one column per color, which suits comparing
    methods and results. **In order** reads from top to bottom.
-3. Click an annotation to number it and add it to **Selected** on the right. Click again to
+3. Click an annotation to add it to **Selected** on the right. Click again to
    take it out.
 4. Double-click it, or click the page number, to open it in the paper.
 
@@ -616,6 +618,7 @@ color of each journal grade. **Use the palette** drops the colors you once chang
 | Settings, layouts, tag colors              | Zotero's preferences and `zest-config.json` | Export and import “All settings”              |
 | Journal data                               | The `zest-datasets` folder                  | Download or import again                      |
 | Results that were looked up                | `zest-cache.json`                           | Nothing to do; they are looked up again       |
+| Translated abstracts                       | `zest-translations.json`                    | Nothing to do; they can be translated again   |
 | Keys                                       | The login manager                           | Enter them again                              |
 
 ### The reading record

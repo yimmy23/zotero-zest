@@ -76,6 +76,10 @@ pref("statusAuto.markEmpty", false);
 // Strip Read_Status / Read_Status_Date / Rating / Remark lines from exported Extra
 pref("extra.stripOnExport", true);
 
+// Who translates abstracts: auto (the service chosen in Translate for Zotero,
+// else Microsoft's), plugin or microsoft
+pref("translate.service", "auto");
+
 // Nested tag tree
 pref("nestedTags.show", false);
 pref("nestedTags.tab", "tree");

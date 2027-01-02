@@ -163,15 +163,12 @@ export function pageCSS(): string {
     .zest-passage[aria-checked="true"] { background-color: var(--zest-wash); }
     .zest-passage[aria-checked="true"]:hover { background-color: color-mix(in srgb, var(--zest-mark) 14%, var(--zest-wash)); }
     .zest-passage-text { white-space: pre-line; }
-    .zest-passage-number { display: inline-block; min-width: 1.308rem; height: 1.308rem; margin-inline-end: 5px; padding: 0 .23rem; border-radius: .66rem; background-color: var(--zest-ink); color: var(--zest-wash); font-size: .885rem; font-weight: 600; line-height: 1.308rem; text-align: center; vertical-align: .08em; }
-    .zest-evidence .zest-annot-page { font-size: .923rem; }
-    .zest-passage:is(:hover, [aria-checked="true"]) > .zest-annot-page { color: var(--zest-note); }
-    .zest-passage > .zest-annot-page:hover { color: var(--zest-accent-strong); }
+    .zest-evidence-papers .zest-annot-page { font-size: .923rem; }
+    .zest-passage:is(:hover, [aria-checked="true"]) > .zest-annot-page:not(.zest-annot-source) { color: var(--zest-note); }
+    .zest-passage > .zest-annot-page:not(.zest-annot-source):hover { color: var(--zest-accent-strong); }
     .zest-passage-comment { display: block; color: var(--zest-note); font-size: .923rem; white-space: pre-line; }
     .zest-evidence-papers .zest-passage-comment { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     .zest-passage-long > .zest-passage-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 8; }
-    .zest-passage-long > .zest-passage-number { position: absolute; margin-top: .096rem; }
-    .zest-passage-long > .zest-passage-number:not([hidden]) + .zest-passage-text { text-indent: 1.7rem; }
     /* one below the other: a dot says the colour, as in the side pane, and makes way for the number in 已选 */
     .zest-evidence-list > .zest-evidence-head { display: flex; gap: 10px; padding: 0 14px; }
     .zest-evidence-list .zest-evidence-color { padding: 0; }
@@ -179,13 +176,10 @@ export function pageCSS(): string {
     .zest-evidence-list .zest-evidence-lead { position: sticky; top: 33px; z-index: 1; padding-block: 5px 2px; background-color: var(--material-background); }
     .zest-evidence-list .zest-evidence-about { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; white-space: nowrap; }
     .zest-evidence-list .zest-evidence-about > .zest-page-note { flex: none; }
-    .zest-evidence-list .zest-evidence-title { display: block; min-width: 0; text-overflow: ellipsis; }
+    .zest-evidence-list .zest-evidence-title { display: block; min-width: 0; text-overflow: ellipsis; -webkit-line-clamp: none; }
     .zest-evidence-count { color: var(--zest-note); font-size: .923rem; }
     .zest-evidence-list .zest-evidence-cell { max-width: 64rem; padding: 0 14px; }
-    .zest-evidence-list .zest-passage { margin: 0 -5px 1px; padding: 3px 5px 3px calc(1.308rem + 13px); }
-    .zest-evidence-list .zest-passage::before { content: ""; position: absolute; inset-block-start: calc(3px + .75em - 4px); inset-inline-start: calc(5px + .654rem - 4px); width: 8px; height: 8px; border-radius: 50%; background-color: var(--zest-mark); }
-    .zest-evidence-list .zest-passage[aria-checked="true"]::before { content: none; }
-    .zest-evidence-list .zest-passage-number { position: absolute; inset-block-start: calc(3px + .75rem - .654rem); inset-inline-start: 5px; margin: 0; }
+    .zest-evidence-list .zest-passage { margin: 0 -5px 1px; padding: 3px 5px; }
     .zest-evidence-list .zest-annot-tags { margin-block: 2px; }
 
     /* its cards are those of 标注, which take these from .zest-info there */
@@ -197,13 +191,11 @@ export function pageCSS(): string {
     .zest-picked > .zest-compare { padding-bottom: 12px; }
     .zest-picked .zest-pane-head { padding-inline: 0; }
     .zest-picked-empty { margin: 2px 7px 8px 0; color: var(--zest-note); }
-    /* numbered as in the table, with a line between them from where the words begin */
+    /* a line between them from where the words begin */
     .zest-picked-list { margin-inline: -6px 1px; }
-    .zest-picked-list > .zest-annot-card { margin: 0; padding: 5px 6px 5px calc(1.308rem + 13px); border-radius: 5px; line-height: 1.45; }
-    .zest-picked-list > .zest-annot-card::before { inset: 0 6px auto calc(1.308rem + 13px); width: auto; height: 1px; border-radius: 0; background-color: var(--zest-line); }
+    .zest-picked-list > .zest-annot-card { margin: 0; padding: 5px 6px; border-radius: 5px; line-height: 1.45; }
+    .zest-picked-list > .zest-annot-card::before { content: ""; position: absolute; inset: 0 6px auto; height: 1px; background-color: var(--zest-line); }
     .zest-picked-list > .zest-annot-card:first-child::before { content: none; }
-    .zest-picked-list .zest-passage-number { position: absolute; inset-block-start: calc(5px + (1.45rem - 1.308rem) / 2); inset-inline-start: 6px; margin: 0; }
-    .zest-picked-list .zest-annot-foot { margin-top: 1px; }
     .zest-picked-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 4px; margin-inline: -12px -5px; padding: 6px 12px 8px; border-top: 1px solid var(--zest-line); background-color: var(--material-background); }
     .zest-compare:has(> .zest-ai[hidden]) { display: none; }
     .zest-compare > .zest-ai { margin-inline-end: 7px; }
@@ -212,7 +204,7 @@ export function pageCSS(): string {
     .zest-compare-points { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; margin-block: 2px 8px; }
     .zest-compare-points > span { color: var(--zest-note); font-size: .923rem; line-height: 1.57; }
     .zest-compare-points > p { margin: 0; overflow-wrap: anywhere; }
-    .zest-compare-points .zest-link { margin-inline-end: 4px; }
+    .zest-compare-points .zest-annot-source { margin-inline-end: 4px; }
 
     /* 阅读统计 */
     .zest-page-stats { grid-template-columns: minmax(0, 1fr); outline: 0; }

@@ -18,6 +18,7 @@ src/
                                adds to a window and how it ends, in the opposite order
   kit/                         shared with Refs and identical there: the feature list, palette, accent,
                                keys, request limits, names of works,
+                               translation (who is asked, progress, what is kept),
                                a small winter surprise, keeping the item pane still. The master is here: after a change
                                run `npm run kit:lock`, then `npm run kit:sync` in zotero-refs
   api.ts                       `Zotero.Zest.api` — read-only surface for Better Notes templates,
@@ -174,9 +175,13 @@ These are not style preferences. Breaking one is a bug even if everything still 
   `ui/hues.ts`, each with values for both themes. Do not hardcode a colour anywhere else, and in one
   column let a colour mean one thing. A colour saved in the library is drawn as the nearest hue and
   never rewritten.
-- A passage shows its colour as a dot before its first line, and once it is in 已选 as its number in a
-  disc, the same in every list. No coloured bar along the edge of a card or a row: the maintainer
-  turned that look down (2027-01-01).
+- A section's icon has a hue of its own, the same beside the item pane, in its heading and in the
+  workbench: `SECTION_HUES` in `kit/palette.ts`. None comes near a colour Zotero gives its own sections.
+- A passage shows its colour in the words that say where it is from (author, year, page): they stand
+  before its first line, in the ink of its hue (`.zest-annot-source`). Under a heading of that colour
+  the page stays gray at the end. What is in 已选 has the wash of its hue as ground. No dots, no
+  numbers in discs and no coloured bar along an edge: the maintainer turned those looks down
+  (2027-01-01 and 2027-01-02).
 - Settings are built from `settings/form.ts`: a line per subject with the choice that matters most,
   the rest behind its arrow. Every control follows its preference, whoever changes it.
 - Strings live in `addon/locale/*/addon.ftl`. XUL elements need Fluent **attribute** form

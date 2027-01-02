@@ -25,6 +25,7 @@ import {
   restoreOrigin,
   savedLayout,
   showColumns,
+  widthOf,
   storeColumns,
   type ColumnPrefs,
 } from "./columnPrefs";
@@ -99,9 +100,7 @@ export function captureView(host: LibraryHost, name: string): ViewGroup | null {
     name: name.trim().slice(0, 80) || getString("views-untitled"),
     columns: cols.map((c, i) => ({
       dataKey: c.dataKey,
-      width: c.fixedWidth
-        ? undefined
-        : Math.round(Number(c.width) || 0) || undefined,
+      width: widthOf(c),
       hidden: !!c.hidden,
       ordinal: typeof c.ordinal === "number" ? c.ordinal : i,
     })),

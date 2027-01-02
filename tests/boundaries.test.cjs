@@ -19,12 +19,13 @@ const sources = fs
 const where = (pattern) =>
   sources.filter(({ code }) => pattern.test(code)).map(({ file }) => file);
 
-test("requests leave only from the file that keeps the limits and the secrets", () => {
+test("requests leave only from the files that keep the limits and the secrets", () => {
+  // the translation keeps the limits of kit/limits.ts itself
   assert.deepEqual(
     where(
       /\bfetch\(|XMLHttpRequest|\bHTTP\s*\.\s*request\b|\.HTTP\b|sendBeacon|WebSocket/,
     ),
-    ["src/core/http.ts"],
+    ["src/core/http.ts", "src/kit/translate.ts"],
   );
 });
 
