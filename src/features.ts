@@ -55,6 +55,7 @@ import { readingStore } from "./reading/store";
 import { readingTracker } from "./reading/tracker";
 import { setPrefPaneID } from "./settings/open";
 import { disposeSettings } from "./settings/pane";
+import { syntheses } from "./synthesis/store";
 import { clearAllLabelFilters } from "./tags/labelFilter";
 import {
   installTagOptionsMenu,
@@ -93,6 +94,7 @@ import {
   installViewShortcuts,
   uninstallViewShortcuts,
 } from "./views/viewShortcuts";
+import { finishNotes } from "./workbench/notes";
 import { closeWorkbenches } from "./workbench/window";
 
 /**
@@ -183,7 +185,9 @@ function migratePrefs() {
 
 /** Disk-read recovery must settle before another copy may load the config. */
 let configRead: Promise<unknown> | undefined;
-export const configSettled = () => configRead;
+/** What another copy waits for; the syntheses are all written by then. */
+export const filesSettled = () =>
+  Promise.allSettled([configRead, syntheses.shutdown()]);
 
 async function openFiles() {
   // Retain this exact promise: an early cache failure must not make a
@@ -203,6 +207,13 @@ async function saveReading() {
   }
   await zestDB.close();
 }
+
+/** What the reader put together in 证据综合. */
+async function openSyntheses() {
+  await syntheses.init();
+  return saveSyntheses;
+}
+const saveSyntheses = () => syntheses.shutdown();
 
 /** Also a database that could not be read has to be closed. */
 async function openReading() {
@@ -410,6 +421,7 @@ export const features: readonly Feature[] = [
     start: openFiles,
     quit: () => cache.shutdown(),
   },
+  { id: "syntheses", start: openSyntheses, quit: saveSyntheses },
   { id: "reading record", start: openReading, quit: saveReading },
   {
     id: "tracker",
@@ -541,6 +553,7 @@ export const features: readonly Feature[] = [
         screenY,
       }),
   }),
+  { id: "notes", start: () => finishNotes, quit: finishNotes },
   { id: "workbench", start: () => closeWorkbenches },
   {
     id: "rating import",

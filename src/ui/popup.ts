@@ -11,6 +11,8 @@ export interface MenuLine {
   type?: "checkbox" | "radio";
   checked?: boolean;
   disabled?: boolean;
+  /** does the same without the menu; only shown */
+  key?: string;
   run?(): unknown;
   /** opens to the side */
   menu?: MenuLines;
@@ -29,7 +31,7 @@ export function fillPopup(popup: Element, lines: MenuLines) {
     }
     if (separate) popup.appendChild(doc.createXULElement("menuseparator"));
     separate = false;
-    const { label, image, type, checked, disabled, run, menu } = line;
+    const { label, image, type, checked, disabled, key, run, menu } = line;
     const item = doc.createXULElement(menu ? "menu" : "menuitem");
     item.setAttribute("label", label);
     if (image) {
@@ -39,6 +41,7 @@ export function fillPopup(popup: Element, lines: MenuLines) {
     if (type) item.setAttribute("type", type);
     if (checked) item.setAttribute("checked", "true");
     if (disabled) item.setAttribute("disabled", "true");
+    if (key) item.setAttribute("acceltext", key);
     if (run) item.addEventListener("command", guard("zest menu", run));
     if (menu) {
       const inner = doc.createXULElement("menupopup");

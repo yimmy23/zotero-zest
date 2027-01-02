@@ -65,6 +65,7 @@ export function pageCSS(): string {
     .zest-tight-2 .zest-page-tools > .zest-page-note, .zest-tight-3 > .zest-page-scope { display: none; }
     .zest-tight-3 .zest-page-search { width: 6.5rem; }
     .zest-page-bar.zest-tight-4 { flex-wrap: wrap; padding-block: 4px; }
+    .zest-tight-4 > .zest-page-tools { flex: 0 1 auto; flex-wrap: wrap; row-gap: 3px; min-width: 0; }
     .zest-page-main { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
     .zest-page-main > .zest-notices { padding: 5px 9px; border-bottom: 1px solid var(--zest-line); }
     .zest-page-empty { display: grid; gap: 3px; justify-items: start; margin: 0; padding: 14px; color: var(--zest-note); }
@@ -173,7 +174,7 @@ export function pageCSS(): string {
     .zest-passage-comment { display: block; color: var(--zest-note); font-size: .923rem; white-space: pre-line; }
     .zest-evidence-papers .zest-passage-comment { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
     .zest-passage-long > .zest-passage-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 8; }
-    /* one below the other: a dot says the colour, as in the side pane, and makes way for the number in 已选 */
+    /* one below the other */
     .zest-evidence-list > .zest-evidence-head { display: flex; gap: 10px; padding: 0 14px; }
     .zest-evidence-list .zest-evidence-color { padding: 0; }
     .zest-evidence-list .zest-evidence-paper { padding-bottom: 6px; }
@@ -186,21 +187,122 @@ export function pageCSS(): string {
     .zest-evidence-list .zest-passage { margin: 0 -5px 1px; padding: 3px 5px; }
     .zest-evidence-list .zest-annot-tags { margin-block: 2px; }
 
-    /* its cards are those of 标注, which take these from .zest-info there */
-    .zest-picked { --zest-text: 1rem; --zest-small: .923rem; --zest-pad: 2px; }
-    :root[zoteroUIDensity="compact"] .zest-picked { --zest-pad: 1px; }
-    .zest-picked > .zest-inspector-section { padding: 7px 5px 4px 12px; }
-    /* nothing shows through below the buttons that stay in view */
-    .zest-picked, .zest-picked > .zest-inspector-section:first-child { padding-bottom: 0; }
-    .zest-picked > .zest-compare { padding-bottom: 12px; }
-    .zest-picked .zest-pane-head { padding-inline: 0; }
-    .zest-picked-empty { margin: 2px 7px 8px 0; color: var(--zest-note); }
-    /* a line between them from where the words begin */
-    .zest-picked-list { margin-inline: -6px 1px; }
-    .zest-picked-list > .zest-annot-card { margin: 0; padding: 5px 6px; border-radius: 5px; line-height: 1.45; }
-    .zest-picked-list > .zest-annot-card::before { content: ""; position: absolute; inset: 0 6px auto; height: 1px; background-color: var(--zest-line); }
-    .zest-picked-list > .zest-annot-card:first-child::before { content: none; }
-    .zest-picked-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 4px; margin-inline: -12px -5px; padding: 6px 12px 8px; border-top: 1px solid var(--zest-line); background-color: var(--material-background); }
+    /* 证据分布: against and for on either side of the middle, the reader's words at the start, the limits at the end */
+    .zest-synthesis-name { appearance: none; display: flex; align-items: center; gap: 2px; max-width: 16rem; min-height: 26px; margin: 0 -2px 0 -6px; padding: 0 3px 0 6px; border: 0; border-radius: 7px; background-color: transparent; color: inherit; font: inherit; }
+    .zest-synthesis-name:is(:hover, :focus-visible) { background-color: var(--fill-quinary); }
+    .zest-synthesis-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .zest-synthesis-name > .zest-icon { flex: none; transform: rotate(90deg); color: var(--zest-note); }
+    h1 > .zest-edit { width: 16rem; margin-inline-start: -6px; padding: 2px 6px; border-radius: 7px; background-color: var(--fill-quinary); }
+    h1 > .zest-edit > .zest-info-input { background-color: transparent; }
+    .zest-questions { flex: 1; min-height: 0; overflow: auto; scroll-padding: 32px 0 8px; line-height: 1.42; -moz-user-select: none; user-select: none; }
+    .zest-page-tools > .zest-seg + .zest-seg { margin-inline-start: 6px; }
+    .zest-question-row { display: grid; grid-template-columns: minmax(14rem, 1.25fr) 19.6rem 19.6rem minmax(11rem, 1fr); }
+    .zest-question-row > * { min-width: 0; }
+    .zest-questions-head { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--zest-line); background-color: var(--material-background); color: var(--zest-note); font-size: .923rem; }
+    .zest-questions-head > span { padding: 5px 7px; }
+    .zest-questions-head > :first-child { padding-inline-start: 14px; }
+    .zest-questions-head > :nth-child(2) { text-align: end; }
+    .zest-questions-head > :nth-child(3), .zest-question-for { border-inline-start: 1px solid var(--fill-tertiary); }
+    .zest-question { border-bottom: 1px solid var(--zest-line); overflow-wrap: anywhere; }
+    .zest-question-asked { padding: 4px 8px 5px; }
+    .zest-question-asked { position: relative; }
+    .zest-question-text, .zest-question-conclusion { margin: 0; padding: 0 6px; border-radius: 7px; }
+    .zest-question-text { padding-block: 1px; font-size: 1.04rem; font-weight: 600; }
+    :is(.zest-question-text[aria-expanded], .zest-question-conclusion):hover { background-color: var(--fill-quinary); }
+    .zest-question-alone .zest-question-text:hover { background-color: var(--fill-quinary); }
+    .zest-question-tail { white-space: nowrap; }
+    /* what can be done with it, over the end of its first line while the reader is there */
+    .zest-question-more { position: absolute; inset-block-start: 3px; inset-inline-end: 9px; background: linear-gradient(var(--zest-over, transparent) 0 0), var(--material-background) !important; }
+    .zest-question-more:hover, .zest-question-text:hover + .zest-question-more { --zest-over: var(--fill-quinary); }
+    .zest-question:not(:hover, :focus-within) .zest-question-more, .zest-question-text:has(> .zest-edit) + .zest-question-more { visibility: hidden; }
+    .zest-question-blank { color: var(--fill-tertiary); }
+    .zest-question-side { display: grid; align-content: start; gap: 2px; padding: 5px 7px; }
+    .zest-question-limits { gap: 1px; padding-inline-end: 12px; }
+    .zest-question-side > .zest-btn { justify-self: start; margin-top: -2px; }
+    /* a paper: who says it, and the key figure at the end */
+    .zest-proof { min-width: 0; border-radius: 7px; background-color: var(--zest-wash, var(--fill-quinary)); line-height: 1.4; }
+    .zest-proof-line { display: flex; gap: 8px; justify-content: space-between; padding: 2px 8px; border-radius: 7px; }
+    .zest-proof-line:hover { background-color: color-mix(in srgb, var(--zest-mark, var(--fill-tertiary)) 14%, transparent); }
+    .zest-proof-line > b { color: var(--zest-ink); font-weight: 600; }
+    .zest-proof-line > :first-child { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .zest-proof-line > span { align-self: center; color: var(--zest-note); font-size: .923rem; font-variant-numeric: tabular-nums; }
+    /* never half a number: a long figure takes another line */
+    .zest-proof-line > :nth-child(2) { display: -webkit-box; min-width: 0; overflow: hidden; color: var(--fill-primary); overflow-wrap: normal; text-align: end; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    .zest-question-limits > .zest-proof { background-color: transparent; }
+    .zest-question-limits .zest-proof-line { display: -webkit-box; color: var(--zest-note); margin-inline: -6px; padding: 0 6px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .zest-question-limits .zest-proof-line > * { display: inline; max-width: none; color: var(--zest-note); text-align: start; white-space: normal; }
+    .zest-question-limits .zest-proof-line > b { color: var(--fill-primary); font-weight: 500; }
+    .zest-questions .zest-proof-line.zest-proof-gone > * { color: var(--zest-note); font-weight: 400; }
+    /* 证据详情, and below a question that is open: a ground for each side, none for the limits */
+    .zest-question-passages { display: grid; gap: 4px; padding: 1px 8px 6px; }
+    .zest-question-facing { display: grid; grid-template-columns: minmax(0, calc(var(--zest-share, 100%) - 3px)) minmax(0, 1fr); gap: 6px; }
+    .zest-question-facing > :only-child { grid-column: 1 / -1; }
+    .zest-question-block { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 4px; align-content: start; padding: 3px 6px 4px; border-radius: 7px; background-color: var(--zest-wash, transparent); }
+    .zest-question-block-limits { padding-block: 0; }
+    .zest-question-label { padding-block: 1px; color: var(--zest-ink, var(--zest-note)); font-size: .923rem; line-height: 1.54; }
+    .zest-question-facing .zest-question-label { font-weight: 600; }
+    .zest-question-passage { margin: 0; padding: 1px 4px; border-radius: 5px; }
+    .zest-question-passage > .zest-annot-page { text-align: start; white-space: normal; }
+    .zest-question-facing .zest-page-note { color: color-mix(in srgb, var(--fill-primary) 62%, transparent); }
+    .zest-question-passage:focus { background-color: color-mix(in srgb, var(--zest-mark, var(--fill-tertiary)) 14%, transparent); }
+    .zest-question .zest-question-figure:has(> .zest-edit) { display: inline-flex; gap: 4px; align-items: center; background-color: transparent; vertical-align: top; }
+    .zest-question-figure > .zest-page-note { flex: none; }
+    .zest-question-figure > .zest-edit { min-width: 14rem; padding-inline: 5px; border-radius: 5px; background-color: var(--material-background); }
+    .zest-question-row.zest-question-alone { grid-template-columns: minmax(0, 1fr); }
+    .zest-question-alone > .zest-question-asked { padding-bottom: 2px; }
+    .zest-question-alone > .zest-btn { justify-self: start; margin: 0 8px 5px; }
+    .zest-question-row :focus-visible, .zest-question-passage:focus-visible { outline-offset: -2px; }
+    .zest-question-add { padding: 6px 8px 12px; }
+    /* written where it will stand: the place itself is the field */
+    .zest-question :has(> .zest-edit) { background-color: var(--fill-quinary); }
+    .zest-edit { margin: 0; font: inherit; }
+    .zest-edit > .zest-info-input { border-radius: 7px; outline: 0; text-align: inherit; }
+    .zest-question .zest-edit > .zest-info-input { background-color: transparent; }
+    .zest-edit > .zest-info-input, .zest-edit::after { padding: 0 !important; line-height: inherit !important; }
+    .zest-edit > .zest-info-input::placeholder { color: var(--fill-tertiary); }
+    .zest-question-conclusion > .zest-edit { display: inline-grid; width: calc(100% - 3rem); vertical-align: top; }
+    .zest-proof .zest-proof-line > .zest-edit { display: grid; flex: 1; align-self: center; margin-inline-end: -5px; padding-inline: 5px; border-radius: 5px; background-color: var(--material-background); font-size: .923rem; text-align: end; }
+    .zest-question-add .zest-edit, .zest-question-first > .zest-edit { max-width: 36rem; padding: 4px 8px; border-radius: 7px; background-color: var(--fill-quinary); font-size: 1.04rem; }
+    .zest-question-add .zest-edit > .zest-info-input, .zest-question-first > .zest-edit > .zest-info-input { background-color: transparent; }
+    .zest-question-first { display: grid; gap: 8px; justify-items: start; padding: 16px 14px; }
+    .zest-question-first > .zest-edit { box-sizing: border-box; width: 100%; padding: 9px 13px; border-radius: 11px; }
+
+    /* 未归类, beside every view. Its cards are those of 标注, which take these from .zest-info there */
+    .zest-page.zest-page-synthesis { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 15rem; }
+    .zest-page.zest-page-synthesis:has(.zest-compare > .zest-ai:not([hidden])) { grid-template-columns: minmax(0, 1fr) 24.3rem; }
+    .zest-page.zest-page-synthesis:has(> .zest-pool[hidden]) { grid-template-columns: minmax(0, 1fr); }
+    .zest-page.zest-page-stacked:has(> .zest-pool:not([hidden])) { grid-template: auto minmax(0, 1fr) fit-content(42%) / minmax(0, 1fr); }
+    .zest-page-tools > .zest-btn-primary { margin-inline: 4px; }
+    .zest-page-tools > [aria-busy="true"] { opacity: .6; }
+    /* the result of a note has more than one thing to say */
+    .zest-page-synthesis .zest-notice-text { display: -webkit-box; padding-block: 4px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    .zest-pool { --zest-text: 1rem; --zest-small: .923rem; --zest-pad: 2px; display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; border-top: 0; border-inline-start: 1px solid var(--zest-line); }
+    :root[zoteroUIDensity="compact"] .zest-pool { --zest-pad: 1px; }
+    .zest-pool[hidden] { display: none; }
+    .zest-page-stacked > .zest-pool { border-inline-start: 0; border-top: 1px solid var(--zest-line); }
+    .zest-pool-head { display: flex; flex: none; align-items: center; gap: 4px; padding: 5px 7px 2px 12px; }
+    .zest-pool-head > h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+    .zest-pool-body { flex: 1; min-height: 0; padding: 0 4px 6px; overflow-y: auto; }
+    .zest-pool-empty { margin: 2px 8px; color: var(--zest-note); }
+    /* a line between them from where the words begin; the one at hand has a ground */
+    .zest-pool-list > .zest-annot-card { margin: 0; padding: 5px 8px; border-radius: 7px; line-height: 1.45; }
+    .zest-pool-list > .zest-annot-card + .zest-annot-card { margin-top: 1px; }
+    .zest-pool-list > .zest-annot-card + .zest-annot-card::before { content: ""; position: absolute; inset: -1px 8px auto; height: 1px; background-color: var(--zest-line); }
+    .zest-pool-list > .zest-annot-card[aria-current="true"] { background-color: var(--fill-quinary); }
+    .zest-pool-list > .zest-annot-card:focus-visible { outline-offset: -2px; }
+    .zest-pool-gone > * { color: var(--zest-note); }
+    .zest-pool-foot { display: grid; flex: none; gap: 5px; padding: 6px 8px 8px; border-top: 1px solid var(--zest-line); }
+    .zest-pool-target { appearance: none; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 24px; margin: 0; padding: 0 4px; border: 0; border-radius: 7px; background-color: transparent; color: var(--zest-accent-strong); font: inherit; text-align: start; }
+    .zest-pool-target:hover { background-color: var(--fill-quinary); }
+    .zest-pool-target > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .zest-pool-target > .zest-icon { transform: rotate(90deg); margin-inline-start: auto; color: var(--zest-note); }
+    .zest-pool-foot > .zest-edit { padding: 3px 8px; border-radius: 7px; background-color: var(--fill-quinary); }
+    .zest-pool-foot > .zest-edit > .zest-info-input { background-color: transparent; }
+    .zest-pool-sides { display: flex; gap: 4px; }
+    .zest-pool-sides > .zest-btn { flex: 1 1 auto; padding-inline: 6px; border-radius: 7px; }
+    .zest-page-stacked .zest-pool-foot { grid-template-columns: minmax(0, 1fr) auto; }
+    .zest-passage-filed { color: var(--zest-note); font-size: .923rem; white-space: nowrap; }
+    .zest-pool .zest-compare { padding: 7px 0 6px 8px; border-top: 1px solid var(--zest-line); }
     .zest-compare:has(> .zest-ai[hidden]) { display: none; }
     .zest-compare > .zest-ai { margin-inline-end: 7px; }
     .zest-compare .zest-ai-result { align-items: stretch; }
@@ -285,7 +387,18 @@ export function pageCSS(): string {
       .zest-table-cell.zest-table-yields-2 { display: none; }
       .zest-table-head, .zest-table-row { grid-template-columns: var(--zest-columns-2); }
     }
+    /* four columns need 835px: the question gets a line of its own, for and against stand below it */
+    @container (max-width: 66rem) {
+      .zest-question-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .zest-questions-head > :is(:first-child, :last-child) { display: none; }
+      .zest-question-asked, .zest-question-limits { grid-column: 1 / -1; }
+      .zest-question-asked { padding-bottom: 1px; }
+      .zest-question:not(.open) .zest-question-limits { padding: 0 14px 4px; }
+      .zest-question-facing { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+      .zest-question-side:empty:is(.zest-question-limits), .zest-question.open .zest-question-limits { display: none; }
+    }
     @media (max-width: 860px) {
+      .zest-synthesis-name { max-width: 9rem; }
       .zest-page { grid-template-columns: minmax(0, 1fr) 21.5rem; }
       .zest-page-stats { grid-template-columns: minmax(0, 1fr); }
       .zest-stats { grid-template-columns: minmax(0, 1fr) 15rem; }

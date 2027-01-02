@@ -1,96 +1,94 @@
 import type { FluentMessageId } from "../../typings/i10n";
-import { annotationCopyText, annotationTypeName } from "../annots/actions";
-import { groupColors, nameColors, type ColorGroup } from "../annots/colorNames";
-import {
-  emptyFilters,
-  filterRows,
-  type Filters,
-  type MatrixRow,
-} from "../annots/matrixModel";
-import { collectMatrixAsync } from "../annots/matrixSource";
-import { onPicksChange, pickIDOf, picksOf } from "../annots/picks";
-import { commandLines, paperCommands } from "../modules/paperMenu";
+import type { MatrixRow } from "../annots/matrixModel";
+import { looseOf, onPicksChange, pickIDOf, picksOf } from "../annots/picks";
+import { paperCommands } from "../modules/paperMenu";
 import { openAnnotation } from "../panes/annotSection";
 import { openNotesFor } from "../panes/notesForm";
-import { labelsOf } from "../tags/labels";
-import { hueSwatch, type Hue } from "../ui/hues";
-import { menuIcon } from "../ui/icons";
-import { badgeButton } from "../ui/marks";
-import { openPopup, type MenuLine, type MenuLines } from "../ui/popup";
+import { canCreateNote } from "../annots/toNote";
+import type { Loose, Side, Synthesis } from "../synthesis/model";
+import { syntheses } from "../synthesis/store";
+import type { NoticeStack } from "../ui/notices";
+import { openPopup, type MenuLines } from "../ui/popup";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
-import { getPref, setPref } from "../utils/prefs";
-import { continuePaper, revealPaper } from "./actions";
-import { listArrival } from "./arrival";
-import { keepFocus, pageElements, pageFrame } from "./dom";
+import { continuePaper, copyPassage, revealPaper } from "./actions";
+import { pageElements, pageFrame } from "./dom";
+import { createChooser } from "./chooser";
 import { createExporter, type ExportKind } from "./exporter";
 import { pageKeys } from "./keys";
+import { createMarks } from "./marksView";
+import { createNotes } from "./notes";
 import type { WorkbenchContext, WorkbenchPage } from "./page";
+import type { PassageTarget } from "./passages";
+import { createPool } from "./pool";
+import { createQuestions } from "./questions";
 import {
-  createPassages,
-  type PassageLayout,
-  type PassageTarget,
-} from "./passages";
-import { createPicked } from "./picked";
-import { scopeName } from "./scope";
+  createSorting,
+  SIDE_KEYS,
+  type PassageDeeds,
+  type Placed,
+} from "./sorting";
 import { watchPapers } from "./watch";
 
-/** in a menu; the search field finds the others */
-const MAX_TAGS = 40;
+type View = "map" | "detail" | "marks";
+const VIEWS: readonly View[] = ["map", "detail", "marks"];
 
-const SORTS = {
-  source: "matrix-sort-source",
-  title: "matrix-sort-title",
-  year: "synthesis-sort-year",
-} as const satisfies Record<Filters["sort"], FluentMessageId>;
-
-/** One condition the list is narrowed by, as a label that takes it away. */
-interface Condition {
-  id: string;
-  text: string;
-  hue: Hue;
-  remove(): void;
+interface Seen {
+  view: View;
+  /** the questions whose passages are in sight */
+  opened: Set<string>;
+  /** where 未归类 was opened or closed by the reader: beside a view, or below */
+  pool: Partial<Record<View | `${View}-narrow`, boolean>>;
+  /** the question that annotations are given to */
+  target?: string;
 }
+/** What a main window was looking at, for when it opens the workbench again. */
+const seen = new WeakMap<Window, Seen>();
+
+/** how many annotations it has, each of them once */
+const heldBy = ({ questions, loose }: Synthesis) =>
+  new Set(
+    [...questions.flatMap(({ evidence }) => evidence), ...loose].map(
+      ({ ref }) => ref,
+    ),
+  ).size;
+
+/** px: in a narrower window 未归类 is below, and only when asked for */
+const NARROW = 760;
 
 /**
- * 证据综合 / Evidence Synthesis: what several papers say, side by side under
- * what each colour stands for. A click puts a passage in 已选, and 已选 becomes
- * a Zotero note.
+ * 证据综合 / Evidence Synthesis: questions, and what several papers say for and
+ * against an answer. 证据分布 shows all of it at a glance, 证据详情 what the
+ * passages say; 标注 is where they are found and picked. Only the view in front does anything.
  */
 export function mountSynthesis(
   win: Window,
   context: WorkbenchContext,
 ): WorkbenchPage {
   const doc = win.document;
-  const { el, action, separator, search, filter, choice } = pageElements(doc);
+  const { el, action, separator, choice } = pageElements(doc);
   const page = pageFrame(win, "synthesis", getString("matrix-title"));
   const { notices } = page;
   const picks = picksOf(context.host);
   const exporter = createExporter(win, notices);
+  const notes = createNotes(context, notices);
+  const state: Seen = seen.get(context.host) ?? {
+    view: "map",
+    opened: new Set(),
+    pool: {},
+  };
+  seen.set(context.host, state);
   let active = true;
   let disposed = false;
-  let dirty = false;
-  /** 已选 changed while nobody was looking */
-  let stale = false;
-  /** the reading of the list that is under way */
-  let request: object | undefined;
-  /** every annotation of the papers in the scope */
-  let rows: MatrixRow[] | undefined;
-  let shown: MatrixRow[] = [];
-  /** some could not be read */
-  let partial = false;
-  /** the items whose changes concern the list */
-  let sources = new Set<number>();
-  let names = "";
-  const filters = emptyFilters();
-  let layout: PassageLayout =
-    getPref("matrix.layout") === "list" ? "list" : "papers";
+  const sorting = createSorting(context.host, state);
+  let picked = new Set<string>();
+  let placed = new Map<string, Placed>();
 
   /* ---- actions ---- */
 
   const failed = (name: string, text: FluentMessageId) =>
     notices.show(name, { kind: "error", text: getString(text), timeout: 8000 });
-  const reveal = async (item = chosen()) => {
+  const reveal = async (item = (pool.holdsFocus ? pool : front()).chosen()) => {
     if (item && !(await revealPaper(context, item)))
       failed("reveal", "reading-not-shown");
   };
@@ -99,63 +97,296 @@ export function mountSynthesis(
     else if (!(await continuePaper(context, item)))
       failed("resume", "reading-no-file");
   };
-  const copy = (row: MatrixRow) => {
-    Zotero.Utilities.Internal.copyTextToClipboard(annotationCopyText(row));
-    notices.show("copy", {
-      kind: "done",
-      text: getString("matrix-copied"),
-      timeout: 3000,
-    });
-  };
-  const pick = (row: MatrixRow) => picks.toggle(pickIDOf(row));
-  /** the chosen paper, if anything of it is in the list */
-  const chosen = () => {
-    const item = context.paper.current();
-    return shown.some(({ itemID }) => itemID === item?.id) ? item : undefined;
+  const commands = paperCommands({
+    notes: async (item) => {
+      // the form is in the item pane, below the paper itself
+      if (await revealPaper(context, item)) openNotesFor(context.host, item);
+      else failed("reveal", "reading-not-shown");
+    },
+    reveal,
+  });
+
+  const deeds: PassageDeeds = {
+    open: (row) => openAnnotation(row),
+    reveal: ({ itemID }) => reveal(Zotero.Items.get(itemID) as Zotero.Item),
+    copy: (row) => copyPassage(notices, row),
   };
 
-  /* ---- the bar ---- */
+  /* ---- the parts ---- */
 
-  const layouts = choice<PassageLayout>(
-    getString("synthesis-layout"),
-    (["papers", "list"] as const).map((value) => ({
-      value,
-      text: getString(`synthesis-layout-${value}`),
-    })),
-    () => layout,
-    (value) => {
-      layout = value;
-      setPref("matrix.layout", value);
-      paint(true);
+  const marks = createMarks(win, context, page, {
+    picks,
+    isPicked: (id) => picked.has(id),
+    placed(id) {
+      const found = placed.get(id);
+      return (
+        found && { ...found, aimed: found.question.id === sorting.target()?.id }
+      );
+    },
+    goTo,
+    open: (target) => void open(target),
+    reveal: (item) => void reveal(item),
+    commands,
+    arrived: () => recount(),
+    painted: () => syncSave(),
+  });
+  const questions = createQuestions(win, context, page, {
+    isDetail: () => state.view === "detail",
+    opened: state.opened,
+    sorting,
+    aim(id) {
+      sorting.aim(id);
+      pool.paintFoot();
+    },
+    deeds,
+    gather(question) {
+      if (question) sorting.aim(question.id);
+      turn("marks", true);
+    },
+    act,
+    lost(text) {
+      notices.show("lost", {
+        kind: "error",
+        text: getString("synthesis-lost", { args: { text } }),
+        action: {
+          label: getString("synthesis-lost-copy"),
+          icon: "copy",
+          run() {
+            Zotero.Utilities.Internal.copyTextToClipboard(text);
+            notices.hide("lost");
+          },
+        },
+      });
+    },
+    elsewhere: () => pool.writing || chooser.writing,
+    note: canCreateNote()
+      ? (question) =>
+          notes.fromQuestions({ ...sorting.now(), questions: [question] })
+      : undefined,
+  });
+  const front = () => (state.view === "marks" ? marks : questions);
+  const pool = createPool(win, context, {
+    notices,
+    exporter,
+    notes,
+    sorting,
+    deeds,
+    file,
+    aimed() {
+      pool.paintFoot();
+      if (state.view === "marks") recount();
+    },
+    leave: () => front().focus(),
+    unfold,
+    written: questions.paint,
+    act,
+  });
+  const chooser = createChooser(
+    win,
+    context.host,
+    page.bar.querySelector("h1")!,
+    {
+      switched() {
+        sorting.aim(undefined);
+        questions.find.clear();
+        questions.node.scrollTop = 0;
+        pool.renew();
+        notices.hide("sorted");
+        live.textContent = sorting.now().name;
+      },
+      written: questions.paint,
+      removed(name, restore) {
+        tell(getString("synthesis-deleted", { args: { name } }), true, restore);
+      },
     },
   );
-  page.start.append(separator(), layouts.node);
-  const applied = el("div", "zest-page-applied");
-  page.end.before(applied);
+  const live = el("div", "zest-visually-hidden");
+  live.setAttribute("role", "status");
+  page.root.append(pool.node, live);
+  const views = choice<View>(
+    getString("synthesis-view"),
+    VIEWS.map((value) => ({
+      value,
+      text: getString(`synthesis-view-${value}`),
+    })),
+    () => state.view,
+    (view) => turn(view),
+  );
+  page.start.append(separator(), views.node, marks.layout);
+  page.end.before(marks.applied);
   const save = action(getString("matrix-export"), {
     name: "export",
     icon: "download",
     run: () => void openPopup(win, exportLines(), { anchor: save }),
   });
   save.setAttribute("aria-haspopup", "menu");
-  const find = search(
-    (next) => {
-      filters.query = next;
-      paint(true);
+  const toggle = action(getString("synthesis-pool"), {
+    name: "pool",
+    icon: "tray",
+    focus: "pool",
+    run() {
+      state.pool[layout()] = !isOpen();
+      placePool();
     },
-    {
-      hint: getString("synthesis-search"),
-      tip: getString("matrix-search-help"),
+  });
+  /** Of the questions, or without any, of what is in 未归类. */
+  const note = action(getString("synthesis-note-make"), {
+    name: "note",
+    icon: "note",
+    primary: true,
+    focus: "note",
+    async run() {
+      const now = sorting.now();
+      const { rows } = pool;
+      if (!now.questions.length && !rows.length)
+        return notices.show("note", {
+          kind: "info",
+          text: getString("synthesis-note-nothing"),
+          timeout: 8000,
+        });
+      note.setAttribute("aria-busy", "true");
+      await (now.questions.length
+        ? notes.fromQuestions(now, now.loose.length)
+        : notes.fromRows(rows));
+      note.removeAttribute("aria-busy");
     },
-  );
-  const narrow = filter(filterLines, () => conditions().length > 0);
-  page.end.append(save, narrow.node, find.node);
+  });
+  note.hidden = !canCreateNote();
+  page.end.append(toggle, save, note, marks.filter);
+
+  /* ---- 未归类, and giving passages to questions ---- */
+
+  const isNarrow = () => (win.top ?? win).innerWidth < NARROW;
+  const layout = () =>
+    isNarrow() ? (`${state.view}-narrow` as const) : state.view;
+  const isOpen = () =>
+    state.pool[layout()] ?? /^(marks|detail)$/.test(layout());
+
+  function placePool() {
+    page.root.classList.toggle("zest-page-stacked", isNarrow());
+    toggle.setAttribute("aria-pressed", String(isOpen()));
+    pool.show(isOpen());
+  }
+  function unfold() {
+    state.pool[layout()] = true;
+    placePool();
+  }
+
+  /** what the notice that offers to take it back is about */
+  let offered: Synthesis | undefined;
+  /** what brings back a synthesis that has just been deleted */
+  let restoring: (() => void) | undefined;
+
+  /** Aloud for everyone, in sight only where the page doesn't show it. */
+  function tell(
+    text: string,
+    show: boolean,
+    undo: boolean | (() => void) = false,
+  ) {
+    live.textContent = "";
+    withdraw();
+    if (!show) {
+      live.textContent = text;
+      return;
+    }
+    if (undo) offered = sorting.now();
+    if (typeof undo === "function") restoring = undo;
+    notices.show("sorted", {
+      kind: "done",
+      text,
+      timeout: undo ? 10_000 : 5000,
+      action: undo
+        ? {
+            label: getString("notice-undo"),
+            icon: "undo",
+            run: () => turnBack("undo"),
+          }
+        : undefined,
+    });
+  }
+
+  const withdraw = () => {
+    offered = restoring = undefined;
+    notices.hide("sorted");
+  };
+
+  /** One change, and what it answers is told. Shown, it can be taken back. */
+  function act(change: () => string, show: boolean) {
+    const before = sorting.now();
+    const text = change();
+    tell(text, show, sorting.now() !== before);
+  }
+
+  function turnBack(which: "undo" | "redo") {
+    // what it changes is beside 标注, or in another view
+    const show = state.view === "marks";
+    const restore = which === "undo" && restoring;
+    if (restore) {
+      restore();
+      tell(getString("notice-undone"), show);
+      return;
+    }
+    if (syntheses[which](sorting.now().id))
+      tell(
+        getString(which === "undo" ? "notice-undone" : "synthesis-redone"),
+        show,
+      );
+  }
+
+  function file(one: Loose, side: Side) {
+    const question = sorting.target();
+    if (question) return act(() => sorting.put(question, one, side), !isOpen());
+    // nothing can be given to a question before there is one
+    pool.ask(() => file(one, side));
+  }
+
+  function sort(side: Side) {
+    if (pool.holdsFocus) pool.file(side);
+    else if (state.view !== "marks") questions.move(side);
+    else if (marks.at) file(looseOf(pickIDOf(marks.at)), side);
+  }
+  const back = () => {
+    if (pool.holdsFocus) pool.remove();
+    else if (state.view !== "marks") questions.putBack();
+  };
+
+  function goTo(found: Placed) {
+    notices.hide("sorted");
+    turn("map");
+    questions.show(found);
+  }
+
+  /** Another view comes to the front, and the last one rests. */
+  function turn(view: View, focus = false) {
+    if (view === state.view) return;
+    front().find.clear();
+    state.view = view;
+    views.update();
+    arrange();
+    if (focus) front().focus();
+  }
+
+  function arrange() {
+    const asked = state.view !== "marks";
+    page.say();
+    questions.node.hidden = !asked;
+    // each view has a search of its own
+    (asked ? marks : questions).find.node.remove();
+    page.end.append(front().find.node);
+    for (const node of [marks.layout, marks.applied, marks.filter])
+      node.hidden = asked;
+    if (asked) marks.hide();
+    placePool();
+    if (active) recount();
+    questions.setActive(active && asked);
+    marks.setActive(active && !asked);
+  }
 
   function exportLines(): MenuLines {
-    const all = picked.rows;
     // Fixed now: the menu may stay open while the list goes on changing.
-    const listed = shown;
-    const lines = (from: MatrixRow[]): MenuLines =>
+    const { listed, partial } = marks;
+    const all = sorting.now();
+    const lines = (what: MatrixRow[] | Synthesis): MenuLines =>
       (
         [
           ["copy", "matrix-copy-md"],
@@ -164,14 +395,14 @@ export function mountSynthesis(
         ] as const satisfies Array<[ExportKind, FluentMessageId]>
       ).map(([kind, label]) => ({
         label: getString(label),
-        run: () => exporter.run(kind, from),
+        run: () => exporter.run(kind, what),
       }));
-    if (!all.length) return lines(listed);
+    if (state.view !== "marks") return lines(all);
+    const count = heldBy(all);
+    if (!count) return lines(listed);
     return [
       {
-        label: getString("synthesis-export-picked", {
-          args: { count: all.length },
-        }),
+        label: getString("synthesis-export-all", { args: { count } }),
         menu: lines(all),
       },
       {
@@ -184,453 +415,146 @@ export function mountSynthesis(
     ];
   }
 
-  /* ---- narrowing ---- */
-
-  const sort = (): Filters["sort"] =>
-    // only the library's own list has an order of its own
-    filters.sort === "source" && !context.scope.live() ? "title" : filters.sort;
-  const flip = <T>(set: Set<T>, values: T[], on: boolean) => {
-    for (const value of values)
-      if (on) set.add(value);
-      else set.delete(value);
-    paint(true);
-  };
-  const isOn = ({ colors }: ColorGroup) =>
-    colors.some((color) => filters.colors.has(color));
-  const toggle = (group: ColorGroup) =>
-    flip(filters.colors, group.colors, !isOn(group));
-
-  function filterLines(): MenuLines {
-    const all = rows ?? [];
-    const tick = (
-      label: string,
-      checked: boolean,
-      run: () => void,
-      image?: string,
-    ): MenuLine => ({ label, image, type: "checkbox", checked, run });
-    const types = countBy(all.map(({ type }) => type));
-    const tags = countBy(all.flatMap((row) => row.tags)).slice(0, MAX_TAGS);
-    const side = (label: FluentMessageId, menu: MenuLines): MenuLine => ({
-      label: getString(label),
-      disabled: !menu.length,
-      menu,
-    });
-    return [
-      tick(getString("matrix-comments-only"), filters.commentsOnly, () => {
-        filters.commentsOnly = !filters.commentsOnly;
-        paint(true);
-      }),
-      "separator",
-      ...groupColors(all).map((group) =>
-        tick(
-          group.name,
-          isOn(group),
-          () => toggle(group),
-          hueSwatch(group.hue),
-        ),
-      ),
-      "separator",
-      side(
-        "matrix-type",
-        types.map((type) =>
-          tick(annotationTypeName(type), filters.types.has(type), () =>
-            flip(filters.types, [type], !filters.types.has(type)),
-          ),
-        ),
-      ),
-      side(
-        "matrix-col-tags",
-        tags.map((tag) =>
-          tick(
-            tag,
-            filters.tags.has(tag),
-            () => flip(filters.tags, [tag], !filters.tags.has(tag)),
-            hueSwatch(tagLabel(tag).hue),
-          ),
-        ),
-      ),
-      "separator",
-      ...(Object.keys(SORTS) as Array<Filters["sort"]>)
-        .filter((id) => id !== "source" || context.scope.live())
-        .map((id): MenuLine => ({
-          label: getString(SORTS[id]),
-          type: "radio",
-          checked: sort() === id,
-          run: () => {
-            filters.sort = id;
-            paint(true);
-          },
-        })),
-      "separator",
-      {
-        label: getString("workbench-filter-clear"),
-        disabled: !conditions().length,
-        run: clearFilters,
-      },
-    ];
-  }
-
-  const tagLabel = (tag: string) => {
-    const { libraryID } = context.scope.current();
-    const [label] = labelsOf(libraryID, [tag], true);
-    return { text: label?.leaf ?? tag, hue: label?.hue ?? ("gray" as Hue) };
-  };
-
-  function conditions(): Condition[] {
-    const { colors, tags, types, commentsOnly } = filters;
-    // A colour without marks here still has its name.
-    const groups = groupColors([...colors].map((color) => ({ color })));
-    return [
-      ...groups.map((group) => ({
-        id: `color-${group.colors[0]}`,
-        text: group.name,
-        hue: group.hue,
-        remove: () => flip(colors, group.colors, false),
-      })),
-      ...[...tags].map((tag) => ({
-        id: `tag-${tag}`,
-        ...tagLabel(tag),
-        remove: () => flip(tags, [tag], false),
-      })),
-      ...[...types].map((type) => ({
-        id: `type-${type}`,
-        text: annotationTypeName(type),
-        hue: "gray" as Hue,
-        remove: () => flip(types, [type], false),
-      })),
-      ...(commentsOnly
-        ? [
-            {
-              id: "comments",
-              text: getString("matrix-comments-only"),
-              hue: "gray" as Hue,
-              remove: () => {
-                filters.commentsOnly = false;
-                paint(true);
-              },
-            },
-          ]
-        : []),
-    ];
-  }
-
-  function clearFilters() {
-    const { sort: kept } = filters;
-    find.clear();
-    Object.assign(filters, emptyFilters(), { sort: kept });
-    paint(true);
-  }
-
-  /** Another list has other colours and tags: say which conditions went. */
-  function forget(from: MatrixRow[]) {
-    const known = {
-      colors: new Set(from.map(({ color }) => color)),
-      tags: new Set(from.flatMap(({ tags }) => tags)),
-      types: new Set(from.map(({ type }) => type)),
-    };
-    const lost: string[] = [];
-    const drop = (
-      kind: keyof typeof known,
-      name: (value: string) => string,
-    ) => {
-      for (const value of [...filters[kind]]) {
-        if (known[kind].has(value)) continue;
-        filters[kind].delete(value);
-        lost.push(name(value));
-      }
-    };
-    drop("colors", (color) => groupColors([{ color }])[0].name);
-    drop("tags", (tag) => tagLabel(tag).text);
-    drop("types", annotationTypeName);
-    if (lost.length)
-      notices.show("filters", {
-        kind: "info",
-        text: getString("matrix-removed-filters", {
-          args: { filters: [...new Set(lost)].join(", ") },
-        }),
-        timeout: 8000,
-      });
-  }
-
-  /* ---- contents ---- */
-
-  const commands = paperCommands({
-    notes: async (item) => {
-      // the form is in the item pane, below the paper itself
-      if (await revealPaper(context, item)) openNotesFor(context.host, item);
-      else failed("reveal", "reading-not-shown");
-    },
-    reveal,
-  });
-  const list = createPassages(doc, {
-    label: getString("matrix-title"),
-    isPicked: (id) => picked.has(id),
-    pick,
-    open: (target) => void open(target),
-    chose: context.paper.choose,
-    isOn,
-    toggle,
-    rename: ({ colors }, name) => {
-      nameColors(colors, name);
-      paint();
-    },
-    menu: ({ row, item }, { screenX, screenY }) => {
-      const lines = row
-        ? passageLines(row, item)
-        : item.isRegularItem() &&
-          commandLines(commands, [item], win.top ?? win);
-      if (lines) openPopup(win, lines, { screenX, screenY });
-    },
-  });
-  const picked = createPicked(win, context, {
-    notices,
-    exporter,
-    leave: () => list.focus(),
-  });
-  page.main.append(list.node);
-  page.root.append(picked.node);
-
-  const passageLines = (row: MatrixRow, item: Zotero.Item): MenuLines => [
-    {
-      label: getString("matrix-open"),
-      image: menuIcon("open"),
-      run: () => openAnnotation(row),
-    },
-    {
-      label: getString(
-        picks.has(pickIDOf(row)) ? "synthesis-unpick" : "synthesis-pick",
-      ),
-      image: menuIcon(picks.has(pickIDOf(row)) ? "minus" : "plus"),
-      run: () => pick(row),
-    },
-    {
-      label: getString("anno-copy"),
-      image: menuIcon("copy"),
-      disabled: !annotationCopyText(row),
-      run: () => copy(row),
-    },
-    "separator",
-    {
-      label: getString("menu-reveal", "label"),
-      image: menuIcon("reveal"),
-      run: () => reveal(item),
-    },
-  ];
-
-  /** `anew`: another list than before, which starts at its top */
-  function paint(anew = false) {
-    if (disposed || !rows) return;
-    names = String(getPref("matrix.colorNames"));
-    shown = filterRows(rows, { ...filters, sort: sort() });
-    list.node.hidden = !shown.length;
-    list.set(shown, { groups: groupColors(shown), layout, anew });
-    page.note.textContent = getString("synthesis-about", {
-      args: {
-        scope: scopeName(context.scope.current()),
-        papers: list.papers,
-        count: shown.length,
-      },
-    });
-    explain(rows.length);
-    list.choose(context.paper.current()?.id);
-    paintConditions();
-    syncSave();
-    narrow.update();
-    context.arrived();
-  }
-
-  /** What the list is narrowed by; a click takes it away. */
-  function paintConditions() {
-    keepFocus(doc, () => {
-      applied.textContent = "";
-      for (const { id, text, hue, remove } of conditions()) {
-        const label = badgeButton(
-          doc,
-          `${text} ×`,
-          hue,
-          getString("matrix-remove-filter", { args: { filter: text } }),
-        );
-        label.setAttribute("aria-label", label.title);
-        label.dataset.focus = `applied-${id}`;
-        label.addEventListener("click", guard("synthesis condition", remove));
-        applied.append(label);
-      }
-    });
-  }
-
-  /** Why the list is empty, and what can be done about it. */
-  function explain(total: number) {
-    if (shown.length) return page.say();
-    if (total) {
-      const { query } = filters;
-      return page.say(
-        getString("synthesis-no-match"),
-        query &&
-          getString("synthesis-no-query", { args: { count: total, query } }),
-        way("workbench-filter-clear", clearFilters),
-      );
-    }
-    if (partial) return page.say(getString("matrix-load-failed"), "", again());
-    const { kind, use } = context.scope.current();
-    page.say(
-      getString("synthesis-empty"),
-      getString("synthesis-empty-how"),
-      kind === "library" && !use
-        ? undefined
-        : way("workbench-whole-library", context.wholeLibrary),
-    );
-  }
-  const way = (text: FluentMessageId, run: () => void) =>
-    action(getString(text), { name: text, focus: text, run });
-  const again = () => way("workbench-retry", () => void load());
-
   /* ---- keeping up ---- */
 
-  const arrival = listArrival(
-    win,
-    page,
-    context.scope,
-    [list.node],
-    "matrix-loading",
-  );
-
-  async function load() {
-    if (disposed) return;
-    if (!active) {
-      dirty = true;
-      return;
-    }
-    dirty = false;
-    const mine = (request = {});
-    const wanted = () => !disposed && request === mine;
-    const anew = arrival.ask();
-    try {
-      const items = await context.scope.items();
-      if (!wanted()) return;
-      let missed = false;
-      const found = await collectMatrixAsync(
-        items,
-        () => !wanted(),
-        () => (missed = true),
-      );
-      if (!wanted()) return;
-      arrival.end();
-      request = undefined;
-      rows = found;
-      sources = new Set(items.map(({ id }) => id));
-      for (const { annotation, attachment } of found)
-        sources.add(annotation.id).add(attachment.id);
-      partial = missed;
-      if (partial && found.length)
-        notices.show("partial", {
-          kind: "error",
-          text: getString("matrix-partial", { args: { shown: found.length } }),
-          action: {
-            label: getString("workbench-retry"),
-            run: () => void load(),
-          },
-        });
-      else notices.hide("partial");
-      if (anew && !partial) forget(rows);
-      picked.refresh();
-      paint(anew);
-    } catch (e) {
-      ztoolkit.log("[synthesis] annotations unavailable", e);
-      if (!wanted()) return;
-      arrival.end(false);
-      request = rows = undefined;
-      shown = [];
-      list.node.hidden = true;
-      syncSave();
-      page.say(getString("matrix-load-failed"), "", again());
-    }
-  }
-
   const syncSave = () => {
-    save.disabled = !picked.rows.length && (!shown.length || partial);
+    save.disabled =
+      !heldBy(sorting.now()) &&
+      (state.view !== "marks" || !marks.listed.length || marks.partial);
   };
   const recount = () => {
-    picked.refresh();
-    list.mark();
+    picked = new Set(picks.ids);
+    const count = picked.size;
+    const text = count
+      ? getString("synthesis-pool-count", { args: { count } })
+      : getString("synthesis-pool");
+    toggle.lastElementChild!.textContent = toggle.title = text;
+    pool.refresh();
+    syncSave();
+    if (state.view !== "marks") return;
+    placed = sorting.placed();
+    marks.mark();
+  };
+  const catchUp = () => {
+    if (active) recount();
+  };
+  const stopPicks = onPicksChange(catchUp);
+  /** Also while a question is typed: the first letter makes one. */
+  const syncNote = () => {
+    const { questions, loose } = sorting.now();
+    note.disabled = !questions.length && !loose.length;
     syncSave();
   };
-  const stopPicks = onPicksChange(() => {
-    if (active) recount();
-    else stale = true;
+  syncNote();
+  const stopSteps = syntheses.onChange((change) => {
+    if (change === "file") return;
+    syntheses.stay(context.host);
+    syncNote();
+    // what the button takes back is the last change, and that is another now
+    if (!offered || sorting.now() === offered) return;
+    withdraw();
   });
+  syntheses.stay(context.host);
+  const trouble = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
-    if (dirty) return;
-    const joined = context.scope.includes();
-    const concerns = [...ids].some((id) => {
-      if (sources.has(id)) return true;
-      const item = Zotero.Items.get(id) as Zotero.Item | false;
-      return !!item && item.isTopLevelItem() && !item.isNote() && joined(item);
-    });
-    if (concerns) void load();
-    // a passage in 已选 may be from a paper that isn't in this list
-    else if (picked.concerns(ids)) {
-      if (active) recount();
-      else stale = true;
-    }
+    if (state.view !== "marks" && questions.concerns(ids)) questions.paint();
+    marks.changed(ids);
+    // whatever 标注 does with it: that may be out of sight, and a passage in
+    // 未归类 may be from a paper that isn't in its list
+    if (pool.concerns(ids)) catchUp();
   });
+  const resized = guard("synthesis resize", placePool);
+  win.addEventListener("resize", resized);
   const key = pageKeys(doc, {
+    ...Object.fromEntries(
+      Object.entries(SIDE_KEYS).map(([name, side]) => [name, () => sort(side)]),
+    ),
+    Undo: () => turnBack("undo"),
+    Redo: () => turnBack("redo"),
+    q: () => pool.choose(isOpen() ? undefined : toggle),
+    Delete: back,
+    Backspace: Zotero.isMac ? back : undefined,
     l: () => void reveal(),
-    "/": find.focus,
+    n: () => state.view !== "marks" && questions.ask(),
+    "/": () => front().find.focus(),
     Escape: () => {
-      if (find.clear()) return;
-      if (conditions().length) clearFilters();
-      else context.close();
+      if (front().find.clear()) return;
+      if (state.view !== "marks" || !marks.widen()) context.close();
     },
   });
-  picked.refresh();
-  void load();
+  arrange();
   return {
     notices,
     key,
-    refresh: () => void load(),
+    refresh: marks.load,
+    scoped: () => turn("marks"),
     returned: () => {
-      if (dirty || context.scope.live()) void load();
-      else {
-        // the settings may have been open: names of colours, the AI
-        if (names !== String(getPref("matrix.colorNames"))) paint();
-        recount();
-      }
+      // a group can have gone, and nobody says so
+      recount();
+      if (state.view !== "marks") questions.paint();
+      else if (marks.dirty || context.scope.live()) marks.load();
+      // the settings may have been open: names of colours, the AI
+      else marks.renamed();
     },
-    focus: () => list.focus(),
-    chosen: () => list.choose(context.paper.current()?.id),
+    focus: () => front().focus(),
+    chosen: marks.choose,
     setActive(value) {
+      if (value) trouble.shown();
       if (active === value) return;
       active = value;
-      if (!active) {
-        // what is being read is read again on return
-        dirty ||= !!request;
-        request = undefined;
-        return;
-      }
-      if (stale) recount();
-      stale = false;
-      if (dirty || !rows) void load();
-      else paint();
+      arrange();
     },
     dispose() {
       if (disposed) return;
       disposed = true;
-      request = undefined;
-      arrival.end();
       exporter.stop();
+      chooser.dispose();
       stopPicks();
+      stopSteps();
+      trouble.stop();
       stopWatching();
-      picked.dispose();
-      list.dispose();
+      win.removeEventListener("resize", resized);
+      pool.dispose();
+      questions.dispose();
+      marks.dispose();
       page.dispose();
     },
   };
 }
 
-/** The values, those that occur most often first. */
-function countBy(values: string[]): string[] {
-  const counts = new Map<string, number>();
-  for (const value of values)
-    if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([value]) => value);
+/** Says what is wrong with the file of the syntheses, as long as it is. */
+function followFile(notices: NoticeStack) {
+  const { news } = syntheses;
+  if (news) {
+    const { id, name } = news;
+    notices.show("news", {
+      kind: "error",
+      text: getString(id, { args: { name, kept: String(!!name) } }),
+    });
+  }
+  const tell = () => {
+    const { trouble } = syntheses;
+    if (!trouble) return notices.hide("file");
+    notices.show("file", {
+      kind: "error",
+      text: getString(trouble),
+      action:
+        trouble === "synthesis-unsaved"
+          ? {
+              label: getString("workbench-retry"),
+              run: () => void syntheses.flush(),
+            }
+          : undefined,
+    });
+  };
+  tell();
+  return {
+    /** The page is in front: what it says of the reading needs no other. */
+    shown() {
+      if (news && syntheses.news === news) syntheses.news = undefined;
+    },
+    stop: syntheses.onChange((change) => {
+      if (change === "file") tell();
+    }),
+  };
 }

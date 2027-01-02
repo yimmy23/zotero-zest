@@ -101,6 +101,7 @@ import * as settings from "../settings/open";
 import * as notices from "../ui/notices";
 import * as labelFilter from "../tags/labelFilter";
 import * as popup from "../ui/popup";
+import * as synthesisNote from "../synthesis/note";
 
 const TOKEN = "zest-dev-5c1e9a27";
 
@@ -272,6 +273,7 @@ export function registerDevEval() {
             ratingImport,
             ratingImportUI,
             picks,
+            synthesisNote,
             matrixSource,
             matrixModel,
             workbench,

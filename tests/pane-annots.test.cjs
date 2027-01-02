@@ -144,7 +144,10 @@ test("what is put aside shows in every pane, and is listed paper by paper", () =
       { title: "B", marks: [{ text: "b1" }] },
     ],
   });
-  const { picksOf, readPicks } = t.harness.load("src/annots/picks.ts");
+  const { picksOf } = t.harness.load("src/annots/picks.ts");
+  const { byPaper } = t.harness.load("src/synthesis/evidence.ts");
+  const { syntheses } = t.harness.load("src/synthesis/store.ts");
+  const read = () => byPaper(syntheses.of(t.main).loose).flat();
   const picks = picksOf(t.main);
   const pane = t.show(0);
   const twin = t.show(0);
@@ -161,17 +164,16 @@ test("what is put aside shows in every pane, and is listed paper by paper", () =
   assert.deepEqual(pressed(twin), ["true", "true"]);
   assert.equal(plus(twin).title, "anno-unpick");
   // b1 was the second one, but the papers stay together
-  const read = readPicks(picks.ids);
   assert.deepEqual(
-    [...read.rows].map((row) => row.text),
+    [...read()].map(({ row }) => row.text),
     ["a2", "a1", "b1"],
   );
-  assert.deepEqual([...read.gone], []);
 
   t.items.delete(t.marks(1)[0].id);
-  const later = readPicks(picks.ids);
-  assert.equal(later.rows.length, 2);
-  assert.equal(later.gone.length, 1, "it left the library");
+  assert.deepEqual(
+    [...read()].map(({ why }) => why),
+    [undefined, undefined, "deleted"],
+  );
   plus(twin, 1).click();
   assert.deepEqual(pressed(pane), ["true", "false"]);
   assert.equal(picks.ids.length, 2);
@@ -185,13 +187,98 @@ test("what is put aside shows in every pane, and is listed paper by paper", () =
   assert.deepEqual(pressed(pane), ["false", "false"]);
 });
 
-test("each main window has a list of its own", () => {
+test("“+” says so when what it puts aside can't be saved", async () => {
   const t = setup({ papers: [{ marks: [{ text: "a" }] }] });
+  const { syntheses } = t.harness.load("src/synthesis/store.ts");
+  const pane = t.show(0);
+  const [plus] = pane.all(".zest-annot-pick");
+  const said = () => pane.all(".zest-annot-action-status")[0].textContent;
+  plus.click();
+  assert.equal(said(), "");
+  plus.click();
+  syntheses.trouble = "synthesis-file-unread";
+  plus.click();
+  assert.equal(said(), "anno-pick-unsaved");
+  assert.equal(
+    pane.all(".zest-annot-action-status")[0].title,
+    "synthesis-file-unread",
+  );
+});
+
+test("all main windows share one list, until one looks at another synthesis", () => {
+  const t = setup({ papers: [{ marks: [{ text: "a" }, { text: "b" }] }] });
   const { picksOf } = t.harness.load("src/annots/picks.ts");
+  const { syntheses } = t.harness.load("src/synthesis/store.ts");
   const second = t.openMain();
-  picksOf(t.main).toggle("1/ONE");
-  assert.deepEqual([...picksOf(t.main).ids], ["1/ONE"]);
-  assert.deepEqual([...picksOf(second.win).ids], []);
+  const [first, next] = t.marks(0).map(({ key }) => `1/${key}`);
+  const lists = () => [t.main, second.win].map((win) => [...picksOf(win).ids]);
+  assert.equal(picksOf(t.main).toggle(first), true);
+  assert.deepEqual(lists(), [[first], [first]]);
+  // one window's page is open; the other one only draws its item pane
+  syntheses.stay(t.main);
+  syntheses.add(second.win, "Another");
+  picksOf(second.win).toggle(next);
+  assert.deepEqual(lists(), [[first], [next]]);
+  assert.equal(picksOf(second.win).toggle(next), false);
+  assert.deepEqual(lists(), [[first], []]);
+});
+
+test("what is saved is the same on every computer, and one that a question has stays there", () => {
+  const t = setup({
+    papers: [
+      {
+        author: "Ames",
+        year: 2018,
+        marks: [{ text: "a".repeat(300), page: 4 }],
+      },
+      {
+        title: "In the group",
+        libraryID: 2,
+        author: "",
+        year: "",
+        marks: [{ comment: "c" }],
+      },
+    ],
+  });
+  const { picksOf } = t.harness.load("src/annots/picks.ts");
+  const { syntheses } = t.harness.load("src/synthesis/store.ts");
+  const { addQuestion, place } = t.harness.load("src/synthesis/model.ts");
+  const picks = picksOf(t.main);
+  const [mine] = t.marks(0);
+  const [theirs] = t.marks(1);
+  picks.set([`1/${mine.key}`, `2/${theirs.key}`]);
+  const { id, loose } = syntheses.of(t.main);
+  assert.deepEqual(
+    [...loose].map((one) => ({ ...one })),
+    [
+      {
+        ref: `user/${mine.key}`,
+        was: `synthesis-colon[Ames 2018 · synthesis-page[4], ${"a".repeat(200)}]`,
+      },
+      {
+        ref: `group-99/${theirs.key}`,
+        was: "synthesis-colon[In the group · synthesis-page[1], c]",
+      },
+    ],
+  );
+  assert.deepEqual([...picks.ids], [`1/${mine.key}`, `2/${theirs.key}`]);
+
+  syntheses.change(id, (one) =>
+    place(addQuestion(one, "q1", "Well?"), "q1", loose[0], "for"),
+  );
+  assert.deepEqual([...picks.ids], [`2/${theirs.key}`]);
+  assert.equal(picks.has(`1/${mine.key}`), true);
+  assert.equal(picks.toggle(`1/${mine.key}`), true, "not let go");
+  assert.equal(picks.where(`1/${mine.key}`)[0].id, "q1");
+  assert.deepEqual([...picks.ids], [`2/${theirs.key}`]);
+  // a group that isn't on this computer
+  syntheses.change(id, (one) => ({
+    ...one,
+    loose: [{ ref: "group-7/AAAA", was: "x" }],
+  }));
+  assert.deepEqual([...picks.ids], ["group-7/AAAA"]);
+  assert.equal(picks.has("group-7/AAAA"), true);
+  assert.equal(picks.toggle("group-7/AAAA"), false);
 });
 
 test("a mark opens in the tab that has the file; a file that is lost says so", async () => {

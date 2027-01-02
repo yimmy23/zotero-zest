@@ -196,8 +196,9 @@ annots-action-copy =
     .tooltiptext = 复制下面全部标注
 anno-page = 第 { $page } 页
 anno-copy = 复制文字
-anno-pick = 加入证据综合的“已选”
-anno-unpick = 从“已选”中移除
+anno-pick = 加入证据综合的“未归类”
+anno-pick-unsaved = 无法保存
+anno-unpick = 移出“未归类”
 anno-color-filter = 仅显示此颜色的标注，再次点击取消
 anno-rest = 再显示 { $count } 条
 anno-no-text = { $type }标注，在原文中查看
@@ -536,18 +537,17 @@ matrix-search-help = 空格：都要有；|：有一个就行；-词：不要；
 matrix-comments-only = 有批注的
 matrix-sort-source = 按文库里的顺序
 matrix-sort-title = 按标题
-matrix-pick-lost = “已选”里有 { $count } 条标注已被删除
 matrix-loading = 正在整理标注…
 matrix-untitled = 未命名文献
 matrix-page = 第 { $page } 页
 matrix-comment = 批注
 matrix-expand = 展开
 matrix-collapse = 收起
-matrix-open = 回到原文
+matrix-open = 打开原文
 matrix-copied = 已复制
 matrix-copy-failed = 复制失败，请重试。
 matrix-open-failed = 无法打开原文，请检查附件是否可用。
-matrix-load-failed = 没能读取标注
+matrix-load-failed = 未能读取标注
 matrix-exported = 已导出 { $count } 条标注
 matrix-exporting = 正在整理 { $count } 条标注…
 matrix-type-highlight = 高亮
@@ -648,7 +648,7 @@ citedby-failed = 查询失败，请检查网络后重试。
 
 # ---- foundational works ----
 works-title = 奠基文献
-works-scope-view = 文库当前列表
+works-scope-view = 当前列表
 works-find = 开始查找
 works-update = 重新查找
 works-source-tip = 将这些文献的 DOI 发送给 OpenAlex，查询参考文献
@@ -685,28 +685,113 @@ synthesis-layout-list = 逐条
 synthesis-search = 搜索标注
 synthesis-col-paper = 文献
 synthesis-page = { $page } 页
-synthesis-color-tip = 只看这种颜色，再点取消。右键给它起名
+synthesis-colon = { $before }：{ $after }
+synthesis-color-tip = 仅显示此颜色，再次点击显示全部。右键可重命名
 synthesis-color-hint = 例如“方法”“结论”
-synthesis-rename = 给这种颜色起名
-synthesis-pick = 放进“已选”
-synthesis-unpick = 从“已选”里拿掉
-synthesis-picked = 已选
-synthesis-picked-count = 已选 { $count } 条
-synthesis-picked-empty = 点一条标注，它就放到这里。选好以后，可以一键生成 Zotero 笔记。
-synthesis-clear = 清空“已选”
-synthesis-cleared = 已清空“已选”里的 { $count } 条
-synthesis-export-picked = 已选的 { $count } 条
-synthesis-export-listed = 列出的 { $count } 条
-synthesis-sort-year = 按年份，新的在前
-synthesis-no-query = 在 { $count } 条里没找到“{ $query }”。
-synthesis-no-match = 没有符合条件的标注
-synthesis-empty = 这个范围里还没有标注
-synthesis-empty-how = 在 PDF 里划线或写批注，就会按颜色排在这里。
+synthesis-rename = 重命名颜色
+synthesis-pick = 加入“未归类”
+synthesis-unpick = 移出“未归类”
+synthesis-pool = 未归类
+synthesis-pool-count = 未归类 { $count }
+synthesis-pool-empty = 点击标注即可加入。
+synthesis-more = 更多操作
+synthesis-target = 目标问题
+synthesis-filed = 已归入“{ $question }” · { $side }
+synthesis-filed-elsewhere = 已归入
+synthesis-put-back = 已移回“未归类”
+synthesis-unpicked = 已移出“未归类”
+synthesis-file-in = 归入
+synthesis-to-side = 改为“{ $side }”
+synthesis-to-question = 移到其他问题
+synthesis-also-in = 同时归入
+synthesis-to-pool = 移回“未归类”
+synthesis-figure-edit = 编辑关键数字
+synthesis-figure-own = 使用原文中的数字
+synthesis-question-edit = 编辑问题
+synthesis-question-up = 上移
+synthesis-question-down = 下移
+synthesis-question-note = 仅用此问题生成笔记
+synthesis-question-delete = 删除问题
+synthesis-question-moved = 已移至第 { $at } 位
+synthesis-question-deleted = { $count ->
+    [0] 已删除问题
+   *[other] 已删除问题，{ $count } 条证据已移回“未归类”
+}
+synthesis-redone = 已重做
+synthesis-lost = 编辑的内容已在另一窗口中删除，刚输入的文字未保存：{ $text }
+synthesis-lost-copy = 复制文字
+synthesis-note-make = 生成笔记
+synthesis-note-making = 正在生成笔记…
+synthesis-note-result = 已生成笔记，包含 { $used } 条标注。{ $left ->
+    [0] { "" }
+   *[other] { $left } 条未归类的标注未包含在内。
+    }{ $missing ->
+    [0] { "" }
+   *[other] { $missing } 条标注不可用，未包含在内。
+    }{ $long ->
+    [true] 笔记过长，无法同步。
+   *[other] { "" }
+    }
+synthesis-go-to = 前往
+synthesis-clear = 清空“未归类”
+synthesis-cleared = 已清空 { $count } 条未归类标注
+synthesis-export-all = 当前综合（{ $count } 条）
+synthesis-export-listed = 当前列出（{ $count } 条）
+synthesis-export-missing = { $done }。{ $missing } 条标注不可用，未包含在内。
+synthesis-name = 综合名称
+synthesis-new = 新建综合
+synthesis-name-edit = 重命名
+synthesis-delete = 删除综合…
+synthesis-delete-title = 删除“{ $name }”？
+synthesis-delete-text = 其中的问题、结论和归类也将删除，标注不受影响。
+synthesis-delete-button = 删除
+synthesis-deleted = 已删除“{ $name }”
+synthesis-sort-year = 按年份，从新到旧
+synthesis-no-query = 在 { $count } 条标注中未找到“{ $query }”。
+synthesis-no-match = 没有匹配的标注
+synthesis-empty = 此范围内没有标注
+synthesis-empty-how = PDF 中的高亮和批注会按颜色显示在这里。
 synthesis-note = 生成 Zotero 笔记
-synthesis-note-tip = 用“已选”里的标注生成一条独立笔记，保留引用和回到原文的链接
 synthesis-note-made = 已用 { $count } 条标注生成笔记
-synthesis-note-failed = 没能生成笔记，请重试。
-synthesis-note-libraries = 一条笔记只能用同一个文库里的标注。
+synthesis-note-nothing = “未归类”中没有可用的标注，无法生成笔记。
+synthesis-note-failed = 未能生成笔记，请重试。
+synthesis-note-libraries = 一条笔记只能包含同一文库的标注。
+synthesis-note-figure = 关键数字：{ $figure }
+synthesis-no-conclusion = 尚无结论。
+synthesis-view = 视图
+synthesis-view-map = 证据分布
+synthesis-view-detail = 证据详情
+synthesis-view-marks = 标注
+synthesis-holds = { $papers } 篇 { $count } 条
+synthesis-col-question = 问题与结论
+synthesis-question = 问题
+synthesis-question-new = 新建问题
+synthesis-question-tip = 点击显示原文，按 F2 编辑
+synthesis-question-hint = 输入研究问题
+synthesis-question-none = 没有匹配的问题
+synthesis-search-questions = 搜索问题和证据
+synthesis-conclusion = 结论
+synthesis-conclusion-hint = 添加结论
+synthesis-first-how = 再将标注归为支持、不支持或条件与局限，并写下结论。
+synthesis-first-marks = 浏览标注
+synthesis-gather = 添加标注
+synthesis-figure = 关键数字
+synthesis-gone-trash = 在回收站中
+synthesis-gone-deleted = 标注已删除
+synthesis-gone-no-library = 群组不在本机
+synthesis-side-for = 支持
+synthesis-side-against = 不支持
+synthesis-side-limits = 条件与局限
+synthesis-unsaved = 证据综合未能保存
+synthesis-file-newer = 证据综合文件由更高版本的 Zest 创建。更新 Zest 之前，更改不会保存。
+synthesis-file-unread = 暂时无法读取证据综合文件，原文件未改动。本次更改不会保存，请重新启动 Zotero。
+synthesis-file-stuck = 证据综合文件已损坏，且无法另存。本次更改不会保存。
+synthesis-file-restored = 证据综合文件{ $kept ->
+    [true] 已损坏，已另存为 { $name }，
+   *[other] 不存在，
+    }并已从备份恢复。最近的更改可能丢失。
+synthesis-file-empty = 证据综合文件已损坏，已另存为 { $name }，并新建空白文件。
+synthesis-file-lost = 证据综合文件的部分内容无法读取，已略过。原文件已另存为 { $name }。
 
 # ---- AI ----
 ai-service-paste = 复制粘贴
@@ -722,7 +807,8 @@ ai-busy = 正在等待回答…
 ai-cancel = 取消
 ai-send = 发送
 ai-confirm-lead = 发送给 { $service }？
-ai-confirm-local = 由本机上的模型处理，内容不会离开本机。
+ai-confirm-local = 由本机上的模型处理，内容不会发送到外部。
+ai-confirm-cloud = 内容将经本机的 Ollama 发送到云端，可能消耗你的额度。
 ai-confirm-remote = 内容将发送到该服务，可能消耗你的额度。
 ai-size = 内容：{ $what }，约 { $count } 个字符。
 ai-preview = 查看将发送的全部内容
@@ -743,7 +829,6 @@ ai-omissions-found = AI 认为批注里强调、札记没有写到的内容：
 ai-omissions-none = AI 没有发现重要遗漏。
 ai-omissions-add = 加入核心发现
 ai-compare = 比较异同
-ai-compare-tip = 只根据“已选”的标注，归纳几篇文献的一致、分歧和缺口
 ai-compare-title = 异同
 ai-compare-copy = 复制异同
 ai-compare-note = 把异同和引用的标注存为 Zotero 笔记
@@ -843,7 +928,7 @@ workbench-no-match = 没有符合条件的文献
 workbench-inspector = 选中的文献
 workbench-no-selection = 选择一篇文献，可查看它的阅读记录、标注和期刊数据。
 workbench-scope = 范围
-workbench-scope-selected = 文库中选中的文献
+workbench-scope-selected = 选中条目
 workbench-about = { $scope } · { $count } 篇
 workbench-whole-library = 查看整个文库
 workbench-col-title = 标题
@@ -1093,6 +1178,8 @@ set-export-json = JSON，可完整导入
 set-export-csv = CSV，适用于表格软件
 set-record-place = 位置：{ $path }
 set-record-migrate = 从 Zotero Style 导入…
+set-synthesis-about = 仅保存在本机，不随 Zotero 同步。生成的笔记会同步
+set-synthesis-move = 更换电脑时，请先退出两台电脑上的 Zotero，再将此文件复制到新电脑的 Zotero 数据目录。
 set-config = 全部设置
 set-config-about = 选项、列布局和标签颜色，不含密钥
 set-config-export-title = 导出 Zest 设置
@@ -1177,12 +1264,13 @@ set-ai-service-about = 使用你自己的 API 密钥。本机模型和复制粘�
 set-ai-sends = 发送的内容
 set-ai-sends-about = 定位证据：研究问题和 PDF 的文字
     对照批注：札记和这篇的标注
-    比较异同：已选的标注
+    比较异同：未归类的标注
 set-ai-paste-hint = 不连接任何服务。Zest 生成提示词，由你粘贴到 ChatGPT、Claude、DeepSeek 等对话中，再将回答粘贴回来核对。
 set-ai-openai-hint = 在 platform.openai.com 创建，按用量付费，不包含在 ChatGPT 套餐里。
 set-ai-claude-hint = 在 platform.claude.com 创建，按用量付费，不包含在 Claude 套餐里。默认模型会把请求保留 30 天。
 set-ai-deepseek-hint = 在 platform.deepseek.com 创建，需要预先充值。
-set-ai-local-hint = 模型在本机或局域网中运行，内容不会离开。
+set-ai-ollama-hint = 模型在本机或局域网中运行，内容不会发送到外部；名称带 cloud 的模型在 Ollama 云端运行，发送前会注明。
+set-ai-lmstudio-hint = 模型在本机或局域网中运行，内容不会发送到外部。
 set-ai-address = 地址
 set-ai-model = 模型
 set-ai-model-first = 留空则使用第一个模型

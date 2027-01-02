@@ -87,16 +87,16 @@ the right.
 
 Every list works from the keyboard:
 
-| Key                                              | What it does                                                                              |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| <kbd>↑</kbd> <kbd>↓</kbd>                        | Next or previous paper. In Evidence Synthesis: annotation, with ← and → for another color |
-| <kbd>Enter</kbd>                                 | Continue reading, or open the annotation in the paper                                     |
-| <kbd>Space</kbd>                                 | In Evidence Synthesis: add the annotation to Selected                                     |
-| <kbd>N</kbd>                                     | In progress: write reading notes                                                          |
-| <kbd>D</kbd>                                     | In progress: mark as read                                                                 |
-| <kbd>L</kbd>                                     | Show in Library                                                                           |
-| <kbd>/</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>F</kbd> | Search                                                                                    |
-| <kbd>Esc</kbd>                                   | Clears the search, then the filters, then closes the workbench                            |
+| Key                                              | What it does                                                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| <kbd>↑</kbd> <kbd>↓</kbd>                        | Next or previous paper. In Evidence Synthesis → Annotations: annotation, with ← and → for another color |
+| <kbd>Enter</kbd>                                 | Continue reading, or open the annotation in the paper                                                   |
+| <kbd>Space</kbd>                                 | In Evidence Synthesis → Annotations: add to Unsorted, or remove                                         |
+| <kbd>N</kbd>                                     | In progress: write reading notes. In Evidence Synthesis: new question                                   |
+| <kbd>D</kbd>                                     | In progress: mark as read                                                                               |
+| <kbd>L</kbd>                                     | Show in Library                                                                                         |
+| <kbd>/</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>F</kbd> | Search                                                                                                  |
+| <kbd>Esc</kbd>                                   | Clears the search, then the filters, then closes the workbench                                          |
 
 ### Settings
 
@@ -468,7 +468,8 @@ workbench, to see all papers with that use.
 
 ### Evidence Synthesis: a source for every claim
 
-See the next section.
+Sort the annotations of several papers by research question, then write a conclusion. See
+[Annotations and Evidence Synthesis](#annotations).
 
 <a id="annotations"></a>
 
@@ -478,41 +479,114 @@ See the next section.
 
 The **Annotations** section lists them in reading order. The color labels above keep one
 color. Click an annotation to open its place in the paper. The plus button adds it to
-**Selected** in Evidence Synthesis, and the button in the header copies everything shown.
+**Unsorted** in Evidence Synthesis, and the button in the header copies everything shown.
 
 ### Give the colors names
 
 Decide what each color stands for, for example yellow for methods and green for results. Name
-them at **Settings → Workbench → Highlight colors**, or right-click a color in Evidence
-Synthesis. The side pane and Evidence Synthesis both use the names.
+them at **Settings → Workbench → Highlight colors**, or right-click a color under
+**Annotations** in Evidence Synthesis. The side pane and Evidence Synthesis both use the names.
 
-### Compare papers
+### Evidence Synthesis: three views
 
-1. Open **Evidence Synthesis** in the workbench and choose a scope. Or select papers in the
-   list, right-click and choose **Zest → Compare their annotations…**.
-2. **Side by side** has one row per paper and one column per color, which suits comparing
-   methods and results. **In order** reads from top to bottom.
-3. Click an annotation to add it to **Selected** on the right. Click again to
-   take it out.
-4. Double-click it, or click the page number, to open it in the paper.
+Open **Evidence Synthesis** in the workbench. Write a research question, sort annotations as for,
+against or limits, and write a conclusion.
 
-Click the name of a color to see only that color, and again to see all. **Filter** chooses
-colors, annotation types and tags, keeps those with comments, and changes the order. In the
-search, a space means all words, `|` means any of them, `-word` means without it, and quotes
-mean an exact phrase.
+| View             | What it shows                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Evidence map     | The default view. One row per question with the evidence on both sides and the limits, each with author, year and key figure. Click a question to show the passages |
+| Evidence details | Every passage of each question, for and against side by side, or one above the other in a narrow window                                                             |
+| Annotations      | All annotations in the scope on the left, to search and choose from                                                                                                 |
 
-### Use what you selected
+- Evidence map and Evidence details show all evidence of the synthesis, whatever the scope is.
+  Choosing a scope on the left switches to Annotations.
+- Blue is for, orange is against, and limits have no color. The color of an annotation itself
+  shows only in Annotations, Unsorted and the side pane.
 
-- **Create Zotero note** makes a standalone note from the selected annotations, with
-  citations and links back to the source. One note can only use annotations from the same
+### Sort the evidence
+
+1. Enter a research question in **Evidence map**. To add another, choose **New question**.
+2. Switch to **Annotations** and choose a scope on the left. Or select papers in the list,
+   right-click and choose **Zest → Compare their annotations…**.
+3. Click an annotation to add it to **Unsorted** on the right, and again to remove it.
+   Double-click it, or click the page number, to open it in the paper.
+4. At the bottom of Unsorted choose the target question, then **For**, **Against** or **Limits**.
+5. Go back to **Evidence map** and click **Add a conclusion**.
+
+Unsorted is closed in Evidence map at first; open it with **Unsorted** in the top bar. An
+annotation can belong to several questions: right-click sorted evidence and choose **Also sort
+into**. When you delete a question, its evidence moves back to Unsorted, except what another
+question also has.
+
+Everything works from the keyboard too:
+
+| Key                                                             | What it does                                                                                   |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Arrow keys                                                      | Move between questions, conclusions and evidence                                               |
+| <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>                          | Sort as for, against or limits; sorted evidence changes to that side                           |
+| <kbd>Q</kbd>                                                    | Choose the target question                                                                     |
+| <kbd>N</kbd>                                                    | New question, in Evidence map and Evidence details                                             |
+| <kbd>F2</kbd>                                                   | Edit the question, conclusion or key figure                                                    |
+| <kbd>Alt</kbd> + <kbd>↑</kbd> <kbd>↓</kbd>                      | Move the question up or down                                                                   |
+| <kbd>Enter</kbd>                                                | Open the paper; on a question in Evidence map, show or hide passages; on a conclusion, edit it |
+| <kbd>Delete</kbd>, or Backspace on macOS                        | Move evidence back to Unsorted; in Unsorted, remove it                                         |
+| <kbd>Ctrl/⌘</kbd> + <kbd>Z</kbd>, with <kbd>Shift</kbd> to redo | Undo. Earlier steps can't be undone after you quit Zotero                                      |
+
+In Annotations you can press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> directly, without adding the
+annotation to Unsorted first.
+
+### Find annotations
+
+- **Side by side** has one row per paper and one column per color, which suits comparing
+  methods and results. **In order** reads from top to bottom.
+- Click the name of a color to see only that color, and again to see all. **Filter** chooses
+  colors, annotation types and tags, keeps those with comments, and changes the order.
+- In the search, a space means all words, `|` means any of them, `-word` means without it, and
+  quotes mean an exact phrase.
+- If some annotations could not be read, the page says so and the listed ones can't be exported
+  yet. Press **Retry**.
+
+### Key figures
+
+The key figures in Evidence map are copied from the text of the annotation: effect sizes,
+percentages, times and P values. If the text has none, Zest looks for effect sizes and
+percentages in your comment. It copies and never calculates, and leaves the place empty when
+unsure.
+
+A figure can be the wrong one, such as a baseline value. **Check it against the paper before you
+use it in your own.** Press <kbd>F2</kbd> to change or clear it. To go back, right-click and
+choose **Use figure from the text**.
+
+### Several syntheses
+
+Click the name in the top bar to create, switch, rename or delete a synthesis. Each has its own
+questions, conclusions and unsorted annotations. Deleting one does not affect the annotations and
+can be undone.
+
+### Create a note and export
+
+- **Create note** makes a standalone Zotero note by question: the question, the conclusion and the
+  evidence of each side, with citations and links back to the source. Unsorted annotations are
+  not included. Each time a new note is made; earlier ones are not overwritten.
+- For one question only, choose **Create note from this question only** in its ⋯ menu.
+- Without any question, the note is made from the unsorted annotations, which must all be from one
   library.
-- **Export** takes the selected or the listed annotations: copy as Markdown, or save as
-  Markdown or CSV. Markdown links lead back to Zotero from Obsidian and other editors. For
-  image and ink annotations the link is exported, not the picture.
-- **Selected** stays when you change the scope or the page, until you clear it or close
-  Zotero's main window. Clearing can be undone.
+- **Export** copies as Markdown, or saves as Markdown or CSV, by question and side, with the
+  unsorted annotations last. In Annotations you can also export only what is listed.
+- Markdown links lead back to Zotero from Obsidian and other editors. For image and ink
+  annotations the link is exported, not the picture.
+- The CSV has one line per annotation, and one for each question it belongs to. A synthesis adds
+  four columns at the end: `question`, `conclusion`, `side` and `keyFigure`.
 
-If some annotations could not be read, the page says so and export waits. Press **Retry**.
+### Where it is kept
+
+Questions, conclusions and sorting are saved automatically in `zest-synthesis.json` in the Zotero
+data directory. **Zotero doesn't sync this file**, but it syncs the notes you create. To move to
+another computer, quit Zotero on both and copy the file to the Zotero data directory there.
+**Settings → Data → Evidence Synthesis** shows where the file is.
+
+Evidence follows changes to its annotation. If the annotation is deleted or in the trash, its
+place stays and says why.
 
 <a id="ai"></a>
 
@@ -520,11 +594,11 @@ If some annotations could not be read, the page says so and export waits. Press 
 
 AI is off by default. Turn it on under **Settings → AI** to get three more buttons:
 
-| Button                    | Where                                       | What it does                                                                                                          |
-| ------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Locate evidence           | Reading, in the side pane and the workbench | Finds up to five passages in this PDF that bear on your question, with a reason and page                              |
-| Check against annotations | Reading Notes                               | Reads only your annotations of this paper and points out what the notes leave out                                     |
-| Compare                   | Evidence Synthesis, under Selected          | Sorts the selected annotations into agree, differ and open, each point with its source; can be saved as a Zotero note |
+| Button                    | Where                                         | What it does                                                                                                          |
+| ------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Locate evidence           | Reading, in the side pane and the workbench   | Finds up to five passages in this PDF that bear on your question, with a reason and page                              |
+| Check against annotations | Reading Notes                                 | Reads only your annotations of this paper and points out what the notes leave out                                     |
+| Compare                   | Evidence Synthesis, in the ⋯ menu of Unsorted | Sorts the unsorted annotations into agree, differ and open, each point with its source; can be saved as a Zotero note |
 
 ### Connect an AI service
 
@@ -532,11 +606,11 @@ Zest connects with your own API key. Create one on the platform, paste it into *
 settings and choose **Save**. The key is kept in the login manager of your system only, never in
 a settings file, a log or an export.
 
-| Service                              | What you need                                                                                      |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| OpenAI API, Claude API, DeepSeek API | An API key from that platform. It is billed by use and not part of a ChatGPT, Claude or other plan |
-| Ollama, LM Studio                    | A model running on this computer or your network. No key, and nothing leaves it                    |
-| Copy and paste                       | No connection. Paste the prompt into any AI chat, then paste the reply back to have it checked     |
+| Service                              | What you need                                                                                                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI API, Claude API, DeepSeek API | An API key from that platform. It is billed by use and not part of a ChatGPT, Claude or other plan                                                      |
+| Ollama, LM Studio                    | A model running on this computer or your network. No key, and nothing leaves it, except with Ollama's cloud models, which Zest tells you before sending |
+| Copy and paste                       | No connection. Paste the prompt into any AI chat, then paste the reply back to have it checked                                                          |
 
 **Test the connection** only lists the available models and uses no quota.
 
@@ -545,7 +619,7 @@ a settings file, a log or an export.
 - Each click first shows where the content goes, what it contains and how long it is. You can
   open all of it. It leaves only when you choose **Send**.
 - Locate evidence sends the question and the PDF text. Check against annotations sends your notes
-  and annotations of this paper. Compare sends the selected annotations and paper titles.
+  and annotations of this paper. Compare sends the unsorted annotations and paper titles.
 - Content longer than the model can read is refused with a message, never cut.
 - Every quote from Locate evidence is checked against the PDF, and one that does not match is not
   shown. Compare drops points without a source.
@@ -623,16 +697,17 @@ color of each journal grade. **Use the palette** drops the colors you once chang
 
 ## 10. Export, import and back up
 
-| Data                                       | Where it is kept                            | On another computer                           |
-| ------------------------------------------ | ------------------------------------------- | --------------------------------------------- |
-| Reading time, by page and by day           | `zest.sqlite` in the Zotero data directory  | Export and import. **Zotero doesn't sync it** |
-| Status, rating, question, notes, citations | The item's Extra field                      | Synced by Zotero                              |
-| Use                                        | An ordinary tag                             | Synced by Zotero                              |
-| Settings, layouts, tag colors              | Zotero's preferences and `zest-config.json` | Export and import “All settings”              |
-| Journal data                               | The `zest-datasets` folder                  | Download or import again                      |
-| Results that were looked up                | `zest-cache.json`                           | Nothing to do; they are looked up again       |
-| Translated abstracts                       | `zest-translations.json`                    | Nothing to do; they can be translated again   |
-| Keys                                       | The login manager                           | Enter them again                              |
+| Data                                                     | Where it is kept                                   | On another computer                           |
+| -------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------- |
+| Reading time, by page and by day                         | `zest.sqlite` in the Zotero data directory         | Export and import. **Zotero doesn't sync it** |
+| Status, rating, question, notes, citations               | The item's Extra field                             | Synced by Zotero                              |
+| Use                                                      | An ordinary tag                                    | Synced by Zotero                              |
+| Questions, conclusions and sorting in Evidence Synthesis | `zest-synthesis.json` in the Zotero data directory | Copy the file. **Zotero doesn't sync it**     |
+| Settings, layouts, tag colors                            | Zotero's preferences and `zest-config.json`        | Export and import “All settings”              |
+| Journal data                                             | The `zest-datasets` folder                         | Download or import again                      |
+| Results that were looked up                              | `zest-cache.json`                                  | Nothing to do; they are looked up again       |
+| Translated abstracts                                     | `zest-translations.json`                           | Nothing to do; they can be translated again   |
+| Keys                                                     | The login manager                                  | Enter them again                              |
 
 ### The reading record
 

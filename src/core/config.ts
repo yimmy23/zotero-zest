@@ -1,5 +1,6 @@
 import { config, version } from "../../package.json";
 import { setTimeout, clearTimeout } from "../utils/timers";
+import { textOf, UNREAD } from "./files";
 import { say } from "../ui/say";
 import { getString } from "../utils/locale";
 
@@ -377,15 +378,17 @@ export class ConfigStore {
         Zotero.DataDirectory.dir,
         `${config.addonRef}-config.json`,
       );
-      if (await IOUtils.exists(this.path)) {
-        const raw = (await Zotero.File.getContentsAsync(this.path)) as string;
-        this.data = sanitizeConfig(JSON.parse(raw));
-      }
+      const raw = await textOf(this.path);
+      if (raw === UNREAD) {
+        // it may be whole: it stays where it is, and nothing is written over it
+        this.damaged = true;
+        warnConfigDamaged(this.path, "unread");
+      } else if (raw !== undefined) this.data = sanitizeConfig(JSON.parse(raw));
     } catch (e) {
-      // The file exists but could not be read or parsed — a hand edit with a
+      // The file exists but could not be parsed — a hand edit with a
       // trailing comma, or a sync tool's conflicted copy. Coming up empty is
       // survivable; OVERWRITING it with the empty config is not. Move the
-      // unreadable file aside (kept for hand repair) so THIS session's edits
+      // unusable file aside (kept for hand repair) so THIS session's edits
       // still persist — the old behaviour silently discarded every write for
       // the rest of the session after one 12-second toast. Only when even the
       // rename fails does the store go read-only, and then every dropped

@@ -117,7 +117,7 @@ function connection(form: Form, service: RemoteService): HTMLElement[] {
     : item(
         getString("set-ai-address"),
         text(`ai.url.${service as "ollama" | "lmstudio"}`),
-        { note: getString("set-ai-local-hint") },
+        { note: getString(`set-ai-${service as "ollama" | "lmstudio"}-hint`) },
       );
   return [
     first,

@@ -148,6 +148,8 @@ interface Workbench {
   metrics?: ReturnType<typeof followMetrics>;
   /** the list of the library that is being listened to */
   followed?: { view: unknown; stop(): void };
+  /** the page that still has to hear that a scope was asked for */
+  asked?: string;
   /** the page still has to take the keyboard */
   fresh: boolean;
   slots: Map<string, Slot>;
@@ -192,6 +194,7 @@ export function openWorkbench(
         );
       select(existing, existing.current);
     }
+    if (kind) askPapers(existing);
     existing.win.focus();
     return true;
   }
@@ -225,6 +228,7 @@ export function openWorkbench(
     disposed: false,
     teardown: [],
   };
+  if (kind) bench.asked = current;
   open.set(host, bench);
   const close = guard("workbench host closed", () => closeBench(bench));
   host.addEventListener("unload", close, { once: true });
@@ -261,6 +265,13 @@ function chosenIn(library?: LibraryHost): Zotero.Item | undefined {
     // no list to ask
     return undefined;
   }
+}
+
+/** The page in front is to show the papers of the scope, now or once it is there. */
+function askPapers(bench: Workbench) {
+  const page = bench.slots.get(bench.current)?.page;
+  bench.asked = page ? undefined : bench.current;
+  page?.scoped?.();
 }
 
 /** Choosing the current scope again reads it afresh. */
@@ -362,7 +373,10 @@ function build(bench: Workbench) {
   bench.scopes = createScopeList(
     doc,
     () => bench.scope,
-    (next) => setScope(bench, next),
+    (next) => {
+      setScope(bench, next);
+      askPapers(bench);
+    },
   );
   side.append(list, bench.scopes.node);
   root.append(side, pages);
@@ -590,6 +604,7 @@ function loadPage(bench: Workbench, slot: Slot) {
       fail(bench, slot, e);
       return;
     }
+    if (bench.asked === spec.id) askPapers(bench);
     slot.message.hidden = true;
     bench.metrics?.apply();
     sync(bench);

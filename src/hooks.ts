@@ -1,6 +1,6 @@
 import { config } from "../package.json";
 import { forgetRegistrations } from "./columns/registry";
-import { configSettled, dress, features } from "./features";
+import { dress, features, filesSettled } from "./features";
 import {
   hostsOf,
   windowOf,
@@ -182,7 +182,7 @@ async function onShutdown() {
     if (shared[config.addonInstance] === addon)
       delete shared[config.addonInstance];
   } finally {
-    await finishDatasetSession(configSettled());
+    await finishDatasetSession(filesSettled());
   }
 }
 
@@ -221,7 +221,7 @@ const onAppShutdown = () =>
       stopPluginSweep();
       await zest.quit(Zotero.Promise.delay(PATIENCE));
     } finally {
-      await finishDatasetSession(configSettled());
+      await finishDatasetSession(filesSettled());
     }
     // all of Zest's own is saved by now
     await zoteroFilesUpdated();

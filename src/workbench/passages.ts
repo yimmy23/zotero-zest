@@ -2,6 +2,7 @@ import { wordless } from "../annots/actions";
 import type { ColorGroup } from "../annots/colorNames";
 import type { MatrixRow } from "../annots/matrixModel";
 import { pickIDOf } from "../annots/picks";
+import { openAnnotation } from "../panes/annotSection";
 import { USE_LABELS } from "../panes/useLabels";
 import { labelsOf } from "../tags/labels";
 import { USE_HUES } from "../tags/uses";
@@ -10,7 +11,9 @@ import { badge, badgeButton } from "../ui/marks";
 import { guard } from "../utils/guard";
 import { getString } from "../utils/locale";
 import { authorYear } from "./cells";
+import { sourceName } from "./compare";
 import { pageElements } from "./dom";
+import { GridKeys, type Stop } from "./gridKeys";
 import { afterPress } from "../ui/press";
 
 /** side by side under their colours, or one below the other */
@@ -22,13 +25,10 @@ interface Paper {
   rows: MatrixRow[];
 }
 
-/** What the arrow keys stop at: a passage, or the paper it is from. */
-interface Stop {
-  node: HTMLElement;
+/** A passage, or the paper it is from. */
+interface Mark extends Stop {
   paper: Paper;
   row?: MatrixRow;
-  /** where it is: paper, column, place in the column */
-  at: [number, number, number];
 }
 
 export interface PassageTarget {
@@ -40,6 +40,8 @@ export interface PassageTarget {
 /** drawn at once; scrolling and the arrow keys bring more */
 const PAPERS = 25;
 const PASSAGES = 300;
+/** ms: a second click within them makes a double click */
+const DOUBLE = 300;
 
 /** Latin characters, two for a CJK one, that fill eight lines of a column */
 const LONG = 160;
@@ -55,6 +57,28 @@ export const shortPage = (page: string) =>
     ? getString("synthesis-page", { args: { page } })
     : getString("matrix-open");
 
+/** "Forde 2022", or the title when nobody is named. */
+export function paperName({ itemID, itemTitle }: MatrixRow): string {
+  const item = Zotero.Items.get(itemID) as Zotero.Item | false;
+  return (
+    (item && authorYear(item)) || itemTitle || getString("matrix-untitled")
+  );
+}
+
+/** "Forde 2022 · 1973 页", a button to that page. */
+export function sourceButton(doc: Document, row: MatrixRow) {
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.className = "zest-annot-page";
+  button.textContent = `${paperName(row)} · ${shortPage(row.page)}`;
+  button.title = `${sourceName(row)}\n${getString("matrix-open")}`;
+  button.addEventListener(
+    "click",
+    guard("synthesis source", () => openAnnotation(row)),
+  );
+  return button;
+}
+
 /**
  * The passages of 证据综合, paper by paper: in columns by what their colour
  * stands for, or in the order they are read. A click picks one, a double click
@@ -64,9 +88,14 @@ export function createPassages(
   doc: Document,
   options: {
     label: string;
-    /** whether it is in 已选 */
+    /** whether it is in 未归类 */
     isPicked(id: string): boolean;
+    /** what a question has it for; "" when none has it */
+    filed(id: string): string;
+    /** put it in 未归类 or take it out */
     pick(row: MatrixRow): void;
+    /** say which question has it */
+    tell(row: MatrixRow): void;
     /** Enter or a double click */
     open(target: PassageTarget): void;
     /** the reader went to something of this paper */
@@ -78,6 +107,7 @@ export function createPassages(
     rename(group: ColorGroup, name: string): void;
   },
 ) {
+  const win = doc.defaultView!;
   const { el } = pageElements(doc);
   const node = el("div", "zest-evidence");
   node.setAttribute("role", "grid");
@@ -89,10 +119,7 @@ export function createPassages(
   /** the column of a colour, from 1; there is only one in a list */
   let columns = new Map<string, number>();
   let hues = new Map<string, ColorGroup>();
-  /** by paper, column and place */
-  let lines: Stop[][][] = [];
-  let stops = new WeakMap<Node, Stop>();
-  let tab: Stop | undefined;
+  const keys = new GridKeys<Mark>(node, more);
   let chosen: number | undefined;
   /** the field a colour's name is being typed in, and what waits for it */
   let naming: HTMLInputElement | undefined;
@@ -105,40 +132,27 @@ export function createPassages(
   function draw() {
     late = !!naming?.isConnected;
     if (late) return;
-    const active = node.contains(doc.activeElement)
-      ? (doc.activeElement as HTMLElement)
-      : undefined;
-    const name = (active ?? tab?.node)?.dataset.focus;
-    const place = (active ? stops.get(active) : tab)?.at;
     const { scrollTop, scrollLeft } = node;
-    const before = fresh ? 0 : lines.length;
+    const before = fresh ? 0 : keys.lines.length;
+    const { again, focus } = keys.reset();
     node.textContent = "";
     node.className = `zest-evidence zest-evidence-${layout}`;
     node.style.setProperty("--zest-columns", String(groups.length));
-    lines = [];
-    stops = new WeakMap();
-    tab = undefined;
     node.append(head());
     more();
-    while (lines.length < before && more());
+    while (keys.lines.length < before && more());
     node.scrollTop = fresh ? 0 : scrollTop;
     node.scrollLeft = fresh ? 0 : scrollLeft;
     fill();
-    // gone from the list: whatever is in its place now
-    const again =
-      name && !fresh
-        ? (node.querySelector<HTMLElement>(`[data-focus="${name}"]`) ??
-          (place && near(place)?.node))
-        : undefined;
+    if (!fresh) again();
     fresh = false;
-    if (again && stops.has(again)) setTab(stops.get(again));
     mark();
-    const way = again ?? (tab as Stop | undefined)?.node;
-    if (active) way?.focus({ preventScroll: true });
+    focus();
   }
 
   /** false when everything is there */
   function more(): boolean {
+    const { lines } = keys;
     let passages = 0;
     const from = lines.length;
     while (
@@ -237,19 +251,9 @@ export function createPassages(
   function section(paper: Paper) {
     const line = el("section", "zest-evidence-paper");
     line.setAttribute("role", "row");
-    const index = lines.length;
-    const cells: Stop[][] = [[]];
-    const add = (column: number, stop: HTMLElement, row?: MatrixRow) => {
-      const entry: Stop = {
-        node: stop,
-        paper,
-        row,
-        at: [index, column, cells[column].length],
-      };
-      stop.tabIndex = -1;
-      stops.set(stop, entry);
-      cells[column].push(entry);
-    };
+    const cells: Mark[][] = [[]];
+    const add = (column: number, stop: HTMLElement, row?: MatrixRow) =>
+      keys.add(cells, column, { node: stop, paper, row }, keys.lines.length);
     const first = lead(paper);
     add(0, first);
     line.append(first);
@@ -267,7 +271,7 @@ export function createPassages(
       add(column, card, row);
       boxes[column - 1].append(card);
     }
-    lines.push(cells);
+    keys.lines.push(cells);
     return line;
   }
 
@@ -344,9 +348,9 @@ export function createPassages(
 
   /* ---- what is picked and chosen ---- */
 
-  const each = (from = 0) => lines.slice(from).flat(2);
+  const each = (from = 0) => keys.lines.slice(from).flat(2);
 
-  /** What is in 已选, the chosen paper and the way in with Tab. */
+  /** What is in 未归类 or filed, the chosen paper and the way in with Tab. */
   function mark(from = 0) {
     for (const { node: box, row, paper } of each(from)) {
       if (!row) {
@@ -354,22 +358,27 @@ export function createPassages(
         else box.removeAttribute("aria-current");
         continue;
       }
-      box.setAttribute("aria-checked", String(options.isPicked(pickIDOf(row))));
+      const id = pickIDOf(row);
+      box.setAttribute("aria-checked", String(options.isPicked(id)));
+      const filed = options.filed(id);
+      let label = box.querySelector(".zest-passage-filed");
+      if (!filed && label) {
+        (label.previousSibling as Text).remove();
+        label.remove();
+      } else if (filed && !label) {
+        label = el("span", "zest-passage-filed");
+        box.querySelector(".zest-annot-page")!.after(" ", label);
+      }
+      if (filed) label!.textContent = filed;
     }
-    if (tab) return;
-    const line = lines.find(([[first]]) => first.paper.item.id === chosen);
-    setTab((line ?? lines[0])?.flat().find(({ row }) => row));
-  }
-
-  function setTab(stop: Stop | undefined) {
-    if (tab) tab.node.tabIndex = -1;
-    tab = stop;
-    if (stop) stop.node.tabIndex = 0;
+    if (keys.tab) return;
+    const line = keys.lines.find(([[first]]) => first.paper.item.id === chosen);
+    keys.enter((line ?? keys.lines[0])?.flat().find(({ row }) => row));
   }
 
   /** The reader went there: its paper is the chosen one everywhere. */
-  function go(stop: Stop) {
-    setTab(stop);
+  function go(stop: Mark) {
+    keys.enter(stop);
     const { item } = stop.paper;
     if (chosen === item.id) return;
     chosen = item.id;
@@ -379,52 +388,18 @@ export function createPassages(
 
   /* ---- the keyboard ---- */
 
-  /** The stop at a place, or the nearest one when there is none. */
-  function near([paper, column, place]: Stop["at"]): Stop | undefined {
-    const line = lines[Math.min(paper, lines.length - 1)];
-    const cell = line?.[column]?.length ? line[column] : line?.flat();
-    return cell?.[Math.min(place, cell.length - 1)];
-  }
-
-  function next([paper, column, place]: Stop["at"], key: string) {
-    const cells = lines[paper];
-    switch (key) {
-      case "ArrowDown":
-        if (cells[column][place + 1]) return cells[column][place + 1];
-        for (let i = paper + 1; i < lines.length || more(); i++)
-          if (lines[i][column].length) return lines[i][column][0];
-        return undefined;
-      case "ArrowUp":
-        if (place) return cells[column][place - 1];
-        for (let i = paper - 1; i >= 0; i--)
-          if (lines[i][column].length) return lines[i][column].at(-1);
-        return undefined;
-      case "ArrowRight":
-      case "ArrowLeft": {
-        const step = key === "ArrowRight" ? 1 : -1;
-        for (let i = column + step; cells[i]; i += step)
-          if (cells[i].length)
-            return cells[i][Math.min(place, cells[i].length - 1)];
-        return undefined;
-      }
-      case "Home":
-        return lines.find((line) => line[column].length)?.[column][0];
-      case "End":
-        while (more());
-        return lines.findLast((line) => line[column].length)?.[column].at(-1);
-    }
-    return undefined;
-  }
+  const press = (row: MatrixRow) =>
+    options.filed(pickIDOf(row)) ? options.tell(row) : options.pick(row);
 
   const pressed = guard("synthesis key", (event: KeyboardEvent) => {
-    const stop = stops.get(event.target as Node);
+    const stop = keys.of(event.target as Node);
     if (!stop || event.metaKey || event.ctrlKey || event.altKey) return;
     const { row, paper } = stop;
     if (event.key === "Enter") options.open({ row, item: paper.item });
     else if (event.key === " ") {
-      if (row) options.pick(row);
+      if (row) press(row);
     } else {
-      const to = next(stop.at, event.key);
+      const to = keys.next(stop.at, event.key);
       if (!to) return;
       go(to);
       to.node.focus();
@@ -434,11 +409,12 @@ export function createPassages(
 
   /* ---- the mouse ---- */
 
+  let telling: number | undefined;
   const stopOf = (event: Event) => {
     const target = event.target as Element;
     const box = target.closest?.(".zest-passage, .zest-evidence-lead");
     return {
-      stop: box ? stops.get(box) : undefined,
+      stop: keys.of(box),
       page: !!target.closest?.("button"),
     };
   };
@@ -452,13 +428,19 @@ export function createPassages(
     guard("synthesis click", (event: Event) => {
       const { stop, page } = stopOf(event);
       if (!stop?.row) return;
-      if (page) options.open({ row: stop.row, item: stop.paper.item });
-      else options.pick(stop.row);
+      const { row } = stop;
+      win.clearTimeout(telling);
+      if (page) options.open({ row, item: stop.paper.item });
+      // what is said moves the list: not before a double click is over
+      else if (options.filed(pickIDOf(row)))
+        telling = win.setTimeout(() => options.tell(row), DOUBLE);
+      else options.pick(row);
     }),
   );
   node.addEventListener(
     "dblclick",
     guard("synthesis open", (event: Event) => {
+      win.clearTimeout(telling);
       const { stop, page } = stopOf(event);
       if (stop && !page) options.open({ row: stop.row, item: stop.paper.item });
     }),
@@ -478,7 +460,7 @@ export function createPassages(
   );
   const scrolled = guard("synthesis scroll", fill);
   node.addEventListener("scroll", scrolled);
-  doc.defaultView?.addEventListener("resize", scrolled);
+  win.addEventListener("resize", scrolled);
 
   return {
     node,
@@ -514,25 +496,30 @@ export function createPassages(
     get papers() {
       return papers.length;
     },
-    /** 已选 has changed */
+    /** what is picked or filed has changed */
     mark: () => mark(),
+    /** the passage that has the keyboard */
+    get at() {
+      return keys.of(doc.activeElement?.closest(".zest-passage"))?.row;
+    },
     /** Mark the paper that was chosen elsewhere and bring it into view. */
     choose(id: number | undefined) {
       if (id === chosen) return;
       chosen = id;
       const at = papers.findIndex(({ item }) => item.id === id);
-      while (at >= lines.length && more());
-      const line = lines[at];
-      if (line) setTab(line.flat().find(({ row }) => row));
+      while (at >= keys.lines.length && more());
+      const line = keys.lines[at];
+      if (line) keys.enter(line.flat().find(({ row }) => row));
       mark();
       const box = line?.[0][0].node.getBoundingClientRect?.();
       const view = node.getBoundingClientRect?.();
       if (box && view && (box.top < view.top || box.top > view.bottom - 60))
         line[0][0].node.scrollIntoView({ block: "start" });
     },
-    focus: () => tab?.node.focus(),
+    focus: () => keys.tab?.node.focus(),
     dispose() {
-      doc.defaultView?.removeEventListener("resize", scrolled);
+      win.removeEventListener("resize", scrolled);
+      win.clearTimeout(telling);
       naming = undefined;
       node.remove();
     },

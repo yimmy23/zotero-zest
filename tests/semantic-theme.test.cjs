@@ -387,7 +387,7 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
     if (/\.zest-annot-/.test(selector))
       for (const [, name] of body.matchAll(/var\((--zest-[a-z-]+)\)/g))
         used.add(name);
-    if (/(^|,)\s*(:root|\.zest-picked)\s*(,|$)/.test(selector))
+    if (/(^|,)\s*(:root|\.zest-pool)\s*(,|$)/.test(selector))
       for (const [, name] of body.matchAll(/(--zest-[a-z-]+):/g)) set.add(name);
   }
   assert.ok(used.has("--zest-pad"));
@@ -398,7 +398,7 @@ test("the cards of 标注 have every measure they use in the workbench, too", ()
   );
 });
 
-test("the buttons of 已选 stand at the very bottom: no line of text shows below them", () => {
+test("the buttons of 未归类 stand at the very bottom: no line of text shows below them", () => {
   const css = sheets().page.replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
   const of = (selector) =>
@@ -408,12 +408,12 @@ test("the buttons of 已选 stand at the very bottom: no line of text shows belo
       )
       .map(([, , body]) => body)
       .join("");
-  const actions = of(".zest-picked-actions");
-  assert.match(actions, /position: sticky/);
-  assert.match(actions, /(^|[\s;])bottom: 0[;\s]/);
-  assert.match(actions, /background-color: var\(--material-background\)/);
-  // what scrolls them keeps no room below its content
-  assert.match(of(".zest-picked"), /padding-bottom: 0/);
+  // only the list scrolls, and the buttons are beside it, not over it
+  assert.match(of(".zest-pool"), /flex-direction: column/);
+  assert.match(of(".zest-pool"), /[\s;]padding: 0;.*overflow: hidden/);
+  assert.match(of(".zest-pool-body"), /flex: 1;.*overflow-y: auto/);
+  assert.match(of(".zest-pool-foot"), /flex: none/);
+  assert.doesNotMatch(of(".zest-pool-foot"), /margin|position/);
 });
 
 test("a passage has its colour in the words of its source, in no bar, dot or disc", () => {

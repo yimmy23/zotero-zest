@@ -232,8 +232,9 @@ annots-action-copy =
     .tooltiptext = Copy all annotations shown
 anno-page = p. { $page }
 anno-copy = Copy text
-anno-pick = Add to the picks for Evidence Synthesis
-anno-unpick = Remove from the picks
+anno-pick = Add to Unsorted in Evidence Synthesis
+anno-pick-unsaved = Can’t be saved
+anno-unpick = Remove from Unsorted
 anno-color-filter = Show only this color; click again to clear
 anno-rest = Show { $count } more
 anno-no-text = { $type } annotation, open it to see it
@@ -602,7 +603,6 @@ matrix-search-help = Space: all words; |: any of them; -word: without it; quotes
 matrix-comments-only = With comments
 matrix-sort-source = As in the library list
 matrix-sort-title = By title
-matrix-pick-lost = { $count } selected annotations have been deleted
 matrix-loading = Gathering annotations…
 matrix-untitled = Untitled paper
 matrix-page = Page { $page }
@@ -723,7 +723,7 @@ citedby-failed = Lookup failed. Check your connection and try again.
 
 # ---- foundational works ----
 works-title = Foundational Works
-works-scope-view = Current library list
+works-scope-view = Current list
 works-find = Find them
 works-update = Look again
 works-source-tip = Sends the DOIs of these papers to OpenAlex to look up their references
@@ -760,31 +760,131 @@ matrix-color-none = No color
 synthesis-layout = View as
 synthesis-layout-papers = Side by side
 synthesis-layout-list = In order
-synthesis-search = Search marks
+synthesis-search = Search annotations
 synthesis-col-paper = Paper
 synthesis-page = p. { $page }
-synthesis-color-tip = Show only this color, or all again. Right-click to name it
-synthesis-color-hint = For example “Methods” or “Results”
-synthesis-rename = Name this color
-synthesis-pick = Add to Selected
-synthesis-unpick = Remove from Selected
-synthesis-picked = Selected
-synthesis-picked-count = { $count } selected
-synthesis-picked-empty = Click an annotation to keep it here. When you have what you need, make a Zotero note from it in one step.
-synthesis-clear = Clear Selected
-synthesis-cleared = Cleared { $count } from Selected
-synthesis-export-picked = Selected ({ $count })
+synthesis-colon = { $before }: { $after }
+synthesis-color-tip = Show only this color; click again to show all. Right-click to rename
+synthesis-color-hint = For example, “Methods” or “Results”
+synthesis-rename = Rename color
+synthesis-pick = Add to Unsorted
+synthesis-unpick = Remove from Unsorted
+synthesis-pool = Unsorted
+synthesis-pool-count = Unsorted { $count }
+synthesis-pool-empty = Click an annotation to add it here.
+synthesis-more = More actions
+synthesis-target = Target question
+synthesis-filed = Sorted into “{ $question }” · { $side }
+synthesis-filed-elsewhere = Sorted
+synthesis-put-back = Moved back to Unsorted
+synthesis-unpicked = Removed from Unsorted
+synthesis-file-in = Sort into
+synthesis-to-side = Change to “{ $side }”
+synthesis-to-question = Move to another question
+synthesis-also-in = Also sort into
+synthesis-to-pool = Move back to Unsorted
+synthesis-figure-edit = Edit key figure
+synthesis-figure-own = Use figure from the text
+synthesis-question-edit = Edit question
+synthesis-question-up = Move up
+synthesis-question-down = Move down
+synthesis-question-note = Create note from this question only
+synthesis-question-delete = Delete question
+synthesis-question-moved = Moved to position { $at }
+synthesis-question-deleted = { $count ->
+    [0] Question deleted
+    [one] Question deleted, 1 annotation moved back to Unsorted
+   *[other] Question deleted, { $count } annotations moved back to Unsorted
+}
+synthesis-redone = Redone
+synthesis-lost = What you were editing was deleted in another window. Your last words were not saved: { $text }
+synthesis-lost-copy = Copy text
+synthesis-note-make = Create note
+synthesis-note-making = Creating note…
+synthesis-note-result = Note created with { $used ->
+    [one] 1 annotation
+   *[other] { $used } annotations
+    }.{ $left ->
+    [0] { "" }
+    [one] { " " }1 unsorted annotation is not included.
+   *[other] { " " }{ $left } unsorted annotations are not included.
+    }{ $missing ->
+    [0] { "" }
+    [one] { " " }1 unavailable annotation is not included.
+   *[other] { " " }{ $missing } unavailable annotations are not included.
+    }{ $long ->
+    [true] { " " }The note is too long to sync.
+   *[other] { "" }
+    }
+synthesis-go-to = Go to
+synthesis-clear = Clear Unsorted
+synthesis-cleared = Cleared { $count } from Unsorted
+synthesis-export-all = This synthesis ({ $count })
 synthesis-export-listed = Listed ({ $count })
+synthesis-export-missing = { $done }. { $missing ->
+    [one] 1 unavailable annotation is not included.
+   *[other] { $missing } unavailable annotations are not included.
+    }
+synthesis-name = Synthesis name
+synthesis-new = New synthesis
+synthesis-name-edit = Rename
+synthesis-delete = Delete synthesis…
+synthesis-delete-title = Delete “{ $name }”?
+synthesis-delete-text = Its questions, conclusions and sorting will be deleted. Annotations are not affected.
+synthesis-delete-button = Delete
+synthesis-deleted = “{ $name }” deleted
 synthesis-sort-year = By year, newest first
-synthesis-no-query = “{ $query }” was not found in { $count } annotations.
-synthesis-no-match = No annotations match
-synthesis-empty = No annotations in this scope yet
-synthesis-empty-how = Highlight or comment in a PDF, and they line up here by color.
+synthesis-no-query = “{ $query }” not found in { $count } annotations.
+synthesis-no-match = No matching annotations
+synthesis-empty = No annotations in this scope
+synthesis-empty-how = Highlights and comments in PDFs appear here by color.
 synthesis-note = Create Zotero note
-synthesis-note-tip = Makes a standalone note from the selected annotations, with citations and links back to the source
 synthesis-note-made = Note created from { $count } annotations
+synthesis-note-nothing = No annotation in Unsorted is available, so no note can be created.
 synthesis-note-failed = Could not create the note. Please try again.
-synthesis-note-libraries = One note can only use annotations from the same library.
+synthesis-note-libraries = A note can only include annotations from one library.
+synthesis-note-figure = Key figure: { $figure }
+synthesis-no-conclusion = No conclusion yet.
+synthesis-view = View
+synthesis-view-map = Evidence map
+synthesis-view-detail = Evidence details
+synthesis-view-marks = Annotations
+synthesis-holds = { $papers ->
+        [one] 1 paper
+       *[other] { $papers } papers
+    }, { $count ->
+        [one] 1 annotation
+       *[other] { $count } annotations
+    }
+synthesis-col-question = Question and conclusion
+synthesis-question = Question
+synthesis-question-new = New question
+synthesis-question-tip = Click to show passages, F2 to edit
+synthesis-question-hint = Enter a research question
+synthesis-question-none = No matching questions
+synthesis-search-questions = Search
+synthesis-conclusion = Conclusion
+synthesis-conclusion-hint = Add a conclusion
+synthesis-first-how = Then sort annotations as for, against or limits, and write a conclusion.
+synthesis-first-marks = Browse annotations
+synthesis-gather = Add annotations
+synthesis-figure = Key figure
+synthesis-gone-trash = In the trash
+synthesis-gone-deleted = Annotation deleted
+synthesis-gone-no-library = Group not on this computer
+synthesis-side-for = For
+synthesis-side-against = Against
+synthesis-side-limits = Limits
+synthesis-unsaved = Evidence Synthesis couldn’t be saved
+synthesis-file-newer = The Evidence Synthesis file was created by a newer version of Zest. Changes won’t be saved until you update Zest.
+synthesis-file-unread = The Evidence Synthesis file can’t be read right now and was left as it is. Changes won’t be saved; restart Zotero to try again.
+synthesis-file-stuck = The Evidence Synthesis file is damaged and couldn’t be set aside. Changes won’t be saved.
+synthesis-file-restored = The Evidence Synthesis file { $kept ->
+    [true] is damaged and was saved as { $name }.
+   *[other] is missing.
+    } It was restored from the backup. Recent changes may be missing.
+synthesis-file-empty = The Evidence Synthesis file is damaged. It was saved as { $name }, and a new one was started.
+synthesis-file-lost = Parts of the Evidence Synthesis file couldn’t be read and were skipped. The original was saved as { $name }.
 
 # ---- AI ----
 ai-service-paste = Copy and paste
@@ -801,6 +901,7 @@ ai-cancel = Cancel
 ai-send = Send
 ai-confirm-lead = Send to { $service }?
 ai-confirm-local = A model on this computer handles it. Nothing leaves your computer.
+ai-confirm-cloud = It goes through Ollama on this computer to its cloud, and may use your quota.
 ai-confirm-remote = The content goes to this service and may use your quota.
 ai-size = Content: { $what }, about { $count } characters.
 ai-preview = See everything that will be sent
@@ -821,7 +922,6 @@ ai-omissions-found = Points AI sees in your annotations but not in your notes:
 ai-omissions-none = AI found no important omission.
 ai-omissions-add = Add to core finding
 ai-compare = Compare
-ai-compare-tip = Sorts what the selected annotations agree on, differ on and leave open
 ai-compare-title = Comparison
 ai-compare-copy = Copy comparison
 ai-compare-note = Save the comparison and its sources as a Zotero note
@@ -954,7 +1054,7 @@ workbench-no-match = No papers match
 workbench-inspector = Selected paper
 workbench-no-selection = Select a paper to see its reading record, annotations and journal data here.
 workbench-scope = Scope
-workbench-scope-selected = Selected in library
+workbench-scope-selected = Selected items
 workbench-about = { $scope } · { $count ->
         [one] 1 paper
        *[other] { $count } papers
@@ -1228,6 +1328,8 @@ set-export-json = JSON, to import again
 set-export-csv = CSV, for spreadsheets
 set-record-place = Where it is: { $path }
 set-record-migrate = Import from Zotero Style…
+set-synthesis-about = Stored only on this computer, not synced. Notes created from it do sync.
+set-synthesis-move = To use it on another computer, quit Zotero on both first, then copy this file to the Zotero data directory there.
 set-config = All settings
 set-config-about = Without keys
 set-config-export-title = Export Zest settings
@@ -1312,12 +1414,13 @@ set-ai-service-about = With your own API key. Local models and copy and paste ne
 set-ai-sends = What is sent
 set-ai-sends-about = Locate evidence: your question and the PDF’s text
     Check against annotations: your notes and this paper’s annotations
-    Compare: the annotations you picked
+    Compare: the unsorted annotations
 set-ai-paste-hint = Connects to nothing. Zest writes the prompt; paste it into ChatGPT, Claude, DeepSeek or another chat, then paste the answer back to have it checked.
 set-ai-openai-hint = From platform.openai.com. Billed by use, not part of a ChatGPT plan.
 set-ai-claude-hint = From platform.claude.com. Billed by use, not part of a Claude plan. The default model keeps requests for 30 days.
 set-ai-deepseek-hint = From platform.deepseek.com. Paid in advance.
-set-ai-local-hint = The model runs on this computer or your network, and nothing leaves it.
+set-ai-ollama-hint = The model runs on this computer or your network, and nothing leaves it. Models with “cloud” in their names run in Ollama’s cloud; Zest tells you before sending.
+set-ai-lmstudio-hint = The model runs on this computer or your network, and nothing leaves it.
 set-ai-address = Address
 set-ai-model = Model
 set-ai-model-first = Empty: the first one

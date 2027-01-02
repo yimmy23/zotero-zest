@@ -10,6 +10,8 @@ const out = { zotero: Zotero.version, ok: [], fail: [], notes: [] };
 const win = Zotero.getMainWindow();
 const doc = win.document;
 const delay = (ms) => Zotero.Promise.delay(ms);
+// what is picked is saved; an earlier run may have left some
+dev.picks.picksOf(win).clear();
 const check = (name, cond, note) => {
   (cond ? out.ok : out.fail).push(name);
   if (note) out.notes.push(`${name}: ${note}`);
@@ -323,6 +325,7 @@ try {
     const passages = () => all(".zest-evidence .zest-passage");
     const layout = (name) =>
       d.querySelector(`button[data-value="${name}"]`).click();
+    layout("marks");
     await until(() => passages().length);
     layout("papers");
     const papers = all(".zest-evidence-paper");
@@ -350,7 +353,14 @@ try {
       typeof Zotero.EditorInstance?.createNoteFromAnnotations === "function",
     );
     {
-      const picked = () => all(".zest-picked .zest-annot-card").length;
+      const picked = () => all(".zest-pool .zest-annot-card").length;
+      // what the menu of 未归类 has to offer, by its place
+      const more = (place) => {
+        d.querySelector(".zest-pool-head button").click();
+        const popup = d.querySelector("popupset").lastChild;
+        [...popup.children].at(place).doCommand();
+        popup.hidePopup();
+      };
       passages()[0].click();
       check(
         "synthesis.clickPicks",
@@ -360,7 +370,7 @@ try {
       const library = Zotero.Libraries.userLibraryID;
       const before = new Set(await Zotero.Items.getAllIDs(library));
       const selected = win.ZoteroPane.getSelectedItems(true);
-      d.querySelector('[data-focus="picked-note"]')?.click();
+      more(1);
       let notes = [];
       for (let i = 0; i < 40 && !notes.length; i++) {
         await delay(100);
@@ -379,10 +389,75 @@ try {
         notes.length === 1 && !!said?.textContent.trim(),
         `${notes.length} notes, "${said?.textContent}"`,
       );
-      for (const note of notes) await note.eraseTx();
+      // By question: Zotero knows every citation, and a picture is one file
+      // although it is in two questions and the note is open in the item pane.
+      const { ids } = dev.picks.picksOf(win);
+      const [libraryID, pickedKey] = ids[0].split("/");
+      const annotation = Zotero.Items.getByLibraryAndKey(
+        Number(libraryID),
+        pickedKey,
+      );
+      const canvas = doc.createElement("canvas");
+      canvas.getContext("2d").fillRect(0, 0, 40, 30);
+      const key = Zotero.DataObjectUtilities.generateKey();
+      const picture = await Zotero.Annotations.saveFromJSON(
+        annotation.parentItem,
+        {
+          id: key,
+          key,
+          type: "image",
+          color: "#ffd400",
+          pageLabel: "1",
+          sortIndex: "00000|000001|00001",
+          position: { pageIndex: 0, rects: [[72, 72, 112, 102]] },
+          tags: [],
+        },
+      );
+      await Zotero.Annotations.saveCacheImage(
+        picture,
+        await new Promise((done) => canvas.toBlob(done, "image/png")),
+      );
+      const question = (text, side) => ({
+        id: text,
+        text,
+        conclusion: "",
+        evidence: [annotation, picture].map((one) => ({
+          ref: `user/${one.key}`,
+          was: "",
+          side,
+        })),
+      });
+      const { note: byQuestion, used } =
+        await dev.synthesisNote.createSynthesisNote({
+          name: "phase-d probe",
+          questions: [question("A?", "for"), question("B?", "limits")],
+        });
+      await win.ZoteroPane.selectItem(byQuestion.id);
+      await delay(1500);
+      const files = await Zotero.DB.valueQueryAsync(
+        "SELECT COUNT(*) FROM itemAttachments WHERE parentItemID=?",
+        [byQuestion.id],
+      );
+      const inside = new win.DOMParser().parseFromString(
+        await Zotero.Notes.getExportableNote(byQuestion),
+        "text/html",
+      );
+      const inNote = (selector) => inside.querySelectorAll(selector).length;
+      check(
+        "synthesis.noteByQuestion",
+        used === 2 &&
+          files === 1 &&
+          inNote("h2") === 2 &&
+          inNote('img[src^="data:"]') === 2 &&
+          inNote(".citation[data-citation]") === 4 &&
+          !inside.body.textContent.includes("MISSING CITATION"),
+        `${used} used, ${files} picture, ${inNote(".citation")} citations`,
+      );
+      await picture.eraseTx();
+      for (const note of [...notes, byQuestion]) await note.eraseTx();
       await win.ZoteroPane.selectItems(selected);
       await delay(1500);
-      d.querySelector('[data-focus="picked-clear"]')?.click();
+      more(-1);
       check(
         "synthesis.clearEmptiesPicked",
         picked() === 0 &&

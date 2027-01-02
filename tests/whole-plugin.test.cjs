@@ -551,6 +551,53 @@ test("closing waits a moment for Zotero's own files, after Zest has saved", asyn
   }
 });
 
+test("what was changed last in 证据综合 is on the disk, however Zest ends", async () => {
+  const FILE = "/data/zest-synthesis.json";
+  for (const way of ["switched off", "Zotero closes", "a new copy"]) {
+    const z = zotero();
+    const zest = z.load("zest");
+    await zest.start();
+    await z.time.pass(5000);
+    assert.equal(z.files.has(FILE), false, "nothing to keep, no file");
+    const { syntheses } = zest.harness.load("src/synthesis/store.ts");
+    const write = (text) =>
+      syntheses.change(syntheses.of(z.main).id, (one) => ({
+        ...one,
+        name: text,
+      }));
+    write("first");
+    await z.time.pass(1000);
+    write("last");
+    // writing takes a while, and nobody has to wait for the next copy
+    const { putContentsAsync } = z.Zotero.File;
+    z.Zotero.File.putContentsAsync = async (...args) => {
+      await z.Zotero.Promise.delay(900);
+      return putContentsAsync(...args);
+    };
+    const saved = () => JSON.parse(z.files.get(FILE)).list[0].name;
+    if (way === "Zotero closes") {
+      const closed = zest.hooks.onAppShutdown();
+      await z.time.pass(3000);
+      await closed;
+    } else if (way === "switched off") await zest.stop();
+    else {
+      const leaving = zest.stop();
+      const next = z.load("new");
+      await Promise.all([leaving, next.start()]);
+      const { syntheses } = next.harness.load("src/synthesis/store.ts");
+      assert.equal(syntheses.of(z.main).name, "last", "the new one read it");
+    }
+    assert.equal(saved(), "last", way);
+    write("too late");
+    await z.time.pass(2000);
+    assert.equal(saved(), "last", way);
+    assert.deepEqual(
+      z.did.logged.filter(([, text]) => !text.startsWith("[startup]")),
+      [],
+    );
+  }
+});
+
 test("a Zotero that is already closing starts nothing", async () => {
   const z = zotero();
   const zest = z.load("zest");

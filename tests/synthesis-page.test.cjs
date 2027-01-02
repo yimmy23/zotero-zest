@@ -66,6 +66,7 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
   };
   const { picksOf } = app.harness.load("src/annots/picks.ts");
   const picks = picksOf(app.main);
+  const { syntheses } = app.harness.load("src/synthesis/store.ts");
   const button = (label, id) =>
     app
       .all("button", id)
@@ -87,6 +88,7 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
     ...app,
     notes,
     picks,
+    syntheses,
     button,
     passage,
     lead,
@@ -115,7 +117,7 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
     applied: () => app.texts(".zest-page-applied > *"),
     picked: () =>
       app.texts(
-        ".zest-picked-list .zest-annot-text, .zest-picked-list .zest-annot-comment",
+        ".zest-pool-list .zest-annot-text, .zest-pool-list .zest-annot-comment",
       ),
     said: () => app.texts(".zest-notice-text"),
     explained: () => {
@@ -133,6 +135,14 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
       popup.childNodes
         .filter((node) => node.getAttribute("label"))
         .map((node) => node.getAttribute("label")),
+    /** what the menu of 未归类 offers, or one of it */
+    async more(label) {
+      await app.click(".zest-pool-head button");
+      const lines = app.find("popupset").lastChild;
+      if (!label) return lines.childNodes.map((n) => n.getAttribute("label"));
+      lines.choose(label);
+      await app.pass(50);
+    },
     async right(node) {
       node.dispatch("mousedown", { button: 2 });
       node.dispatch("contextmenu", { button: 2 });
@@ -219,12 +229,12 @@ test("a title on one line ends with an ellipsis: no rule for several lines is le
 test("a click puts a passage in the reader's list, a second one takes it out", async () => {
   const t = setup();
   await t.show();
-  assert.ok(t.find(".zest-picked-empty"));
+  assert.equal(t.find(".zest-pool-empty").hidden, false);
   await t.click(t.passage("Survival"));
   await t.click(t.passage("Curves"));
   assert.equal(t.picks.ids.length, 2);
   assert.deepEqual(t.picked().length, 2, "both stand in the right-hand column");
-  const cards = t.all(".zest-picked-list .zest-annot-card");
+  const cards = t.all(".zest-pool-list .zest-annot-card");
   assert.deepEqual(
     cards.map((card) => card.querySelector(".zest-annot-text").textContent),
     [
@@ -235,10 +245,7 @@ test("a click puts a passage in the reader's list, a second one takes it out", a
   );
   for (const card of cards)
     assert.ok(card.querySelector(".zest-annot-source"), "in its colour");
-  assert.equal(
-    t.find(".zest-picked h2").textContent,
-    "synthesis-picked-count[2]",
-  );
+  assert.equal(t.find(".zest-pool h2").textContent, "synthesis-pool-count[2]");
   assert.equal(t.checked().length, 2);
   await t.click(t.passage("Survival"));
   assert.deepEqual(t.checked(), ["Curves part after nine months"]);
@@ -504,7 +511,7 @@ test("the picked passages become one Zotero note in the collection at hand", asy
   await t.show();
   await t.click(t.passage("Survival"));
   await t.click(t.passage("Curves"));
-  await t.click(t.button("synthesis-note"));
+  await t.more("synthesis-note");
   assert.equal(t.notes.length, 1);
   assert.equal(t.notes[0].marks.length, 2);
   assert.deepEqual(t.notes[0].collections, [11]);
@@ -521,7 +528,7 @@ test("the picked passages become one Zotero note in the collection at hand", asy
   t.Zotero.EditorInstance.createNoteFromAnnotations = async () => {
     throw new Error("editor is busy");
   };
-  await t.click(t.button("synthesis-note"));
+  await t.more("synthesis-note");
   assert.equal(t.said().at(-1), "synthesis-note-failed");
   assert.equal(t.picked().length, 2, "nothing that was picked is lost");
 });
@@ -542,7 +549,7 @@ test("a note takes passages from one library only, and says so", async () => {
   await t.scope("library-2");
   await t.click(t.passage("elsewhere"));
   assert.equal(t.picked().length, 2, "the list goes along between libraries");
-  await t.click(t.button("synthesis-note"));
+  await t.more("synthesis-note");
   assert.equal(t.notes.length, 0);
   assert.deepEqual(t.said(), ["synthesis-note-libraries"]);
 });
@@ -553,14 +560,13 @@ test("the list can be emptied and brought back, and the keyboard is never lost",
   for (const text of ["Survival", "Curves", "Dose"])
     await t.click(t.passage(text));
   const before = [...t.picks.ids];
-  const crosses = () => t.all(".zest-picked-remove");
-  crosses()[1].focus();
-  await t.click(crosses()[1]);
+  const at = () => t.page().activeElement.textContent;
+  await t.click(t.all(".zest-pool-remove")[1]);
   assert.equal(t.picks.ids.length, 2);
-  assert.equal(t.page().activeElement, crosses()[1]);
+  assert.match(at(), /Curves/, "on what took its place");
   t.picks.set(before);
   await t.pass(10);
-  await t.click(t.button("synthesis-clear"));
+  await t.more("synthesis-clear");
   assert.deepEqual([...t.picks.ids], []);
   assert.deepEqual(t.said(), ["synthesis-cleared[3]"]);
   assert.ok(
@@ -571,19 +577,133 @@ test("the list can be emptied and brought back, and the keyboard is never lost",
   assert.deepEqual([...t.picks.ids], before);
 });
 
-test("a passage deleted from the library leaves the list, and that is said", async () => {
+test("a passage that can't be found is still named, and is itself again once it can", async () => {
   const t = setup();
   await t.show();
   await t.click(t.passage("Survival"));
   await t.click(t.passage("Curves"));
-  const file = t.items.get(t.library[0].getAttachments()[0]);
-  const [mark] = file.getAnnotations();
-  file.kids.splice(0, 1);
-  await mark.eraseTx();
+  const ids = [...t.picks.ids];
+  const [paper] = t.library;
+  await t.Zotero.Items.trashTx([paper.id]);
   await t.pass(1500);
+  const gone = () => t.all(".zest-pool-gone").map((node) => node.textContent);
+  assert.deepEqual(gone(), [
+    "synthesis-colon[Boone 2020 · synthesis-page[3], Survival was longer]synthesis-gone-trash",
+  ]);
+  assert.equal(t.picked().length, 3);
+  assert.deepEqual([...t.picks.ids], ids, "it stays in the list");
+  paper.deleted = false;
+  await t.notify("modify", "item", [paper.id]);
+  await t.pass(1500);
+  assert.deepEqual(gone(), []);
+  assert.equal(t.picked().length, 2);
+
+  // emptied and brought back, also the one that isn't shown
+  paper.deleted = true;
+  await t.notify("trash", "item", [paper.id]);
+  await t.pass(1500);
+  await t.more("synthesis-clear");
+  assert.deepEqual(t.said(), ["synthesis-cleared[2]"]);
+  assert.equal(t.picks.ids.length, 0);
+  await t.click(t.button("notice-undo"));
+  assert.deepEqual([...t.picks.ids], ids);
+});
+
+const FILE = "/data/zest-synthesis.json";
+
+test("what was picked is there again after a restart, also from a group that is still to be loaded", async () => {
+  const first = setup({
+    papers: [
+      PAPERS[0],
+      {
+        title: "In the group",
+        libraryID: 2,
+        marks: [{ text: "elsewhere", color: YELLOW }],
+      },
+    ],
+  });
+  await first.syntheses.init();
+  await first.show();
+  await first.click(first.passage("Survival"));
+  await first.scope("library-2");
+  await first.click(first.passage("elsewhere"));
+  const saved = first.syntheses.shutdown();
+  await first.pass(100);
+  await saved;
+
+  const t = setup({
+    papers: [
+      PAPERS[0],
+      {
+        title: "In the group",
+        libraryID: 2,
+        marks: [{ text: "elsewhere", color: YELLOW }],
+      },
+    ],
+  });
+  t.files.set(FILE, first.files.get(FILE));
+  await t.syntheses.init();
+  const { getByLibraryAndKey } = t.Zotero.Items;
+  let loaded = false;
+  let arrive;
+  t.Zotero.Items.getByLibraryAndKey = (libraryID, key) => {
+    if (libraryID === 2 && !loaded) throw new Error("not loaded yet");
+    return getByLibraryAndKey(libraryID, key);
+  };
+  t.Zotero.Libraries.get(2).waitForDataLoad = () =>
+    new Promise((resolve) => (arrive = resolve));
+  await t.show();
+  const shown = () => t.picked().map((text) => text.split("] ").at(-1));
+  assert.equal(shown()[0], "Survival was longer");
+  assert.match(shown()[1], /, elsewhere\]$/, "as it was when it was saved");
+  assert.equal(t.all(".zest-pool-gone").length, 1);
+  assert.deepEqual(t.said(), [], "it has not gone");
+  loaded = true;
+  arrive();
+  await t.pass(100);
+  assert.deepEqual(shown(), ["Survival was longer", "elsewhere"]);
+  assert.equal(t.all(".zest-pool-gone").length, 0);
+});
+
+test("trouble with the file is said on the page, and what can be done", async () => {
+  const t = setup();
+  t.files.set(FILE, "{");
+  await t.syntheses.init();
+  await t.show();
+  const [news] = t.said();
+  assert.match(news, /^synthesis-file-empty\[zest-synthesis\.json\.damaged-/);
+  await t.click(t.button("notice-close"));
+  assert.deepEqual(t.said(), []);
+
+  const { putContentsAsync } = t.Zotero.File;
+  t.Zotero.File.putContentsAsync = async () => {
+    throw new Error("disk full");
+  };
+  await t.click(t.passage("Survival"));
+  await t.pass(1000);
+  assert.deepEqual(t.said(), ["synthesis-unsaved"]);
+  await t.pass(60_000);
+  assert.deepEqual(t.said(), ["synthesis-unsaved"], "as long as it is so");
   assert.equal(t.picked().length, 1);
-  assert.deepEqual(t.said(), ["matrix-pick-lost[1]"]);
-  assert.deepEqual(t.checked(), ["Curves part after nine months"]);
+  await t.click(t.button("workbench-retry"));
+  assert.deepEqual(t.said(), ["synthesis-unsaved"]);
+  t.Zotero.File.putContentsAsync = putContentsAsync;
+  await t.click(t.button("workbench-retry"));
+  assert.deepEqual(t.said(), []);
+  assert.match(t.files.get(FILE), /Survival was longer/);
+});
+
+test("with the file of a later Zest it says so, and works without saving", async () => {
+  const t = setup();
+  t.files.set(FILE, '{"version":2}');
+  await t.syntheses.init();
+  await t.show();
+  assert.deepEqual(t.said(), ["synthesis-file-newer"]);
+  await t.click(t.passage("Survival"));
+  await t.pass(5000);
+  assert.equal(t.picked().length, 1);
+  assert.equal(t.files.get(FILE), '{"version":2}');
+  assert.deepEqual(t.said(), ["synthesis-file-newer"]);
 });
 
 test("what is saved or copied is what was listed when the menu opened", async () => {
@@ -609,14 +729,14 @@ test("what is saved or copied is what was listed when the menu opened", async ()
   await t.click(t.button(B));
   await t.click(t.button("matrix-export"));
   assert.deepEqual(t.menu(), [
-    "synthesis-export-picked[2]",
+    "synthesis-export-all[2]",
     "synthesis-export-listed[1]",
   ]);
   const [picked, listed] = t.popup().childNodes;
   picked.querySelector('[label="matrix-export-csv"]').dispatch("command");
   await t.pass(100);
   assert.equal(t.files.get("/tmp/out").split("\n").length, 3);
-  assert.equal(t.did.picked[0].name, "annotations.csv");
+  assert.equal(t.did.picked[0].name, "matrix-title.csv");
   listed.querySelector('[label="matrix-export-md"]').dispatch("command");
   await t.pass(100);
   assert.match(t.files.get("/tmp/out"), /Dose was reduced/);
@@ -719,18 +839,12 @@ test("comparing is offered only to a reader who has turned the AI on", async () 
   const off = setup();
   await off.show();
   await off.click(off.passage("Survival"));
-  assert.equal(off.button("ai-compare"), undefined);
+  assert.ok(!(await off.more()).includes("ai-compare"));
 
   const t = comparing();
   await t.show();
-  assert.equal(t.button("ai-compare"), undefined, "nothing to compare yet");
   await t.click(t.passage("Survival"));
-  assert.equal(
-    t.button("ai-compare").classList.contains("zest-btn-primary"),
-    false,
-    "the note stays the one thing to do",
-  );
-  await t.click(t.button("ai-compare"));
+  await t.more("ai-compare");
   assert.match(t.find(".zest-compare").textContent, /ai-need-papers/);
   assert.equal(t.find(".zest-compare textarea"), null);
 });
@@ -742,7 +856,7 @@ test("every point names its passages; only what was picked is sent, and only whe
   await t.click(t.passage("Curves"));
   await t.click(t.passage("Dose was"));
   await t.click(t.passage("why so late"));
-  await t.click(t.button("ai-compare"));
+  await t.more("ai-compare");
   assert.match(t.find(".zest-compare").textContent, /ai-what-marks\[4\]/);
   assert.deepEqual(t.did.copied, [], "nothing leaves before a click");
   await t.click(t.button("ai-paste-copy"));
@@ -773,7 +887,7 @@ test("a point keeps its sources when one of them leaves the list", async () => {
   await t.click(t.passage("Survival"));
   await t.click(t.passage("Curves"));
   await t.click(t.passage("Dose was"));
-  await t.click(t.button("ai-compare"));
+  await t.more("ai-compare");
   await t.answer(FOUND);
   await t.click(t.passage("Survival"));
   assert.deepEqual(t.result(), [
@@ -800,7 +914,7 @@ test("a note of the comparison holds its points and the passages they rest on", 
   await t.click(t.passage("Survival"));
   await t.click(t.passage("Curves"));
   await t.click(t.passage("why so late"));
-  await t.click(t.button("ai-compare"));
+  await t.more("ai-compare");
   await t.answer({
     agree: [{ point: "Survival <b>improves</b> late", sources: [1, 2] }],
     differ: [],
@@ -828,7 +942,7 @@ test("an answer without a source for anything says so and offers nothing to keep
   await t.show();
   await t.click(t.passage("Survival"));
   await t.click(t.passage("Curves"));
-  await t.click(t.button("ai-compare"));
+  await t.more("ai-compare");
   await t.answer({
     agree: [{ point: "One paper agrees with itself", sources: [1] }],
     differ: [],

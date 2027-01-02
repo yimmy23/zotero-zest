@@ -558,6 +558,14 @@ test("a table that is newly there or gone leaves what was looked up online befor
 
 /* ------------------------------------------------------------------ */
 
+test("the syntheses say where they are kept, and that they don't go elsewhere by themselves", () => {
+  const s = setup();
+  const text = s.row("matrix-title").textContent;
+  assert.match(text, /set-synthesis-about/);
+  assert.match(text, /set-record-place\[[^\]]*zest-synthesis\.json\]/);
+  assert.match(text, /set-synthesis-move/);
+});
+
 test("the guide and the place for problems are the ones this copy came with", async () => {
   const s = setup();
   await s.press("set-about-guide");

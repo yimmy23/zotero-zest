@@ -30,7 +30,7 @@ function environment() {
           await pendingRead;
           if (failRead) {
             failRead = false;
-            throw new Error("injected config read failure");
+            return "{ damaged";
           }
         }
         return files.get(path);

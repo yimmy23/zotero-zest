@@ -163,17 +163,17 @@
 - 发布前看：改过的页面在深色、浅色、宽窗口和窄窗口里各截一张：没有重叠、半行字、看不清的字和彩色长竖条；空隙不过大。
 - 相关：`src/ui`、`src/kit/palette.ts`、`src/kit/accent.ts`、`src/workbench`、`src/settings`、`addon/content`
 
-### “已选”栏的彩色竖线压在文字上
+### “已选”栏（现在的“未归类”）的彩色竖线压在文字上
 
-- 原因：标注卡片用的 `--zest-pad` 只在侧栏定义，缺了它整条内边距失效。在“已选”栏补上定义。
+- 原因：标注卡片用的 `--zest-pad` 只在侧栏定义，缺了它整条内边距失效。在这一栏补上定义。
 - 发现：2.0.0，用户截图。
 - 测试：`tests/semantic-theme.test.cjs › the cards of 标注 have every measure they use in the workbench, too`
 
 ### 窄窗口里，“生成 Zotero 笔记”下面露出半行字
 
-- 原因：按钮栏下面还留着一段内边距，滚动的文字从那里露出来。按钮栏贴住底边。
-- 发现：2.0.0，用户截图。窄窗口，已选的条目要多到能滚动。
-- 测试：`tests/semantic-theme.test.cjs › the buttons of 已选 stand at the very bottom: no line of text shows below them`
+- 原因：按钮栏下面还留着一段内边距，滚动的文字从那里露出来。按钮栏贴住底边；这一栏后来改为“未归类”，只有列表滚动，按钮在它下面。
+- 发现：2.0.0，用户截图。窄窗口，条目要多到能滚动。
+- 测试：`tests/semantic-theme.test.cjs › the buttons of 未归类 stand at the very bottom: no line of text shows below them`
 
 ### “逐条”里的长标题在右端硬截断，没有省略号
 
@@ -198,6 +198,18 @@
 - 原因：按窗口宽度猜哪些字放得下，而英文比中文长。改为量过再让位。
 - 发现：1.7.4 之后的开发分支。用英文界面和窄窗口。
 - 测试：`tests/workbench-pages.test.cjs › a bar without room gives way step by step and gets everything back`、`scripts/ui-probe.js › workbench.everyPageFitsANarrowWindow`、`scripts/phase-e-probe.js › workbench.theFullestBarFitsEveryWindow`
+
+### 英文界面里，“证据综合”的工具栏在 560 像素宽的窗口里超出右边
+
+- 原因：三个视图和“对照、逐条”两组切换的英文名较长，又没有图标可以让位，排在一起不能换行。放不下时，每一组工具也可以换行。
+- 发现：证据综合重做时，没有发布过，Zotero 11。要用英文界面，并切到“标注”；只看中文界面发现不了。
+- 测试：`scripts/ui-probe.js › workbench.everyPageFitsANarrowWindow`
+
+### 中文问题换行后，最后一行只剩“吗？”
+
+- 原因：Zotero 所用的 Gecko 不支持 `text-wrap: pretty`，写了也不起作用。改为把最后五个字放在一起，不在其中换行。
+- 发现：证据综合重做时，没有发布过。问题要长到换行才看得出。
+- 测试：`tests/synthesis-questions.test.cjs › the last characters of a question in Chinese stay on one line`
 
 ### 设置页里的链接与说明文字同色，看不出能点
 
@@ -282,6 +294,12 @@
 - 原因：先收集内容，后查密钥。先查密钥，缺少时直接给出前往设置的按钮。
 - 发现：2.0.0 重新设计时，由测试发现。
 - 测试：`tests/ai.test.cjs › without a key the way to the settings comes first, and nothing is collected`
+
+### 选了 Ollama 的云端模型，发送前仍写“内容不会离开本机”
+
+- 原因：云端模型也用本机的地址，只看地址分不出来。改为看模型：名称带 cloud，或 Ollama 的模型列表里有 `remote_host`，就写明会发到它的云端；问不到时不作保证。
+- 发现：2.1.0 及更早。选一个云端模型，看发送前的说明。
+- 测试：`tests/ai.test.cjs › a cloud model of Ollama is not said to stay on this computer`
 
 ### 本机已有分区，仍去问 easyScholar
 
@@ -389,7 +407,7 @@
 
 - 都查：`tests/boundaries.test.cjs › the user's Extra is written only where the other lines are kept`、`tests/extra.test.cjs › replacing and deleting an owned key preserves every untouched line and ending`
 - 发布前看：在测试文库里改状态、评级、札记和标签，再撤销：“其他”字段里别的内容一个字没变。
-- 相关：`src/utils/extra.ts`、`src/cite/extraFormat.ts`、`src/reading`、`src/tags`、`src/panes/readingSection.ts`、`src/modules`
+- 相关：`src/utils/extra.ts`、`src/cite/extraFormat.ts`、`src/synthesis`、`src/reading`、`src/tags`、`src/panes/readingSection.ts`、`src/modules`
 
 ### “其他”字段里的文字、换行或自定义状态被改写
 
@@ -426,6 +444,18 @@
 - 原因：按开头几个字匹配。按分隔符匹配整段，颜色与 Emoji 分别继承，改名成功后复制规则。
 - 发现：1.7.2 及更早。
 - 测试：`tests/tag-rules.test.cjs › a branch rule covers its descendants, not tags that share its first letters`、`tests/tag-rules.test.cjs › a renamed branch keeps its style and never overwrites the target's`、`tests/tag-rename.test.cjs › a new branch name containing $ is used literally`、`tests/tag-rules.test.cjs › colour and emoji are inherited and cleared independently`
+
+### 证据综合的文件有一次没读出来，就被当作损坏移走，换成了旧的备份
+
+- 原因：读取失败和内容损坏走了同一条路。读取失败先再试两次，仍不行就不动原文件，也不写入，并在页面上说明；只有内容解析不了才另存。Zest 的设置文件也是这样。
+- 发现：证据综合重做时，由代码审查发现，没有发布过。文件被别的程序占用时才会遇到。
+- 测试：`tests/synthesis-store.test.cjs › a file that only can't be read just now is not damaged: it is tried again, then left alone`、`tests/config-write.test.cjs › a configuration that only can't be read just now stays where it is, unwritten`
+
+### 正在生成带图片的笔记时退出 Zotero，留下一条只有图片的空笔记
+
+- 原因：没有人等它写完，正文是最后写的。退出和停用时等它写完，最多约 10 秒；来不及就删掉写了一半的笔记。
+- 发现：证据综合重做时，由代码审查发现，并在 Zotero 10 和 11 里重现，没有发布过。标注里要有几十张图片。
+- 测试：`tests/synthesis-note.test.cjs › Zotero waits for a note when it closes, and takes away one that takes too long`
 
 ## 阅读数据库
 
@@ -606,11 +636,23 @@
 - 发现：1.4.11 和 1.5.0。
 - 测试：`tests/synthesis-page.test.cjs › what is saved or copied is what was listed when the menu opened`、`scripts/phase-e-probe.js › matrix.passiveAdditionKeepsOneOfThree`
 
+### 标注改了或删了，“未归类”里还是旧的
+
+- 原因：“标注”视图不在前面时只记下要重读，却被当作已经处理；从别的窗口回来时也只更新前面的视图。未归类自己判断，每个视图返回时都重读。
+- 发现：证据综合重做时，由代码审查发现，并在 Zotero 10 和 11 里重现，没有发布过。
+- 测试：`tests/synthesis-upkeep.test.cjs › 未归类 follows the library beside every view, and on return`
+
 ### 个别附件读取失败，却显示完整
 
 - 原因：失败的附件被悄悄跳过。读取不完整时有提示，并能重试。
 - 发现：1.7.1 及更早。
 - 测试：`tests/synthesis-page.test.cjs › a file that can't be read is said, the rest is shown, and a second try helps`、`tests/matrix-source.test.cjs › incomplete scans distinguish missing children and unreadable lists from linked URLs and empty files`
+
+### 按问题生成的笔记里图片有两份，后写的正文丢失
+
+- 原因：先存了带 `data:` 图片的正文，侧栏的编辑器抢先把图片导入一次。空笔记、图片和正文改用同一个通知队列，全部写完才通知；出错时删掉写了一半的笔记。
+- 发现：证据综合重做时，由原型在 Zotero 里实测发现，没有发布过。侧栏里要开着这条笔记。
+- 测试：`tests/synthesis-note.test.cjs › a picture becomes one file, and nobody hears of the note before`、`tests/synthesis-note.test.cjs › nothing is left of a note that fails halfway`、`scripts/phase-d-probe.js › synthesis.noteByQuestion`
 
 ### 生成笔记后看不到“已用 N 条标注生成笔记”
 
@@ -653,6 +695,18 @@
 - 原因：推迟重绘时把右键也算了进去。只有左键按住时推迟，并有时限。
 - 发现：2.0.0 重新设计时，由测试发现。
 - 测试：`tests/workbench-pages.test.cjs › a right click, or a release nobody heard of, never holds a repaint back for good`
+
+### 搜索没有结果时按 N，或菜单开着时列表重绘，之后证据分布不再更新
+
+- 原因：用一个标记记着“正在输入”，输入框却在看不见或已换掉的位置，没有拿到焦点，标记再也不清。改为看焦点是否真在输入框里；按 N 先清除搜索；菜单执行时按名称重新找位置。
+- 发现：证据综合重做时，由代码审查发现，并在 Zotero 10 和 11 里重现，没有发布过。
+- 测试：`tests/synthesis-upkeep.test.cjs › N after a search without a match asks in sight, and what comes later is drawn`、`tests/synthesis-upkeep.test.cjs › a menu does what it says also when all was drawn anew under it`
+
+### 双击列表靠下的证据，打开的是另一段原文
+
+- 原因：第一下单击展开原文并滚动，第二下落在别的段落上。双击打开第一下按住的那一段，单击仍立即展开。
+- 发现：证据综合重做时，由代码审查发现，并在 Zotero 10 和 11 里重现，没有发布过。证据要靠近列表底部。
+- 测试：`tests/synthesis-upkeep.test.cjs › a double click opens the passage that was pressed, whatever the first click brings under it`
 
 ### 重绘后键盘焦点丢失
 
@@ -712,6 +766,12 @@
 - 原因：没有进度，也不能停。长任务写明进度，可以停止，中间让出时间。
 - 发现：2.0.0 重新设计时，由测试发现。
 - 测试：`tests/synthesis-page.test.cjs › a very large export says that it is running and can be stopped`
+
+### 标注里有几千个连续数字时，查找关键数字要一分多钟，界面卡住
+
+- 原因：正则里不限次数的数字互相重叠，每个位置都从头再试。一个数最多认 9 位，名称和数字之间最多隔 70 个字符。
+- 发现：证据综合重做时，由原型测试发现，没有发布过。
+- 测试：`tests/key-figure.test.cjs › long rows of digits, names and signs take no time`
 
 ## 检查本身
 
