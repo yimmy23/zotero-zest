@@ -202,10 +202,12 @@ export function pageCSS(): string {
     .zest-question-text, .zest-question-conclusion { margin: 0; padding: 0 6px; border-radius: 7px; }
     .zest-question-text { padding-block: 1px; font-size: 1.04rem; font-weight: 600; }
     :is(.zest-question-text[aria-expanded], .zest-question-conclusion):hover { background-color: var(--fill-quinary); }
-    /* room for what can be done with it, which shows when the reader is there */
-    .zest-question-text { padding-inline-end: 28px; text-wrap: balance; }
-    .zest-question-more { position: absolute; inset-block-start: 3px; inset-inline-end: 9px; }
-    .zest-question:not(:hover, :focus-within) .zest-question-more { opacity: 0; }
+    .zest-question-alone .zest-question-text:hover { background-color: var(--fill-quinary); }
+    .zest-question-tail { white-space: nowrap; }
+    /* what can be done with it, over the end of its first line while the reader is there */
+    .zest-question-more { position: absolute; inset-block-start: 3px; inset-inline-end: 9px; background: linear-gradient(var(--zest-over, transparent) 0 0), var(--material-background) !important; }
+    .zest-question-more:hover, .zest-question-text:hover + .zest-question-more { --zest-over: var(--fill-quinary); }
+    .zest-question:not(:hover, :focus-within) .zest-question-more, .zest-question-text:has(> .zest-edit) + .zest-question-more { visibility: hidden; }
     .zest-question-blank { color: var(--fill-tertiary); }
     .zest-question-side { display: grid; align-content: start; gap: 2px; padding: 5px 7px; }
     .zest-question-limits { gap: 1px; padding-inline-end: 12px; }
@@ -224,10 +226,24 @@ export function pageCSS(): string {
     .zest-question-limits .zest-proof-line > * { display: inline; max-width: none; color: var(--zest-note); text-align: start; white-space: normal; }
     .zest-question-limits .zest-proof-line > b { color: var(--fill-primary); font-weight: 500; }
     .zest-questions .zest-proof-line.zest-proof-gone > * { color: var(--zest-note); font-weight: 400; }
-    .zest-question-passages { padding: 0 8px 6px; }
-    .zest-question-passage { margin: 0; padding: 1px 6px; border-radius: 7px; }
+    /* 证据详情, and below a question that is open: a ground for each side, none for the limits */
+    .zest-question-passages { display: grid; gap: 4px; padding: 1px 8px 6px; }
+    .zest-question-facing { display: grid; grid-template-columns: minmax(0, calc(var(--zest-share, 100%) - 3px)) minmax(0, 1fr); gap: 6px; }
+    .zest-question-facing > :only-child { grid-column: 1 / -1; }
+    .zest-question-block { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 4px; align-content: start; padding: 3px 6px 4px; border-radius: 7px; background-color: var(--zest-wash, transparent); }
+    .zest-question-block-limits { padding-block: 0; }
+    .zest-question-label { padding-block: 1px; color: var(--zest-ink, var(--zest-note)); font-size: .923rem; line-height: 1.54; }
+    .zest-question-facing .zest-question-label { font-weight: 600; }
+    .zest-question-passage { margin: 0; padding: 1px 4px; border-radius: 5px; }
     .zest-question-passage > .zest-annot-page { text-align: start; white-space: normal; }
-    .zest-question-passage:focus { background-color: var(--fill-quinary); }
+    .zest-question-facing .zest-page-note { color: color-mix(in srgb, var(--fill-primary) 62%, transparent); }
+    .zest-question-passage:focus { background-color: color-mix(in srgb, var(--zest-mark, var(--fill-tertiary)) 14%, transparent); }
+    .zest-question .zest-question-figure:has(> .zest-edit) { display: inline-flex; gap: 4px; align-items: center; background-color: transparent; vertical-align: top; }
+    .zest-question-figure > .zest-page-note { flex: none; }
+    .zest-question-figure > .zest-edit { min-width: 14rem; padding-inline: 5px; border-radius: 5px; background-color: var(--material-background); }
+    .zest-question-row.zest-question-alone { grid-template-columns: minmax(0, 1fr); }
+    .zest-question-alone > .zest-question-asked { padding-bottom: 2px; }
+    .zest-question-alone > .zest-btn { justify-self: start; margin: 0 8px 5px; }
     .zest-question-row :focus-visible, .zest-question-passage:focus-visible { outline-offset: -2px; }
     .zest-question-add { padding: 6px 8px 12px; }
     /* written where it will stand: the place itself is the field */
@@ -371,6 +387,7 @@ export function pageCSS(): string {
       .zest-question-asked, .zest-question-limits { grid-column: 1 / -1; }
       .zest-question-asked { padding-bottom: 1px; }
       .zest-question:not(.open) .zest-question-limits { padding: 0 14px 4px; }
+      .zest-question-facing { grid-template-columns: minmax(0, 1fr); gap: 4px; }
       .zest-question-side:empty:is(.zest-question-limits), .zest-question.open .zest-question-limits { display: none; }
     }
     @media (max-width: 860px) {

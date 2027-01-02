@@ -29,8 +29,8 @@ import {
 } from "./sorting";
 import { watchPapers } from "./watch";
 
-type View = "map" | "marks";
-const VIEWS: readonly View[] = ["map", "marks"];
+type View = "map" | "detail" | "marks";
+const VIEWS: readonly View[] = ["map", "detail", "marks"];
 
 interface Seen {
   view: View;
@@ -49,8 +49,8 @@ const NARROW = 760;
 
 /**
  * 证据综合 / Evidence Synthesis: questions, and what several papers say for and
- * against an answer. 证据分布 shows all of it at a glance; 标注 is where
- * passages are found and picked. Only the view in front does anything.
+ * against an answer. 证据分布 shows all of it at a glance, 证据详情 what the
+ * passages say; 标注 is where they are found and picked. Only the view in front does anything.
  */
 export function mountSynthesis(
   win: Window,
@@ -122,6 +122,7 @@ export function mountSynthesis(
     painted: () => syncSave(),
   });
   const questions = createQuestions(win, context, page, {
+    isDetail: () => state.view === "detail",
     opened: state.opened,
     sorting,
     aim(id) {
@@ -139,7 +140,7 @@ export function mountSynthesis(
           notes.fromQuestions({ ...sorting.now(), questions: [question] })
       : undefined,
   });
-  const front = () => (state.view === "map" ? questions : marks);
+  const front = () => (state.view === "marks" ? marks : questions);
   const pool = createPool(win, context, {
     notices,
     exporter,
@@ -206,7 +207,8 @@ export function mountSynthesis(
   const isNarrow = () => (win.top ?? win).innerWidth < NARROW;
   const layout = () =>
     isNarrow() ? (`${state.view}-narrow` as const) : state.view;
-  const isOpen = () => state.pool[layout()] ?? layout() === "marks";
+  const isOpen = () =>
+    state.pool[layout()] ?? /^(marks|detail)$/.test(layout());
 
   function placePool() {
     page.root.classList.toggle("zest-page-stacked", isNarrow());
@@ -267,12 +269,12 @@ export function mountSynthesis(
 
   function sort(side: Side) {
     if (pool.holdsFocus) pool.file(side);
-    else if (state.view === "map") questions.move(side);
+    else if (state.view !== "marks") questions.move(side);
     else if (marks.at) file(looseOf(pickIDOf(marks.at)), side);
   }
   const back = () => {
     if (pool.holdsFocus) pool.remove();
-    else if (state.view === "map") questions.putBack();
+    else if (state.view !== "marks") questions.putBack();
   };
 
   function goTo(found: Placed) {
@@ -292,19 +294,19 @@ export function mountSynthesis(
   }
 
   function arrange() {
-    const map = state.view === "map";
+    const asked = state.view !== "marks";
     page.say();
-    questions.node.hidden = !map;
+    questions.node.hidden = !asked;
     // each view has a search of its own
-    (map ? marks : questions).find.node.remove();
+    (asked ? marks : questions).find.node.remove();
     page.end.append(front().find.node);
     for (const node of [marks.layout, marks.applied, marks.filter, save])
-      node.hidden = map;
-    if (map) marks.hide();
+      node.hidden = asked;
+    if (asked) marks.hide();
     placePool();
     if (active) recount();
-    questions.setActive(active && map);
-    marks.setActive(active && !map);
+    questions.setActive(active && asked);
+    marks.setActive(active && !asked);
   }
 
   function exportLines(): MenuLines {
@@ -354,7 +356,7 @@ export function mountSynthesis(
       : getString("synthesis-pool");
     toggle.lastElementChild!.textContent = toggle.title = text;
     pool.refresh();
-    if (state.view === "map") return;
+    if (state.view !== "marks") return;
     placed = sorting.placed();
     marks.mark();
     syncSave();
@@ -379,7 +381,7 @@ export function mountSynthesis(
   });
   const stopFile = followFile(notices);
   const stopWatching = watchPapers("synthesis", (ids) => {
-    if (state.view === "map" && questions.concerns(ids)) questions.paint();
+    if (state.view !== "marks" && questions.concerns(ids)) questions.paint();
     // a passage in 未归类 may be from a paper that isn't in this list
     if (!marks.changed(ids) && pool.concerns(ids)) catchUp();
   });
@@ -395,11 +397,11 @@ export function mountSynthesis(
     Delete: back,
     Backspace: Zotero.isMac ? back : undefined,
     l: () => void reveal(),
-    n: () => state.view === "map" && questions.ask(),
+    n: () => state.view !== "marks" && questions.ask(),
     "/": () => front().find.focus(),
     Escape: () => {
       if (front().find.clear()) return;
-      if (state.view === "map" || !marks.widen()) context.close();
+      if (state.view !== "marks" || !marks.widen()) context.close();
     },
   });
   arrange();
@@ -410,7 +412,7 @@ export function mountSynthesis(
     scoped: () => turn("marks"),
     returned: () => {
       // a group can have gone, and nobody says so
-      if (state.view === "map") questions.paint();
+      if (state.view !== "marks") questions.paint();
       else if (marks.dirty || context.scope.live()) marks.load();
       else {
         // the settings may have been open: names of colours, the AI

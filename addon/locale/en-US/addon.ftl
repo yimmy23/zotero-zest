@@ -830,6 +830,7 @@ synthesis-note-figure = Key figure: { $figure }
 synthesis-no-conclusion = No conclusion yet.
 synthesis-view = View
 synthesis-view-map = Evidence map
+synthesis-view-detail = Evidence details
 synthesis-view-marks = Annotations
 synthesis-holds = { $papers ->
         [one] 1 paper
@@ -850,7 +851,6 @@ synthesis-conclusion-hint = Add a conclusion
 synthesis-first-how = Then sort annotations as for, against or limits, and write a conclusion.
 synthesis-first-marks = Browse annotations
 synthesis-gather = Add annotations
-synthesis-limits = Limits
 synthesis-figure = Key figure
 synthesis-gone-trash = In the trash
 synthesis-gone-deleted = Annotation deleted

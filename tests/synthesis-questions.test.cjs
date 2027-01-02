@@ -402,3 +402,121 @@ test("annotations are read when they are looked at; asking for papers leads ther
   assert.deepEqual(t.asked(), ["Changed meanwhile", SECOND]);
   assert.deepEqual(t.did.logged, []);
 });
+
+/* ------------------------------------------------------------------ */
+/* 证据详情                                                            */
+
+test("the details show every passage in full, a ground for each side and none for the limits", async () => {
+  const t = setup();
+  await t.show();
+  await t.view("detail");
+  assert.deepEqual(t.asked(), [FIRST, SECOND]);
+  assert.equal(t.all(".zest-proof").length, 0);
+  assert.equal(t.find(".zest-pool").hidden, false, "what is left is at hand");
+  const [box, next] = t.all(".zest-question");
+  assert.deepEqual(
+    box
+      .querySelectorAll(".zest-question-label")
+      .map((label) => label.textContent),
+    ["synthesis-side-for", "synthesis-side-against", "synthesis-side-limits"],
+  );
+  const [helps, doesNot, limits] = box.querySelectorAll(".zest-question-block");
+  assert.ok(helps.classList.contains("zest-hue-blue"));
+  assert.ok(doesNot.classList.contains("zest-hue-orange"));
+  assert.doesNotMatch(limits.className, /zest-hue/);
+  for (const source of box.querySelectorAll(".zest-annot-source"))
+    assert.doesNotMatch(source.className, /zest-hue/, "not the annotation's");
+  assert.equal(
+    t.passage(t.marks.after).textContent,
+    "Ames 2017 · synthesis-page[4] Given after surgery only. 限于术后",
+  );
+  const facing = box.querySelector(".zest-question-facing");
+  const share = parseInt(facing.style.getPropertyValue("--zest-share"), 10);
+  assert.ok(share > 50 && share <= 68, `${share}: where there is more to read`);
+  assert.ok(next.querySelector(".zest-question-alone > button"), "add some");
+  // with one side alone there is nothing to share
+  t.passage(t.marks.none).focus();
+  await t.press("Delete");
+  assert.equal(
+    t.find(".zest-question-facing").style.getPropertyValue("--zest-share"),
+    "",
+  );
+  assert.equal(t.all(".zest-question-block").length, 2);
+  assert.deepEqual(t.did.logged, []);
+});
+
+test("in the details the same keys walk, sort and write", async () => {
+  const t = setup();
+  await t.show();
+  await t.press("ArrowRight", t.at("conclusion-q1"));
+  const name = (mark) => `passage-q1-user/${mark.key}`;
+  assert.equal(t.focused(), `proof-q1-user/${t.marks.none.key}`);
+  await t.view("detail");
+  assert.equal(
+    t.find('.zest-questions [tabindex="0"]').dataset.focus,
+    name(t.marks.none),
+    "the place is the same one as before",
+  );
+  t.at("question-q1").focus();
+  const walk = async (...keys) => {
+    const seen = [];
+    for (const key of keys) {
+      await t.press(key);
+      seen.push(t.focused());
+    }
+    return seen;
+  };
+  const { survival, response, none, after } = t.marks;
+  assert.deepEqual(
+    await walk("ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"),
+    [
+      "conclusion-q1",
+      name(survival),
+      name(response),
+      name(after),
+      "question-q2",
+    ],
+  );
+  await walk("ArrowUp", "ArrowUp");
+  assert.deepEqual(
+    await walk("ArrowRight", "ArrowDown", "ArrowUp", "ArrowUp", "ArrowDown"),
+    [name(none), name(after), name(response), name(survival), name(response)],
+  );
+  assert.deepEqual(await walk("ArrowRight", "ArrowUp"), [
+    name(none),
+    "conclusion-q1",
+  ]);
+  // to the other side, and back
+  t.passage(none).focus();
+  await t.press("1");
+  assert.equal(t.one().questions[0].evidence.at(-1).side, "for");
+  assert.equal(t.focused(), name(none));
+  await t.press("z", t.passage(none), { ctrlKey: true });
+  // the figure is written at the end of its passage, and stays in sight
+  await t.press("F2", t.passage(survival));
+  assert.equal(t.field().value, "HR 0.64");
+  await t.type("HR 0.64, adjusted");
+  await t.press("Enter");
+  assert.match(
+    t.passage(survival).textContent,
+    /synthesis-figure HR 0\.64, adjusted$/,
+  );
+  assert.equal(t.focused(), name(survival));
+  // the question itself is reworded with a click
+  await t.click(t.at("question-q2"));
+  await t.type("Is it really safe?");
+  await t.press("Enter");
+  assert.deepEqual(t.asked(), [FIRST, "Is it really safe?"]);
+  assert.deepEqual(t.did.logged, []);
+});
+
+test("below the cells the sides stand as the cells do", async () => {
+  const t = setup();
+  await t.show();
+  await t.click(t.at("question-q1"));
+  assert.deepEqual(t.texts(".zest-question-label"), [
+    "synthesis-side-against",
+    "synthesis-side-for",
+    "synthesis-side-limits",
+  ]);
+});

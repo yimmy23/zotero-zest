@@ -22,7 +22,7 @@ import {
   type Synthesis,
 } from "../synthesis/model";
 import { syntheses } from "../synthesis/store";
-import { hueOf, setHue, type Hue } from "../ui/hues";
+import { setHue, type Hue } from "../ui/hues";
 import { icon, iconButton } from "../ui/icons";
 import { openPopup, type MenuLines } from "../ui/popup";
 import { afterPress } from "../ui/press";
@@ -51,6 +51,8 @@ const SIDE_HUES: Partial<Record<Side, Hue>> = {
   for: "blue",
   against: "orange",
 };
+/** the column of the keys for what stands beside other passages */
+const RIGHT = 4;
 /** a comment this short is a label: "主要终点" says less than the passage */
 const LABEL = 3;
 
@@ -75,16 +77,42 @@ interface Place extends Stop {
   one?: Evidence;
 }
 
+/** How much there is to read, to give it its share of the width. */
+const wordCount = (papers: Papers) =>
+  papers
+    .flat()
+    .reduce(
+      (sum, { one, row }) =>
+        sum +
+        (row ? row.text.length + row.comment.length + 20 : one.was.length),
+      0,
+    );
+
+/** Not "吗？" alone on a line: the last few characters stay together. */
+function together(node: HTMLElement, text: string) {
+  const [tail] = /[\u3001-\u9fff\uff00-\uffef]{5}$/.exec(text) ?? [""];
+  const last = node.ownerDocument!.createElement("span");
+  last.className = "zest-question-tail";
+  last.textContent = tail;
+  node.append(
+    text.slice(0, text.length - tail.length),
+    ...(tail ? [last] : []),
+  );
+  return node;
+}
+
 /**
  * 证据分布: a line per question, what speaks against it and for it on either
  * side of the middle, every paper once on a side. The passages themselves open
- * below, and everything is written where it stands.
+ * below, and everything is written where it stands. 证据详情 has the same
+ * questions with all their passages in sight, and no cells.
  */
 export function createQuestions(
   win: Window,
   context: WorkbenchContext,
   page: ReturnType<typeof pageFrame>,
   {
+    isDetail,
     opened,
     sorting,
     deeds,
@@ -93,6 +121,8 @@ export function createQuestions(
     act,
     note,
   }: {
+    /** 证据详情 is in front, not 证据分布 */
+    isDetail(): boolean;
     /** the questions whose passages are in sight */
     opened: Set<string>;
     sorting: Sorting;
@@ -111,7 +141,6 @@ export function createQuestions(
   const { el, action, search } = pageElements(doc);
   const node = el("div", "zest-questions");
   node.setAttribute("role", "grid");
-  node.setAttribute("aria-label", getString("synthesis-view-map"));
   const keys = new GridKeys<Place>(node);
   const paint = afterPress(node, draw);
   const awaitLibrary = libraryWaiter(() => changed());
@@ -119,6 +148,8 @@ export function createQuestions(
   let disposed = false;
   /** something is being written: nothing is drawn until that is over */
   let writing = false;
+  /** the view that is drawn */
+  let drawn: boolean | undefined;
   let query = "";
   /** the passage that was asked for in its cell above */
   let wanted = "";
@@ -165,16 +196,28 @@ export function createQuestions(
     const shown = all.filter((each) => matchesText(wordsOf(each), query));
     order = shown.map(({ question }) => question.id);
     const { scrollTop } = node;
+    const turned = drawn !== undefined && drawn !== isDetail();
+    drawn = isDetail();
+    const before = keys.tab?.node.dataset.focus ?? "";
     const { again, focus } = keys.reset();
+    node.setAttribute(
+      "aria-label",
+      getString(`synthesis-view-${drawn ? "detail" : "map"}`),
+    );
     node.textContent = "";
     node.hidden = !shown.length && !!questions.length;
     if (questions.length) {
-      node.append(head());
+      if (!drawn) node.append(head());
       for (const each of shown) node.append(line(each));
       node.append(adding());
     } else node.append(first());
     node.scrollTop = scrollTop;
     again();
+    if (turned) {
+      const same = named(before);
+      if (same) keys.enter(same);
+      keys.tab?.node.scrollIntoView?.({ block: "nearest" });
+    }
     if (!keys.tab) keys.enter(keys.lines[0]?.flat()[0]);
     focus();
     if (wanted) {
@@ -195,16 +238,19 @@ export function createQuestions(
     context.arrived();
   }
 
-  /** In a narrow window an open question has its limits only below it. */
+  /**
+   * 证据详情 has no cells, and in a narrow window an open question has its
+   * limits only below it.
+   */
   function named(name: string): Place | undefined {
     const each = (wantedName: string) =>
       keys.lines
         .flat(2)
         .find(({ node: box }) => box.dataset.focus === wantedName);
     const found = each(name);
-    return found && hidden(found)
-      ? (each(name.replace(/^proof/, "passage")) ?? found)
-      : found;
+    return found && !hidden(found)
+      ? found
+      : (each(name.replace(/^proof/, "passage")) ?? found);
   }
 
   /** What is in sight, how much it is, and whether it is all there. */
@@ -268,24 +314,31 @@ export function createQuestions(
   function line({ question, sides }: Shown) {
     const { id, evidence } = question;
     const stops: Place[][] = [[], [], [], []];
-    const isOpen = opened.has(id) && evidence.length > 0;
+    const isOpen = (isDetail() || opened.has(id)) && evidence.length > 0;
     const box = el("section", `zest-question${isOpen ? " open" : ""}`);
     box.setAttribute("role", "rowgroup");
     const row = el("div", "zest-question-row");
     row.setAttribute("role", "row");
     row.append(asked(stops, question, isOpen));
+    box.append(row);
+    if (isDetail()) {
+      row.classList.add("zest-question-alone");
+      if (!isOpen) row.append(nothing(stops, question, 0));
+      keys.lines.push(stops);
+      if (isOpen) box.append(passages(question, sides));
+      return box;
+    }
     for (const side of COLUMNS) {
       const cell = el("div", `zest-question-side zest-question-${side}`);
       cell.setAttribute("role", "gridcell");
       for (const entries of sides[side])
         cell.append(proof(stops, question, side, entries));
       if (!evidence.length && side === "for")
-        cell.append(nothing(stops, question));
+        cell.append(nothing(stops, question, 2));
       row.append(cell);
     }
-    box.append(row);
-    if (isOpen) box.append(passages(stops, question, sides));
     keys.lines.push(stops);
+    if (isOpen) box.append(passages(question, sides));
     return box;
   }
 
@@ -316,11 +369,24 @@ export function createQuestions(
     const { id, text, conclusion, evidence } = question;
     const box = el("div", "zest-question-asked");
     box.setAttribute("role", "rowheader");
-    const title = el("h3", "zest-question-text", text);
-    title.title = getString("synthesis-question-tip");
+    const title = together(el("h3", "zest-question-text"), text);
+    title.title = isDetail()
+      ? `${getString("synthesis-question-edit")} (F2)`
+      : getString("synthesis-question-tip");
     title.setAttribute("role", "button");
-    if (evidence.length) title.setAttribute("aria-expanded", String(isOpen));
+    if (evidence.length && !isDetail())
+      title.setAttribute("aria-expanded", String(isOpen));
+    const reword = () =>
+      edit(title, {
+        value: text,
+        label: "synthesis-question",
+        hint: "synthesis-question-hint",
+        // a question can't go by being emptied
+        save: (one, next) => write(one, id, { text: next.trim() || text }),
+      });
     const turn = () => {
+      // all of it is open there
+      if (isDetail()) return reword();
       if (!evidence.length) return;
       if (!opened.delete(id)) opened.add(id);
       changed();
@@ -333,14 +399,7 @@ export function createQuestions(
         question,
         enter: turn,
         press: turn,
-        edit: () =>
-          edit(title, {
-            value: text,
-            label: "synthesis-question",
-            hint: "synthesis-question-hint",
-            // a question can't go by being emptied
-            save: (one, next) => write(one, id, { text: next.trim() || text }),
-          }),
+        edit: reword,
       },
       `question-${id}`,
     );
@@ -399,14 +458,14 @@ export function createQuestions(
   }
 
   /** Where the evidence of a question will be, as long as there is none. */
-  function nothing(stops: Place[][], question: Question) {
+  function nothing(stops: Place[][], question: Question, column: number) {
     const run = () => gather(question);
     const button = action(getString("synthesis-gather"), {
       name: "gather",
       run,
     });
     const name = `gather-${question.id}`;
-    stop(stops, 2, { node: button, question, enter: run }, name);
+    stop(stops, column, { node: button, question, enter: run }, name);
     return button;
   }
 
@@ -475,85 +534,133 @@ export function createQuestions(
       edit:
         side === "limits"
           ? undefined
-          : () =>
-              edit(figure, {
-                value: one.figure ?? found,
-                label: "synthesis-figure",
-                // what the passage says itself goes on following it
-                save: (all, next) =>
-                  setFigure(
-                    all,
-                    id,
-                    one.ref,
-                    next.trim() === found ? undefined : next,
-                  ),
-              }),
+          : () => edit(figure, figureEdit(id, one, row)),
     };
   }
 
-  /** The passages of a question in full, side by side with nothing. */
-  function passages(
+  function figureEdit(id: string, one: Evidence, row: MatrixRow): Edit {
+    const found = keyFigure(row.text, row.comment);
+    return {
+      value: one.figure ?? found,
+      label: "synthesis-figure",
+      // what the passage says itself goes on following it
+      save: (all, next) =>
+        setFigure(all, id, one.ref, next.trim() === found ? undefined : next),
+    };
+  }
+
+  /**
+   * The passages of a question in full. What speaks for and against it is side
+   * by side, each on the ground of its side and as wide as it has words.
+   */
+  function passages(question: Question, sides: Shown["sides"]) {
+    const box = el("div", "zest-question-passages");
+    box.setAttribute("role", "row");
+    // below the cells it is as they are; alone it begins with what is for it
+    const facing = (isDetail() ? SIDES : COLUMNS).filter(
+      (side) => side !== "limits" && sides[side].length,
+    );
+    if (facing.length) {
+      const stops: Place[][] = [[], [], [], [], []];
+      const pair = el("div", "zest-question-facing");
+      const [left, right] = facing.map((side) => wordCount(sides[side]));
+      if (right)
+        pair.style.setProperty(
+          "--zest-share",
+          `${Math.round(100 * Math.min(0.68, Math.max(0.32, left / (left + right))))}%`,
+        );
+      facing.forEach((side, i) =>
+        pair.append(block(stops, i ? RIGHT : 0, question, side, sides[side])),
+      );
+      box.append(pair);
+      keys.lines.push(stops);
+    }
+    if (sides.limits.length) {
+      const stops: Place[][] = [[]];
+      box.append(block(stops, 0, question, "limits", sides.limits));
+      keys.lines.push(stops);
+    }
+    return box;
+  }
+
+  function block(
     stops: Place[][],
+    column: number,
     question: Question,
-    sides: Shown["sides"],
+    side: Side,
+    papers: Papers,
+  ) {
+    const box = el("div", `zest-question-block zest-question-block-${side}`);
+    box.setAttribute("role", "gridcell");
+    setHue(box, SIDE_HUES[side]);
+    const list = el("div");
+    for (const entry of papers.flat())
+      list.append(passage(stops, column, question, side, entry));
+    box.append(
+      el("span", "zest-question-label", getString(`synthesis-side-${side}`)),
+      list,
+    );
+    return box;
+  }
+
+  function passage(
+    stops: Place[][],
+    column: number,
+    question: Question,
+    side: Side,
+    { one, row, why }: Entry<Evidence>,
   ) {
     const { id } = question;
-    const line = el("div", "zest-question-passages");
-    line.setAttribute("role", "row");
-    const cell = el("div");
-    cell.setAttribute("role", "gridcell");
-    line.append(cell);
-    for (const side of COLUMNS)
-      sides[side].flat().forEach(({ one, row, why }, i) => {
-        const box = el("p", "zest-question-passage");
-        if (!i)
-          box.append(
-            el(
-              "span",
-              "zest-page-note",
-              getString(
-                side === "limits"
-                  ? "synthesis-limits"
-                  : `synthesis-side-${side}`,
-              ),
-            ),
-            " ",
-          );
-        if (row) {
-          const { text, comment, type, color } = row;
-          const source = sourceButton(doc, row);
-          source.tabIndex = -1;
-          source.classList.add("zest-annot-source");
-          setHue(source, hueOf(color));
-          box.append(source, " ", text || comment || wordless(type));
-          if (text && comment)
-            box.append(" ", el("span", "zest-page-note", comment));
-        } else {
-          box.append(
-            el(
-              "span",
-              "zest-page-note",
-              [one.was, absenceText(why)].filter(Boolean).join(" · "),
-            ),
-          );
-        }
-        cell.append(box);
-        stop(
-          stops,
-          0,
-          {
-            node: box,
-            row,
-            question,
-            one,
-            enter: () => row && open(row),
-            // it stands in the cell above
-            edit: () => named(`proof-${id}-${one.ref}`)?.edit?.(),
-          },
-          `passage-${id}-${one.ref}`,
+    const box = el("p", "zest-question-passage");
+    // below the cells the figure stands above
+    let change = () => named(`proof-${id}-${one.ref}`)?.edit?.();
+    if (row) {
+      const { text, comment, type } = row;
+      const source = sourceButton(doc, row);
+      source.tabIndex = -1;
+      // in the colour of its side: here a colour says nothing else
+      source.classList.add("zest-annot-source");
+      box.append(source, " ", text || comment || wordless(type));
+      if (text && comment)
+        box.append(" ", el("span", "zest-page-note", comment));
+      if (isDetail() && side !== "limits") {
+        // the passage has its own; only what the reader wrote is to be added
+        const figure = el("span", "", one.figure);
+        const line = el("span", "zest-question-figure");
+        line.hidden = !one.figure;
+        line.append(
+          el("span", "zest-page-note", getString("synthesis-figure")),
+          " ",
+          figure,
         );
-      });
-    return line;
+        box.append(" ", line);
+        change = () => {
+          line.hidden = false;
+          edit(figure, figureEdit(id, one, row));
+        };
+      }
+    } else
+      box.append(
+        el(
+          "span",
+          "zest-page-note",
+          [one.was, absenceText(why)].filter(Boolean).join(" · "),
+        ),
+      );
+    stop(
+      stops,
+      column,
+      {
+        node: box,
+        row,
+        question,
+        one,
+        enter: () => row && open(row),
+        edit: change,
+      },
+      `passage-${id}-${one.ref}`,
+    );
+    return box;
   }
 
   /* ---- writing ---- */
@@ -707,6 +814,11 @@ export function createQuestions(
     else if (key === "F2") stop.edit?.();
     else {
       let to = keys.next(stop.at, key);
+      const [at, column] = stop.at;
+      const leaves = !to || to.at[0] !== at || to.at[1] !== column;
+      // above and below passages that are side by side is what both share
+      if (column === RIGHT && leaves && !/^Arrow(Left|Right)/.test(key))
+        to = keys.next([at, 0, key === "ArrowUp" ? 0 : Infinity], key);
       // in a narrow window an open question has no column of limits
       while (to && hidden(to) && /^Arrow/.test(key)) to = keys.next(to.at, key);
       if (!to || hidden(to)) return;
