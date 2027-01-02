@@ -195,6 +195,9 @@ These are not style preferences. Breaking one is a bug even if everything still 
   the old value), `renderCell` reads need `redrawAll`. Adding a control to the settings without
   adding its pref there produces a setting that silently does nothing until something else invalidates
   the tree.
+- A new default for new readers only is written once by `src/features.ts` (`FIRST_COLUMNS`), not
+  shipped in `addon/prefs.js`. Zotero keeps no choice that equals what ships, so a switch that somebody
+  turned off would come back on.
 - **Fixing a class of bug means sweeping its siblings**: after any fix, `grep -rn` the repo for
   the same shape and fix or report every other instance (the 2026-08-25 audit found three shipped
   fixes — CRLF preservation, `onItemChange` visibility, `keepZero` — whose twins were missed).

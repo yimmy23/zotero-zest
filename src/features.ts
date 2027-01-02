@@ -32,6 +32,11 @@ import {
   installExportPatch,
   uninstallExportPatch,
 } from "./modules/exportPatch";
+import {
+  OFFER_PREFS,
+  offerTables,
+  startTableOffer,
+} from "./modules/journalTables";
 import { registerMenus, unregisterMenus } from "./modules/menus";
 import { stopAbstractFetches } from "./panes/abstractSource";
 import { stopAbstractTranslations } from "./panes/abstractTranslation";
@@ -136,6 +141,25 @@ const RETIRED_PREFS = [
   "rank.textColor",
   "textTags.textColor",
 ];
+
+/**
+ * What a new reader sees from the first day, besides the columns that ship
+ * switched on. It can't ship that way: see column.pubtags.enable in prefs.js.
+ */
+const FIRST_COLUMNS = [
+  "column.pubtags.enable",
+  "column.citations.enable",
+] as const;
+
+/** Zest has never run in this profile. To be asked before its file is opened. */
+async function isNew(): Promise<boolean> {
+  if (getPref("migrated")) return false;
+  try {
+    return !!zestDB.path && !(await IOUtils.exists(zestDB.path));
+  } catch {
+    return false;
+  }
+}
 
 /** The journal column of 1.0.9 and older, and of 1.4.5 and older. */
 const OLD_RANK_FIELDS = ["sciup,sciif,sci", "sciup,sci,sciif"];
@@ -358,7 +382,13 @@ export const features: readonly Feature[] = [
       unlinkMessages(win);
     }),
   },
-  { id: "old settings", start: () => migratePrefs() },
+  {
+    id: "old settings",
+    async start() {
+      if (await isNew()) for (const name of FIRST_COLUMNS) setPref(name, true);
+      migratePrefs();
+    },
+  },
   { id: "keys", start: () => void tidySecrets() },
   {
     id: "settings and cache files",
@@ -510,6 +540,15 @@ export const features: readonly Feature[] = [
       together(unregisterColumns, () => {
         refreshAllRows();
       }),
+  },
+  {
+    // after the columns, which read the tables that are here
+    id: "journal tables",
+    start: () =>
+      together(
+        startTableOffer(),
+        follow(OFFER_PREFS, () => offerTables()),
+      ),
   },
   {
     // after the columns, which the layouts need, and gone before them
