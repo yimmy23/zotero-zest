@@ -52,13 +52,17 @@ export function progressText(job: Job): string {
     { args },
   );
   const now = tidy(words);
-  return job.swapped ? `${getString("translate-swapped")} ${now}` : now;
+  return job.swapped ? `${swappedText(job)} ${now}` : now;
 }
+
+const swappedText = ({ service }: Job) =>
+  tidy(
+    getString("translate-swapped", { args: { source: serviceName(service) } }),
+  );
 
 /** How it ended, if that needs saying. */
 export function endingText(job: Job): string {
-  if (job.state === "done" && job.swapped && job.shown)
-    return getString("translate-swapped");
+  if (job.state === "done" && job.swapped && job.shown) return swappedText(job);
   if (job.state === "same") return getString("translate-same");
   if (job.state === "stopped") return getString("translate-stopped");
   if (job.state === "busy")
