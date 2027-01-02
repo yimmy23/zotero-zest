@@ -453,7 +453,7 @@ translate-stalled =
         [1] { $source } sent nothing new for { $seconds } s, one character so far
        *[other] { $source } sent nothing new for { $seconds } s, { $count } characters so far
     }
-translate-swapped = Your translation service gave no translation, so Microsoft Translator was asked.
+translate-swapped = Your translation service gave no translation, so { $source } was asked.
 translate-same = The text is in this language already.
 translate-stopped = Translation stopped.
 translate-stop = Stop
@@ -1183,7 +1183,7 @@ set-side-annots-about = Annotations by color; click one to open it
 set-side-info-about = Ranks, impact factor, citations, abstract
 set-side-abstract = Show the abstract
 set-side-translate = Abstracts are translated by
-set-side-translate-hint = Translations are kept on this computer, so none is asked for twice, except those where Microsoft had to stand in. Automatic: first the service you chose in Translate for Zotero; Microsoft Translator if that is missing or fails.
+set-side-translate-hint = Translations are kept on this computer, so none is asked for twice, except those where another service had to stand in. Automatic: first the service you chose in Translate for Zotero; if that is missing or fails, Microsoft Translator, which is free, and then Google in Translate for Zotero.
 set-side-translate-auto = Automatic
 set-side-translate-plugin = Translate for Zotero only
 set-side-translate-microsoft = Microsoft Translator only

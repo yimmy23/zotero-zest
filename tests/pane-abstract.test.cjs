@@ -654,6 +654,27 @@ test("a hidden pane draws nothing, and has the result when it is back", async ()
   assert.equal(s.text(), "译文");
 });
 
+test("while Google stands in for Microsoft, Microsoft is not offered", async () => {
+  const s = setup({ papers: [{ abstract: LINES }] });
+  const tasks = streaming(s);
+  const { services } = s.Zotero.PDFTranslate.data.translate;
+  services.getAllServices = () => [{ id: "gpt" }, { id: "googleapi" }];
+  s.main.XMLHttpRequest = class {
+    open() {}
+    setRequestHeader() {}
+    send() {
+      this.status = 500;
+      this.onload();
+    }
+    abort() {}
+  };
+  await s.press(".zest-abstract-translate");
+  tasks[0].end("", "fail");
+  await s.pass(12_000);
+  assert.equal(tasks[1].service, "googleapi");
+  assert.equal(s.pane.find(".zest-abstract-switch").hidden, true);
+});
+
 test("Microsoft is never asked silently", async () => {
   const s = setup({ papers: [{ abstract: LINES }] });
   s.main.XMLHttpRequest = class {
@@ -668,7 +689,7 @@ test("Microsoft is never asked silently", async () => {
   };
   await s.press(".zest-abstract-translate");
   assert.equal(s.text(), "微软的译文");
-  assert.equal(s.said(), "translate-swapped");
+  assert.equal(s.said(), "translate-swapped[translate-microsoft]");
   assert.match(
     s.pane.text(".zest-info-abstract-source"),
     /translate-microsoft/,

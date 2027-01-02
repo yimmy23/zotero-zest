@@ -81,7 +81,10 @@ function setup({
           data: {
             translate: {
               services: {
-                getServiceNameByID: () => "DeepSeek🗝️",
+                getAllServices: () =>
+                  ["googleapi", "gpt"].map((id) => ({ id })),
+                getServiceNameByID: (id) =>
+                  id === "gpt" ? "DeepSeek🗝️" : "Google(API)",
                 async runTranslationTask(task, options) {
                   tasks.push({ raw: task.raw, task, options });
                   task.result = "";
@@ -365,7 +368,177 @@ test("a network that swallows requests costs a title five seconds, not thirty", 
   const job = s.translator.job(TITLE, "title");
   void s.translator.start(job);
   await s.pass(6_000);
-  assert.deepEqual([job.text, job.via, job.swapped], ["译题", "plugin", true]);
+  assert.deepEqual([job.text, job.via, job.swapped], ["译题", "google", true]);
+});
+
+test("a title goes to the free services only, the user's own takes a click", async () => {
+  const s = setup({
+    edge: () => 500,
+    service: (task) => {
+      if (task.service === "gpt") return success("付费译题")(task);
+      task.status = "fail";
+    },
+  });
+  const jobs = [];
+  for (let i = 0; i < 2; i++) {
+    const job = s.translator.job(`${TITLE} ${i}`, "title");
+    jobs.push(job);
+    s.follow(job);
+    void s.translator.startAlone(job);
+    await s.pass(1_000);
+    void s.translator.start(job);
+    await s.pass(1_000);
+    assert.equal(job.state, "failed");
+  }
+  const asked = s.tasks.map(({ task }) => task.service);
+  assert.deepEqual([...new Set(asked)], ["googleapi"]);
+  assert.equal(s.translator.spare("title"), "DeepSeek");
+  assert.equal(s.translator.spare("abstract"), undefined);
+  void s.translator.start(jobs[0], { via: "plugin" });
+  await s.pass();
+  assert.deepEqual([jobs[0].text, jobs[0].via], ["付费译题", "plugin"]);
+});
+
+test("after Microsoft failed, the next titles go to Google at once", async () => {
+  let works = false;
+  const s = setup({
+    edge: (texts) => (works ? texts.map(() => "微") : 500),
+    service: success("译题"),
+  });
+  for (let i = 0; i < 3; i++) {
+    const job = s.translator.job(`${TITLE} ${i}`, "title");
+    s.follow(job);
+    void s.translator.startAlone(job, NEXT);
+    await s.pass(1_000);
+    assert.deepEqual(
+      [job.text, job.via, job.swapped],
+      ["译题", "google", true],
+    );
+  }
+  // The first title and those after it; then nobody asks Microsoft.
+  assert.equal(s.sent.length, 2);
+  // A click finds that it works again.
+  works = true;
+  void s.translator.start(s.translator.job(`${TITLE} 8`, "title"));
+  await s.pass(1_000);
+  const job = s.translator.job(`${TITLE} 9`, "title");
+  s.follow(job);
+  void s.translator.startAlone(job);
+  await s.pass(1_000);
+  assert.equal(job.via, "microsoft");
+});
+
+test("who may be asked, in which order", () => {
+  const s = setup({ service: success("译文") });
+  const order = (kind) => [...s.translator.order(kind)];
+  assert.deepEqual(order("title"), ["microsoft", "google"]);
+  assert.deepEqual(order("abstract"), ["plugin", "microsoft", "google"]);
+  // Google is the user's own: once is enough, and it costs nothing.
+  s.prefs[`${ROOT}translateSource`] = "googleapi";
+  assert.deepEqual(order("abstract"), ["plugin", "microsoft"]);
+  assert.equal(s.translator.spare("title"), undefined);
+  const fixed = setup({ choice: "microsoft", service: success("译文") });
+  assert.deepEqual([...fixed.translator.order("abstract")], ["microsoft"]);
+  assert.equal(fixed.translator.spare("title"), undefined);
+});
+
+test("an abstract gets to Google when the two before it fail", async () => {
+  const s = setup({
+    edge: () => 500,
+    service: (task) => {
+      if (task.service === "googleapi") return success("谷歌译文")(task);
+      task.status = "fail";
+    },
+  });
+  const job = s.translator.job(ABSTRACT, "abstract");
+  void s.translator.start(job);
+  await s.pass();
+  assert.deepEqual(
+    [job.text, job.via, job.service, job.swapped],
+    ["谷歌译文", "google", "Google(API)", true],
+  );
+});
+
+test("Google finds out the language when nobody knows it", async () => {
+  const s = setup({ edge: () => 500, service: success("译题") });
+  const title = "Behandling av hjertesvikt hos eldre";
+  void s.translator.start(s.translator.job(title, "title"));
+  await s.pass();
+  assert.equal(s.tasks[0].task.langfrom, "auto");
+});
+
+test("a paid answer that came too late is there for the next click", async () => {
+  let finish;
+  const s = setup({
+    service: (task) =>
+      new Promise((resolve) => {
+        finish = () => resolve(success("付费译题")(task));
+      }),
+  });
+  const job = s.translator.job(TITLE, "title");
+  const click = () => void s.translator.start(job, { via: "plugin" });
+  click();
+  await s.pass(3_000);
+  s.translator.stop(job);
+  finish();
+  await s.pass();
+  click();
+  await s.pass();
+  assert.deepEqual([job.state, job.text], ["done", "付费译题"]);
+  assert.equal(s.tasks.length, 1);
+});
+
+test("a slow Microsoft is waited for with an abstract, a silent Google not with a title", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  const s = setup({
+    edge: async (texts) => {
+      await promise;
+      return texts.map(() => "译文");
+    },
+    service: (task) =>
+      task.service === "gpt"
+        ? void (task.status = "fail")
+        : new Promise(() => {}),
+  });
+  const abstract = s.translator.job(ABSTRACT, "abstract");
+  void s.translator.start(abstract);
+  await s.pass(7_000);
+  resolve();
+  await s.pass();
+  assert.deepEqual([abstract.state, abstract.via], ["done", "microsoft"]);
+  const t = setup({ edge: () => 500, service: () => new Promise(() => {}) });
+  const title = t.translator.job(TITLE, "title");
+  void t.translator.start(title);
+  await t.pass(7_000);
+  assert.equal(title.state, "failed");
+});
+
+test("titles on their way together leave one alone that another service has", async () => {
+  let arrive;
+  let finish;
+  const s = setup({
+    edge: async (texts) => {
+      if (texts.includes(NEXT[0])) await new Promise((r) => (arrive = r));
+      return texts.map((text) => `微：${text}`);
+    },
+    service: (task) =>
+      new Promise((resolve) => {
+        finish = () => resolve(success("付费译题")(task));
+      }),
+  });
+  const first = s.translator.job(TITLE, "title");
+  s.follow(first);
+  void s.translator.startAlone(first, NEXT);
+  await s.pass(500);
+  const job = s.translator.job(NEXT[0], "title");
+  void s.translator.start(job, { via: "plugin" });
+  await s.pass(500);
+  arrive();
+  await s.pass();
+  assert.deepEqual([job.state, job.via], ["waiting", "plugin"]);
+  finish();
+  await s.pass();
+  assert.deepEqual([job.text, job.service], ["付费译题", "DeepSeek"]);
 });
 
 test("asked for peace, Microsoft is left alone", async () => {
@@ -703,7 +876,7 @@ test("when Microsoft is out of reach, titles nobody asked for leave room as well
     await s.pass(300);
   }
   assert.equal(s.tasks.length, 2);
-  assert.deepEqual([jobs[4].state, jobs[4].via], ["waiting", "plugin"]);
+  assert.deepEqual([jobs[4].state, jobs[4].via], ["waiting", "google"]);
   s.translator.stop(jobs[4]);
   assert.equal(jobs[4].state, "stopped");
   // One that nobody looks at any more gives up by itself.
