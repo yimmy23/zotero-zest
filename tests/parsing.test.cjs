@@ -117,7 +117,8 @@ test("OpenAlex metrics require nonnegative JSON numbers, and h-index requires an
   stats = { "2yr_mean_citedness": 0, h_index: 0 };
   assert.deepEqual(
     Array.from((await fetchOpenAlexByISSN("1234-5678")).values, (v) => v.value),
-    ["0.00", "0"],
+    // OpenAlex says 0 where it has no figure
+    ["0"],
   );
   stats = { "2yr_mean_citedness": 12.4, h_index: 1.5 };
   assert.equal((await fetchOpenAlexByISSN("1234-5678")).values.length, 1);

@@ -54,7 +54,8 @@ function sourceISSNs(src: OaSource): string[] {
 function valuesFrom(src: OaSource): RankValue[] {
   const out: RankValue[] = [];
   const two = src.summary_stats?.["2yr_mean_citedness"];
-  if (typeof two === "number" && parseRankNumber(two) !== undefined) {
+  // 0 is what OpenAlex gives a journal it has no papers of the last years of
+  if (typeof two === "number" && two > 0 && parseRankNumber(two)) {
     out.push({ field: "oa2yr", value: two.toFixed(2), source: "openalex" });
   }
   const h = src.summary_stats?.h_index;

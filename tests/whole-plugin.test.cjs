@@ -262,6 +262,7 @@ function zotero(options = {}) {
     panes,
     sections,
     menus,
+    plugins,
     look,
     load,
     openMain,
@@ -461,6 +462,21 @@ test("what comes in winter goes with the plugin too", async () => {
   assert.ok(z.main.document.getElementById("kit-winter"));
   await again.stop();
   assert.deepEqual(z.look(), before);
+});
+
+test("when Zotero quits, what it sweeps away is not registered again", async () => {
+  const z = zotero();
+  const zest = z.load("zest");
+  await zest.start();
+  const quit = zest.hooks.onAppShutdown();
+  z.columns.clear();
+  z.sections.clear();
+  for (const observer of [...z.plugins])
+    observer.shutdown?.({ id: config.addonID });
+  await z.time.pass(20_000);
+  await quit;
+  assert.equal(z.columns.size + z.sections.size, 0);
+  assert.deepEqual(z.did.logged, []);
 });
 
 test("switched off before it has finished starting, it installs nothing more", async () => {

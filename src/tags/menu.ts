@@ -41,13 +41,15 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
     ctx.onChanged();
   };
   const current = hueOf(ownRule(name)?.color);
-  const empty = !ctx.realNames.length;
+  // In a group that one may only read the tags stay as they are. Colours and
+  // emoji are the reader's own.
+  const fixed = !ctx.realNames.length || !mayWrite(ctx.libraryID);
   openPopup(
     win,
     [
       {
         label: getString("tags-menu-rename"),
-        disabled: empty,
+        disabled: fixed,
         run: () => renameBranch(win, ctx),
       },
       {
@@ -74,12 +76,18 @@ export function showTagContextMenu(win: Window, ctx: TagMenuContext) {
       "separator",
       {
         label: getString("tags-menu-delete"),
-        disabled: empty,
+        disabled: fixed,
         run: () => deleteBranch(win, ctx),
       },
     ],
     ctx,
   );
+}
+
+function mayWrite(libraryID: number): boolean {
+  const library = Zotero.Libraries.get(libraryID) as
+    { editable?: boolean } | false;
+  return !library || library.editable !== false;
 }
 
 function copy(text: string) {

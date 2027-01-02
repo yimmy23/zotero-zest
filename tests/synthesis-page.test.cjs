@@ -60,6 +60,7 @@ function setup({ papers = PAPERS, scope = "library-1", ...options } = {}) {
         marks: annotations.map(({ id }) => id),
       });
       notes.push(note);
+      app.library.push(note);
       return note;
     },
   };

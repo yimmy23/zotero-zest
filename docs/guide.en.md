@@ -382,12 +382,13 @@ select and copy its text, or right-click to copy a whole field.
   item.
 - **Translate** shows a translation, and **Original** goes back. Zest first uses the
   service and target language you chose in the Translate for Zotero plugin. Without the
-  plugin, or when its service fails, Microsoft Translator takes over and Zest says so.
+  plugin, or when its service fails, Microsoft Translator takes over, which is free, and
+  then Google in Translate for Zotero. Zest says so.
   Hover over **Translate** to see which one comes first.
   - **Progress**: while you wait, Zest names the service and shows the seconds and how
     many characters have arrived. Services that send their text bit by bit, as language
     models do, are shown as they write; the others appear once they are done. **Stop** ends
-    the wait at any time. After 8 seconds without an answer Zest says so and offers
+    the wait at any time. After 8 seconds without anything new Zest says so and offers
     Microsoft instead; after 30 silent seconds it gives that service up.
   - **How long a translation is kept**: on this computer, in the Zotero data folder, and
     never written to the item. The next time you open the paper it is there at once.
